@@ -178,9 +178,9 @@ namespace hpl {
 		void SetVisible(bool abVisible);
 
 		cBoundingVolume* GetBoundingVolume();
-
-		void SetStatic(bool abX);
+		
 		bool IsStatic(){ return mbStatic;}
+		void SetStatic(bool abX);
 
 		void SetRenderFlagBit(tRenderableFlag alFlagBit, bool abSet);
 		//bool GetRenderFlagBit(tRenderableFlag alFlagBit){ return (mlRenderFlags & alFlagBit)!=0;} 
@@ -188,6 +188,9 @@ namespace hpl {
 
 		void SetIlluminationAmount(float afX);
 		float GetIlluminationAmount(){ return mfIlluminationAmount; }
+
+		void SetEnvMapStrength(float afX);
+		float GetEnvMapStrength() { return mfEnvMapStrength; }
 
 		void SetCoverageAmount(float afX);
 		float GetCoverageAmount(){ return mfCoverageAmount;}
@@ -226,6 +229,7 @@ namespace hpl {
 
 		bool mbIsVisible;
 		float mfIlluminationAmount;
+		float mfEnvMapStrength;
 		float mfCoverageAmount;
 		tRenderableFlag mlRenderFlags;
 		

@@ -43,7 +43,6 @@ public:
 
 //----------------------------------------
 
-
 class cLuxMusicHandler : public iLuxUpdateable
 {
 friend class cLuxMusicHandler_SaveData;
@@ -51,11 +50,17 @@ public:
 	cLuxMusicHandler();
 	~cLuxMusicHandler();
 	
+	void SaveMainConfig();
+	void LoadMainConfig();
+
 	void OnStart();
 	void Update(float afTimeStep);
 	void Reset();
 
-	float GetVolumeMul(){ return mfVolumeMul;}
+	float GetBaseMusicVolume(){ return mfBaseGameMusicVolume;}
+	float GetUserMusicVolume();
+	float GetGlobalMusicVolume();
+	void SetUserMusicVolume(float afX);
 
 	int GetMaxPrio(){ return mlMaxPrio;}
 	int GetCurrentMaxPrio(){ return mlCurrentMaxPrio;}
@@ -86,7 +91,9 @@ private:
 	// Data
 	cMusicHandler *mpMusicHandler;
 	int mlMaxPrio;
-	float mfVolumeMul;
+
+	float mfBaseGameMusicVolume;
+	float mfUserGameMusicVolume;
 
 	//////////////////
 	// Variables

@@ -67,9 +67,8 @@ void cEditorEditModeEntities::DrawObjectPreview(cEditorWindowViewport* apViewpor
 	apFunctions->SetDepthTest(true);
 	apFunctions->SetDepthWrite(false);
 
-	apFunctions->GetLowLevelGfx()->DrawSphere(mpEditor->GetPosOnGridFromMousePos(),0.1f,cColor(1,0,0,1));
-
 	iEditorObjectIndexEntryMeshObject* pObj = pWin->GetSelectedObject();
+	SetDrawEditModeRings(!pObj);
 
 	if(pObj)
 	{
@@ -82,19 +81,35 @@ void cEditorEditModeEntities::DrawObjectPreview(cEditorWindowViewport* apViewpor
 		{
 			pEnt->SetMatrix(amtxTransform);
 			pEnt->SetVisible(abPreCreationActive);
-
 		}
+		//////////////////////
+		//Draw Wireframe mesh
+		for (int i = 0; i < pEnt->GetSubMeshEntityNum(); ++i)
+		{
+			cSubMeshEntity* pSubMeshEnt = pEnt->GetSubMeshEntity(i);
+			if (!pSubMeshEnt) continue;
 
-		if(abPreCreationActive)
-		{
-			apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
-			apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vBVMin,vBVMax, cColor(1,0,0,0.6f));
-			apFunctions->SetDepthTestFunc(eDepthTestFunc_Less);
-			apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vBVMin,vBVMax, cColor(0,1,0,0.6f));
-		}
-		else
-		{
-			apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vBVMin,vBVMax, cColor(1,0.5f));
+			cMatrixf& m = pSubMeshEnt->GetWorldMatrix();
+			apFunctions->SetMatrix(&m);
+
+			///////////
+			//Behind
+			float fA = !abPreCreationActive ? 0.02f : 0.1f;
+			apFunctions->SetDepthTest(true);
+			apFunctions->SetDepthTestFunc(!abPreCreationActive ? eDepthTestFunc_Greater : eDepthTestFunc_LessOrEqual);
+			apFunctions->DrawWireFrame(pSubMeshEnt->GetSubMesh()->GetVertexBuffer(), cColor(1, 1, 1, fA));
+
+			if(!abPreCreationActive)
+			{
+				///////////
+				//In Front
+				fA = 0.2f;
+				apFunctions->SetDepthTest(true);
+				apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+				apFunctions->DrawWireFrame(pSubMeshEnt->GetSubMesh()->GetVertexBuffer(), cColor(1, 1, 1, fA));
+			
+				apFunctions->SetMatrix(NULL);
+			}
 		}
 	}
 
@@ -193,7 +208,7 @@ bool cEditorEditModeEntities::SetUpCreationData(iEntityWrapperData* apData)
 	iEditorEditModeObjectCreator::SetUpCreationData(apData);
 
 	cEditorWindowEntities* pWin = (cEditorWindowEntities*)mpWindow;
-	iEditorObjectIndexEntry* pEntry =  pWin->GetSelectedObject();
+	iEditorObjectIndexEntry* pEntry = pWin->GetSelectedObject();
 	if(pEntry==NULL) return false;
 
 	///////////////////////////////////////

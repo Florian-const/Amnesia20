@@ -37,7 +37,7 @@ namespace hpl {
 	class cGraphics;
 
 	//---------------------------------------------
-	
+
 	class iRenderFunctions
 	{
 	public:
@@ -97,7 +97,6 @@ namespace hpl {
 
 		void SetFrameBuffer(iFrameBuffer *apFrameBuffer, bool abUsePosAndSize=false, bool abUseGlobalScissor=true);
 		void ClearFrameBuffer(tClearFrameBufferFlag aFlags, bool abUsePosAndSize);
-
 		void DrawQuad(	const cVector3f& aPos, const cVector2f& avSize, const cVector2f& avMinUV=0, const cVector2f& avMaxUV=1,
 						bool abInvertY=false, const cColor& aColor=cColor(1,1) );
 
@@ -109,7 +108,7 @@ namespace hpl {
 
 		void DrawCurrent(eVertexBufferDrawType aDrawType = eVertexBufferDrawType_LastEnum);
 
-		void DrawWireFrame(iVertexBuffer *apVtxBuffer, const cColor &aColor);
+		void DrawWireFrame(iVertexBuffer *apVtxBuffer, const cColor &aColor, float afLineThickness=1.0f);
 		
 		iTexture* CreateRenderTexture(	const tString& asName, const cVector2l& avSize, ePixelFormat aPixelFormat,
 										eTextureFilter aFilter = eTextureFilter_Bilinear, eTextureType aType= eTextureType_Rect);
@@ -164,7 +163,10 @@ namespace hpl {
 		cMaterial *mpCurrentMaterial;
 		iMaterialType *mpCurrentMaterialType;
 		
-		cMatrixf m_mtxNULL; //used to reset current matrix pointer.
+		//Used to reset current matrix pointer.
+		cMatrixf m_mtxNULL; 
+
+		std::vector<float>mv_fLineVerts;
 	};
 	
 	//---------------------------------------------

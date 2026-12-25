@@ -24,6 +24,7 @@
     <ProjectGuid>{451caacc-25b3-465c-a42e-658b8883406e}</ProjectGuid>
     <RootNamespace>Lux</RootNamespace>
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <ProjectName>Lux</ProjectName>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
@@ -81,6 +82,7 @@
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <LinkIncremental>false</LinkIncremental>
+    <TargetName>AmnesiaR2.0</TargetName>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
@@ -144,7 +146,7 @@
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>NDEBUG;_WINDOWS;USE_GAMEPAD;USE_SDL2;GLEW_STATIC;_NEWTON_USE_LIB;IL_STATIC_LIB;HAVE_LIBC;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>NDEBUG;_WINDOWS;USE_GAMEPAD;USE_SDL2;GLEW_STATIC;_NEWTON_USE_LIB;IL_STATIC_LIB;HAVE_LIBC;AL_LIBTYPE_STATIC;ALUT_STATIC;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <DisableSpecificWarnings>26495;26812</DisableSpecificWarnings>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
@@ -155,16 +157,23 @@
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalLibraryDirectories>$(SolutionDir)\HPL2\dependencies\lib\Win64;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>winmm.lib;setupapi.lib;Imm32.lib;Version.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>winmm.lib;setupapi.lib;Imm32.lib;Version.lib;Avrt.lib;OpenAL32.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
+    <Manifest>
+      <EnableDpiAwareness>PerMonitorHighDPIAware</EnableDpiAwareness>
+    </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="LuxAchievementHandler.cpp" />
+    <ClCompile Include="LuxAchievementHandler_Local.cpp" />
+    <ClCompile Include="LuxArea_Reverb.cpp" />
     <ClCompile Include="LuxBase.cpp" />
     <ClCompile Include="LuxConfigHandler.cpp" />
     <ClCompile Include="LuxEnemy_ManPig.cpp" />
     <ClCompile Include="LuxHelpFuncs.cpp" />
+    <ClCompile Include="LuxMainMenu_Achievements.cpp" />
     <ClCompile Include="LuxMainMenu_StartGame.cpp" />
+    <ClCompile Include="LuxPlayTimeTracker.cpp" />
+    <ClCompile Include="LuxSoundHandler.cpp" />
     <ClCompile Include="LuxTypes.cpp" />
     <ClCompile Include="Main.cpp" />
     <ClCompile Include="StdAfx.cpp" />
@@ -268,14 +277,18 @@
     <ClCompile Include="LuxPlayerState_UseItem.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="LuxAchievementHandler.h" />
+    <ClInclude Include="LuxAchievementHandler_Local.h" />
+    <ClInclude Include="LuxArea_Reverb.h" />
     <ClInclude Include="LuxBase.h" />
     <ClInclude Include="LuxBasePersonal.h" />
     <ClInclude Include="LuxConfigHandler.h" />
     <ClInclude Include="LuxEnemy_ManPig.h" />
     <ClInclude Include="LuxHelpFuncs.h" />
     <ClInclude Include="LuxIdleBehavior_ManPig.h" />
+    <ClInclude Include="LuxMainMenu_Achievements.h" />
     <ClInclude Include="LuxMainMenu_StartGame.h" />
+    <ClInclude Include="LuxPlayTimeTracker.h" />
+    <ClInclude Include="LuxSoundHandler.h" />
     <ClInclude Include="LuxTypes.h" />
     <ClInclude Include="StdAfx.h" />
     <ClInclude Include="LuxKeyEntry.h" />

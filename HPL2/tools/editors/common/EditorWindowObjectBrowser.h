@@ -55,6 +55,7 @@ public:
 	virtual tWString& GetMeshFileName();
 
 	void Save(cXmlElement* apElement);
+	bool LoadFromCache(cXmlElement* apElement) override;
 
 	virtual cMeshEntity* CreateTempEntity(cWorld* apWorld);
 protected:
@@ -89,12 +90,13 @@ public:
 
 	void Reset();
 
-	cMesh* GetSelectedMesh();
 protected:
 	void OnInitLayout();
-
 	bool ObjectSets_OnChange(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(ObjectSets_OnChange);
+
+	bool ObjectSets_TextChange(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ObjectSets_TextChange);
 
 	bool ObjectList_OnChangeSelection(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(ObjectList_OnChangeSelection);
@@ -105,10 +107,13 @@ protected:
 	bool Refresh_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(Refresh_OnPressed);
 
+	void OnMapLoad() override;
+
 	void BuildObjectSetList();
-	void BuildObjectSetListHelper(const tWString& asFolder, int alLevel);
+	void BuildObjectSetListHelper(const tWString& asFolder, int alLevel, bool abAdditional=false);
 
 	void BuildObjectList();
+	void BuildFilteredObjectList();
 	void BuildObjectListHelper(const tWString& asBaseFolder, const tWString& asCurrentFolder, tWStringList& alstInvalidFiles);
 	void ClearObjectList();
 	virtual void UpdateObjectList();
@@ -117,16 +122,20 @@ protected:
 
 	void UpdateObjectInfo();
 	void AddEntriesInDirToList(iEditorObjectIndexDir* apDir,std::vector<iEditorObjectIndexEntryMeshObject*>& avEntries);
+	void AddEntryToList(iEditorObjectIndexEntryMeshObject* pMesh);
 
 	iEditorObjectIndex* CreateIndex(const tWString& asFolder);
 	virtual iEditorObjectIndex* CreateSpecificIndex(iEditorBase* apEditorBase, const tWString& asFolder)=0;
+	iEditorObjectIndex* CreateIndexFromSelection();
+	iEditorObjectIndex* CreateIndexFromPath(const tWString& asFolder);
+	iEditorObjectIndex* CreateIndexFromPathForSearch(const tWString& asFolder);
+	void ClearAdditionalResourceIndices();
 
 	virtual cMeshEntity* CreatePreviewEntity(iEditorObjectIndexEntryMeshObject* apEntry)=0;
 
 	////////////////////////////////////////////////////
 	// Data
 	tWStringVec mvBaseDirs;
-	
 	tWStringVec mvDirectories;
 
 	// Layout stuff
@@ -135,23 +144,27 @@ protected:
 	cWidgetListBox* mpObjectList;
 	cWidgetButton* mpButtonRefresh;
 
-	cWidgetGroup* mpInfoGroup;
-	cWidgetLabel* mvLabelBVSize[2];
-	cWidgetLabel* mvLabelPolyCount[2];
-	cWidgetLabel* mpLabelThumbnail;
-	cWidgetImage* mpThumbnail;
-
 	tWStringVec mvCategoryStrings;
 
 	bool mbAddCategoryHeaders;
+	bool mbIgnoreSetTextChange;
+	tWString msSearchText;
+	tWString msBufferSearchText;
+	float mfSearchTextT;
 
 	cMeshEntity* mpPreviewEntity;
 
 	std::map<tWString, iEditorObjectIndex*> mmapObjectIndices;
 	iEditorObjectIndex* mpCurrentIndex;
 	std::vector<iEditorObjectIndexEntryMeshObject*> mvCurrentListedEntries;
+	std::map<int, iEditorObjectIndexDir*> m_mapHeaderIndexToDir;
 
 	tIntVec mvDirIndices;
+
+	tWString msIndexedAdditionalResourcesRoot;
+
+private:
+	void DisableSearch(bool abDisable);
 };
 
 //----------------------------------------------------------

@@ -32,7 +32,9 @@ class cLuxProp_SwingDoor_SaveData : public iLuxProp_SaveData
 public:
 	bool mbLocked;
 	bool mbBroken;
-	bool mbClosed;
+
+	int mlCloseState;
+	int mlCloseType;
 
 	int mlBrokenEntityID;
 
@@ -41,9 +43,27 @@ public:
 
 	int mlCurrentMeshEntity;
 
-
     cEngineMeshEntity_SaveData mDamageMesh1;	
 	cEngineMeshEntity_SaveData mDamageMesh2;
+};
+
+//----------------------------------------------
+
+enum eLuxSwingDoorCloseType
+{
+	eLuxSwingDoorCloseType_Auto,
+	eLuxSwingDoorCloseType_Script,
+
+	eLuxSwingDoorCloseType_LastEnum
+};
+
+enum eLuxSwingDoorCloseState
+{
+	eLuxSwingDoorCloseState_Open,
+	eLuxSwingDoorCloseState_Closing,
+	eLuxSwingDoorCloseState_Closed,
+
+	eLuxSwingDoorCloseState_LastEnum
 };
 
 //----------------------------------------------
@@ -51,15 +71,21 @@ public:
 class cLuxSwingDoorJointData
 {
 public:
-	iPhysicsJointHinge *mpHingeJoint;
-	iPhysicsBody *mpChildBody;
+	cLuxSwingDoorJointData();
 
-    float mfMaxAngle;
+	iPhysicsJointHinge* mpHingeJoint;
+	iPhysicsBody* mpChildBody;
+
+	float mfMaxAngle;
+	bool mbWasClosed;
+	bool mbPlayClosedSound;
+
+	float mfStuckT;
+	float mfLastCloseAngle;
 };
 
 
 //----------------------------------------------
-
 
 class cLuxProp_SwingDoor : public iLuxProp
 {
@@ -89,17 +115,23 @@ public:
 	void OnHealthChange();
 	void OnDamage(float afAmount, int alStrength);
 
+	void GiveDamage(float afAmount, int alStrength, const cVector3f& avOrigin);
+
 	//////////////////////
 	//Properties
 	iLuxInteractData_RotateBase* GetMoveBaseData(){ return &mSwingDoorData;}
 	
-	void SetClosed(bool abClosed, bool abEffects);
-	bool GetClosed(){ return mbClosed;}
+	void SetDoorOpenAmount(float afOpenAmount);
+
+	void SetClosed(bool abClosed, bool abEffects, eLuxSwingDoorCloseType aCloseType=eLuxSwingDoorCloseType_Script);
+	bool GetClosed() { return (mCloseState != eLuxSwingDoorCloseState_Open); }
 
 	/**
 	 * -1=closed 0=between 1=open
 	 */
 	int GetDoorState();
+
+	cVector3f GetDoorOpenDirection();
 
 	void SetLocked(bool abLocked, bool abEffects);
 	bool GetLocked(){ return mbLocked;}
@@ -107,16 +139,22 @@ public:
 	void SetDisableAutoClose(bool abX){ mbDisableAutoClose=abX;}
 	bool GetDisableAutoClose(){ return mbDisableAutoClose;}
 
+	float GetOpenAmount();
+
 	void SetCurrentDamageLevel(int alX);
 
 	cMeshEntity* GetEffectMeshEntity();
 
 	bool IsBroken(){ return mbBroken;}
 
+	bool GetDisableBreakable() { return mbDisableBreakable; }
+
+	iPhysicsJointHinge* GetMainHingeJoint();
+	bool IsMainHingeJoint(iPhysicsJointHinge* apHinge);
+
 	//////////////////////
 	//Connection callbacks
 	void OnConnectionStateChange(iLuxEntity *apEntity, int alState);
-
 
 	//////////////////////
 	//Save data stuff
@@ -126,10 +164,10 @@ public:
 	void SetupSaveData(iLuxEntity_SaveData *apSaveData);
 
 private:
-	void SetupDoorPhysics(float afOpenAmount);
-
 	cLuxSwingDoorJointData* GetJointDataFromBody(iPhysicsBody *apBody);
 	cLuxSwingDoorJointData* GetJointDataFromJoint(iPhysicsJoint *apJoint);
+
+	void RestrictHingeMovement();
 
 	//////////////////////
 	// Data
@@ -161,10 +199,15 @@ private:
 
 	cMeshEntity* mpDamageMeshEntity[3];
 
+	cVector3f mvDamageOrigin;
+	bool mbHasDamageOrigin;
+
 	//////////////////////
 	// Variables
 	bool mbLocked;
-	bool mbClosed;
+	
+	eLuxSwingDoorCloseState mCloseState;
+	eLuxSwingDoorCloseType mCloseType;
 
 	int mlBrokenEntityID;
 

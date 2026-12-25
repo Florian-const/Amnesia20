@@ -37,7 +37,6 @@ public:
 	tString msSubItemTypeName;
 };
 
-
 //----------------------------------------------
 
 class cLuxProp_Item : public iLuxProp
@@ -66,11 +65,14 @@ public:
 	//////////////////////
 	//Properties
 	const tString& GetStringVal(){ return msVal; }
+	void SetStringVal(const tString& asVal) { msVal = asVal; }
 
 	eLuxItemType GetItemType(){ return mItemType;}
 
 	const tString& GetImageFile(){ return msImageFile;}
 	const tString& GetPickSound(){ return msPickSound;}
+	
+	void SetSubItemTypeName(const tString& asName) { msSubItemTypeName = asName; }
 	const tString& GetSubItemTypeName(){ return msSubItemTypeName;}
 
 	float GetAmount(){ return mfAmount;}
@@ -89,7 +91,6 @@ public:
 	void LoadFromSaveData(iLuxEntity_SaveData* apSaveData);
 	void SetupSaveData(iLuxEntity_SaveData *apSaveData);
 
-
 private:
 	////////////////
 	//Variables
@@ -97,8 +98,20 @@ private:
 	tString msExtraVal;
 
 	int mlSpawnContainerID;
-
+	
+	////////////////
+	// Flash variables
 	float mfFlashAlpha;
+	cLinearOscillation mFlashOscill;
+	float mfBaseSurfaceGlowMul;
+	float mfBaseEdgeGlowMul;
+	float mfFocusedSurfaceGlowMul;
+	float mfFocusedEdgeGlowMul;
+	float mfOscillSpeed;
+
+	float mfLightLevelUpdateTimer;
+	float mfItemLightLevel;
+	float mfItemLightLevelSmooth;
 
 	////////////////
 	//Data
@@ -107,6 +120,8 @@ private:
 	tString msImageFile;
 	tString msPickSound;
 	tString msSubItemTypeName;
+
+	bool mbKeepAfterPickup;
 
 	float mfAmount;
 };

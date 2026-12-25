@@ -30,6 +30,16 @@ tString gsModelFile = "";
 
 //--------------------------------------------------------------------------------
 
+cConfigFile* gpConfig = NULL;
+tString gsSkinFile_Name = "";
+cVector2f gvScreenRes = 0;
+float gfUIScale = 1.0f;
+float gfUIPadding = 10.0f;
+
+float gfGridThickness = 1.0f;
+float gfGridSize = 8.0f;
+cColor gGridColor = cColor(0.6f,0.3f);
+
 bool gbDrawPhysicsDebug = false;
 bool gbDrawAxes = false;
 bool gbDrawGrid = false;
@@ -37,7 +47,7 @@ bool gbDrawBoundingBox = false;
 bool gbDrawSkeleton = false;
 bool gbDrawSoundsPlaying= true;
 bool gbRagdollActive=false;
-int glAnimationState = 1; //0=stopped, 1=play, 2=paus
+int glAnimationState = 1; //0=stopped, 1=play, 2=pause
 int glOnLoadAnimationState = 1;
 
 bool gbRotateModel = false;
@@ -46,7 +56,6 @@ bool gbPhysicsActive = true;
 bool gbShowInvalidVertices = false;
 
 int glCurrentAnimaiton = 0;
-
 
 cMeshEntity *gpFloor=NULL;
 cMeshEntity *gpEntity=NULL;
@@ -65,6 +74,9 @@ iPhysicsBody* gpFloorBody;
 std::vector<cMatrixf> gvBodyStartMatrix;
 
 cPostEffectComposite *gpPostEffectComp=NULL;
+cPostEffect_HDRBloom* gpBloom = NULL;
+
+cWidgetButton* mpAddAnimButton = NULL;
 
 //--------------------------------------------------------------------------------
 
@@ -151,24 +163,19 @@ public:
 
 	void DrawSkeletonRec(cRendererCallbackFunctions *apFunctions, cNode3D *apBoneState)
 	{
-		cVector3f vCameraSpacePos = cMath::MatrixMul(apFunctions->GetFrustum()->GetViewMatrix(), apBoneState->GetWorldPosition());		
+		const float fUIScale = gfUIScale;
+
+		cVector3f vCameraSpacePos = cMath::MatrixMul(apFunctions->GetFrustum()->GetViewMatrix(), apBoneState->GetWorldPosition());
 		float fSize = cMath::Min(-0.01f * vCameraSpacePos.z, 0.03f);
-		apFunctions->GetLowLevelGfx()->DrawSphere(apBoneState->GetWorldPosition(),fSize,cColor(1,0,0,1));
-		
-		//Draw bone bounding radii
-		/*int lBoneIdx = gpEntity->GetBoneStateIndexFromPtr(static_cast<cBoneState*>(apBoneState));
-		if(lBoneIdx >0)
-		{
-			float fRadius = gpEntity->GetMesh()->GetBoneBoundingRadius(lBoneIdx);
-			apFunctions->GetLowLevelGfx()->DrawSphere(apBoneState->GetWorldPosition(),fRadius,cColor(0,1,0,1));
-		}*/
-		
-		
+
+		cColor colSkel = cColor(0.5f, 0.25f, 0.25f, 1);
+		apFunctions->GetLowLevelGfx()->DrawCircleBillboard(apBoneState->GetWorldPosition(), fSize, apFunctions->GetFrustum()->GetForward(), colSkel, 16, 3 * fUIScale);
+
 		cNode3DIterator it = apBoneState->GetChildIterator();
-		while(it.HasNext())
+		while (it.HasNext())
 		{
-			cNode3D *pChild = static_cast<cNode3D*>(it.Next());
-			apFunctions->GetLowLevelGfx()->DrawLine(apBoneState->GetWorldPosition(), pChild->GetWorldPosition(), cColor(1,1));
+			cNode3D* pChild = static_cast<cNode3D*>(it.Next());
+			apFunctions->GetLowLevelGfx()->DrawLine(apBoneState->GetWorldPosition(), pChild->GetWorldPosition(), colSkel, 2 * fUIScale);
 			DrawSkeletonRec(apFunctions, pChild);
 		}
 	}
@@ -190,77 +197,119 @@ public:
             pLight->GetFrustum()->Draw(apFunctions->GetLowLevelGfx());
 		}*/
 
-		if(gbShowInvalidVertices)
+		if (gbShowInvalidVertices && gpEntity && gpEntity->GetMesh())
 		{
-			for(int i=0; i<gpEntity->GetSubMeshEntityNum(); ++i)
+			const bool bHasSkeleton = gpEntity->GetMesh()->GetSkeleton() != NULL;
+
+			for (int lSubEntIdx = 0; lSubEntIdx < gpEntity->GetSubMeshEntityNum(); ++lSubEntIdx)
 			{
-				cSubMeshEntity *pSubEnt = gpEntity->GetSubMeshEntity(i);
-				cSubMesh *pSubMesh = pSubEnt->GetSubMesh();
-				iVertexBuffer *pVtxBuff = pSubMesh->GetVertexBuffer();
-				
+				cSubMeshEntity* pSubEnt = gpEntity->GetSubMeshEntity(lSubEntIdx);
+				if (pSubEnt == NULL) continue;
+
+				cSubMesh* pSubMesh = pSubEnt->GetSubMesh();
+				if (pSubMesh == NULL) continue;
+
+				iVertexBuffer* pVtxBuff = pSubMesh->GetVertexBuffer();
+				if (pVtxBuff == NULL) continue;
+
+				const int lVtxNum = pVtxBuff->GetVertexNum();
+
 				tIntVec vVtxBindCount;
-				vVtxBindCount.resize(pVtxBuff->GetVertexNum(), 0);
+				vVtxBindCount.resize(lVtxNum, 0);
 
-				for(int i=0; i<pSubMesh->GetVertexBonePairNum(); ++i)
+				for (int lPairIdx = 0; lPairIdx < pSubMesh->GetVertexBonePairNum(); ++lPairIdx)
 				{
-					cVertexBonePair *pPair = &pSubMesh->GetVertexBonePair(i);
-					
-                    vVtxBindCount[pPair->vtxIdx]++;
+					cVertexBonePair* pPair = &pSubMesh->GetVertexBonePair(lPairIdx);
+
+					if (pPair->vtxIdx < 0 || pPair->vtxIdx >= lVtxNum)
+						continue;
+
+					vVtxBindCount[pPair->vtxIdx]++;
 				}
 
-				float *pPosArray = pVtxBuff->GetFloatArray(eVertexBufferElement_Position);
-				float *pNrmArray = pVtxBuff->GetFloatArray(eVertexBufferElement_Normal);
-				for(size_t i=0; i<vVtxBindCount.size(); ++i)
+				float* pPosArray = pVtxBuff->GetFloatArray(eVertexBufferElement_Position);
+				float* pNrmArray = pVtxBuff->GetFloatArray(eVertexBufferElement_Normal);
+
+				if (pPosArray == NULL)
+					continue;
+
+				const int lPosElemNum = pVtxBuff->GetElementNum(eVertexBufferElement_Position);
+				const int lNrmElemNum = pVtxBuff->GetElementNum(eVertexBufferElement_Normal);
+
+				if (lPosElemNum < 3)
+					continue;
+
+				for (int lVtxIdx = 0; lVtxIdx < lVtxNum; ++lVtxIdx)
 				{
-                    int lCount = vVtxBindCount[i];
-					if(lCount>0 && lCount<=4) continue;
+					const int lBindCount = vVtxBindCount[lVtxIdx];
 
-					float *pPos = &pPosArray[i * pVtxBuff->GetElementNum(eVertexBufferElement_Position)];
-					cVector3f vPos(pPos[0],pPos[1],pPos[2]);
+					const bool bNoBindsForMesh = bHasSkeleton && lBindCount == 0;
+					const bool bTooManyBindsForMesh = bHasSkeleton && lBindCount > 4;
 
-					float *pNrm = &pNrmArray[i * pVtxBuff->GetElementNum(eVertexBufferElement_Normal)];
-					cVector3f vNrm(pNrm[0],pNrm[1],pNrm[2]);
-                    
+					bool bBadNormal = false;
+
+					if (pNrmArray == NULL || lNrmElemNum < 3)
+					{
+						bBadNormal = true;
+					}
+					else
+					{
+						float* pNrm = &pNrmArray[lVtxIdx * lNrmElemNum];
+						cVector3f vNrm(pNrm[0], pNrm[1], pNrm[2]);
+
+						float fSqrLen = vNrm.SqrLength();
+						bBadNormal = fSqrLen < 0.97f || fSqrLen > 1.03f;
+					}
+
+					if (!bNoBindsForMesh && !bTooManyBindsForMesh && !bBadNormal)
+						continue;
+
+					float* pPos = &pPosArray[lVtxIdx * lPosElemNum];
+					cVector3f vPos(pPos[0], pPos[1], pPos[2]);
+
 					vPos = cMath::MatrixMul(pSubEnt->GetWorldMatrix(), vPos);
-					cVector3f vCamPos = cMath::MatrixMul(gpSimpleCamera->GetCamera()->GetViewMatrix(), vPos);
 
-					// Check if bad 
-					bool bTooManyBinds = lCount > 4;
+					cColor markerColor;
 
-					float fSqrLen = vNrm.SqrLength();
-					bool bBadNormal = fSqrLen < 0.97f || fSqrLen > 1.03;
+					if (bTooManyBindsForMesh && bBadNormal)
+						markerColor = cColor(1.00f, 1.00f, 0.25f);
+					else if (bNoBindsForMesh && bBadNormal)
+						markerColor = cColor(0.25f, 1.00f, 1.00f);
+					else if (bTooManyBindsForMesh)
+						markerColor = cColor(1.00f, 0.25f, 0.25f);
+					else if (bNoBindsForMesh)
+						markerColor = cColor(0.25f, 0.25f, 1.00f);
+					else
+						markerColor = cColor(0.25f, 1.00f, 0.25f);
 
-					float fRadius = vCamPos.z * 0.02f;
-
-					if(bTooManyBinds && bBadNormal)
-						apFunctions->GetLowLevelGfx()->DrawSphere(vPos,fRadius, cColor(1,1,0));
-					else if(bTooManyBinds)
-						apFunctions->GetLowLevelGfx()->DrawSphere(vPos,fRadius, cColor(1,0,0));
-					else if(bBadNormal)
-						apFunctions->GetLowLevelGfx()->DrawSphere(vPos,fRadius, cColor(0,1,0));
+					apFunctions->SetDepthTest(false);
+					apFunctions->GetLowLevelGfx()->DrawCircleBillboard(
+						vPos,
+						0.001f,
+						apFunctions->GetFrustum()->GetForward(),
+						markerColor,
+						6,
+						3 * gfUIScale
+					);
+					apFunctions->SetDepthTest(true);
 				}
-  			}	
+			}
 		}
 
-		if(gbDrawBoundingBox)
+		if(gbDrawBoundingBox && gpEntity)
 		{
-			//cBoundingVolume *pBV = gpEntity->GetBoundingVolume();
-            //apFunctions->GetLowLevelGfx()->DrawBoxMinMax(pBV->GetMin(),pBV->GetMax(), cColor(1,1));
 			for(int i=0; i<gpEntity->GetSubMeshEntityNum(); ++i)
 			{
 				cSubMeshEntity *pSubEnt = gpEntity->GetSubMeshEntity(i);
-				
 				cBoundingVolume *pBV = pSubEnt->GetBoundingVolume();
-				apFunctions->GetLowLevelGfx()->DrawBoxMinMax(pBV->GetMin(),pBV->GetMax(), cColor(1,1));
-				
-				cVector3f vLocalCenter = (pBV->GetLocalMin() + pBV->GetLocalMax())/2.0f;
 
-				cVector3f  vWorldCenter;
-				/*vWorldCenter = cMath::MatrixMul(pSubEnt->GetWorldMatrix(), vLocalCenter);//pBV->GetLocalCenter());
-				apFunctions->GetLowLevelGfx()->DrawSphere(vWorldCenter,0.01f, cColor(0,1,1));*/
+				apFunctions->SetDepthTest(true);
 
-				vWorldCenter = cMath::MatrixMul(pSubEnt->GetWorldMatrix(), pBV->GetLocalCenter());
-				apFunctions->GetLowLevelGfx()->DrawSphere(vWorldCenter,0.01f, cColor(1,1,0));
+				apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+				apFunctions->GetLowLevelGfx()->DrawBoxMinMax(pBV->GetMin(), pBV->GetMax(), cColor(0.8f, 1), 1 * gfUIScale);
+
+				apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+				apFunctions->GetLowLevelGfx()->DrawBoxMinMax(pBV->GetMin(), pBV->GetMax(), cColor(1,1),		3 * gfUIScale);
 			}
 		}
 
@@ -282,47 +331,90 @@ public:
 
 		if(gbPhysicsActive && mpBodyPicker->mpPickedBody)
 		{
-			//cBoundingVolume *pBV = mBodyPicker.mpPickedBody->GetBV();
-			//mpLowLevelGraphics->DrawBoxMaxMin(pBV->GetMax(), pBV->GetMin(),cColor(1,0,1,1));
+			cColor dragCol = cColor(0.89f, 0, 0.05f, 1);
 
-			apFunctions->GetLowLevelGfx()->DrawSphere(mpBodyPicker->mvPos,0.1f, cColor(1,0,0,1));
-			apFunctions->GetLowLevelGfx()->DrawSphere(mvDragPos,0.1f, cColor(1,0,0,1));
+			apFunctions->GetLowLevelGfx()->DrawCircleBillboard(mpBodyPicker->mvPos, 0.075f, apFunctions->GetFrustum()->GetForward(), dragCol, 32, 2.0f * gfUIScale);
 
-			apFunctions->GetLowLevelGfx()->DrawLine(mpBodyPicker->mvPos, mvDragPos, cColor(1,1,1,1));
+			apFunctions->SetDepthTest(false);
+			apFunctions->GetLowLevelGfx()->DrawCircleBillboard(mvDragPos, 0.1f, apFunctions->GetFrustum()->GetForward(), dragCol, 16, 2.0f * gfUIScale);
+			apFunctions->SetDepthTest(true);
+
+			apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+			apFunctions->SetBlendMode(eMaterialBlendMode_None);
+			apFunctions->GetLowLevelGfx()->DrawLine(mpBodyPicker->mvPos, mvDragPos, dragCol, 2.0f * gfUIScale);
+
+			apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+			apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
+			dragCol.a = 0.2f;
+			apFunctions->GetLowLevelGfx()->DrawLine(mpBodyPicker->mvPos, mvDragPos, dragCol, 2.0f * gfUIScale);
+
+			apFunctions->SetDepthTestFunc(eDepthTestFunc_Less);
+			apFunctions->SetBlendMode(eMaterialBlendMode_None);
 		}
-
-		if(gbDrawGrid)
+		if (gbDrawGrid)
 		{
-			int lNum = 32;
+			float fSpan = gfGridSize;
 			float fSize = 0.25f;
-			float fStart = fSize *0.5f * (float)lNum + fSize;
-			float fEnd = fSize *0.5f* (float)-lNum - fSize;
-			float fY = 0;//gpFloor->GetWorldPosition().y + 0.05f;
-			
-			for(int i=-lNum/2; i<lNum/2+1;++i)
+			float fHalfSpan = fSpan * 0.5f;
+			float fY = 0.0f;
+
+			int lHalfNum = (int)(fHalfSpan / fSize);
+
+			for (int i = -lHalfNum; i <= lHalfNum; ++i)
 			{
 				float fPos = fSize * (float)i;
-				apFunctions->GetLowLevelGfx()->DrawLine(cVector3f(fPos,fY,fStart),cVector3f(fPos,fY,fEnd),cColor(0.5f,1));
-				apFunctions->GetLowLevelGfx()->DrawLine(cVector3f(fStart,fY,fPos),cVector3f(fEnd,fY,fPos),cColor(0.5f,1));
+
+				apFunctions->GetLowLevelGfx()->DrawLine(
+					cVector3f(fPos, fY, fHalfSpan),
+					cVector3f(fPos, fY, -fHalfSpan),
+					gGridColor,
+					gfGridThickness * gfUIScale
+				);
+
+				apFunctions->GetLowLevelGfx()->DrawLine(
+					cVector3f(fHalfSpan, fY, fPos),
+					cVector3f(-fHalfSpan, fY, fPos),
+					gGridColor,
+					gfGridThickness* gfUIScale
+				);
 			}
-			
 		}
 
 		//apFunctions->GetLowLevelGfx()->DrawBoxMinMax(gpEntity->GetBoundingVolume()->GetMin(),gpEntity->GetBoundingVolume()->GetMax(),cColor(1,1,1,1));
 		
 		if(gbPhysicsActive && gbDrawPhysicsDebug)
 		{
-			mpPhysicsWorld->RenderDebugGeometry(apFunctions->GetLowLevelGfx(),cColor(1,1,1,1));
+			cColor colBodySh = cColor(0.75f, 0.8f, 0.7f, 1);
+			apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+			apFunctions->SetBlendMode(eMaterialBlendMode_None);
+			mpPhysicsWorld->RenderDebugGeometry(apFunctions->GetLowLevelGfx(), colBodySh, 2.0f * gfUIScale);
 
-			apFunctions->SetDepthTest(false);
+			apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+			apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
+			colBodySh.a = 0.1f;
+			mpPhysicsWorld->RenderDebugGeometry(apFunctions->GetLowLevelGfx(), colBodySh, 1.0f * gfUIScale);
+
+			apFunctions->SetDepthTestFunc(eDepthTestFunc_Less);
+			apFunctions->SetBlendMode(eMaterialBlendMode_None);
+
+			cColor colJoint = cColor(1.0f, 0.75f, 0.0f, 1);
 			for(size_t i=0;i<gvJoints.size(); ++i)
 			{
-				iPhysicsJoint *pJoint = gvJoints[i];
-				if(mpPhysicsWorld->JointExists(pJoint)==false) continue;
-                
+				iPhysicsJoint* pJoint = gvJoints[i];
+
 				cVector3f vPivot = pJoint->GetPivotPoint();
-				apFunctions->GetLowLevelGfx()->DrawSphere(vPivot,0.2f,cColor(1,0,0,1));
-				apFunctions->GetLowLevelGfx()->DrawLine(vPivot,vPivot + pJoint->GetPinDir()*0.25 ,cColor(0,1,0,1));
+
+				colJoint.a = 1.0f;
+				apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+				apFunctions->SetBlendMode(eMaterialBlendMode_None);
+				apFunctions->GetLowLevelGfx()->DrawCircleBillboard(vPivot, 0.01f, apFunctions->GetFrustum()->GetForward(), colJoint, 16, 3.0f * gfUIScale);
+				apFunctions->GetLowLevelGfx()->DrawLine(vPivot, vPivot + pJoint->GetPinDir() * 0.25f, colJoint, 2.0f * gfUIScale);
+
+				apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+				apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
+				colJoint.a = 0.5f;
+				apFunctions->GetLowLevelGfx()->DrawCircleBillboard(vPivot, 0.01f, apFunctions->GetFrustum()->GetForward(), colJoint, 16, 2.0f * gfUIScale);
+				apFunctions->GetLowLevelGfx()->DrawLine(vPivot, vPivot + pJoint->GetPinDir() * 0.5f, colJoint, 1.0f * gfUIScale);
 			}
 			apFunctions->SetDepthTest(true);
 		}
@@ -330,9 +422,9 @@ public:
 		if(gbDrawAxes)
 		{
 			apFunctions->SetDepthTest(false);
-			apFunctions->GetLowLevelGfx()->DrawLine(0,cVector3f(1,0,0),cColor(1,0,0,1));
-			apFunctions->GetLowLevelGfx()->DrawLine(0,cVector3f(0,1,0),cColor(0,1,0,1));
-			apFunctions->GetLowLevelGfx()->DrawLine(0,cVector3f(0,0,1),cColor(0,0,1,1));
+			apFunctions->GetLowLevelGfx()->DrawLine(0,cVector3f(1,0,0),cColor(1,0,0,1), gfGridThickness * gfUIScale);
+			apFunctions->GetLowLevelGfx()->DrawLine(0,cVector3f(0,1,0),cColor(0,1,0,1), gfGridThickness * gfUIScale);
+			apFunctions->GetLowLevelGfx()->DrawLine(0,cVector3f(0,0,1),cColor(0,0,1,1), gfGridThickness * gfUIScale);
 			apFunctions->SetDepthTest(true);
 		}
    	}
@@ -368,7 +460,6 @@ public:
 	{
 		mpLowLevelGraphics = gpEngine->GetGraphics()->GetLowLevel();
 
-
 		////////////////////////////////
 		// Init some pointers
 		mpCBLightVisible = NULL;
@@ -399,7 +490,6 @@ public:
 		mpPhysicsWorld->SetMaxTimeStep(1.0f / 60.0f);
 
 		mpWorld->SetPhysicsWorld(mpPhysicsWorld);
-
 		
 		////////////////////////////////
 		// Setup sky box
@@ -448,7 +538,7 @@ public:
 		if(gsModelFile != "") 
 			LoadModel(gsModelFile);
 		else
-			mpLowLevelGraphics->SetWindowCaption("ModelView - No model loaded!");
+			mpLowLevelGraphics->SetWindowCaption("HPL2.0 Model Viewer - No model loaded!");
 
 		/////////////////////////////////
 		// Create Lights
@@ -461,28 +551,27 @@ public:
 			cVector3f vPos;
 
 			pLightSpot = mpWorld->CreateLightSpot("SpotLight"+cString::ToString(i),"");
-			pLightSpot->SetDiffuseColor(cColor(1,1,1,1.0f));
+			pLightSpot->SetDiffuseColor(cColor(1,1));
 			
 			//Key
 			if(i==0)
 			{
 				pLightSpot->SetCastShadows(true);
-				pLightSpot->SetDiffuseColor(cColor(0.7f,0.9f));
+				pLightSpot->SetDiffuseColor(cColor(5,1));
 				vPos = cVector3f(3,4,6);
 			}
 			//Fill
 			else if(i==1)
 			{
-				pLightSpot->SetCastShadows(false);
-				pLightSpot->SetDiffuseColor(cColor(0.3f,0.3f,0.3f,0.75f));
+				pLightSpot->SetCastShadows(true);
+				pLightSpot->SetDiffuseColor(cColor(0.3f,0.75f));
 				vPos = cVector3f(6,4,1);
 			}
 			//Back
 			else if(i==2)
 			{
-				pLightSpot->SetCastShadows(false);
-				pLightSpot->SetDiffuseColor(cColor(0.3f,0.0f));
-				pLightSpot->SetVisible(false);
+				pLightSpot->SetCastShadows(true);
+				pLightSpot->SetDiffuseColor(cColor(0.2f,0));
 				vPos = cVector3f(-1,4,-6);
 			}
 			
@@ -493,7 +582,8 @@ public:
 			cVector3f vRot = cMath::GetAngleFromPoints3D(vPos,0);
 			pLightSpot->SetMatrix(cMath::MatrixRotate(cVector3f(vRot.x,vRot.y,0),eEulerRotationOrder_XYZ));
 			pLightSpot->SetPosition(vPos);
-			pLightSpot->SetShadowMapResolution(eShadowMapResolution_High);
+			pLightSpot->SetShadowMapResolution((i == 0) ? eShadowMapResolution_Ultra : eShadowMapResolution_High);
+			pLightSpot->SetShadowMapBlurAmount((i == 0) ? eShadowMapBlurAmount_High : eShadowMapBlurAmount_Medium);
 
 
 			gvLights.push_back(pLightSpot);
@@ -503,7 +593,7 @@ public:
 		gpLightBox = mpWorld->CreateLightBox("BoxLight");
 		gpLightBox->SetVisible(gbAmbientLight);
 		gpLightBox->SetSize(cVector3f(50.0f));
-		gpLightBox->SetDiffuseColor(cColor(0.35f,1.0f));
+		gpLightBox->SetDiffuseColor(cColor(0.1f,1.0f));
 
 			
 		/////////////////////////////////
@@ -535,19 +625,29 @@ public:
 		gpSimpleCamera->SetMouseMode(true);
 
 		//////////////////////////
-		//Settings
-		pSettings->mbUseEdgeSmooth = true;
-
-		//////////////////////////
 		//Set up post effects
 		cGraphics *pGraphics = gpEngine->GetGraphics();
 		gpPostEffectComp = pGraphics->CreatePostEffectComposite();
 		gpSimpleCamera->GetViewport()->SetPostEffectComposite(gpPostEffectComp);
+		int lPrio = 100;
 
 		//Bloom
-		cPostEffectParams_Bloom bloomParams;
-		gpPostEffectComp->AddPostEffect(pGraphics->CreatePostEffect(&bloomParams), 10);
-		//gpPostEffectComp->GetPostEffect(0)->SetActive(false);
+		cPostEffectParams_HDRBloom postBloomParams;
+		gpBloom = static_cast<cPostEffect_HDRBloom*>(pGraphics->CreatePostEffect(&postBloomParams));
+		gpPostEffectComp->AddPostEffect(gpBloom, lPrio--);
+		gpBloom->SetActive(true);
+
+		//Tonemapping & exposure
+		cPostEffectParams_Tonemap toneMapParams;
+		iPostEffect* pPostEffect_Tonemap = pGraphics->CreatePostEffect(&toneMapParams);
+		gpPostEffectComp->AddPostEffect(pPostEffect_Tonemap, lPrio--);
+		pPostEffect_Tonemap->SetActive(true);
+
+		//FXAA
+		cPostEffectParams_FXAA fxaaParams;
+		iPostEffect* pPostEffect_FXAA = pGraphics->CreatePostEffect(&fxaaParams);
+		gpPostEffectComp->AddPostEffect(pPostEffect_FXAA, lPrio--);
+		pPostEffect_FXAA->SetActive(true);
 
 		CreateGuiWindow();
 	}
@@ -869,9 +969,16 @@ public:
 
 		tString sExt = cString::ToLowerCase(cString::GetFileExt(asFileName));
 
+		bool bIsGLTF = (sExt == "gltf" || sExt == "glb");
+
+		if (mpAddAnimButton)
+		{
+			mpAddAnimButton->SetEnabled(!bIsGLTF);
+		}
+
 		///////////////////
-		// Dae files
-		if(sExt == "dae" || sExt == "dae_anim" || sExt == "msh"/* || sExt == "fbx"*/)
+		// Model files
+		if (sExt == "dae" || sExt == "dae_anim" || sExt == "msh" || bIsGLTF)
 		{
 			pMesh = gpEngine->GetResources()->GetMeshManager()->CreateMesh(asFileName);
 			if(pMesh==NULL) FatalError("Could not load '%s'\n", asFileName.c_str());
@@ -930,7 +1037,7 @@ public:
 		else
 			SetPhysicsActive(gbPhysicsActive);
 
-		mpLowLevelGraphics->SetWindowCaption("ModelView - "+cString::GetFileName(asFileName));
+		mpLowLevelGraphics->SetWindowCaption("HPL2.0 Model Viewer - "+cString::GetFileName(asFileName));
 
 		Log("--------- MODEL INFO ------------------\n");
 
@@ -1176,8 +1283,11 @@ public:
 		//Reset all check boxes
 		for(int j=0; j<eMaterialTexture_LastEnum; ++j)
 		{
-			mpCBMaterialTexture[j]->SetEnabled(false);
-			mpCBMaterialTexture[j]->SetChecked(false);
+			if (mpCBMaterialTexture[j])
+			{
+				mpCBMaterialTexture[j]->SetEnabled(false);
+				mpCBMaterialTexture[j]->SetChecked(false);
+			}
 		}
 
 		for(int i=0; i< pMesh->GetSubMeshNum(); ++i)
@@ -1204,20 +1314,41 @@ public:
 
 	void SetupAnimationComboBox()
 	{
-		if(gpEntity==NULL) return;
+		if (gpEntity == NULL) return;
+
 		mpCBAnimations->ClearItems();
 
-		for(int i=0; i<gpEntity->GetAnimationStateNum(); ++i)
+		cMesh* pMesh = gpEntity->GetMesh();
+
+		tString sExt = pMesh ? cString::ToLowerCase( cString::GetFileExt( cString::To8Char(pMesh->GetFullPath()))) : "";
+
+		bool bIsGLTF = (sExt == "gltf" || sExt == "glb");
+
+		for (int i = 0; i < gpEntity->GetAnimationStateNum(); ++i)
 		{
-			cAnimationState *pAnimation = gpEntity->GetAnimationState(i);
-            
-			mpCBAnimations->AddItem(cString::To16Char(pAnimation->GetName()).c_str());
+			cAnimationState* pAnimation = gpEntity->GetAnimationState(i);
+			tString sName = pAnimation->GetName();
+
+			///////////////////
+			// glTF uses proper anim names
+			if (bIsGLTF)
+			{
+				cAnimation* pClip = pAnimation->GetAnimation();
+
+				if (pClip && pClip->GetAnimationName()[0] != '\0')
+				{
+					sName = pClip->GetAnimationName();
+				}
+			}
+
+			mpCBAnimations->AddItem(cString::GetFileNameW(cString::To16Char(sName)).c_str());
 		}
 
-		if(gpEntity->GetAnimationStateNum() > 0)
+		if (gpEntity->GetAnimationStateNum() > 0)
 			glCurrentAnimaiton = 0;
 		else
 			glCurrentAnimaiton = -1;
+
 		mpCBAnimations->SetSelectedItem(glCurrentAnimaiton);
 	}
 
@@ -1296,125 +1427,148 @@ public:
 		cGuiSet *pSet = gpSimpleCamera->GetSet();
 
 		cRenderSettings *pSettings = gpSimpleCamera->GetViewport()->GetRenderSettings();
-
-
-		cVector3f vGroupPos =0;
-		cVector2f vGroupSize =0;
-
-		///////////////////////////
-		//Window
-		cVector2f vSize = cVector2f(290, 720);
-		vGroupSize.x = vSize.x - 20;
-		cVector3f vPos = cVector3f(pSet->GetVirtualSize().x - vSize.x - 3, 3, 0);
-		mpOptionWindow = pSet->CreateWidgetWindow(0,vPos,vSize,_W("ModelView Toolbar") );
 		
 		///////////////////////////
-		//Frame
-		cWidgetFrame *pRootFrame = pSet->CreateWidgetFrame(cVector3f(5, 30, 0.1f), cVector2f(vSize.x-10, vSize.y-40), true, mpOptionWindow,false,true);
+		//Window
+		cVector2f vWinSize = cVector2f(350, 700);
+		vWinSize.x *= gfUIScale;
+		vWinSize.y *= gfUIScale;
+		
+		cVector3f vWindowPos = cVector3f(pSet->GetVirtualSize().x - (vWinSize.x + gfUIPadding), gfUIPadding, 0);
+		mpOptionWindow = pSet->CreateWidgetWindow(0, vWindowPos, vWinSize,_W("Model Viewer Toolbar") );
+		
+		const float fStartY = 35 * gfUIScale;
 
-		vSize = cVector2f(vSize.x-50, 18);
-		vPos = cVector3f(5, 5, 0.1f);
+		///////////////////////////
+		//Frame
+		cVector3f vFramePos = cVector3f(gfUIPadding, fStartY, 0.1f);
+		cVector2f vFrameSize = vWinSize;
+		vFrameSize.y -= fStartY + gfUIPadding;
+		vFrameSize.x -= gfUIPadding * 2;
+
+		cWidgetFrame *pRootFrame = pSet->CreateWidgetFrame(vFramePos, vFrameSize, true, mpOptionWindow,false,true);
+
+		///////////////////////////
+		// Groups
+		cVector2f vGroupsSize;
+		vGroupsSize.x = vFrameSize.x - ((gfUIPadding * 2) + pSet->GetSkin()->GetAttribute(eGuiSkinAttribute_FrameSliderWidth).x);
+		vGroupsSize.y = -1;
+
+		cVector3f vPos = (0, 0, 0.1f);
+		float fInputWidth;
+		cVector2f vButtonSize;
+		const float fFontY = pSet->GetSkin()->GetFont(eGuiSkinFont_Default)->mvSize.y;
 
 		///////////////////////////
 		// Loading
 		{
-			//Group
-			vGroupPos = cVector3f(5,10,0.1f);
-			pGroup = pSet->CreateWidgetGroup(vPos,100,_W("Loading"),pRootFrame);
+			///////////////////
+			// Group
+			vPos.x = gfUIPadding;
+			vPos.y = gfUIPadding;
 
+			pGroup = pSet->CreateWidgetGroup(vPos, vGroupsSize,_W("Loading"),pRootFrame);
+
+			///////////////////
+			// Input
+			
+			fInputWidth = pGroup->GetSize().x - (gfUIPadding * 2);
+			vButtonSize = cVector2f(fInputWidth, fFontY * 1.25f);
+			
 			//Load File
-			pButton = pSet->CreateWidgetButton(vGroupPos,vSize,_W("Load Model"),pGroup);
+			pButton = pSet->CreateWidgetButton(vPos, vButtonSize,_W("Load Model"),pGroup);
 			pButton->AddCallback(eGuiMessage_ButtonPressed,this, kGuiCallback(PressLoadModel));
-			vGroupPos.y += 22;
+			vPos.y += pButton->GetSize().y + gfUIPadding;
 
 			//Reload File
-			pButton = pSet->CreateWidgetButton(vGroupPos,vSize,_W("Reload"),pGroup);
+			pButton = pSet->CreateWidgetButton(vPos, vButtonSize,_W("Reload"),pGroup);
 			pButton->AddCallback(eGuiMessage_ButtonPressed,this, kGuiCallback(PressReload));
-			vGroupPos.y += 22;
+			vPos.y += pButton->GetSize().y + gfUIPadding;
 
 			//Group end
-			vGroupSize.y = vGroupPos.y + 5;
-			pGroup->SetSize(vGroupSize);
-			vPos.y += vGroupSize.y + 15;
+			vGroupsSize.y = vPos.y;
+			pGroup->SetSize(vGroupsSize);
 		}
+
+		vPos.y = pGroup->GetLocalPosition().y + pGroup->GetSize().y + gfUIPadding;
 
 		///////////////////////////
 		// Environment
 		{
-			//Group
-			vGroupPos = cVector3f(5,10,0.1f);
-			pGroup = pSet->CreateWidgetGroup(vPos,100,_W("Environment"),pRootFrame);
+			///////////////////
+			// Group
+			
+			pGroup = pSet->CreateWidgetGroup(vPos, vGroupsSize,_W("Environment"),pRootFrame);
+
+			///////////////////
+			// Input
+			vPos.y = gfUIPadding;
 
 			//Grid and Axes
-			cVector2f vCheckSize = vSize; vCheckSize.x /= 2;
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos,vCheckSize,_W("Draw grid"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos,-1,_W("Draw Grid"),pGroup);
 			pCheckBox->SetChecked(gbDrawGrid);
 			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeDrawGrid));
+			vPos.y += pCheckBox->GetSize().y + gfUIPadding;
 			
-			cVector3f vAddPos(vCheckSize.x, 0,0);
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos + vAddPos,vCheckSize,_W("Draw axes"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos,-1,_W("Draw Axes"),pGroup);
 			pCheckBox->SetChecked(gbDrawAxes);
 			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeDrawAxes));
+			vPos.y += pCheckBox->GetSize().y + gfUIPadding;
 
-			vGroupPos.y += 22;
-
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos,vCheckSize,_W("Draw floor"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos,-1,_W("Draw Floor"),pGroup);
 			pCheckBox->SetChecked(gpFloor->IsVisible());
 			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeDrawFloor));
-			
-			vGroupPos.y += 22;
+			vPos.y += pCheckBox->GetSize().y + gfUIPadding;
 
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos,vCheckSize,_W("Show bad vertices"),pGroup);
+
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos,-1,_W("Show Bad Vertices"),pGroup);
 			pCheckBox->SetChecked(gbShowInvalidVertices);
 			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeShowInvalidVertices));
+			pCheckBox->SetToolTip(_W("Yellow: too many binds + bad normal\nCyan: no binds + bad normal\nRed: too many binds\nBlue: no binds\nGreen: bad normal only"));
 
-			vGroupPos.y += 22;
+			vPos.y += pCheckBox->GetSize().y + gfUIPadding;
 
 			//Background color
-			cVector2f vASize = vSize;
-			vASize.x = vASize.x*0.5f;
-			pLabel = pSet->CreateWidgetLabel(vGroupPos,vASize,_W("Background:"),pGroup);
-			pComboBox = pSet->CreateWidgetComboBox(vGroupPos+cVector3f(vASize.x,0,0),vASize,_W(""),pGroup);
+			pLabel = pSet->CreateWidgetLabel(vPos,cVector2f(fInputWidth, fFontY),_W("Background:"),pGroup);
+			vPos.y += pLabel->GetSize().y;
+
+			pComboBox = pSet->CreateWidgetComboBox(vPos,fInputWidth,_W(""),pGroup);
 			pComboBox->AddItem(_W("Black"));
 			pComboBox->AddItem(_W("Grey"));
 			pComboBox->AddItem(_W("White"));
 			pComboBox->SetSelectedItem(0);
 			pComboBox->AddCallback(eGuiMessage_SelectionChange,this, kGuiCallback(ChangeBackgroundColor));
-			vGroupPos.y += 22;
+			vPos.y += pComboBox->GetSize().y + gfUIPadding;
 			
 			//Group end
-			vGroupSize.y = vGroupPos.y + 5;
-			pGroup->SetSize(vGroupSize);
-			vPos.y += vGroupSize.y + 15;
+			vGroupsSize.y = vPos.y;
+			pGroup->SetSize(vGroupsSize);
 		}
+
+		vPos.y = pGroup->GetLocalPosition().y + pGroup->GetSize().y + gfUIPadding;
 
 		///////////////////////////
 		// Model
 		{
 			//Group
-			vGroupPos = cVector3f(5,10,0.1f);
-			pGroup = pSet->CreateWidgetGroup(vPos,100,_W("Model"),pRootFrame);
+			pGroup = pSet->CreateWidgetGroup(vPos,vGroupsSize,_W("Model"),pRootFrame);
+
+			vPos.y = gfUIPadding;
 
 			//Rotate and show AABB
-			cVector2f vCheckSize = vSize; vCheckSize.x /= 2;
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos,vCheckSize,_W("Rotate"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos,-1,_W("Rotate"),pGroup);
 			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeRotateModel));
 			mpCBRotateModel = pCheckBox;
+			vPos.y += pCheckBox->GetSize().y + gfUIPadding;
 
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos+cVector3f(vCheckSize.x,0,0) ,vCheckSize,_W("Show AABB"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos,-1,_W("Show AABB"),pGroup);
 			pCheckBox->SetChecked(gbDrawBoundingBox);
 			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeShowAABB));
-
-
-			//cVector3f vAddPos(vCheckSize.x, 0,0);
-			//pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos + vAddPos,vCheckSize,_W("Draw axes"),pGroup);
-			//pCheckBox->SetChecked(gbDrawAxes);
-			//pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeDrawAxes));
-
-			vGroupPos.y += 22;
+			vPos.y += pCheckBox->GetSize().y + gfUIPadding;
 
 			//Material Textures
-			tWString sTextureName[] = {
+			tWString sTextureName[] =
+			{
 				_W("Diffuse"),
 				_W("NMap"),
 				_W("Specular"),
@@ -1422,214 +1576,214 @@ public:
 				_W("Height"),
 				_W("Illumination"),
 				_W("CubeMap"),
-				_W("Refraction"),
 				_W("DissolveAlpha"),
-				_W("")
+				_W("CubeMapAlpha"),
+				_W("Special")
 			};
-			pLabel = pSet->CreateWidgetLabel(vGroupPos,vSize,_W("Material Textures:"),pGroup);
-			vGroupPos.y += 20;
-			cVector2f vMatSize = cVector2f(vSize.x/2 - 2, vSize.y);
-			int lAddCount =0;
+
+			pLabel = pSet->CreateWidgetLabel(vPos, cVector2f(fInputWidth, fFontY), _W("Material Textures:"), pGroup);
+			vPos.y += pLabel->GetSize().y + (gfUIPadding * 0.5f);
+
 			for(int i=0; i<eMaterialTexture_LastEnum; ++i)
 			{
-				float fAdd = lAddCount % 2==1 ? vMatSize.x+4 : 0;
-				pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos+cVector3f(fAdd+5,0,0),vMatSize,sTextureName[i],pGroup);
+				eMaterialTexture tex = (eMaterialTexture)i;
+
+				if (tex == eMaterialTexture_Special) continue;
+
+				pCheckBox = pSet->CreateWidgetCheckBox(vPos,-1,sTextureName[i],pGroup);
 				pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeMaterialTexture));
 				pCheckBox->SetUserValue(i);
 				pCheckBox->SetEnabled(false);
 				mpCBMaterialTexture[i] = pCheckBox;
-				if(lAddCount % 2==1 || i==eMaterialTexture_LastEnum-1)vGroupPos.y += 20;
-				lAddCount++;
+
+				vPos.y += pCheckBox->GetSize().y + (gfUIPadding * 0.5f);
+				
+				if (tex == eMaterialTexture_Height)
+				{
+					vPos.x = pGroup->GetSize().x / 2;
+					vPos.y = pLabel->GetLocalPosition().y + pLabel->GetSize().y;
+				}
 			}
-			vGroupPos.y += 2;
+			vPos.x = gfUIPadding;
+			vPos.y = vPos.y = pLabel->GetLocalPosition().y + pLabel->GetSize().y + (gfUIPadding * 0.5f) + ((pCheckBox->GetSize().y + (gfUIPadding * 0.5f)) * 5) + gfUIPadding;
 
 			//Group end
-			vGroupSize.y = vGroupPos.y + 5;
-			pGroup->SetSize(vGroupSize);
-			vPos.y += vGroupSize.y + 15;
-
+			vGroupsSize.y = vPos.y;
+			pGroup->SetSize(vGroupsSize);
 			SetupMaterialTextureCheckBoxes();
 		}
+
+		vPos.y = pGroup->GetLocalPosition().y + pGroup->GetSize().y + gfUIPadding;
 
 		//////////////////////////
 		//Animation
 		{
 			//Group
-			vGroupPos = cVector3f(5,10,0.1f);
-			pGroup = pSet->CreateWidgetGroup(vPos,100,_W("Animation"),pRootFrame);
+			pGroup = pSet->CreateWidgetGroup(vPos, vGroupsSize, _W("Animation"), pRootFrame);
+
+			vPos.y = gfUIPadding;
 
 			//Skeleton and add animation
-			cVector2f vCheckSize = vSize; vCheckSize.x /= 2;
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos+cVector3f(vCheckSize.x*0, 0,0), vCheckSize,_W("Show Skeleton"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos, -1,_W("Show Skeleton"),pGroup);
 			pCheckBox->SetChecked(gbDrawSkeleton);
 			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeDrawSkeleton));
+			vPos.y += pCheckBox->GetSize().y + gfUIPadding;
 
-			pButton = pSet->CreateWidgetButton(vGroupPos+cVector3f(vCheckSize.x, 0,0), vCheckSize,_W("Add anim"),pGroup);
+			pButton = pSet->CreateWidgetButton(vPos, vButtonSize,_W("Add Anim."),pGroup);
 			pButton->AddCallback(eGuiMessage_ButtonPressed,this, kGuiCallback(PressAddAnimation));
-
-			vGroupPos.y += 22;
+			mpAddAnimButton = pButton;
+			vPos.y += pButton->GetSize().y + gfUIPadding;
 
 			//Current animation label
-			pLabel = pSet->CreateWidgetLabel(vGroupPos,vSize,_W("Current Animation:"),pGroup);
-			vGroupPos.y += 18;
+			pLabel = pSet->CreateWidgetLabel(vPos,cVector2f(fInputWidth, fFontY),_W("Current Anim.:"),pGroup);
+			vPos.y += pLabel->GetSize().y;
 
 			//Current animation combo box
-			pComboBox = pSet->CreateWidgetComboBox(vGroupPos,vSize,_W(""),pGroup);
+			pComboBox = pSet->CreateWidgetComboBox(vPos,fInputWidth,_W(""),pGroup);
 			pComboBox->AddCallback(eGuiMessage_SelectionChange,this, kGuiCallback(ChangeAnimation));
 			pComboBox->SetSelectedItem(-1);
 			mpCBAnimations = pComboBox;
-
-			vGroupPos.y += 26;
+			vPos.y += pComboBox->GetSize().y + (gfUIPadding *0.25f);
 
 			//Stop, pause and play
-			cVector2f vButtonSize = vSize; vButtonSize.x /= 3;
-			pButton = pSet->CreateWidgetButton(vGroupPos+cVector3f(vButtonSize.x*0, 0,0), vButtonSize,_W("Stop"),pGroup);
+			pButton = pSet->CreateWidgetButton(vPos, vButtonSize,_W("Stop"),pGroup);
 			pButton->AddCallback(eGuiMessage_ButtonPressed,this, kGuiCallback(PressStopButton));
+			vPos.y += pButton->GetSize().y + (gfUIPadding * 0.25f);
 
-			pButton = pSet->CreateWidgetButton(vGroupPos+cVector3f(vButtonSize.x*1, 0,0), vButtonSize,_W("Pause"),pGroup);
-			pButton->AddCallback(eGuiMessage_ButtonPressed,this, kGuiCallback(PressPauseButton));
+			pButton = pSet->CreateWidgetButton(vPos, vButtonSize, _W("Pause"), pGroup);
+			pButton->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(PressPauseButton));
+			vPos.y += pButton->GetSize().y + (gfUIPadding * 0.25f);
 
-			pButton = pSet->CreateWidgetButton(vGroupPos+cVector3f(vButtonSize.x*2, 0,0), vButtonSize,_W("Play"),pGroup);
-			pButton->AddCallback(eGuiMessage_ButtonPressed,this, kGuiCallback(PressPlayButton));
-
-			vGroupPos.y += 22;
-
+			pButton = pSet->CreateWidgetButton(vPos, vButtonSize, _W("Play"), pGroup);
+			pButton->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(PressPlayButton));
+			vPos.y += pButton->GetSize().y + gfUIPadding;
 
 			//Group end
-			vGroupSize.y = vGroupPos.y + 5;
-			pGroup->SetSize(vGroupSize);
-			vPos.y += vGroupSize.y + 15;
-
+			vGroupsSize.y = vPos.y;
+			pGroup->SetSize(vGroupsSize);
 			SetupAnimationComboBox();
 		}
+
+		vPos.y = pGroup->GetLocalPosition().y + pGroup->GetSize().y + gfUIPadding;
 
 		//////////////////////////
 		//Physics
 		{
 			//Group
-			vGroupPos = cVector3f(5,10,0.1f);
-			pGroup = pSet->CreateWidgetGroup(vPos,100,_W("Physics"),pRootFrame);
+			pGroup = pSet->CreateWidgetGroup(vPos, vGroupsSize, _W("Physics"), pRootFrame);
+			vPos.y = gfUIPadding;
 
 			//Active and Debug
-			cVector2f vCheckSize = vSize; vCheckSize.x /= 2;
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos,vCheckSize,_W("Active"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos,-1,_W("Active"),pGroup);
 			pCheckBox->SetChecked(gbPhysicsActive);
 			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangePhysicsActive));
 			mpCBPhysicsActive = pCheckBox;
+			vPos.y += pCheckBox->GetSize().y + gfUIPadding;
 
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos+cVector3f(vCheckSize.x, 0,0), vCheckSize,_W("Draw Debug"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos, -1,_W("Draw Debug"),pGroup);
 			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeDrawDebug));
-			vGroupPos.y += 22;
+			vPos.y += pCheckBox->GetSize().y + (gfUIPadding*0.5f);
 
 			//Accuracy
-			cVector2f vASize = vSize;
-			vASize.x = vASize.x*0.5f;
-			pLabel = pSet->CreateWidgetLabel(vGroupPos,vASize,_W("Accuracy:"),pGroup);
-			pComboBox = pSet->CreateWidgetComboBox(vGroupPos+cVector3f(vASize.x,0,0),vASize,_W(""),pGroup);
+			pLabel = pSet->CreateWidgetLabel(vPos, cVector2f(fInputWidth, fFontY), _W("Accuracy:"), pGroup);
+			vPos.y += pLabel->GetSize().y;
+
+			pComboBox = pSet->CreateWidgetComboBox(vPos, fInputWidth, _W(""), pGroup);
 			pComboBox->AddItem(_W("Low"));
 			pComboBox->AddItem(_W("Medium"));
 			pComboBox->AddItem(_W("High"));
 			pComboBox->SetSelectedItem(mpPhysicsWorld->GetAccuracyLevel());
 			pComboBox->AddCallback(eGuiMessage_SelectionChange,this, kGuiCallback(ChangeAccuracy));
-			vGroupPos.y += 22;
+			vPos.y += pComboBox->GetSize().y + gfUIPadding;
 
 			//Group end
-			vGroupSize.y = vGroupPos.y + 5;
-			pGroup->SetSize(vGroupSize);
-			vPos.y += vGroupSize.y + 15;
+			vGroupsSize.y = vPos.y;
+			pGroup->SetSize(vGroupsSize);
 		}
 
+		vPos.y = pGroup->GetLocalPosition().y + pGroup->GetSize().y + gfUIPadding;
 
 		///////////////////////////
 		// Lights
 		{
 			//Group
-			vGroupPos = cVector3f(5,10,0.1f);
-			pGroup = pSet->CreateWidgetGroup(vPos,100,_W("Lights"),pRootFrame);
+			pGroup = pSet->CreateWidgetGroup(vPos,vGroupsSize,_W("Lights"),pRootFrame);
+
+			vPos.y = gfUIPadding;
 
 			//Ambient
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos,vSize,_W("Ambient lighting"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos,-1,_W("Ambient lighting"),pGroup);
 			pCheckBox->SetChecked(gbAmbientLight);
 			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeAmbientLight));
-			vGroupPos.y += 20;
-
-			//SSAO
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos,vSize,_W("SSAO"),pGroup);
-			pCheckBox->SetChecked(pSettings->mbSSAOActive);
-			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeSSAOActive));
-			vGroupPos.y += 22;
-
-			//Bloom
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos,vSize,_W("Bloom"),pGroup);
-			pCheckBox->SetChecked(gpPostEffectComp->GetPostEffect(0)->IsActive());
-			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeBloomActive));
-			vGroupPos.y += 22;
+			vPos.y += pCheckBox->GetSize().y + (gfUIPadding*0.25f);
 
 			//Ambient Color
-			cVector3f vAmbSlidePos = vGroupPos; vAmbSlidePos.x += 55;
-			cVector2f vAmbSlideSize = vSize; vAmbSlideSize.x -= 55;
+			pLabel = pSet->CreateWidgetLabel(vPos, cVector2f(fInputWidth, fFontY), _W("Intensity:"), pGroup);
+			vPos.y += pLabel->GetSize().y;
 
-			pSlider = pSet->CreateWidgetSlider(eWidgetSliderOrientation_Horizontal,vAmbSlidePos,vAmbSlideSize,255,pGroup);
-			pSlider->AddCallback(eGuiMessage_SliderMove,this, kGuiCallback(ChangeAmbientColor));
-			pSlider->SetValue( (int)(gpLightBox->GetDiffuseColor().r * 255.0 + 0.5f));
-			pLabel = pSet->CreateWidgetLabel(vGroupPos, vSize, _W("Intensity:"), pGroup);
-			vGroupPos.y += 22;
-			
-			vGroupPos.y += 5;
+			pSlider = pSet->CreateWidgetSlider(eWidgetSliderOrientation_Horizontal, vPos, cVector2f(fInputWidth, pComboBox->GetSize().y), 2550, pGroup);
+			pSlider->AddCallback(eGuiMessage_SliderMove, this, kGuiCallback(ChangeAmbientColor));
+			pSlider->SetValue((int)(gpLightBox->GetDiffuseColor().r * 255.0 + 0.5f));
+			pSlider->SetBarValueSize(pSlider->GetMaxValue() / 4);
+			vPos.y += pSlider->GetSize().y + gfUIPadding;
+
+			//SSAO
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos,-1,_W("SSAO"),pGroup);
+			pCheckBox->SetChecked(pSettings->mbSSAOActive);
+			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeSSAOActive));
+			vPos.y += pCheckBox->GetSize().y + gfUIPadding;
+
+			//Bloom
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos, -1, _W("Bloom"), pGroup);
+			pCheckBox->SetChecked(gpBloom->IsActive());
+			pCheckBox->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(ChangeBloomActive));
+			vPos.y += pCheckBox->GetSize().y + gfUIPadding;
 
 			//Light Active
-			cVector2f vASize = vSize;
-			vASize.x = vASize.x*0.5f;
-			pLabel = pSet->CreateWidgetLabel(vGroupPos,vASize,_W("Light:"),pGroup);
-			pComboBox = pSet->CreateWidgetComboBox(vGroupPos+cVector3f(vASize.x,0,0),vASize,_W(""),pGroup);
+			pLabel = pSet->CreateWidgetLabel(vPos, cVector2f(fInputWidth, fFontY),_W("Light:"),pGroup);
+			vPos.y += pLabel->GetSize().y;
+			
+			pComboBox = pSet->CreateWidgetComboBox(vPos,fInputWidth,_W(""),pGroup);
 			pComboBox->AddItem(_W("Key"));
 			pComboBox->AddItem(_W("Fill"));
 			pComboBox->AddItem(_W("Back"));
 			pComboBox->AddCallback(eGuiMessage_SelectionChange,this, kGuiCallback(ChangeCurrentLight));
-			vGroupPos.y += 22;
+			vPos.y += pComboBox->GetSize().y + (gfUIPadding*0.25f);
 
 			//Visible
-			cVector2f vCheckSize = vSize; vCheckSize.x /= 2;
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos,vCheckSize,_W("Visible"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos,-1,_W("Visible"),pGroup);
 			pCheckBox->SetChecked(gbDrawGrid);
 			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeLightVisible));
 			mpCBLightVisible = pCheckBox;
-			
+			vPos.y += pCheckBox->GetSize().y + (gfUIPadding * 0.25f);
+
 			//Shadows
-			cVector3f vAddPos(vCheckSize.x, 0,0);
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos + vAddPos,vCheckSize,_W("Shadows"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos,-1,_W("Shadows"),pGroup);
 			pCheckBox->SetChecked(gbDrawAxes);
 			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeLightShadow));
 			mpCBLightCastShadows = pCheckBox;
-
-			vGroupPos.y += 22;
+			vPos.y += pCheckBox->GetSize().y + (gfUIPadding * 0.25f);
 
 			//Color sliders
-			cVector2f vSlideSize = vSize;
-			vSlideSize.x -= 40;
-			tWString sColorNames[] = {_W("Red:"),_W("Green:"),_W("Blue:"),_W("Spec:")};
-			for(int i=0; i<4; ++i)
+			tWString sColorNames[] = { _W("Red:"),_W("Green:"),_W("Blue:"),_W("Specular:") };
+			for (int i = 0; i < 4; ++i)
 			{
-				cVector3f vSlidePos = vGroupPos;
-				vSlidePos.x += 40;
-				pSlider = pSet->CreateWidgetSlider(eWidgetSliderOrientation_Horizontal,vSlidePos,vSlideSize,255,pGroup);
-				pSlider->AddCallback(eGuiMessage_SliderMove,this, kGuiCallback(ChangeLightColor));
+				pLabel = pSet->CreateWidgetLabel(vPos, cVector2f(fInputWidth, fFontY), sColorNames[i], pGroup);
+				vPos.y += pLabel->GetSize().y;
+
+				pSlider = pSet->CreateWidgetSlider(eWidgetSliderOrientation_Horizontal, vPos, cVector2f(fInputWidth, pComboBox->GetSize().y), 2550, pGroup);
+				pSlider->AddCallback(eGuiMessage_SliderMove, this, kGuiCallback(ChangeLightColor));
 				pSlider->SetUserValue(i);
+				pSlider->SetBarValueSize(pSlider->GetMaxValue() / 4);
 				mpColorSlider[i] = pSlider;
-
-				pLabel = pSet->CreateWidgetLabel(vGroupPos, vASize, sColorNames[i], pGroup);
-
-				vGroupPos.y += vSlideSize.y+2;
+				vPos.y += pSlider->GetSize().y + (gfUIPadding * 0.25f);
 			}
-
+			vPos.y += gfUIPadding;
 			pComboBox->SetSelectedItem(0);
 			
-			
-					
 			//Group end
-			vGroupSize.y = vGroupPos.y + 5;
-			pGroup->SetSize(vGroupSize);
-			vPos.y += vGroupSize.y + 15;
+			vGroupsSize.y = vPos.y;
+			pGroup->SetSize(vGroupsSize);
 		}
 				
 		
@@ -1644,9 +1798,9 @@ public:
 		cGuiSet *pSet = gpSimpleCamera->GetSet();
 		cGuiPopUpFilePicker* pPicker = pSet->CreatePopUpLoadFilePicker(mvPickedFiles,false,msCurrentFilePath,false, this, kGuiCallback(LoadModelFromFilePicker));
 		int lCat = pPicker->AddCategory(_W("Models"),_W("*.dae"));
-		pPicker->AddFilter(lCat,_W("*.ent"));
-		//pPicker->AddFilter(lCat,_W("*.fbx"));
-
+		pPicker->AddFilter(lCat, _W("*.gltf"));
+		pPicker->AddFilter(lCat, _W("*.glb"));
+		pPicker->AddFilter(lCat, _W("*.ent"));
 		return true;
 	}
 	kGuiCallbackFuncEnd(cSimpleUpdate,PressLoadModel)  
@@ -1752,7 +1906,7 @@ public:
 		
 	bool ChangeBloomActive(iWidget* apWidget,const cGuiMessageData& aData)
 	{
-		gpPostEffectComp->GetPostEffect(0)->SetActive(aData.mlVal == 1);
+		gpBloom->SetActive(aData.mlVal == 1);
 
 		return true;
 	}
@@ -2028,7 +2182,9 @@ public:
 
 	void OnDraw(float afFrameTime)
 	{
-		float fY = 30;
+		float fY = 30 * gfUIScale;
+		const float fFontSizeY = 14 * gfUIScale;
+		const float fNewLine = fFontSizeY + (gfUIPadding * 0.25f);
 
 		//return;
 		if(gpSimpleCamera->GetFont())
@@ -2038,9 +2194,9 @@ public:
 
 
 			int lTexMem = gpEngine->GetResources()->GetTextureManager()->GetMemoryUsage()/1024;
-			pSet->DrawFont(pFont,cVector3f(5,fY,0),14,cColor(1,1),	_W("Texture memory usage: %d kb / %.1f Mb"),
+			pSet->DrawFont(pFont,cVector3f(gfUIPadding,fY,0), fFontSizeY,cColor(1,1),	_W("Texture memory usage: %d kb / %.1f Mb"),
 							lTexMem, ((float)lTexMem) / 1024.0);
-			fY += 16;
+			fY += fNewLine;
 			
 			//pSet->DrawFont(pFont,cVector3f(5,50,0),14,cColor(1,1),
 			//	_W("Angle: %f"),gvJoints[0]->GetAngle());
@@ -2069,8 +2225,8 @@ public:
 				}
 
 				//Draw number of sounds
-				gpSimpleCamera->GetSet()->DrawFont(gpSimpleCamera->GetFont(), cVector3f(5,fY,0),14,cColor(1,1),_W("Num of sounds: %d"),vSoundNames.size());
-				fY+=16.0f;
+				gpSimpleCamera->GetSet()->DrawFont(pFont, cVector3f(gfUIPadding,fY,0), fFontSizeY,cColor(1,1),_W("Num of sounds: %d"),vSoundNames.size());
+				fY+= fNewLine;
 
 				//Iterate sound entries and names
 				int lRow=0, lCol=0;
@@ -2079,10 +2235,10 @@ public:
 					cSoundEntry *pEntry = vEntries[i];
 					if(pEntry == NULL){
 						lRow = 4;
-						lCol =0;
+						lCol = 0;
 						continue;
 					}
-					gpSimpleCamera->GetSet()->DrawFont(gpSimpleCamera->GetFont(),cVector3f(10 + (float)lCol*250,fY+(float)lRow*13,0),12,cColor(1,1),
+					gpSimpleCamera->GetSet()->DrawFont(pFont,cVector3f(gfUIPadding + (float)lCol*(250*gfUIScale),fY+(float)lRow * fNewLine,0), fFontSizeY*0.75f,cColor(1,1),
 						_W("%ls(%.2f)(%d) (%.2f/%.2f)"),
 						cString::To16Char(vSoundNames[i]).c_str(),
 						pEntry->GetChannel()->GetVolume(),
@@ -2098,7 +2254,7 @@ public:
 						lRow++;
 					}
 				}
-				if(vSoundNames.empty()==false) fY+=13.0f * lRow;	
+				if(vSoundNames.empty()==false) fY += fNewLine * lRow;
 			}
 			
 			//////////////////////////////
@@ -2108,7 +2264,7 @@ public:
 				if(gpEntity->GetAnimationStateNum() >0)
 				{
 					cAnimationState *pAnimState = gpEntity->GetAnimationState(glCurrentAnimaiton);
-					pSet->DrawFont(pFont,cVector3f(5,56,0),14,cColor(1,1),
+					pSet->DrawFont(pFont,cVector3f(gfUIPadding,fY+fNewLine,0), fFontSizeY,cColor(1,1),
 										_W("Animationstate: %d, time: %.2f / %.2f"),
 										glCurrentAnimaiton, pAnimState->GetTimePosition(), pAnimState->GetLength());
 
@@ -2292,14 +2448,16 @@ int hplMain(const tString &asCommandline)
 
 	//iResourceBase::SetLogCreateAndDelete(true);
 	//iGpuProgram::SetLogDebugInformation(true); 
-	cRendererDeferred::SetGBufferType(eDeferredGBuffer_32Bit);
-	cRendererDeferred::SetNumOfGBufferTextures(3);
-	cRendererDeferred::SetSSAOLoaded(true);
-	cRendererDeferred::SetEdgeSmoothLoaded(true);
-	cRendererDeferred::SetShadowMapQuality(eShadowMapQuality_Medium);
-	//cRendererDeferred::SetParallaxQuality(eParallaxQuality_Low);
 
-	//iLowLevelGraphics::SetForceShaderModel3And4Off(true);
+	iRenderer::SetParallaxQuality(eParallaxQuality_High);
+	iRenderer::SetParallaxEnabled(true);
+
+	cRendererDeferred::SetGBufferType(eDeferredGBuffer_64Bit);
+	cRendererDeferred::SetNumOfGBufferTextures(kMaxDrawColorBuffers);
+
+	cRendererDeferred::SetSSAOLoaded(true);
+	cRendererDeferred::SetShadowMapQuality(eShadowMapQuality_High);
+	
 	tWString sPersonalDir = cString::ReplaceCharToW(cPlatform::GetSystemSpecialPath(eSystemPath_Personal), _W("\\"), _W("/"));
 #ifdef USERDIR_RESOURCES
 	tWString sUserResourceDir = sPersonalDir + PERSONAL_RELATIVEROOT PERSONAL_RELATIVEGAME_PARENT PERSONAL_RESOURCES;
@@ -2310,23 +2468,32 @@ int hplMain(const tString &asCommandline)
 #ifdef USERDIR_RESOURCES
 	SetupBaseDirs(vDirs, _W("HPL2"), _W(""), true);
 #else
-	SetupBaseDirs(vDirs, _W("HPL2"));
+	SetupBaseDirs(vDirs, _W("frictionalgames/HPL2.0"));
 #endif
 	CreateBaseDirs(vDirs, sPersonalDir);
 
-	SetLogFile(sPersonalDir + PERSONAL_RELATIVEROOT _W("HPL2/modelview.log"));
+	SetLogFile(sPersonalDir + PERSONAL_RELATIVEROOT _W("frictionalgames/HPL2.0/ModelView.log"));
 
+	gpConfig = hplNew(cConfigFile, (sPersonalDir + PERSONAL_RELATIVEROOT _W("frictionalgames/HPL2.0/ModelView.cfg")));
+	gpConfig->Load();
+	
+	gsSkinFile_Name = gpConfig->GetString("Personalization", "Skin", "gui_default_2.0.skin");
+	gfUIScale = gpConfig->GetFloat("Screen", "UIScale", 100.0f);
+	gfUIScale = cMath::Clamp(gfUIScale, 50.0f, 200.0f);
+	gfUIScale *= 0.01f;
+	gfUIPadding = 10.0f * gfUIScale;
+	
 	//Init the game engine
 	cEngineInitVars vars;
-	vars.mGraphics.mvScreenSize.x = 1024;
-	vars.mGraphics.mvScreenSize.y = 768;
-	vars.mGraphics.mbFullscreen = false;
-	vars.mGraphics.msWindowCaption = "ModelView - Initalizing...";
+	vars.mGraphics.mvScreenSize.x = gpConfig->GetInt("Screen", "Width", 1024);
+	vars.mGraphics.mvScreenSize.y = gpConfig->GetInt("Screen", "Height", 768);
+	vars.mGraphics.mDisplayMode   = (gpConfig->GetBool("Screen", "Fullscreen", false)) ? eDisplayMode_Fullscreen : eDisplayMode_Windowed;
+	vars.mGraphics.msWindowCaption = "HPL2.0 Model Viewer - Initalizing...";
 	//vars.mGraphics.mvWindowPosition = cVector2l(0,0);
 	gpEngine = CreateHPLEngine(eHplAPI_OpenGL, eHplSetup_All, &vars);
-	gpEngine->SetLimitFPS(false);
 	gpEngine->GetGraphics()->GetLowLevel()->SetVsyncActive(false);
 	gpEngine->SetWaitIfAppOutOfFocus(true);
+	
 	
 
 	if(asCommandline != "")
@@ -2354,8 +2521,13 @@ int hplMain(const tString &asCommandline)
 	cSimpleUpdate Update;
 	gpEngine->GetUpdater()->AddUpdate("Default", &Update);
 	
-	gpSimpleCamera = hplNew(cSimpleCamera, (Update.GetName(),gpEngine, Update.mpWorld, 10, cVector3f(0,0,9), true) );
-	
+	cGuiSkin* pSkin = gpEngine->GetGui()->CreateSkin(gsSkinFile_Name, gfUIScale);
+	gpSimpleCamera = hplNew(cSimpleCamera, (Update.GetName(),gpEngine, Update.mpWorld, 0.001f, cVector3f(0,0,9), true, pSkin) );
+
+	gfGridSize = gpConfig->GetFloat("Personalization", "GridSize", 8.0f);
+	gfGridThickness = gpConfig->GetFloat("Personalization", "GridThickness", 1.0f);
+	gGridColor = gpConfig->GetColor("Personalization", "GridColor", cColor(0.6f, 0.3f));
+
 	gpEngine->GetUpdater()->AddUpdate("Default", gpSimpleCamera);
 
 	Update.SetupView();
@@ -2368,6 +2540,11 @@ int hplMain(const tString &asCommandline)
 
 	//Delete the engine
 	DestroyHPLEngine(gpEngine);
+
+	gpConfig->SetString("Personalization", "Skin", gsSkinFile_Name);
+
+	gpConfig->Save();
+	hplDelete(gpConfig);
 
 	cMemoryManager::LogResults();
 

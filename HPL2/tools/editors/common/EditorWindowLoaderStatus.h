@@ -42,11 +42,11 @@ public:
 	void SetStatusString(const tWString& asStatus);
 
 	void Draw();
+	void Hide();
 
 protected:
 	void OnInitLayout();
 
-	cWidgetLabel* mpLabelStatusHeader;
 	cWidgetLabel* mpLabelCurrentStatus;
 
 	tWString msCaption;

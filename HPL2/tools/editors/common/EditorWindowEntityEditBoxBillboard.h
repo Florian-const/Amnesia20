@@ -66,6 +66,7 @@ protected:
 	cEntityWrapperBillboard* mpEntity;
 
 	cEditorInputEnum* mpInpType;
+	cEditorInputBool* mpInpKeepRot;
 	cEditorInputNumber* mpInpOffset;
 	cEditorInputVec2* mpInpSize;
 	cEditorInputColorFrame* mpInpColor;

@@ -80,6 +80,7 @@ namespace hpl {
 
 		mbIsVisible = true;
 		mfIlluminationAmount = 1.0f;
+		mfEnvMapStrength = 1.0f;
 		mfCoverageAmount = 1.0f;
 		mlRenderFlags =0;
 
@@ -704,7 +705,17 @@ namespace hpl {
 
 		/////////////////////////////
 		// Create and set up animation state
-		cAnimationState* pAnimState = hplNew( cAnimationState, (apAnimation,asName,mpAnimationManager) );
+		cAnimationManager* pAnimMng = mpAnimationManager;
+		for (int i = 0; i < mpMesh->GetAnimationNum(); ++i)
+		{
+			if (mpMesh->GetAnimation(i) == apAnimation)
+			{
+				pAnimMng = NULL;
+				break;
+			}
+		}
+
+		cAnimationState* pAnimState = hplNew( cAnimationState, (apAnimation, asName, pAnimMng));
 		
 		pAnimState->SetBaseSpeed(afBaseSpeed);
 		
@@ -1272,12 +1283,16 @@ namespace hpl {
 
 	void cMeshEntity::SetStatic(bool abX)
 	{
-		if(abX == mbStatic) return;
+		bool bOldStatic = mbStatic;
+		bool bNewStatic = abX;
+		
+		if (bOldStatic == bNewStatic) return;
 
-		mbStatic = abX;
-		for(int i=0;i<(int)mvSubMeshes.size();i++)
+		if (mpWorld)
 		{
-			mvSubMeshes[i]->SetStatic(abX);
+			mbStatic = bNewStatic;
+			mpWorld->OnMeshEntityStaticChange(this, bOldStatic, bNewStatic);
+			return;
 		}
 	}
 
@@ -1300,6 +1315,18 @@ namespace hpl {
 		for(int i=0;i<(int)mvSubMeshes.size();i++)
 		{
 			mvSubMeshes[i]->SetIlluminationAmount(mfIlluminationAmount);
+		}
+	}
+
+	void cMeshEntity::SetEnvMapStrength(float afX)
+	{
+		if (mfEnvMapStrength == afX) return;
+
+		mfEnvMapStrength = afX;
+
+		for (int i = 0; i < (int)mvSubMeshes.size(); ++i)
+		{
+			mvSubMeshes[i]->SetEnvMapStrength(mfEnvMapStrength);
 		}
 	}
 

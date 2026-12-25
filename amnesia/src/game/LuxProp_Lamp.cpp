@@ -52,25 +52,26 @@ void cLuxPropLoader_Lamp::LoadVariables(iLuxProp *apProp, cXmlElement *apRootEle
 
 	///////////////////////////
 	// General
-	pLamp->mbCanBeLitByPlayer = GetVarBool("CanBeLitByPlayer", true);
-
-	pLamp->mbCanBeGrabbed = GetVarBool("CanBeGrabbed", false);
+	pLamp->mbCanBeLitByPlayer				= GetVarBool("CanBeLitByPlayer", true);
+	pLamp->mbCanBeGrabbed					= GetVarBool("CanBeGrabbed", false);
+	pLamp->mbCastsShadowByOwnLight			= GetVarBool("CastsShadowByOwnLight", true);
+	pLamp->mfLitImpulse						= GetVarFloat("LitImpulse", 0.0f);
 
 	///////////////////////////
 	// Grab specific
-	pLamp->mGrabData.mbGrabUseDepth = GetVarBool("GrabUseDepth", false);
-	pLamp->mGrabData.mfGrabDepth = GetVarFloat("GrabDepth", 1.5f);
-	pLamp->mGrabData.mfGrabDepthInc = GetVarFloat("GrabDepthInc", 0.1f);
-	pLamp->mGrabData.mfGrabMinDepth = GetVarFloat("GrabMinDepth", 1.0f);
-	pLamp->mGrabData.mfGrabMaxDepth = GetVarFloat("GrabMaxDepth", 2.0f);
-	pLamp->mGrabData.mvGrabPositionOffset = GetVarVector3f("GrabPositionOffset", 0.0f);
-	pLamp->mGrabData.mvGrabRotationOffset = cMath::Vector3ToRad(GetVarVector3f("GrabRotationOffset", 0.0f));
-	pLamp->mGrabData.mfGrabThrowImpulse = GetVarFloat("GrabThrowImpulse", 10.0f);
-	pLamp->mGrabData.mbGrabUseOffset = GetVarBool("GrabUseOffset", true);
-	pLamp->mGrabData.mfGrabMassMul = GetVarFloat("GrabMassMul", 0.1f);
-	pLamp->mGrabData.mfForceMul = GetVarFloat("GrabForceMul", 1);
-	pLamp->mGrabData.mfTorqueMul = GetVarFloat("GrabTorqueMul", 1);
-	pLamp->mGrabData.mbUseRotation = GetVarBool("GrabUseRotation", true);
+	pLamp->mGrabData.mbGrabUseDepth			= GetVarBool("GrabUseDepth", false);
+	pLamp->mGrabData.mfGrabDepth			= GetVarFloat("GrabDepth", 1.5f);
+	pLamp->mGrabData.mfGrabDepthInc			= GetVarFloat("GrabDepthInc", 0.1f);
+	pLamp->mGrabData.mfGrabMinDepth			= GetVarFloat("GrabMinDepth", 1.0f);
+	pLamp->mGrabData.mfGrabMaxDepth			= GetVarFloat("GrabMaxDepth", 2.0f);
+	pLamp->mGrabData.mvGrabPositionOffset	= GetVarVector3f("GrabPositionOffset", 0.0f);
+	pLamp->mGrabData.mvGrabRotationOffset	= cMath::Vector3ToRad(GetVarVector3f("GrabRotationOffset", 0.0f));
+	pLamp->mGrabData.mfGrabThrowImpulse		= GetVarFloat("GrabThrowImpulse", 10.0f);
+	pLamp->mGrabData.mbGrabUseOffset		= GetVarBool("GrabUseOffset", true);
+	pLamp->mGrabData.mfGrabMassMul			= GetVarFloat("GrabMassMul", 0.1f);
+	pLamp->mGrabData.mfForceMul				= GetVarFloat("GrabForceMul", 1);
+	pLamp->mGrabData.mfTorqueMul			= GetVarFloat("GrabTorqueMul", 1);
+	pLamp->mGrabData.mbUseRotation			= GetVarBool("GrabUseRotation", true);
 }
 
 //-----------------------------------------------------------------------
@@ -82,12 +83,25 @@ void cLuxPropLoader_Lamp::LoadInstanceVariables(iLuxProp *apProp, cResourceVarsO
 	pLamp->SetLit(apInstanceVars->GetVarBool("Lit",true), false);
 
 	/////////////////////////////////
-	//Connect a light to the lamp
-	pLamp->msConnectionLight = apInstanceVars->GetVarString("ConnectedLight","");
-	pLamp->mfConnectionLightAmount = apInstanceVars->GetVarFloat("ConnectionLightAmount",0);
-	pLamp->mbConnectionLightUseOnColor = apInstanceVars->GetVarBool("ConnectionLightUseOnColor",false);
-	pLamp->mbConnectionLightUseSpec = apInstanceVars->GetVarBool("ConnectionLightUseSpec",false);
+	//Set shadow properties
+	pLamp->msShadowResolution= apInstanceVars->GetVarString("ShadowResolution", "Default");
+	pLamp->msShadowSoftness = apInstanceVars->GetVarString("ShadowSoftness", "Default");
+	pLamp->mbCastsShadows = apInstanceVars->GetVarBool("CastsShadows", false);
+
+	///////////////////////////////// 
+	//Connect lights to the lamp
+	pLamp->msConnectionLights = apInstanceVars->GetVarString("ConnectedLight", "");
+
+	tStringVec vConnectedLightNameVec;
+	cString::GetStringVec(pLamp->msConnectionLights, vConnectedLightNameVec);
+	pLamp->mvConnectionLights = vConnectedLightNameVec;
+
+	pLamp->mfConnectionLightAmount		= apInstanceVars->GetVarFloat("ConnectionLightAmount",		0);
+	pLamp->mbConnectionLightUseOnColor	= apInstanceVars->GetVarBool ("ConnectionLightUseOnColor",	false);
+	pLamp->mbConnectionLightUseSpec		= apInstanceVars->GetVarBool ("ConnectionLightUseSpec",		false);
+	pLamp->mbConnectionLightStartBlack	= apInstanceVars->GetVarBool ("ConnectionLightStartBlack",	false);
 }
+
 //-----------------------------------------------------------------------
 
 //////////////////////////////////////////////////////////////////////////
@@ -104,10 +118,16 @@ cLuxLampLightConnection::cLuxLampLightConnection(iLight *apLight)
 cLuxLampLightConnection::~cLuxLampLightConnection()
 {
 	tLuxLampLightConnection_LampListIt it = mlstLamps.begin();
-	for(; it != mlstLamps.end(); ++it)
+	for (; it != mlstLamps.end(); ++it)
 	{
-		cLuxLampLightConnection_Lamp *pLampConnection = *it;
-		pLampConnection->mpLamp->mpLightConnection = NULL;
+		cLuxLampLightConnection_Lamp* pLampConnection = *it;
+		cLuxProp_Lamp* pLamp = pLampConnection->mpLamp;
+
+		for (size_t i = 0; i < pLamp->mvLightConnections.size(); ++i)
+		{
+			if (pLamp->mvLightConnections[i] == this)
+				pLamp->mvLightConnections[i] = NULL;
+		}
 	}
 
 	STLDeleteAll(mlstLamps);
@@ -115,22 +135,92 @@ cLuxLampLightConnection::~cLuxLampLightConnection()
 
 //-----------------------------------------------------------------------
 
+static void MaxOne(cColor& aColor)
+{
+	float fMax = aColor.r;
+
+	if (aColor.g > fMax) fMax = aColor.g;
+	if (aColor.b > fMax) fMax = aColor.b;
+
+	if (fMax > 1.0f)
+	{
+		const float fScale = 1.0f / fMax;
+
+		aColor.r *= fScale;
+		aColor.g *= fScale;
+		aColor.b *= fScale;
+	}
+}
+
 void cLuxLampLightConnection::Update(float afTimeStep)
 {
-	cColor finalColor = mpLight->GetDefaultDiffuseColor();
-	
-	tLuxLampLightConnection_LampListIt it = mlstLamps.begin();
-	for(; it != mlstLamps.end(); ++it)
+	bool bStartBlack = false;
+
+	tLuxLampLightConnection_LampListIt itStart = mlstLamps.begin();
+	for (; itStart != mlstLamps.end(); ++itStart)
 	{
-		cLuxLampLightConnection_Lamp *pLampConnection = *it;
-		cLuxProp_Lamp *pLamp = pLampConnection->mpLamp;
-		if(pLamp->mvLights.empty()) continue;
+		cLuxLampLightConnection_Lamp* pLampConnection = *itStart;
 
-		cColor lightColor = pLampConnection->mbUseLightOnColor ?	pLamp->mvEffectLightData[0].mOnColor :
-																	pLamp->mvLights[0]->GetDiffuseColor();
-		if(pLampConnection->mbUseLightSpec==false) lightColor.a = 0;
+		if (pLampConnection->mbStartBlack)
+		{
+			bStartBlack = true;
+			break;
+		}
+	}
 
-	    finalColor = finalColor + lightColor * pLampConnection->mfAmount * pLampConnection->mpLamp->GetEffectsAlpha();
+	cColor finalColor = bStartBlack
+		? cColor(0, 0)
+		: mpLight->GetDefaultDiffuseColor();
+
+	tLuxLampLightConnection_LampListIt it = mlstLamps.begin();
+	for (; it != mlstLamps.end(); ++it)
+	{
+		cLuxLampLightConnection_Lamp* pLampConnection = *it;
+		cLuxProp_Lamp* pLamp = pLampConnection->mpLamp;
+		if (pLamp->mvLights.empty()) continue;
+
+		cColor lightColor = cColor(0, 0);
+		int lLightCount = 0;
+
+		if (pLampConnection->mbUseLightOnColor)
+		{
+			for (size_t i = 0; i < pLamp->mvLights.size(); ++i)
+			{
+				if (pLamp->mvLights[i] == NULL) continue;
+				if (i >= pLamp->mvEffectLightData.size()) continue;
+
+				cColor currentColor = pLamp->mvEffectLightData[i].mOnColor;
+				MaxOne(currentColor);
+
+				lightColor = lightColor + currentColor;
+				++lLightCount;
+			}
+		}
+		else
+		{
+			for (size_t i = 0; i < pLamp->mvLights.size(); ++i)
+			{
+				iLight* pLight = pLamp->mvLights[i];
+				if (pLight == NULL) continue;
+
+				cColor currentColor = pLight->GetDiffuseColor();
+				MaxOne(currentColor);
+
+				lightColor = lightColor + currentColor;
+				++lLightCount;
+			}
+		}
+
+		if (lLightCount <= 0) continue;
+
+		lightColor = lightColor * (1.0f / (float)lLightCount);
+
+		if (pLampConnection->mbUseLightSpec == false)
+		{
+			lightColor.a = 0;
+		}
+
+		finalColor = finalColor + lightColor * pLampConnection->mfAmount * pLamp->GetEffectsAlpha();
 	}
 
 	mpLight->SetDiffuseColor(finalColor);
@@ -138,13 +228,14 @@ void cLuxLampLightConnection::Update(float afTimeStep)
 
 //-----------------------------------------------------------------------
 
-void cLuxLampLightConnection::AddLamp(cLuxProp_Lamp *apLamp, float afAmount, bool abUseOnColor, bool abUseSpec)
+void cLuxLampLightConnection::AddLamp(cLuxProp_Lamp *apLamp, float afAmount, bool abUseOnColor, bool abUseSpec, bool abStartBlack)
 {
 	cLuxLampLightConnection_Lamp *pLampConnection = hplNew( cLuxLampLightConnection_Lamp, () );
 	pLampConnection->mpLamp =apLamp;
 	pLampConnection->mfAmount = afAmount;
 	pLampConnection->mbUseLightOnColor = abUseOnColor;
 	pLampConnection->mbUseLightSpec = abUseSpec;
+	pLampConnection->mbStartBlack = abStartBlack;
 
 	mlstLamps.push_back(pLampConnection);
 }
@@ -159,6 +250,7 @@ void cLuxLampLightConnection::RemoveLamp(cLuxProp_Lamp *apLamp)
 		cLuxLampLightConnection_Lamp *pLampConnection = *it;
 		if(pLampConnection->mpLamp == apLamp)
 		{
+			hplDelete(pLampConnection);
 			it = mlstLamps.erase(it);
         }
 		else
@@ -177,19 +269,29 @@ void cLuxLampLightConnection::RemoveLamp(cLuxProp_Lamp *apLamp)
 
 //-----------------------------------------------------------------------
 
-cLuxProp_Lamp::cLuxProp_Lamp(const tString &asName,int alID, cLuxMap *apMap) : iLuxProp(asName,alID,apMap, eLuxPropType_Lamp)
+cLuxProp_Lamp::cLuxProp_Lamp(const tString& asName, int alID, cLuxMap* apMap) : iLuxProp(asName, alID, apMap, eLuxPropType_Lamp)
 {
 	mbLit = true;
-	mpLightConnection = NULL;
+	mvLightConnections.clear();
+	mbSelfCastSetup = false;
+	mbShadowPropertiesSetup = false;
 	mbLightConnectionSetup = false;
+	msShadowResolution = "Default";
+	msShadowSoftness = "Default";
+	mbCastsShadows = false;
 }
 
 //-----------------------------------------------------------------------
 
 cLuxProp_Lamp::~cLuxProp_Lamp()
 {
-	if(mpLightConnection)
-		mpLightConnection->RemoveLamp(this);
+	for (size_t i = 0; i < mvLightConnections.size(); ++i)
+	{
+		if (mvLightConnections[i])
+			mvLightConnections[i]->RemoveLamp(this);
+	}
+
+	mvLightConnections.clear();
 }
 
 //-----------------------------------------------------------------------
@@ -203,7 +305,7 @@ cLuxProp_Lamp::~cLuxProp_Lamp()
 bool cLuxProp_Lamp::CanInteract(iPhysicsBody *apBody)
 {
 	if(CanBeIgnitByPlayer() && mbLit==false) return true;
-	if(msInteractCallback != "") return true;
+	if(!mlstInteractCallbacks.empty()) return true;
 	
 	return false;
 }
@@ -233,21 +335,41 @@ bool cLuxProp_Lamp::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
 
 		/////////////////////
 		// Add sanity
-		float fIncreaseAmount = 1.0f - gpBase->mpPlayer->GetSanity() / 100.0f;
-		fIncreaseAmount = fIncreaseAmount*fIncreaseAmount; //Want exp curve
-		float fSanityAdd =	gpBase->mpGlobalDataHandler->GetLightLampMinSanityIncrease() * (1-fIncreaseAmount) + 
-							gpBase->mpGlobalDataHandler->GetLightLampMaxSanityIncrease()*fIncreaseAmount;
-		gpBase->mpPlayer->AddSanity(fSanityAdd, false);
+		gpBase->mpPlayer->GiveSanityBoost(eLuxPlayerSanityBoost_TinderboxUse);
 
 		////////////////////
 		// Negate tinderboxes
 		gpBase->mpPlayer->AddTinderboxes(-1);
 		
-		gpBase->mpHelpFuncs->PlayGuiSoundData("ui_use_tinderbox", eSoundEntryType_Gui);
+		gpBase->mpHelpFuncs->PlayGuiSoundData("ui_use_tinderbox", eSoundEntryType_Gui, true);
 
-		RunCallbackFunc("OnIgnite");
-		
+		/////////////////////
+		// Impulse
+		if (mfLitImpulse > 0.0f)
+		{
+			for (iPhysicsBody* pBody : mvBodies)
+			{
+				if (pBody->GetMass() <= 0.0f) continue;
+				
+				cVector2f vLampPos = cVector2f(pBody->GetWorldPosition().x, pBody->GetWorldPosition().z);
+				cVector2f vPlayerPos = cVector2f(gpBase->mpPlayer->GetCharacterBody()->GetPosition().x, gpBase->mpPlayer->GetCharacterBody()->GetPosition().z);
+
+				cVector2f vImpulseDir = vLampPos - vPlayerPos;
+
+				if (vImpulseDir.Normalize() <= kEpsilonf) continue;
+
+				pBody->AddImpulse(cVector3f(vImpulseDir.x * mfLitImpulse, 0, vImpulseDir.y * mfLitImpulse));
+			}
+		}
+
+		const cVector3f vLightPos = GetWorldCenterPos();
+		mpMap->BroadcastEnemyMessage(eLuxEnemyMessage_PlayerLight, true, vLightPos, 20.0f, 0.0f, false, vLightPos, mfEffectsOnTime, eLuxEnemyPlayerLightPhase_Start);
+
 		SetLit(true, true);
+		
+		RunCallbackFunc("OnIgnite");
+		mpMap->RunItemActionScript("tinderbox");
+
 	}
 
 	return true;
@@ -271,9 +393,34 @@ void cLuxProp_Lamp::OnSetupAfterLoad(cWorld *apWorld)
 
 void cLuxProp_Lamp::UpdatePropSpecific(float afTimeStep)
 {
+	////////////////////////////
+	// Setup light connections
 	if(mbLightConnectionSetup == false)
 	{
 		SetupLampLightConnection();
+	}
+	////////////////////////////
+	// Setup shadow res and blur
+	if (mbShadowPropertiesSetup == false)
+	{
+		SetupShadowProperties();
+	}
+	////////////////////////////
+	// Exclude self from casting shadows
+	if (mbSelfCastSetup == false && mpMeshEntity)
+	{
+		if (!mbCastsShadowByOwnLight)
+		{
+			for (iLight* pLight : mvLights)
+			{
+				if (pLight && pLight->GetLightType() == eLightType_Spot)
+				{
+					for (int i = 0; i < mpMeshEntity->GetSubMeshEntityNum(); ++i)
+						pLight->AddShadowCasterExclusion(mpMeshEntity->GetSubMeshEntity(i));
+				}
+			}
+		}
+		mbSelfCastSetup = true;
 	}
 }
 
@@ -287,13 +434,16 @@ void cLuxProp_Lamp::BeforePropDestruction()
 
 eLuxFocusCrosshair cLuxProp_Lamp::GetFocusCrosshair(iPhysicsBody *apBody, const cVector3f &avPos)
 {
-	//if(CanBeIgnitByPlayer())	return eLuxFocusCrosshair_Ignite;
 	if(mCustomFocusCrossHair != eLuxFocusCrosshair_Default && mbLit==true)
 	{
 		return mCustomFocusCrossHair;
 	}
 
-	if(CanInteract(apBody)) return eLuxFocusCrosshair_Ignite;
+	if (CanInteract(apBody))
+	{
+		if (mCustomFocusCrossHair) return mCustomFocusCrossHair;
+		return eLuxFocusCrosshair_Ignite;
+	}
 
 	return eLuxFocusCrosshair_Default;
 }
@@ -336,32 +486,78 @@ void cLuxProp_Lamp::OnConnectionStateChange(iLuxEntity *apEntity, int alState)
 
 void cLuxProp_Lamp::SetupLampLightConnection()
 {
-	if(msConnectionLight != "")
+	for (size_t i = 0; i < mvConnectionLights.size(); ++i)
 	{
-		iLight *pConnectionLight = NULL;
+		const tString& sConnectionLight = mvConnectionLights[i];
+		if (sConnectionLight == "") continue;
+
+		iLight* pConnectionLight = NULL;
+
 		//Iterate all lights and get light with name and with NO parent (otherwise a light connected to an entity is gotten).
 		cLightListIterator lightIt = mpWorld->GetLightIterator();
-		while(lightIt.HasNext())
+		while (lightIt.HasNext())
 		{
-			iLight *pLight = lightIt.Next();
-            if(pLight->GetEntityParent() == NULL && pLight->GetName() == msConnectionLight)
+			iLight* pLight = lightIt.Next();
+			if (pLight->GetEntityParent() == NULL && pLight->GetName() == sConnectionLight)
 			{
 				pConnectionLight = pLight;
 				break;
 			}
 		}
-		
 			
 		if(pConnectionLight)
 		{
-			mpMap->AddLampLightConnection(this, pConnectionLight, mfConnectionLightAmount, mbConnectionLightUseOnColor, mbConnectionLightUseSpec);
+			cLuxLampLightConnection* pConnection = mpMap->AddLampLightConnection(	this,pConnectionLight,
+																					mfConnectionLightAmount,
+																					mbConnectionLightUseOnColor,
+																					mbConnectionLightUseSpec,
+																					mbConnectionLightStartBlack);
+
+			if (pConnection)
+				mvLightConnections.push_back(pConnection);
 		}
 		else
 		{
-			Error("Light '%s' that is connected to lamp '%s' does not exist!\n", msConnectionLight.c_str(), msName.c_str());
+			Error("Light '%s' that is connected to lamp '%s' does not exist!\n", sConnectionLight.c_str(), msName.c_str());
 		}
 	}
 	mbLightConnectionSetup = true;
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxProp_Lamp::SetupShadowProperties()
+{
+	eShadowMapResolution eRes =			eShadowMapResolution_LastEnum;
+	if (msShadowResolution == "Ultra")	eRes = eShadowMapResolution_Ultra;
+	if (msShadowResolution == "High")	eRes = eShadowMapResolution_High;
+	if (msShadowResolution == "Medium")	eRes = eShadowMapResolution_Medium;
+	if (msShadowResolution == "Low")	eRes = eShadowMapResolution_Low;
+
+	eShadowMapBlurAmount eSoftness =	eShadowMapBlurAmount_LastEnum;
+	if (msShadowSoftness == "Ultra")	eSoftness = eShadowMapBlurAmount_Ultra;
+	if (msShadowSoftness == "High")		eSoftness = eShadowMapBlurAmount_High;
+	if (msShadowSoftness == "Medium")	eSoftness = eShadowMapBlurAmount_Medium;
+	if (msShadowSoftness == "Low")		eSoftness = eShadowMapBlurAmount_Low;
+	if (msShadowSoftness == "None")		eSoftness = eShadowMapBlurAmount_None;
+
+	for (iLight* pLight : mvLights) 
+	{
+		////////////////////////////
+		// Shadow res and blur
+		if (!pLight) continue;
+		if (pLight->GetLightType() != eLightType_Spot) continue;
+
+		pLight->SetCastShadows(mbCastsShadows);
+
+		if(eRes != eShadowMapResolution_LastEnum)
+		pLight->SetShadowMapResolution(eRes);
+
+		if (eSoftness != eShadowMapBlurAmount_LastEnum)
+		pLight->SetShadowMapBlurAmount(eSoftness);
+	}
+
+	mbShadowPropertiesSetup = true;
 }
 
 //-----------------------------------------------------------------------
@@ -381,12 +577,19 @@ bool cLuxProp_Lamp::CanBeIgnitByPlayer()
 //-----------------------------------------------------------------------
 
 kBeginSerialize(cLuxProp_Lamp_SaveData, iLuxProp_SaveData)
-kSerializeVar(mbLit,	eSerializeType_Bool)
-kSerializeVar(mbLightConnectionSetup,	eSerializeType_Bool)
-kSerializeVar(msConnectionLight,			eSerializeType_String)
+kSerializeVar(mbLit,						eSerializeType_Bool)
+kSerializeVar(mbLightConnectionSetup,		eSerializeType_Bool)
+
+kSerializeVar(mbCastsShadows,				eSerializeType_Bool)
+kSerializeVar(msShadowResolution,			eSerializeType_String)
+kSerializeVar(msShadowSoftness,				eSerializeType_String)
+kSerializeVar(mbShadowPropertiesSetup,		eSerializeType_Bool)
+
+kSerializeVar(msConnectionLights,			eSerializeType_String)
 kSerializeVar(mfConnectionLightAmount,		eSerializeType_Float32)
 kSerializeVar(mbConnectionLightUseOnColor,	eSerializeType_Bool)
 kSerializeVar(mbConnectionLightUseSpec,		eSerializeType_Bool)
+kSerializeVar(mbConnectionLightStartBlack,		eSerializeType_Bool)
 kEndSerialize()
 
 //-----------------------------------------------------------------------
@@ -408,11 +611,16 @@ void cLuxProp_Lamp::SaveToSaveData(iLuxEntity_SaveData* apSaveData)
 	//////////////////
 	//Set variables
 	kCopyToVar(pData,mbLit);
+	kCopyToVar(pData,mbShadowPropertiesSetup);
+	kCopyToVar(pData,mbCastsShadows);
+	kCopyToVar(pData,msShadowResolution);
+	kCopyToVar(pData,msShadowSoftness);
 	kCopyToVar(pData,mbLightConnectionSetup);
-	kCopyToVar(pData,msConnectionLight);
+	kCopyToVar(pData,msConnectionLights);
 	kCopyToVar(pData,mfConnectionLightAmount);
 	kCopyToVar(pData,mbConnectionLightUseOnColor);
 	kCopyToVar(pData,mbConnectionLightUseSpec);
+	kCopyToVar(pData, mbConnectionLightStartBlack);
 }
 
 //-----------------------------------------------------------------------
@@ -427,11 +635,22 @@ void cLuxProp_Lamp::LoadFromSaveData(iLuxEntity_SaveData* apSaveData)
 	//////////////////
 	//Set variables
 	kCopyFromVar(pData,	mbLit);
-	kCopyFromVar(pData,mbLightConnectionSetup);
-	kCopyFromVar(pData,msConnectionLight);
-	kCopyFromVar(pData,mfConnectionLightAmount);
-	kCopyFromVar(pData,mbConnectionLightUseOnColor);
-	kCopyFromVar(pData,mbConnectionLightUseSpec);
+	//kCopyFromVar(pData, mbShadowPropertiesSetup);
+	mbShadowPropertiesSetup = false;
+	kCopyFromVar(pData, mbCastsShadows);
+	kCopyFromVar(pData, msShadowResolution);
+	kCopyFromVar(pData, msShadowSoftness);
+	kCopyFromVar(pData, mbLightConnectionSetup);
+
+	kCopyFromVar(pData, msConnectionLights);
+	
+	mvConnectionLights.clear();
+	cString::GetStringVec(msConnectionLights, mvConnectionLights);
+
+	kCopyFromVar(pData, mfConnectionLightAmount);
+	kCopyFromVar(pData, mbConnectionLightUseOnColor);
+	kCopyFromVar(pData, mbConnectionLightUseSpec);
+	kCopyFromVar(pData, mbConnectionLightStartBlack);
 }
 
 //-----------------------------------------------------------------------

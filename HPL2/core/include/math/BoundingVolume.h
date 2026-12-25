@@ -92,6 +92,8 @@ namespace hpl {
 
 		float GetRadius();
 		
+		float AABBDist(const cBoundingVolume* pBBV);
+
 		void AddArrayPoints(const float *apArray, int alNumOfVectors);
 		void CreateFromPoints(int alStride);
 

@@ -22,6 +22,7 @@
 #include "impl/tinyXML/tinyxml.h"
 
 #include "system/String.h"
+#include "math/Math.h"
 
 #include "scene/ParticleEmitter_UserData.h"
 
@@ -186,6 +187,7 @@ namespace hpl {
 		mbRemoveWhenDead = true;
 
 		mbIsVisible = true;
+		mbKilled = false;
 
 		mbFirstUpdate = true;
 
@@ -195,6 +197,10 @@ namespace hpl {
 		mfMinFadeDistanceEnd = 1;
 		mfMaxFadeDistanceStart = 100;
 		mfMaxFadeDistanceEnd = 110;
+
+		mbAffectedByLightLevel = true;
+
+		mbDeathParticleEnabled = true;
 	}
 
 	//-----------------------------------------------------------------------
@@ -271,7 +277,7 @@ namespace hpl {
 		for(size_t i=0; i< mvEmitters.size(); ++i)
 		{
 			iParticleEmitter *pPE = mvEmitters[i];
-
+			mbKilled = true;
 			pPE->Kill();
 		}
 	}
@@ -284,13 +290,15 @@ namespace hpl {
 		for(size_t i=0; i< mvEmitters.size(); ++i)
 		{
 			iParticleEmitter *pPE = mvEmitters[i];
-
+			mbKilled = true;
 			pPE->KillInstantly();
 		}
 	}
 
 	//-----------------------------------------------------------------------
 	
+	
+
 	void cParticleSystem::UpdateLogic(float afTimeStep)
 	{
 		if(IsActive()==false) return;
@@ -298,13 +306,12 @@ namespace hpl {
 		for(size_t i=0; i< mvEmitters.size(); ++i)
 		{
 			iParticleEmitter *pPE = mvEmitters[i];
+			iParticleEmitterData* pData = mpData->GetEmitterData((int)i);
 
 			//////////////////////////
 			//Warm Up
 			if(mbFirstUpdate)
 			{
-				iParticleEmitterData *pData =  mpData->GetEmitterData((int)i);
-				
 				if(pData->GetWarmUpTime() >0)
 				{
 					float fTime = pData->GetWarmUpTime();
@@ -322,7 +329,6 @@ namespace hpl {
 			//Update
 			pPE->UpdateLogic(afTimeStep);
 		}
-
 		//No loner first time!
 		mbFirstUpdate = false;
 	}

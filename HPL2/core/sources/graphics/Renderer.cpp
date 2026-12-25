@@ -67,12 +67,22 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	eShadowMapQuality iRenderer::mShadowMapQuality	=		eShadowMapQuality_Medium;
-	eShadowMapResolution iRenderer::mShadowMapResolution	=	eShadowMapResolution_High;
-	eParallaxQuality iRenderer::mParallaxQuality = eParallaxQuality_Low;
-	bool iRenderer::mbParallaxEnabled=true;
-	int iRenderer::mlReflectionSizeDiv = 2;
-	bool iRenderer::mbRefractionEnabled=true;
+	eShadowMapQuality iRenderer::mShadowMapQuality		= eShadowMapQuality_Medium;
+	eShadowMapResolution iRenderer::mShadowMapResolution= eShadowMapResolution_High;
+	
+	eParallaxQuality iRenderer::mParallaxQuality	= eParallaxQuality_Low;
+	bool iRenderer::mbParallaxEnabled				= true;
+	
+	int iRenderer::mlDepthSizeDiv					= 1;
+	int iRenderer::mlReflectionSizeDiv				= 4;
+	bool iRenderer::mbWaterUseSceneDepth			= true;
+	bool iRenderer::mbSimpleWaterSort				= true;
+	
+	bool iRenderer::mbRefractionEnabled				= true;
+	bool iRenderer::mbRefractionEdgeCheckEnabled	= true;
+	bool iRenderer::mbRefractionColorShiftEnabled	= true;
+
+	bool iRenderer::mbTranslucentUseSceneDepth		= true;
 
 	//-----------------------------------------------------------------------
 
@@ -133,11 +143,9 @@ namespace hpl {
 
 		mbUseEdgeSmooth = false;
 
-		mbUseOcclusionCulling = true;
+		mbUseOcclusionCulling = !mbIsReflection;
 
-		mMaxShadowMapResolution = eShadowMapResolution_High;
-		if(mbIsReflection)
-			mMaxShadowMapResolution = eShadowMapResolution_Medium;
+		mMaxShadowMapResolution = (!mbIsReflection) ? eShadowMapResolution_High : eShadowMapResolution_Low;
 
 		mbClipReflectionScreenRect = true;
 
@@ -153,8 +161,18 @@ namespace hpl {
 
 		////////////////////////////
 		//Light settings
-		mbSSAOActive = mbIsReflection ? false : true;
-		
+		mbSSAOActive = !mbIsReflection;
+		mbLightsAffectTranslucent = true;
+
+		////////////////////////////
+		//Fog settings
+		mbFogQuantization = !mbIsReflection;
+		mbFogModulation = !mbIsReflection;
+		mfFogDitherScale = 2.0f; //High freq noise
+		mvFogLFNoiseParams = cVector3f(0.001f, 0.08f, 0.7f); // X = tex scale, Y = density, Z = depth
+		mvFogLFNoiseAnimSpeed = cVector2f(0.02f);
+		mfLFNoiseCamRotScale = 1.0f;
+
 		////////////////////////
 		// Set up Output Variables
 		mlNumberOfLightsRendered =0;
@@ -162,7 +180,6 @@ namespace hpl {
 
 		////////////////////////
 		// Set up Private Variables
-
 
 		////////////////////////
 		// Create Reflection settings
@@ -426,6 +443,9 @@ namespace hpl {
 
 		mlActiveOcclusionQueryNum =0;
 
+		mfTempAlpha = 0;
+		mpTempFogArea = NULL;
+
 		//////////////
 		// Create programs
 		cParserVarContainer vars;
@@ -627,7 +647,6 @@ namespace hpl {
 			{
 				ClearFrameBuffer(eClearFrameBufferFlag_Depth | eClearFrameBufferFlag_Color, true);
 			}
-
 			
 			//////////////////////////////////////////////////
 			// Projection matrix
@@ -1410,6 +1429,7 @@ namespace hpl {
 	static eFrustumPlane gvBeyondLightAndViewPlanes[6]; //Use to check if an caster is not going to affect view.
 	static int glBeyondLightAndViewPlaneNum;
 	static bool gbLightBehindNearPlane;
+	static iLight* gpShadowCasterLight = NULL;
 
 	//-----------------------------------------------------------------------
 	
@@ -1607,12 +1627,26 @@ namespace hpl {
 				iRenderable *pObject = *it;
 				
 				/////////
-				//Check so visible and shadow caster
-				if(	CheckObjectIsVisible(pObject, eRenderableFlag_ShadowCaster)==false ||
-					pObject->GetMaterial() == NULL ||
-					pObject->GetMaterial()->GetType()->IsTranslucent())
+				//Special exclusions
+				if (gpShadowCasterLight && gpShadowCasterLight->HasShadowCasterExclusion(pObject))
 				{
 					continue;
+				}
+
+				/////////
+				//Check so visible and shadow caster
+				if (!CheckObjectIsVisible(pObject, eRenderableFlag_ShadowCaster)) continue;
+				
+				cMaterial* pMat = pObject->GetMaterial();
+				if (pMat == NULL) continue;
+				
+				iMaterialType* pMatType = pMat->GetType();
+				
+				if (pMatType)
+				{
+					if (pMatType->IsTranslucent() && pMat->IsTranslucentShadowCaster()==false) continue;
+					if (pMatType->IsDecal()) continue;
+					if (pMatType->IsWater()) continue;
 				}
 				
 				/////////
@@ -1746,6 +1780,7 @@ namespace hpl {
 
 		//Clear list
 		mvShadowCasters.resize(0); //No clear, so we keep all in memory.
+		gpShadowCasterLight = apLight;
 
 		//Get the objects
 		if(apLight->GetShadowCastersAffected() & eObjectVariabilityFlag_Dynamic)
@@ -1753,6 +1788,8 @@ namespace hpl {
 
 		if(apLight->GetShadowCastersAffected() & eObjectVariabilityFlag_Static)
 			GetShadowCasters(mpCurrentWorld->GetRenderableContainer(eWorldContainerType_Static),mvShadowCasters, pSpotLight->GetFrustum());
+
+		gpShadowCasterLight = NULL;
 
 		//See if any objects where added.
 		if(mvShadowCasters.empty()) return false;
@@ -1773,9 +1810,13 @@ namespace hpl {
 	
 	bool iRenderer::RenderShadowCasterCHC(iRenderable *apObject)
 	{
-		cMaterial *pMaterial = apObject->GetMaterial();
+		if (gpShadowCasterLight && gpShadowCasterLight->HasShadowCasterExclusion(apObject))
+		{
+			return false;
+		}
 
 		//Check so it is a solid object
+		cMaterial *pMaterial = apObject->GetMaterial();
 		if( pMaterial==NULL || pMaterial->GetType()->IsTranslucent())
 		{
 			return false;
@@ -1785,7 +1826,7 @@ namespace hpl {
 		if(CheckShadowCasterContributesToView(apObject)==false) return false;
 
 		//mvShadowCasters.push_back(apObject); //Debug. Only to see what object are rendered.
-		
+
 		//Render the object
 		RenderShadowCaster(apObject,gpTempLightFrustum);
 
@@ -1820,7 +1861,11 @@ namespace hpl {
 		}
 		/////////////////////////
 		// Get light data
-		if(apLight->GetLightType() != eLightType_Spot) return; //Only support spot lights for now...
+		if (apLight->GetLightType() != eLightType_Spot)
+		{
+			gpShadowCasterLight = NULL;
+			return;
+		}
 
         cLightSpot *pSpotLight = static_cast<cLightSpot*>(apLight);
 		cFrustum *pLightFrustum = pSpotLight->GetFrustum();
@@ -1861,6 +1906,7 @@ namespace hpl {
 		// Render the shadow casters
 		if(apLight->GetOcclusionCullShadowCasters())
 		{
+			gpShadowCasterLight = apLight;
 			gpTempLightFrustum = pLightFrustum;
 			CheckForVisibleObjectsAddToListAndRenderZ(	apLight->GetVisibleNodeTracker(),
 														apLight->GetShadowCastersAffected(),
@@ -1873,9 +1919,10 @@ namespace hpl {
 			RenderShadowCastersNormal(pLightFrustum);
 		}
 		
-        
+
 		/////////////////////////
 		// Reset states
+		gpShadowCasterLight = NULL;
 		SetTexture(0,NULL);
 
 		SetOcclusionPlanesActive(true);
@@ -2419,11 +2466,23 @@ namespace hpl {
 
 	float iRenderer::GetFogAreaVisibilityForObject(cFogAreaRenderData *apFogData, iRenderable *apObject)
 	{
-		cFogArea *pFogArea = apFogData->mpFogArea;
+		cFogArea* pFogArea = apFogData->mpFogArea;
 
-		cVector3f vObjectPos = apObject->GetBoundingVolume()->GetWorldCenter();
+		cBoundingVolume* pObjBV = apObject->GetBoundingVolume();
+
+		const bool bInfBV =
+			apObject->GetRenderType() == eRenderableType_Billboard ||
+			apObject->GetRenderType() == eRenderableType_ParticleEmitter ||
+			cMath::Vector3Abs(pObjBV->GetSize()).Length() < kEpsilonf;
+
+		const cVector3f vObjectPos = bInfBV ? apObject->GetWorldPosition() : pObjBV->GetWorldCenter();
+
 		cVector3f vRayDir = vObjectPos - mpCurrentFrustum->GetOrigin();
 		float fCameraDistance = vRayDir.Length();
+
+		if (fCameraDistance <= kEpsilonf)
+			return 1.0f;
+
 		vRayDir = vRayDir / fCameraDistance;
 
         float fEntryDist, fExitDist;

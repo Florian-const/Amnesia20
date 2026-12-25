@@ -297,6 +297,26 @@ protected:
 
 //--------------------------------------------------------------------------------------
 
+class cLevelEditorActionSetColorBalance : public iEditorActionWorldModifier
+{
+public:
+	cLevelEditorActionSetColorBalance(iEditorWorld* apWorld, const tString& asTex, const float afStr);
+
+	void DoModify();
+	void UndoModify();
+
+protected:
+	void Apply(const tString& asTex, const float afStr);
+
+	tString msOldTex;
+	tString msNewTex;
+
+	float mfOldStr;
+	float mfNewStr;
+};
+
+//--------------------------------------------------------------------------------------
+
 class cLevelEditorActionSetGlobalMaxDecalTris : public iEditorActionWorldModifier
 {
 public:

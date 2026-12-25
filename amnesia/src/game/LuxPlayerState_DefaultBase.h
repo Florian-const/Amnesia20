@@ -57,13 +57,14 @@ public:
 	void PostUpdate(float afTimeStep);
 	virtual void OnDraw(cGuiSet *apGuiSet ,float afFrameTime);
 
+	virtual eLuxFocusCrosshair GetFocusCrosshairType();
 	virtual cGuiGfxElement* GetCrosshair();
 
 	bool OnDoAction(eLuxPlayerAction aAction,bool abPressed);
 
 	void OnSaveBody(iPhysicsBody *apBody, float &afMass, bool &abCollideCharacter){}
 
-	float DrawDebug(cGuiSet *apSet,iFontData *apFont, float afStartY);
+	float DrawDebug(cGuiSet* apSet, iFontData* apFont, cVector2f& avFontSize, cColor& aFontColor, float afStartY);
 
 	/////////////////////////////////
 	//Save data stuff
@@ -74,17 +75,14 @@ public:
 	void LoadFromSaveDataAfterEnter(cLuxMap *apMap, iLuxPlayerState_SaveData* apSaveData);
 
 protected:
-	virtual bool ShowOutlineOnEntity(iLuxEntity *apEntity, iPhysicsBody *apBody, const cVector3f &avFocusPos);
-
 	virtual void ImplementedUpdate(float afTimeStep){}
 	virtual bool ImplementedDoAction(eLuxPlayerAction aAction,bool abPressed){return true;}
 	virtual void ImplementedOnEnterState(eLuxPlayerState aPrevState){}
 	virtual void ImplementedOnLeaveState(eLuxPlayerState aNewState){}
 
-	bool CanInteractWithEntity();	
+	void UpdateItemLookAtTarget(cCamera* apCam);
 
-	void AddOutlineObjects(iPhysicsBody *apBody, iLuxEntity *apEntity, const cVector3f &avFocusPos);
-	void GetAttachedBodies(iPhysicsBody *apBody, tPhysicsBodyList &alstBodies);
+	bool CanInteractWithEntity();	
 
 	iPhysicsBody *mpBodyInFocus;
 	iLuxEntity *mpEntityInFocus;

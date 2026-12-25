@@ -105,6 +105,9 @@ namespace hpl {
 		float	mfTimer;
 		float	mfOpenMenuTime;
 
+		cVector3f mvMenuItemArrowHoverSetColor;
+		cVector3f mvMenuMenuCheckedHoverSetColor;
+
 		bool	mbPressed;
 
 		iWidgetMenu*	mpChildMenu;

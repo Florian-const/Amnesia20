@@ -148,7 +148,6 @@ namespace hpl {
 		 */
 		bool CheckForInput();
 
-
 		/**
 		 * This resets all actions to the current way that 
 		 */
@@ -160,6 +159,8 @@ namespace hpl {
 		 * \return NULL if no input was given.
 		 */
 		iSubAction* InputToSubAction();
+
+		eUserInputType GetLastUserInputType();
 
         bool isQuitMessagePosted();
         void resetQuitMessagePosted();

@@ -45,6 +45,7 @@ private:
 
 	////////////////////////
 	// Layout
+	cWidgetButton* mpEasyModeButton;
 	cWidgetButton* mpNormalModeButton;
 	cWidgetButton* mpHardModeButton;
 
@@ -73,17 +74,24 @@ private:
 	bool ExitCallback(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(ExitCallback);
 
+	////////////////////
+	//EASY
+	bool PressEasyMode(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PressEasyMode);
+
+	bool UIPressEasyMode(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(UIPressEasyMode);
+
+	////////////////////
 	//NORMAL
 	bool PressNormalMode(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(PressNormalMode);
 
-	bool ClickedStartGamePopup(iWidget* apWidget, const cGuiMessageData& aData);
-	kGuiCallbackDeclarationEnd(ClickedStartGamePopup);
-
 	bool UIPressNormalMode(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(UIPressNormalMode);
 
-	//HARDMODE
+	////////////////////
+	//HARD
 	bool PressHardMode(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(PressHardMode);
 
@@ -91,6 +99,8 @@ private:
 	kGuiCallbackDeclarationEnd(UIPressHardmode);
 
 
+	bool ClickedStartGamePopup(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ClickedStartGamePopup);
 };
 
 //----------------------------------------------

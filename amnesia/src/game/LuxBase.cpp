@@ -31,6 +31,7 @@
 #include "LuxHelpFuncs.h"
 #include "LuxEffectRenderer.h"
 #include "LuxMusicHandler.h"
+#include "LuxSoundHandler.h"
 #include "LuxMessageHandler.h"
 #include "LuxEffectHandler.h"
 #include "LuxJournal.h"
@@ -86,6 +87,7 @@
 #include "LuxArea_Examine.h"
 #include "LuxArea_Sign.h"
 #include "LuxArea_Rope.h"
+#include "LuxArea_Reverb.h"
 #include "LuxArea_SlimeDamage.h"
 
 #include "LuxEnemy_Grunt.h"
@@ -93,9 +95,12 @@
 #include "LuxEnemy_ManPig.h"
 
 #include "LuxCommentaryIcon.h"
-#include "LuxAchievementHandler.h"
+#include "LuxAchievementHandler_Local.h"
+#include "LuxPlayTimeTracker.h"
 
-
+#include <windows.h>
+#undef Log
+#undef ERROR
 
 //////////////////////////////////////////////////////////////////////////
 // GLOBAL FUNCTIONS
@@ -129,28 +134,59 @@ eLuxAxis StringToAxis(const tString &asAxis)
 
 void LuxCalcGuiSetOffset(const cVector2f &avVirtualSizeIn, const cVector2f& avScreenSize, cVector2f& avOutSize, cVector2f & avOutOffset)
 {
-	
-	float fWantedRatio = avVirtualSizeIn.x / avVirtualSizeIn.y;
-	float fScreenRatio = avScreenSize.x / avScreenSize.y;
-	//float fAddY = avVirtualSizeIn.y * (fScreenRatio-fWantedRatio);
-
-	if(fScreenRatio >= (4.0f / 3.0f)-0.001f)
+	////////////////////////
+	// Verify resolution
+	cVector2f vScreenResolution = avScreenSize;
+	cVector2f vNullRes			= cVector2f(1920.0f, 1080.0f);
+	if(vScreenResolution.x <= 0 || vScreenResolution.y <= 0) 
 	{
-		float fAddX = avVirtualSizeIn.x * (fScreenRatio-fWantedRatio); //The "left overs" on both sides
-	//avOutSize.y = avVirtualSizeIn.y + fAddY;
-
-		avOutSize.x = avVirtualSizeIn.x + fAddX;
-		avOutSize.y = avVirtualSizeIn.y;
-
-		avOutOffset.x = fAddX*0.5f;
-		avOutOffset.y =0;
+		int lW = 0, lH = 0;
+		cPlatform::GetDisplayResolution(0, lW, lH);
+		if (lW > 0 && lH > 0)	vScreenResolution = cVector2f((float)lW, (float)lH);
+		else					vScreenResolution = vNullRes;
 	}
-	else
+
+	////////////////////////
+	// Compatibility (legacy)
+	if (gpBase->GetHudLegacy())
 	{
-		avOutOffset =0;
-		avOutSize.x = avVirtualSizeIn.x;
-		avOutSize.y = avVirtualSizeIn.y;
+		float fWantedRatio = avVirtualSizeIn.x / avVirtualSizeIn.y;
+		float fScreenRatio = vScreenResolution.x / vScreenResolution.y;
+		float fScaleFactor = vScreenResolution.y / avVirtualSizeIn.y;
+
+		if (fScreenRatio >= (4.0f / 3.0f) - kEpsilonf) 
+		{
+			float fAddX = avVirtualSizeIn.x * (fScreenRatio - fWantedRatio);
+			avOutSize.x = avVirtualSizeIn.x + fAddX;
+			avOutSize.y = avVirtualSizeIn.y;
+			avOutOffset.x = fAddX * 0.5f;
+			avOutOffset.y = 0.0f;
+		}
+		else
+		{
+			avOutSize = avVirtualSizeIn;
+			avOutOffset = cVector2f(0, 0);
+		}
+
+		return;
 	}
+
+	////////////////////////
+	// Calculate scaling
+	float fsX			= vScreenResolution.x / avVirtualSizeIn.x;
+	float fsY			= vScreenResolution.y / avVirtualSizeIn.y;
+	float fScaleFactor  = cMath::Min(cMath::Min(fsX, fsY), 1.0f);
+
+	////////////////////////
+	// Scale
+	avOutSize.x = vScreenResolution.x / fScaleFactor;
+	avOutSize.y = vScreenResolution.y / fScaleFactor;
+
+	////////////////////////
+	// Fit
+	float fCenter = 0.5f;
+	avOutOffset.x = fCenter * (avOutSize.x - avVirtualSizeIn.x);
+	avOutOffset.y = fCenter * (avOutSize.y - avVirtualSizeIn.y);
 }
 
 void LuxCalcGuiSetScreenOffset(const cVector2f &avVirtualSizeIn, cVector2f& avOutSize, cVector2f & avOutOffset)
@@ -190,6 +226,11 @@ cLuxCustomStorySettings::cLuxCustomStorySettings(cLuxCustomStorySettings* apStor
 	msMapsFolder = apStory->msMapsFolder;
 	msStartMap = apStory->msStartMap;
 	msStartPos = apStory->msStartPos;
+
+	mbSupportsDifficultyLevels = apStory->mbSupportsDifficultyLevels;
+
+	msInitCfgFile = apStory->msInitCfgFile;
+	mbCSFullConversion = apStory->mbCSFullConversion;
 }
 
 cLuxCustomStorySettings::~cLuxCustomStorySettings()
@@ -216,11 +257,14 @@ bool cLuxCustomStorySettings::CreateFromPath(const tWString& asPath)
 
 	tString sErrorMsg;
 
-	tWString sFile = cString::AddSlashAtEndW(asPath) + _W("custom_story_settings.cfg");
+	tWString sFile = cString::AddSlashAtEndW(asPath) + gpBase->GetAdditionalResourceRootIdentifier();
 	bool bValid = false;
 
 	cConfigFile* pCustomStoryCfg = hplNew(cConfigFile,(sFile));
 	bValid = pCustomStoryCfg->Load();
+
+	//Log("Loading Custom Stories: CFG '%s' loaded: %d \n", cString::To8Char(sFile).c_str(), bValid ? 1:0);
+
 	if(bValid)
 	{
 		msStoryRootFolder = cString::AddSlashAtEndW(asPath);
@@ -231,25 +275,42 @@ bool cLuxCustomStorySettings::CreateFromPath(const tWString& asPath)
 		msStartMap = pCustomStoryCfg->GetString("Main", "StartMap", "");
 		msStartPos = pCustomStoryCfg->GetString("Main", "StartPos", "");
 
+		mbSupportsDifficultyLevels = pCustomStoryCfg->GetBool("Main", "SupportsDifficultyLevels", false);
+
+		msInitCfgFile = pCustomStoryCfg->GetStringW("Main", "InitCfgFile", _W(""));
+		mbCSFullConversion = msInitCfgFile.empty() == false;
+		msInitCfgFile = mbCSFullConversion ? msStoryRootFolder + msInitCfgFile : _W("");
+
 		tWString sStartMapPath = cString::To16Char(msMapsFolder) + cString::To16Char(msStartMap);
 
-		if(msStartMap=="" || 
-			cPlatform::FileExists(sStartMapPath)==false)
+		if(msStartMap=="" || cPlatform::FileExists(sStartMapPath)==false)
 		{
-			sErrorMsg = "could not find start map";
-			bValid = false;
+			if(mbCSFullConversion == false)
+			{
+				sErrorMsg = "could not find start map";
+				bValid = false;
+			}
 		}
 
 		msName = cString::To16Char(pCustomStoryCfg->GetString("Main", "Name", ""));
-		if(msName==_W(""))
+		if (msName == _W(""))
+		{
 			msName = kTranslate("CustomStory", "NoName");
+		}
+
 		msAuthor = cString::To16Char(pCustomStoryCfg->GetString("Main", "Author", ""));
-		if(msAuthor==_W(""))
+		if (msAuthor == _W(""))
+		{
 			msAuthor = kTranslate("CustomStory", "NoAuthor");
+		}
+
 		this->msImgFile = pCustomStoryCfg->GetString("Main", "ImgFile", "");
+		msImgFile = msImgFile == "" ? msImgFile : cString::To8Char(msStoryRootFolder) + msImgFile;
 
 		msExtraLangFilePrefix = pCustomStoryCfg->GetString("Main", "ExtraLangFilePrefix", "extra_");
 		msDefaultExtraLanguage = pCustomStoryCfg->GetString("Main", "DefaultExtraLangFile", gpBase->msDefaultGameLanguage);
+
+		Log("\n - CS Load Start - \n Root Folder '%s'\n MapFolder: '%s'\n Image: %s\n LanguageFile: %s \n Full Conversion: '%d' \n MainInitCfg: '%s'\n - CS Load Complete - \n", cString::To8Char(msStoryRootFolder).c_str(), msMapsFolder.c_str(), msImgFile.c_str(), msDefaultExtraLanguage.c_str(), mbCSFullConversion ? 1 : 0, cString::To8Char(msInitCfgFile).c_str());
 	}
 	else
 	{
@@ -281,66 +342,16 @@ bool cLuxCustomStorySettings::StartGame()
 
 	gpBase->mpInputHandler->ChangeState(eLuxInputState_Game);
 
-	gpBase->mpEngine->GetUpdater()->SetContainer("Default");
+	if (gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard)
+		gpBase->mpSaveHandler->SetHardModeRunID();
+
+	gpBase->SetContainer("Default");
 	gpBase->mpEngine->GetUpdater()->BroadcastMessageToAll(eUpdateableMessage_Reset);
 
 	gpBase->mpProgressLogHandler->CreateAndResetLogFile();
 
 	return gpBase->StartGame(msStartMap, msMapsFolder, msStartPos);
 }
-
-
-//-----------------------------------------------------------------------
-
-//////////////////////////////////////////////////////////////////////////
-// PTEST FUNCTIONS
-//////////////////////////////////////////////////////////////////////////
-
-//-----------------------------------------------------------------------
-
-static inline tString DecryptString(const tString &asEncStr)
-{
-	size_t lBuffPos=0;
-	tString sOutStr;
-
-	cBinaryBuffer keyBuff;
-	keyBuff.AddInt32(0xc3af2528);keyBuff.AddInt32(0xd4152761);
-
-	keyBuff.SetPos(0);
-	for(size_t i=0; i<asEncStr.size(); ++i)
-	{
-		sOutStr +=  asEncStr[i] ^ keyBuff.GetChar();
-		if(++lBuffPos >= keyBuff.GetSize()) keyBuff.SetPos(0);
-	}
-
-	return sOutStr;
-}
-
-//-----------------------------------------------------------------------
-
-static inline unsigned int GetFileCRC(const tString& asFilePath, unsigned int alKey)
-{
-	cBinaryBuffer buff;
-	if(buff.Load(cString::To16Char(asFilePath))==false) return 0;
-
-	return buff.GetCRC(alKey, 0);
-}
-
-static inline unsigned int GetFileCRC(const tWString& asFilePath, unsigned int alKey)
-{
-	cBinaryBuffer buff;
-	if(buff.Load(asFilePath)==false) return 0;
-
-	return buff.GetCRC(alKey, 0);
-}
-
-//-----------------------------------------------------------------------
-
-static unsigned char gv_main_init_str[27] = {0x4B, 0x4A, 0xC1, 0xA5, 0x8, 0x40, 0x3A, 0xA4, 0x5C, 0x4D, 0x5B, 0x5C, 0x77, 0x45, 0x49, 0x41, 0x46, 0x77, 0x41, 0x46, 0x41, 0x5C, 0x6, 0x4B, 0x4E, 0x4F, 0};
-static unsigned char gv_error_mess_str[29] = {0x6C, 0x4A, 0x8F, 0xAD, 0xE, 0x53, 0x35, 0xB9, 0x4D, 0x5B, 0x5B, 0x8, 0x5F, 0x41, 0x5C, 0x40, 0x8, 0x5C, 0x40, 0x4D, 0x8, 0x4E, 0x41, 0x44, 0x4D, 0x5B, 0x9, 0x9, 0};
-static unsigned char gv_start_map_str[13] = {0x18, 0x14, 0xF0, 0xA0, 0x4, 0x4B, 0x79, 0xA7, 0x6, 0x45, 0x49, 0x58, 0};
-static unsigned char gv_start_folder_str[12] = {0x45, 0x44, 0xDF, 0xB0, 0x4E, 0x57, 0x61, 0xB1, 0x5B, 0x5C, 0x7, 0};
-static unsigned char gv_start_pos_str[18] = {0x78, 0x49, 0xCE, 0xBA, 0x4, 0x55, 0x46, 0xA0, 0x49, 0x5A, 0x5C, 0x69, 0x5A, 0x4D, 0x49, 0x77, 0x19, 0};
 
 //-----------------------------------------------------------------------
 
@@ -359,6 +370,7 @@ cLuxBase::cLuxBase()
 	mpMainConfig = NULL;
 	mpUserConfig = NULL;
 	mpUserKeyConfig = NULL;
+	mpDefaultUserKeyConfig = NULL;
 
 	mpCustomStory = NULL;
 
@@ -366,23 +378,25 @@ cLuxBase::cLuxBase()
 	mpGameCfg = NULL;
 	mpDemoCfg = NULL;
 
-	mpCurrentMapLoading = NULL;
+	mpAchiDef  = NULL;
+	mpAchiProg = NULL;
 
+	mpCurrentMapLoading = NULL;
 
 	///////////////////////////////
 	// Init string
 	msGameName = "";
-
 	msCurrentLanguage = "";
+	msRootFolder = _W("");
 
 	///////////////////////////////
 	// Init variables
-	mbPTestActivated = false;
+	mbGameFullConversion = false;
 
 	///////////////////////////////
-	// HARDMODE
-	mbHardMode = false;
-	mbAllowHardmode = false;
+	// Difficulty
+	mCurrentDifficultyLevel = eLuxDifficultyLevel_Normal;
+	mbAllowDifficultyLevels = false;
 }
 
 //-----------------------------------------------------------------------
@@ -406,8 +420,16 @@ cLuxBase::~cLuxBase()
 bool cLuxBase::Init(const tString &asCommandline)
 {
 	/////////////////////////////
+	// Load Additional Resources
+	if (!LoadAdditionalResourcesSettings())
+		return false;
+
+	/////////////////////////////
 	// Parse the command line
 	if(ParseCommandLine(asCommandline)==false) return false;
+	Log("Command-Line----------------------------------------\n");
+	Log("\t Parsed string: '%s'.\n", asCommandline.c_str());
+	Log("\n");
 
 	/////////////////////////////
 	// Init basic app and engine stuff
@@ -432,30 +454,35 @@ bool cLuxBase::Init(const tString &asCommandline)
 	// Init the game data and structures
 	if(InitGame()==false) return false;
 
+	/////////////////////////////
+	// Init sound effects
+	if (InitEnvSound() == false)
+		Error("Failed to initialize environmental sound!\n");
 
 	//////////////////////////
 	// Start premenu
 	if(mbShowPreMenu && mbShowMenu)
 	{
-		mpEngine->GetUpdater()->SetContainer("PreMenu");
+		SetContainer("PreMenu");
 	}
 	//////////////////////////
 	// Start menu
-	else if( mbShowMenu)
+	else if(mbShowMenu)
 	{
 		///////////////////////////////////////
 		// Draw loading screen
 		mpLoadScreenHandler->DrawMenuScreen();
 
-		mpEngine->GetUpdater()->SetContainer("MainMenu");
+		SetContainer("MainMenu");
 	}
 	//////////////////////////
 	// Start game directly and create default profile
 	else
 	{
 		//Create (if not existing) and set profile.
-		CreateProfile(msDefaultProfileName);
-		SetProfile(msDefaultProfileName);
+		tWString sProfile = DeveloperMode() ? msDevProfileName : msDefaultProfileName;
+		CreateProfile(sProfile);
+		SetProfile(sProfile);
 
 		//Load user config
 		if(InitUserConfig()==false) return false;
@@ -463,7 +490,7 @@ bool cLuxBase::Init(const tString &asCommandline)
 		//Unlock input if not in window
 		if (mpDebugHandler->GetDebugWindowActive() == false)
 		{
-			if (mpConfigHandler->mbFullscreen == false)
+			if (mpConfigHandler->mDisplayMode != eDisplayMode_Fullscreen)
 			{
 				mpEngine->GetInput()->GetLowLevel()->LockInput(true);
 			}
@@ -471,8 +498,16 @@ bool cLuxBase::Init(const tString &asCommandline)
 		}
 
 		//Load map and start game.
-		//By using "" user config values are used.
-		StartGame("","", "");
+		if (DeveloperMode())
+		{
+			if (!StartGameDev()) 
+				return false;
+		}
+		else
+		{
+			if (!StartGame("", "", "")) 
+				return false;
+		}
 	}
 
 	
@@ -487,7 +522,9 @@ bool cLuxBase::Init(const tString &asCommandline)
 
 void cLuxBase::Exit()
 {
-	if(mbSaveConfigAtExit) SaveConfig();
+	if(mbSaveConfigAtExit)
+		SaveConfig();
+
 	ExitGame();
 	ExitConfig();
 }
@@ -502,6 +539,16 @@ void cLuxBase::Run()
 void cLuxBase::Reset()
 {
 	mpEngine->GetUpdater()->BroadcastMessageToAll(eUpdateableMessage_Reset);
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxBase::Relaunch(const tWString& asArgs)
+{
+	if (cPlatform::RunCloneProgram(asArgs))
+		mpEngine->Exit();
+	else
+		Error("Relaunch failed.");
 }
 
 //-----------------------------------------------------------------------
@@ -552,6 +599,7 @@ bool cLuxBase::StartGame(const tString& asFile, const tString& asFolder, const t
 
 		if(sMapFolder == "") sMapFolder = msStartMapFolder;
 	}
+
     mpMapHandler->SetMapFolder(sMapFolder);
 
 	///////////////////
@@ -566,17 +614,6 @@ bool cLuxBase::StartGame(const tString& asFile, const tString& asFolder, const t
 
 		if(sStartPos == "") sStartPos = msStartMapPos;
 
-	}
-
-	///////////////////
-	//Special ptest setup
-	if(gpBase->mbPTestActivated)
-	{
-		#ifndef SKIP_PTEST_TESTS
-			sMapFile = DecryptString((char*)gv_start_map_str);
-			sMapFolder = DecryptString((char*)gv_start_folder_str);
-			sStartPos = DecryptString((char*)gv_start_pos_str);
-		#endif
 	}
 
 	//////////////////
@@ -597,12 +634,59 @@ bool cLuxBase::StartGame(const tString& asFile, const tString& asFolder, const t
 
 //-----------------------------------------------------------------------
 
+bool cLuxBase::StartGameDev()
+{
+	tWString sRoot = cPlatform::FindParentDirectoryContainingFile(cString::To16Char(msDevMap), msAdditionalResourcesRootIdentifier);
+
+	if (!sRoot.empty())
+	{
+		cLuxCustomStorySettings* pStory = hplNew(cLuxCustomStorySettings, ());
+
+		if (!pStory->CreateFromPath(sRoot))
+		{
+			hplDelete(pStory);
+			Error("Could not start custom story for developer mode!\n");
+			return false;
+		}
+
+		SetCustomStory(pStory);
+
+		Log("Custom story for dev mode: %s\n", cString::To8Char(sRoot).c_str());
+	}
+	else
+	{
+		tWString sMapDir = cString::GetFilePathW(cString::To16Char(msDevMap));
+		mpEngine->GetResources()->AddResourceDir(sMapDir, false);
+	}
+
+	mpLoadScreenHandler->DrawMenuScreen();
+
+	mpEngine->GetUpdater()->BroadcastMessageToAll(eUpdateableMessage_Reset);
+	mpProgressLogHandler->CreateAndResetLogFile();
+
+	if (mpCustomStory)
+		mpMapHandler->SetMapFolder(mpCustomStory->msMapsFolder);
+
+	mpGlobalDataHandler->LoadAndInitGlobalScript();
+
+	cLuxMap* pMap = mpMapHandler->LoadMap(msDevMap, true);
+
+	if (!pMap)
+		return false;
+
+	mpMapHandler->SetCurrentMap(pMap, true, true, "");
+
+	RunModuleMessage(eLuxUpdateableMessage_OnGameStart, NULL);
+
+	return true;
+}
+
+//-----------------------------------------------------------------------
+
 bool cLuxBase::StartCustomStory()
 {
-	if(mpCustomStory)
-		return mpCustomStory->StartGame();
-
-	return false;
+	if (mpCustomStory == NULL) return false;
+	return mpCustomStory->StartGame();
 }
 
 //-----------------------------------------------------------------------
@@ -615,43 +699,119 @@ bool cLuxBase::StartCustomStory()
 
 //-----------------------------------------------------------------------
 
+static tWString GetModRootFolderFallback(const tWString& asPath)
+{
+	if (asPath.empty()) return _W("");
+
+	tWString s = asPath;
+	for (auto& ch : s) if (ch == L'/') ch = L'\\';
+
+	size_t p = s.find_last_of(L'\\');
+
+	if (p == tWString::npos)
+		return cString::AddSlashAtEndW(cPlatform::GetWorkingDir());
+
+	if (p == 0)
+		return _W("\\");
+
+	s.erase(p);
+
+	size_t q = s.find_last_of(L'\\');
+	tWString last = (q == tWString::npos) ? s : s.substr(q + 1);
+	if (cString::ToLowerCaseW(last) == _W("config"))
+	{
+		if (q == tWString::npos)
+			return cString::AddSlashAtEndW(cPlatform::GetWorkingDir());
+
+		s.erase(q + 1);
+	}
+	else
+	{
+		if (!s.empty() && s.back() != L'\\')
+			s.push_back(L'\\');
+	}
+
+	return s;
+}
+
 bool cLuxBase::ParseCommandLine(const tString &asCommandline)
 {
+	//////////////////////////
+	// Debug
+	// 
+	// if(!asCommandline.empty())
+	// while (!IsDebuggerPresent()) Sleep(50);
+
+	tString sCommandline = asCommandline;
+
+	if (sCommandline.size() >= 2 && sCommandline.front() == '"' && sCommandline.back() == '"')
+	{
+		sCommandline = sCommandline.substr(1, sCommandline.size() - 2);
+	}
+
 	msDefaultInitConfigFile = _W("config/main_init.cfg");
+	msInitConfigFile = msDefaultInitConfigFile;
+	msRootFolder = _W("");
 
-	if(asCommandline == "ptest")
-	{
-		mbPTestActivated = true;
-		msInitConfigFile = cString::To16Char(DecryptString((char*)gv_main_init_str)); //_W("config/ptest_main_init.cfg");
-		
-		/*#ifndef SKIP_PTEST_TESTS
-			msErrorMessage = cString::To16Char(DecryptString((char*)gv_error_mess_str));
-			unsigned int lCRC = GetFileCRC(msInitConfigFile, 0x11af54e2);
-			#ifdef LOG_CRC
-				Log("main cfg crc: %x\n", lCRC);
-			#endif
-			if(lCRC != 0x4f5c2612) return false;
-		#endif*/
-
-		return true;
-	}
-
-	//////////////////////////////////
-	// HARDMODE
-	if(asCommandline == "hardmode")
-	{
-		msInitConfigFile = msDefaultInitConfigFile;
-		mbHardMode = true;
-		return true;
-	}
+	mbDeveloperMode = false;
+	mbGameFullConversion = false;
 
 	//////////////////////////////////
 	//Main Init config file
-	// TODO: Parse the command line better?
-	msInitConfigFile = cString::To16Char(asCommandline);
-	if(msInitConfigFile==_W("")) 
+	if (sCommandline == "")
+	{
+		//The Dark Descent
 		msInitConfigFile = msDefaultInitConfigFile;
+	}
+	else if (cString::GetFileExt(sCommandline) == "map")
+	{
+		//Developer mode
+		mbDeveloperMode = true;
+		msDevMap = sCommandline;
 
+		tWString sRoot = cPlatform::FindParentDirectoryContainingFile(cString::To16Char(msDevMap), msAdditionalResourcesRootIdentifier);
+
+		if (sRoot.empty())
+			return true;
+
+		// Check if a full conversion
+		cConfigFile cfg(sRoot + msAdditionalResourcesRootIdentifier);
+
+		if (!cfg.Load())
+			return false;
+
+		tWString sInitCfg = cfg.GetStringW("Main", "InitCfgFile", _W(""));
+
+		if (!sInitCfg.empty())
+		{
+			msRootFolder = sRoot;
+			msInitConfigFile = sRoot + sInitCfg;
+
+			if (!cPlatform::FileExists(msInitConfigFile))
+				return false;
+
+			mbGameFullConversion = true;
+		}
+	}
+	else
+	{
+		//Full Conversion
+		msInitConfigFile = cString::To16Char(sCommandline);
+		msRootFolder = cPlatform::FindParentDirectoryContainingFile(msInitConfigFile, msAdditionalResourcesRootIdentifier);
+
+		if (msRootFolder.empty())
+			msRootFolder = GetModRootFolderFallback(msInitConfigFile);
+
+		if (msRootFolder.empty())
+		{
+			Error("Could not find full conversion root!\n");
+			return false;
+		}
+
+		mbGameFullConversion = true;
+
+		Log("Full Conversion Root Folder: %s\n", cString::To8Char(msRootFolder).c_str());
+	}
 	return true;
 }
 
@@ -663,168 +823,208 @@ bool cLuxBase::ParseCommandLine(const tString &asCommandline)
 
 bool cLuxBase::InitApp()
 {
+	tString  sRoot8		= cString::To8Char(msRootFolder);
+	tWString sRoot16	= msRootFolder;
+
 	// We load this HERE so the "userdir" magic can work
 	tWString sPersonalDir = cPlatform::GetSystemSpecialPath(eSystemPath_Personal);
-#ifdef USERDIR_RESOURCES
-	//Set the user resource directory (used for mac and linux builds to not require saving files in game dir)
-	msUserResourceDir = sPersonalDir+PERSONAL_RELATIVEROOT PERSONAL_RELATIVEGAME_PARENT PERSONAL_RESOURCES;
-#endif
 
 	/////////////////////////
 	// Load the Init file
-#ifdef USERDIR_RESOURCES
-	cConfigFile *pInitCfg = hplNew(cConfigFile, (msInitConfigFile, msUserResourceDir));
-#else
 	cConfigFile *pInitCfg = hplNew(cConfigFile, (msInitConfigFile ));
-#endif
+
 	if(pInitCfg->Load()==false){
 		msErrorMessage =_W("Could not load main init file: ")+msInitConfigFile;
 		return false;
 	}
 	
-	
 	//Set the name of the folder (in Lux) that all save stuff will be put.
 	msMainSaveFolder = pInitCfg->GetStringW("Directories","MainSaveFolder",_W(""));
 	
-	
-	//Get the config file paths
-	msDefaultUserConfigPath = pInitCfg->GetStringW("ConfigFiles", "DefaultUserSettings",_W(""));
-#if USE_SDL2
-	
-    msDefaultUserKeyConfigPath = pInitCfg->GetStringW("ConfigFiles", "DefaultUserKeysSDL2", _W(""));
-	msDefaultMainConfigPath = pInitCfg->GetStringW("ConfigFiles", "DefaultMainSettingsSDL2",_W(""));
+	/////////////////////////////
+	//Config file paths
+
+	// User Config
+	tWString sUserConfig = pInitCfg->GetStringW("ConfigFiles", "DefaultUserSettings", _W(""));
+	msDefaultUserConfigPath = pInitCfg->ResolveConfigPathW(sRoot16, sUserConfig);
+
+	// Default User Keys
+	tWString sUserKeys = pInitCfg->GetStringW("ConfigFiles", "DefaultUserKeysSDL2", pInitCfg->GetStringW("ConfigFiles", "DefaultUserKeys", _W("")));
+	msDefaultUserKeyConfigPath = pInitCfg->ResolveConfigPathW(sRoot16, sUserKeys);
+
+	// Default Main Settings
+	tWString sMainSettings = pInitCfg->GetStringW("ConfigFiles", "DefaultMainSettingsSDL2", pInitCfg->GetStringW("ConfigFiles", "DefaultMainSettings", _W("")));
+	msDefaultMainConfigPath = pInitCfg->ResolveConfigPathW(sRoot16, sMainSettings);
+
+	/////////////////////////////
+	// Handle empty entries
 
 	if(msDefaultUserKeyConfigPath.empty() || msDefaultMainConfigPath.empty())
 	{
-		if(msInitConfigFile!=msDefaultInitConfigFile)
+		if(msInitConfigFile != msDefaultInitConfigFile)
 		{
 			cConfigFile *pInitCfgDefaults = hplNew(cConfigFile, (msDefaultInitConfigFile));
-			if(pInitCfgDefaults->Load()==false){
+			
+			/////
+			// Failed to load Main Init
+			if(pInitCfgDefaults->Load()==false)
+			{
 				msErrorMessage =_W("Could not load default main init file: ")+msDefaultInitConfigFile;
+				hplDelete(pInitCfgDefaults);
+				hplDelete(pInitCfg);
 				return false;
 			}
 
-			tWString sSDL2CfgWarning = _W("The following 'ConfigFiles' path entries were not defined in ") + msInitConfigFile;
+			/////
+			// Missing cfg files definitions
+			tWString sMissingCfg = _W("The following 'ConfigFiles' path entries were not defined in ") + msInitConfigFile;
 
 			if(msDefaultMainConfigPath.empty())
 			{
-				sSDL2CfgWarning += _W("\n - DefaultMainSettingsSDL2");
+				sMissingCfg += _W("\n - DefaultMainSettings or DefaultMainSettingsSDL2");
+				
+				tWString sMainSettings =	pInitCfgDefaults->GetStringW("ConfigFiles", "DefaultMainSettingsSDL2",
+											pInitCfgDefaults->GetStringW("ConfigFiles", "DefaultMainSettings", _W("")));
 
-				msDefaultMainConfigPath = pInitCfgDefaults->GetStringW("ConfigFiles", "DefaultMainSettingsSDL2",_W(""));
+				msDefaultMainConfigPath = pInitCfgDefaults->ResolveConfigPathW(_W(""), sMainSettings);
 			}
 
 			if(msDefaultUserKeyConfigPath.empty())
 			{
-				sSDL2CfgWarning += _W("\n - DefaultUserKeysSDL2");
-			
-				msDefaultUserKeyConfigPath = pInitCfgDefaults->GetStringW("ConfigFiles", "DefaultUserKeysSDL2",_W(""));
+				sMissingCfg += _W("\n - DefaultUserKeys or DefaultUserKeysSDL2");
+
+				tWString sUserKeys =	pInitCfgDefaults->GetStringW("ConfigFiles", "DefaultUserKeysSDL2",
+										pInitCfgDefaults->GetStringW("ConfigFiles", "DefaultUserKeys", _W("")));
+
+				msDefaultUserKeyConfigPath = pInitCfgDefaults->ResolveConfigPathW(_W(""), sUserKeys);
 			}
 
-			sSDL2CfgWarning += _W("\nGame defaults will be used");
+			sMissingCfg += _W("\nGame defaults will be used");
 			
 			hplDelete(pInitCfgDefaults);
 
+			/////
+			// Create Warning Message
 			if(msDefaultMainConfigPath.empty()==false && msDefaultUserKeyConfigPath.empty()==false)
-				cPlatform::CreateMessageBox(eMsgBoxType_Warning, _W("Warning"), sSDL2CfgWarning.c_str());
+			{
+				cPlatform::CreateMessageBox(eMsgBoxType_Warning, _W("Warning"), sMissingCfg.c_str());
+			}
 		}
 		
 		if(msDefaultMainConfigPath.empty() || msDefaultUserKeyConfigPath.empty())
 		{
 			msErrorMessage = _W("Could not load default settings files:");
-			if(msDefaultMainConfigPath.empty())
-				msErrorMessage += _W("\n - DefaultMainSettingsSDL2");
 
-			if(msDefaultUserKeyConfigPath.empty())
-				msErrorMessage += _W("\n - DefaultUserKeysSDL2");
+			if (msDefaultMainConfigPath.empty())
+			{
+				msErrorMessage += _W("\n - DefaultMainSettings");
+			}
+
+			if (msDefaultUserKeyConfigPath.empty())
+			{
+				msErrorMessage += _W("\n - DefaultUserKeys");
+			}
+
+			hplDelete(pInitCfg);
 
 			return false;
 		}
 	}
-#else
-	msDefaultUserKeyConfigPath = pInitCfg->GetStringW("ConfigFiles", "DefaultUserKeys", _W(""));
-	msDefaultMainConfigPath = pInitCfg->GetStringW("ConfigFiles", "DefaultMainSettings",_W(""));
-#endif
 
-	msGameConfigPath = pInitCfg->GetStringW("ConfigFiles", "Game",_W(""));
-	msMenuConfigPath = pInitCfg->GetStringW("ConfigFiles", "Menu",_W(""));
-	msPreMenuConfigPath = pInitCfg->GetStringW("ConfigFiles", "PreMenu", _W(""));
-	msDemoConfigPath = pInitCfg->GetStringW("ConfigFiles", "Demo", _W(""));
+	msGameConfigPath		= pInitCfg->ResolveConfigPathW(sRoot16, pInitCfg->GetStringW("ConfigFiles", "Game", _W("")));
+	msMenuConfigPath		= pInitCfg->ResolveConfigPathW(sRoot16, pInitCfg->GetStringW("ConfigFiles", "Menu", _W("")));
+	msPreMenuConfigPath		= pInitCfg->ResolveConfigPathW(sRoot16, pInitCfg->GetStringW("ConfigFiles", "PreMenu", _W("")));
+	msDemoConfigPath		= pInitCfg->ResolveConfigPathW(sRoot16, pInitCfg->GetStringW("ConfigFiles", "Demo", _W("")));
 
-	msResourceConfigPath = pInitCfg->GetString("ConfigFiles", "Resources","");
-	msMaterialConfigPath = pInitCfg->GetString("ConfigFiles", "Materials","");
+	msResourceConfigPath	= pInitCfg->ResolveConfigPath(sRoot8, pInitCfg->GetString("ConfigFiles", "Resources", ""));
+	msMaterialConfigPath	= pInitCfg->ResolveConfigPath(sRoot8, pInitCfg->GetString("ConfigFiles", "Materials", ""));
 
-	msDefaultBaseLanguage = pInitCfg->GetString("ConfigFiles", "DefaultBaseLanguage", "");
-	msDefaultGameLanguage = pInitCfg->GetString("ConfigFiles", "DefaultGameLanguage", "");
+	msDefaultBaseLanguage	= pInitCfg->GetString("ConfigFiles", "DefaultBaseLanguage", "");
+	msDefaultGameLanguage	= pInitCfg->GetString("ConfigFiles", "DefaultGameLanguage", "");
 
-	//Directories
-	msBaseLanguageFolder = pInitCfg->GetString("Directories","BaseLanguageFolder","");
-	msGameLanguageFolder = pInitCfg->GetString("Directories","GameLanguageFolder","");
+	msBaseLanguageFolder	= pInitCfg->GetString("Directories", "BaseLanguageFolder", "");
+	msGameLanguageFolder	= pInitCfg->GetString("Directories", "GameLanguageFolder", "");
 
-	msCustomStoryPath = pInitCfg->GetString("Directories", "CustomStoryPath", "");
+	////////////////////////////////
+	// Special case for .lang files
+	{
+		tString sCandidateBase = sRoot8 + msBaseLanguageFolder + msDefaultBaseLanguage;
+		tString sCandidateGame = sRoot8 + msGameLanguageFolder + msDefaultGameLanguage;
 
-	//Various variables
+		if (cPlatform::FileExists(cString::To16Char(sCandidateBase)))
+		{
+			msBaseLanguageFolder = sRoot8 + msBaseLanguageFolder;
+		}
+
+		if (cPlatform::FileExists(cString::To16Char(sCandidateGame)))
+		{
+			msGameLanguageFolder = sRoot8 + msGameLanguageFolder;
+		}
+
+		////////////////
+		// Mods may be missing base lang entries from the main game
+		if (msInitConfigFile != msDefaultInitConfigFile)
+		{
+			cConfigFile* pLuxInitCfg = hplNew(cConfigFile, (msDefaultInitConfigFile));
+
+			if(pLuxInitCfg->Load())
+			{
+				msLuxBaseLanguage = pLuxInitCfg->GetString("ConfigFiles", "DefaultBaseLanguage", "");
+				msLuxBaseLanguageFolder = pLuxInitCfg->GetString("Directories", "BaseLanguageFolder", "");
+
+				msLuxGameLanguage = pLuxInitCfg->GetString("ConfigFiles", "DefaultGameLanguage", "");
+				msLuxGameLanguageFolder = pLuxInitCfg->GetString("Directories", "GameLanguageFolder", "");
+			}
+		}
+	}
+
+	/////////////
+	// Custom Stories Scope
+	if (!pInitCfg->GetBool("Variables", "ShowLocalCustomStoriesOnly", false))
+	{
+		msCustomStoryPath[eLuxCustomStoriesScope_Global] = pInitCfg->GetString("Directories", "CustomStoryPath", "");
+		msCustomStoryPath[eLuxCustomStoriesScope_Workshop] = cString::To8Char(GetWorkShopPath(57300));
+	}
+	if (msInitConfigFile != msDefaultInitConfigFile)
+	{
+		msCustomStoryPath[eLuxCustomStoriesScope_Local] = sRoot8 + pInitCfg->GetString("Directories", "CustomStoryPath", "");
+	}
+
+	/////////////
+	// Variables
 	msGameName = pInitCfg->GetString("Variables","GameName","");
-	mbAllowHardmode = pInitCfg->GetBool("Variables", "AllowHardMode", false);
-	
-	//Start map
+	mbAllowDifficultyLevels = pInitCfg->GetBool("Variables", "AllowDifficultyLevels", pInitCfg->GetBool("Variables", "AllowHardMode", false));
+	mbAllowCustomStories = pInitCfg->GetBool("Variables", "AllowCustomStories", true);
+
+	/////////////
+	// Start map
 	msStartMapFile = pInitCfg->GetString("StartMap","File","");
-	msStartMapFolder = pInitCfg->GetString("StartMap","Folder","");
+	msStartMapFolder = pInitCfg->ResolveConfigPath(sRoot8, pInitCfg->GetString("StartMap", "Folder", ""));
 	msStartMapPos = pInitCfg->GetString("StartMap","Pos","");
 
 	//Delete the config file
 	hplDelete(pInitCfg);
-
-	/////////////////////////////
-	// Check some file CRC
-	if(mbPTestActivated)
-	{
-		/*#ifndef SKIP_PTEST_TESTS
-			msErrorMessage = cString::To16Char(DecryptString((char*)gv_error_mess_str));	
-
-			unsigned int lCRC = GetFileCRC(msGameConfigPath, 0x56af34e2);
-			#ifdef LOG_CRC
-				Log("Game cfg crc: %x\n", lCRC);
-			#endif
-			if(lCRC != 0x3f2a8fae) return false;
-			
-
-			lCRC = GetFileCRC("entities/ptest/enemy_suitor/enemy_suitor_alois.ent", 0x561f3416);
-			#ifdef LOG_CRC
-				Log("enemy alois crc: %x\n", lCRC);
-			#endif
-			if(lCRC != 0xa7388492) return false;
-			
-			lCRC = GetFileCRC("entities/ptest/enemy_suitor/enemy_suitor_basile.ent", 0x59af34a4);
-			#ifdef LOG_CRC
-				Log("enemy basile crc: %x %d %x\n", lCRC, lCRC == 0xa6c66ee00, 0xa6c66ee00);
-			#endif
-			if(lCRC != 1818684928) return false;
-			
-
-			lCRC = GetFileCRC("entities/ptest/enemy_suitor/enemy_suitor_malo.ent", 0x59af34a4);
-			#ifdef LOG_CRC
-				Log("enemy malo crc: %x\n", lCRC);
-			#endif
-			if(lCRC != 0xac5e94c0) return false;
-			
-		#endif*/
-	}
 	
 	//////////////////////////////
     //Set up the directories to be created
     tWStringVec vDirs;
-#ifdef USERDIR_RESOURCES
-    hpl::SetupBaseDirs(vDirs, PERSONAL_RELATIVEGAME_PARENT, msMainSaveFolder,
-                    true, hpl::cString::To16Char(msCustomStoryPath));
-#else
     hpl::SetupBaseDirs(vDirs, PERSONAL_RELATIVEGAME_PARENT, msMainSaveFolder);
-#endif
 
     //Create directories	
     hpl::CreateBaseDirs(vDirs, sPersonalDir);
 
 	//Set the base directory from which all saving will take place.
-	msBaseSavePath = sPersonalDir+PERSONAL_RELATIVEROOT PERSONAL_RELATIVEGAME_PARENT + msMainSaveFolder + _W("/");
+	msBaseSavePath = cString::AddSlashAtEndW(sPersonalDir + PERSONAL_RELATIVEROOT PERSONAL_RELATIVEGAME_PARENT + msMainSaveFolder);
+
+	if (!cPlatform::FolderExists(msBaseSavePath))
+	{
+		Error("\nCould not create base save directory '%s'.\nPersonal directory: '%s'\nMain save folder: '%s'\n\n",
+			cString::To8Char(msBaseSavePath).c_str(), cString::To8Char(sPersonalDir).c_str(), cString::To8Char(msMainSaveFolder).c_str());
+
+		msErrorMessage = _W("Could not create the game's save directory:\n") + msBaseSavePath;
+
+		return false;
+	}
 
 	//Set Crash flag file path
 	msCrashFlagPath = msBaseSavePath + _W("crash_flag");
@@ -875,7 +1075,7 @@ cConfigFile* cLuxBase::LoadConfigFile(const tWString& asDefaultPath, const tWStr
 {
 	cConfigFile *pConfig;
 	bool bLoadedWantedPath = false;
-	
+
 	//////////////////////
 	//Check if wanted exist and created config using existing file
 	if(abForceLoadDefault==false && cPlatform::FileExists(asWantedPath))
@@ -885,18 +1085,14 @@ cConfigFile* cLuxBase::LoadConfigFile(const tWString& asDefaultPath, const tWStr
 	}
 	else
 	{
-#ifdef USERDIR_RESOURCES
-		pConfig = hplNew( cConfigFile, (asDefaultPath, msUserResourceDir) );
-#else
 		pConfig = hplNew( cConfigFile, (asDefaultPath) );
-#endif
 	}
 
 	////////////////////////////////////
 	// Load the settings config file
 	if(pConfig->Load()==false)
 	{
-		msErrorMessage = _W("Failed to load config file!");
+		msErrorMessage = _W("Failed to load config file! ")+pConfig->GetFileLocation();
 		return NULL;
 	}
 
@@ -916,34 +1112,35 @@ cConfigFile* cLuxBase::LoadConfigFile(const tWString& asDefaultPath, const tWStr
 
 bool cLuxBase::InitMainConfig()
 {
-	///////////////////////////////////////////////////////////////
-	//Check if last init crashed, load default main config if so
-	// Skip this for now since there is a launcher
-	//bool bLastInitCrashed = false; //CheckCrashFlag(); 
-	
 	/////////////////////////////////////////////////
 	// Load the main settings
-	mpMainConfig = LoadConfigFile(msDefaultMainConfigPath, msBaseSavePath + _W("main_settings.cfg"),false);
+	const tWString sMainConfigFile = DeveloperMode() ?		_W("dev_main_settings.cfg"):
+															_W("main_settings.cfg");
+
+	const tWString sDefaultConfigFile = DeveloperMode() ?	_W("config/default_dev_main_settings.cfg"): 
+															msDefaultMainConfigPath;
+
+	mpMainConfig = LoadConfigFile(sDefaultConfigFile, msBaseSavePath + sMainConfigFile, false);
+
 	if(mpMainConfig==NULL) return false;
 
 	//Load some basic variables
 	mbSaveConfigAtExit = mpMainConfig->GetBool("Main","SaveConfig",true);
-	mbExitMenuDirectly  = mpMainConfig->GetBool("Main","ExitMenuDirectly",false);
+	mbExitMenuDirectly = mpMainConfig->GetBool("Main","ExitMenuDirectly",false);
 	
-	msDefaultProfileName = mpMainConfig->GetStringW("Main","DefaultProfileName",_W(""));
+	msDefaultProfileName = mpMainConfig->GetStringW("Main", "DefaultProfileName", _W(""));
+	msDevProfileName = DEV_PROFILE;
 
 	mbShowPreMenu = mpMainConfig->GetBool("Main", "ShowPreMenu", true);
-	mbShowMenu = mpMainConfig->GetBool("Main", "ShowMenu",true);
+	mbShowMenu	  = mpMainConfig->GetBool("Main", "ShowMenu",true);
+
+	mbSkipLegacy_HUD = mpMainConfig->GetBool("HeadUpDisplay", "SkipLegacy", false);
 
 	SetUpdateLogActive(mpMainConfig->GetBool("Main","UpdateLogActive", true));
-	
+
 	////////////////////////////////////
 	// Load the game config file
-#ifdef USERDIR_RESOURCES
-	mpGameCfg = hplNew( cConfigFile, (msGameConfigPath, msUserResourceDir) );
-#else
 	mpGameCfg = hplNew( cConfigFile, (msGameConfigPath) );
-#endif
 	if(mpGameCfg->Load()==false)
 	{
 		msErrorMessage = _W("Failed to load game config file!");
@@ -952,11 +1149,7 @@ bool cLuxBase::InitMainConfig()
 
 	////////////////////////////////////
 	// Load the menu config file
-#ifdef USERDIR_RESOURCES
-	mpMenuCfg = hplNew( cConfigFile, (msMenuConfigPath, msUserResourceDir) );
-#else
 	mpMenuCfg = hplNew( cConfigFile, (msMenuConfigPath) );
-#endif
 
 	if(mpMenuCfg->Load()==false)
 	{
@@ -966,31 +1159,16 @@ bool cLuxBase::InitMainConfig()
 
 	////////////////////////////////////
 	// Load the demo config file
-#ifdef LUX_DEMO_VERSION
 	mpDemoCfg = hplNew( cConfigFile, (msDemoConfigPath) );
 	if(mpDemoCfg->Load()==false)
 	{
-		msErrorMessage = _W("Failed to load demo config file!");
-		return false;
+		mpDemoCfg = NULL;
 	}
-#endif
 
 	///////////////////////////////////
 	// Create and init config handler
 	mpConfigHandler = hplNew(cLuxConfigHandler,());
 	mpConfigHandler->LoadMainConfig();
-
-	///////////////////////////////////
-	// Ptest extra fixes!!
-	if(mbPTestActivated)
-	{
-		#ifndef SKIP_PTEST_TESTS
-			mbShowMenu = true;
-			mbShowPreMenu = true;
-			mpConfigHandler->mbLoadDebugMenu = false;
-			mpConfigHandler->msLangFile = "english.lang";
-		#endif
-	}
 
 	return true;
 }
@@ -999,10 +1177,32 @@ bool cLuxBase::InitUserConfig()
 {
 	////////////////////////////////////////////////
 	// Clear previous config
-	if(mpUserConfig) hplDelete(mpUserConfig);
-	if(mpUserKeyConfig) hplDelete(mpUserKeyConfig);
+	if(mpUserConfig) 
+		hplDelete(mpUserConfig);
+
+	if(mpUserKeyConfig) 
+		hplDelete(mpUserKeyConfig);
+
+	if (mpDefaultUserKeyConfig)
+		hplDelete(mpDefaultUserKeyConfig);
+
 	mpUserConfig = NULL;
 	mpUserKeyConfig = NULL;
+	mpDefaultUserKeyConfig = NULL;
+
+	/////////////////////////////////////////////////
+	// Load default key configuration
+	mpDefaultUserKeyConfig = hplNew(cConfigFile, (msDefaultUserKeyConfigPath));
+
+	if (mpDefaultUserKeyConfig->Load() == false)
+	{
+		msErrorMessage = _W("Failed to load default user key configuration: ") + msDefaultUserKeyConfigPath;
+
+		hplDelete(mpDefaultUserKeyConfig);
+		mpDefaultUserKeyConfig = NULL;
+
+		return false;
+	}
 
 	////////////////////////////////////////////////
 	// Check if a valid profile is set
@@ -1026,28 +1226,37 @@ bool cLuxBase::InitUserConfig()
 		mpUserKeyConfig->SetString("Attack", "Secondary", "Keyboard::LeftMeta");
 	}
 #endif
-
-	/////////////////////////
-	//Load the profile language --- REMOVED - Language is now loaded only at startup
-	//LoadLanguage(mpUserConfig->GetString("Game", "Language", msDefaultGameLanguage));
-
 	/////////////////////////
 	//Let all modules load user config.
 	RunModuleMessage(eLuxUpdateableMessage_LoadUserConfig);
 
+	InitAchievements_Local(msBaseSavePath, msMainProfileSavePath);
+
 	return true;
-}	
+}
 
 void cLuxBase::ExitConfig()
 {
 	hplDelete(mpConfigHandler);
+
 	Log(" Deleting config files.\n");
+
 	hplDelete(mpMainConfig);
-	if(mpUserConfig) hplDelete(mpUserConfig);
-	if(mpUserKeyConfig) hplDelete(mpUserKeyConfig);
+
+	if(mpUserConfig) 
+		hplDelete(mpUserConfig);
+
+	if(mpUserKeyConfig) 
+		hplDelete(mpUserKeyConfig);
+
+	if (mpDefaultUserKeyConfig)
+		hplDelete(mpDefaultUserKeyConfig);
+
 	hplDelete(mpGameCfg);
 	hplDelete(mpMenuCfg);
-	if(mpDemoCfg) hplDelete(mpDemoCfg);
+
+	if(mpDemoCfg)
+		hplDelete(mpDemoCfg);
 }
 
 //-----------------------------------------------------------------------
@@ -1070,14 +1279,6 @@ void cLuxBase::SaveConfig()
 
 	mpMainConfig->SetBool("Main","UpdateLogActive",GetUpdateLogActive());
 
-	/////////////////////
-	// User variables
-	//if(mpUserConfig) 
-	//{
-		//mpUserConfig->SetString("Game", "Language",msCurrentLanguage);
-	//}
-	
-	
 	///////////////////////
 	//Save the config files
 	Log(" Saving main config.\n");
@@ -1089,9 +1290,37 @@ void cLuxBase::SaveConfig()
 		if(mpUserKeyConfig)
 			mpUserKeyConfig->Save();
 	}
-}	
+}
 
 //-----------------------------------------------------------------------
+
+void cLuxBase::SetContainer(const tString& asContainer)
+{
+	const tString sCurrentContainer = mpEngine->GetUpdater()->GetCurrentContainerName();
+
+	//Log("Changing container from '%s' to '%s'", sCurrentContainer.c_str(), asContainer.c_str());
+
+	if	(asContainer == "Journal" ||	asContainer == "Inventory" || 
+		(asContainer == "MainMenu" && sCurrentContainer != "Credits"))
+	{
+		mpHelpFuncs->CreateAndBlurScreenCapture(true);
+	}
+
+	mpEngine->GetUpdater()->SetContainer(asContainer);
+}
+
+//-----------------------------------------------------------------------
+
+int CalculateDepthDiv(int alAoSamples, int alTranspQ, cVector2l vRes)
+{
+	if (alTranspQ == 2 && alAoSamples >= 16)
+		return (vRes.x * vRes.y >= 3840 * 2160) ? 2 : 1;
+
+	if (alTranspQ == 0 && alAoSamples < 8)
+		return 4;
+
+	return 2;
+}
 
 bool cLuxBase::InitEngine()
 {
@@ -1099,60 +1328,117 @@ bool cLuxBase::InitEngine()
 	//Prepare to init, create crash_flag just in case it actually crashes :)
 	// Skip this now that we have a launcher.
 	//RaiseCrashFlag();
-
+	
+	//////////////////////
+	// Init Variables
 	cEngineInitVars vars;
-	vars.mGraphics.mvScreenSize =  mpConfigHandler->mvScreenSize;
+	
+	cVector2l vScreenSize = mpConfigHandler->mvScreenSize;
+	vars.mGraphics.mvScreenSize = vScreenSize;
 	vars.mGraphics.mlDisplay = mpConfigHandler->mlDisplay;
-	vars.mGraphics.mbFullscreen =  mpConfigHandler->mbFullscreen;
+	vars.mGraphics.mDisplayMode = mpConfigHandler->mDisplayMode;
 	vars.mGraphics.msWindowCaption = msGameName + " Loading...";
 
+	//////////////////////
+	// Sound Setup
 	vars.mSound.mlSoundDeviceID = mpConfigHandler->mlSoundDevID;
 	vars.mSound.mlMaxChannels = mpConfigHandler->mlMaxSoundChannels;
 	vars.mSound.mlStreamBufferCount = mpConfigHandler->mlSoundStreamBuffers;
 	vars.mSound.mlStreamBufferSize = mpConfigHandler->mlSoundStreamBufferSize;
+	vars.mSound.mbUseHRTF = mpConfigHandler->mbHRTF;
 
 	// Sound device filter set here (if needed)
 #if defined(_WIN32)
 	iLowLevelSound::SetSoundDeviceNameFilter("software");
 #endif
 	
-	//renderer variables
+	//////////////////////
+	// Shadow Quality
 	iRenderer::SetShadowMapQuality((eShadowMapQuality)mpConfigHandler->mlShadowQuality);
 	iRenderer::SetShadowMapResolution((eShadowMapResolution)mpConfigHandler->mlShadowRes);
 	
+	//////////////////////
+	// Parallax Quality
 	iRenderer::SetParallaxQuality((eParallaxQuality)mpConfigHandler->mlParallaxQuality);
 	iRenderer::SetParallaxEnabled(mpConfigHandler->mbParallaxEnabled);
 
-	iRenderer::SetRefractionEnabled(mpConfigHandler->mbRefraction);
+	//////////////////////
+	// Transparency Quality
+	int lTranspQuality = cMath::Clamp(mpConfigHandler->mlTranspQuality, 1, 3);
+	
+	mpConfigHandler->mbWaterRelfection =		lTranspQuality > 1;
+	mpConfigHandler->mbLightsAffectTranslucent= lTranspQuality > 1;
+	mpConfigHandler->mbParticleCollisions =		lTranspQuality > 2;
+	iRenderer::SetWaterUseSceneDepth(			lTranspQuality > 2);
+	iRenderer::SetTranslucentUseSceneDepth(		lTranspQuality > 2);
+	
+	//////////////////////
+	// Refraction Quality
+	int lRefraction = cMath::Clamp(mpConfigHandler->mlRefraction, 0, 3);
+	iRenderer::SetRefractionEnabled(			lRefraction > 0);
+	iRenderer::SetRefractionEdgeCheckEnabled(	lRefraction > 1);
+	iRenderer::SetRefractionColorShiftEnabled(	lRefraction > 2);
 
-	cRendererDeferred::SetSSAOBufferSizeDiv(mpConfigHandler->mlSSAOResolution==0? 2 : 1);
-	cRendererDeferred::SetSSAONumOfSamples(mpConfigHandler->mlSSAOSamples);
+	//////////////////////
+	// SSAO Quality
+	int lSSAOSamples = mpConfigHandler->mlSSAOSamples;
+	cRendererDeferred::SetSSAONumOfSamples(lSSAOSamples);
 	cRendererDeferred::SetSSAOLoaded(mpConfigHandler->mbSSAOActive);
-	cRendererDeferred::SetGBufferType((eDeferredGBuffer)mpMainConfig->GetInt("Graphics","GBufferType", eDeferredGBuffer_32Bit));
-	cRendererDeferred::SetNumOfGBufferTextures(mpMainConfig->GetInt("Graphics","NumOfGBufferTextures", 3));
-	cRendererDeferred::SetEdgeSmoothLoaded(mpConfigHandler->mbEdgeSmooth);
+	bool bSsaoRangeCheck = mpConfigHandler->mbSSAORangeCheck;
+	cRendererDeferred::SetSSAORangeCheck(bSsaoRangeCheck);
 
+	if (!bSsaoRangeCheck)
+	{
+		cRendererDeferred::SetSSAOScatterLengthMul(0.2f);
+		cRendererDeferred::SetSSAOScatterLengthMin(0.015f);
+		cRendererDeferred::SetSSAOScatterLengthMax(0.13f);
+		cRendererDeferred::SetSSAODepthDiffMul(1.5f);
+		cRendererDeferred::SetSSAOSkipEdgeLimit(3.0f);
+		cRendererDeferred::SetSSAOExp(1.0f);
+		cRendererDeferred::SetSSAOIntensity(1.0f);
+	}
+
+	//////////////////////
+	// Depth Quality
+	int lW, lH; cPlatform::GetDisplayResolution(0, lW, lH);
+	vScreenSize = (vScreenSize.x > 0 && vScreenSize.y > 0) ? vScreenSize : cVector2l(lW, lH);
+	iRenderer::SetDepthSizeDiv(CalculateDepthDiv(lSSAOSamples, lTranspQuality, vScreenSize));
+
+	//////////////////////
+	// Deferred Setup
+	cRendererDeferred::SetGBufferType((eDeferredGBuffer)mpMainConfig->GetInt("Graphics","GBufferType", eDeferredGBuffer_64Bit));
+	cRendererDeferred::SetNumOfGBufferTextures(mpMainConfig->GetInt("Graphics","NumOfGBufferTextures", kMaxDrawColorBuffers));
 	cRendererDeferred::SetOcclusionTestLargeLights(mpConfigHandler->mbOcclusionTestLights);
 
 	iLowLevelGraphics::SetForceShaderModel3And4Off(mpConfigHandler->mbForceShaderModel3And4Off);
 
-	//Other vars
+	//////////////////////
+	// Resources Setup
 	cResources::SetForceCacheLoadingAndSkipSaving(mpConfigHandler->mbForceCacheLoadingAndSkipSaving);
 	cResources::SetCreateAndLoadCompressedMaps(false);
-	//cResources::SetCreateAndLoadCompressedMaps(mbPTestActivated || mpConfigHandler->mbCreateAndLoadCompressedMaps);
     
 	/////////////////////////
 	// Create the engine
 	mpEngine = CreateHPLEngine(eHplAPI_OpenGL, eHplSetup_All, &vars);
 	
 	/////////////////////////
+	// Sync whatever SDL resolved resolution to
+	{
+		cVector2l vRes = mpEngine->GetGraphics()->GetLowLevel()->GetScreenSizeInt();
+
+		if (vRes.x > 0 && vRes.y > 0)
+		{
+			mpConfigHandler->mvScreenSize = vRes;
+		}
+	}
+
+	/////////////////////////
 	// Set up more properties
 	mpEngine->GetGraphics()->GetLowLevel()->SetVsyncActive(mpConfigHandler->mbVSync, mpConfigHandler->mbAdaptiveVSync);
 	
 	float fGamma = mpMainConfig->GetFloat("Graphics","Gamma", 1.0f);
-	mpEngine->GetGraphics()->GetLowLevel()->SetGammaCorrection(fGamma);
-	
-	mpEngine->SetLimitFPS(mpMainConfig->GetBool("Engine","LimitFPS", false));
+	mpEngine->GetGraphics()->GetLowLevel()->SetBrightness(fGamma);
+
 	mpEngine->SetWaitIfAppOutOfFocus(mpMainConfig->GetBool("Engine","SleepWhenOutOfFocus", true));
 
 	cMaterialManager* pMatMgr = mpEngine->GetResources()->GetMaterialManager();
@@ -1162,36 +1448,21 @@ bool cLuxBase::InitEngine()
 	
 	cSound *pSound = mpEngine->GetSound();
 	pSound->GetLowLevel()->SetVolume(mpMainConfig->GetFloat("Sound","Volume",1.0f));
+	pSound->GetSoundHandler()->SetVoiceVolume(mpMainConfig->GetFloat("Sound", "VoiceVolume", 0.8f));
 
 	/////////////////////////
 	//Load configurations
-#ifdef USERDIR_RESOURCES
-	mpEngine->GetResources()->LoadResourceDirsFile(msResourceConfigPath, msUserResourceDir);
-#else
-	mpEngine->GetResources()->LoadResourceDirsFile(msResourceConfigPath);
-#endif
+	mpEngine->GetResources()->LoadResourceDirsFile(msResourceConfigPath, msRootFolder);
 
 	mpEngine->GetPhysics()->LoadSurfaceData(msMaterialConfigPath);
 
 	/////////////////////////
 	//Load the start language
-	//if(mbPTestActivated)
-	//	LoadLanguage("english.lang");
-	//else
-		LoadLanguage(mpMainConfig->GetString("Main", "StartLanguage",msDefaultGameLanguage));
-
-	/////////////////////////
-	//Add extra paths
-	//TO add...?
+	LoadLanguage(mpMainConfig->GetString("Main", "StartLanguage",msDefaultGameLanguage));
 
 	/////////////////////////
 	// Misc set up
 	mpEngine->GetResources()->GetMeshManager()->SetFastloadMaterial("fastload_material.mat");
-
-	////////////////////////////////////////////////
-	// Seems there was no crash, set flag to false
-	// Skip crash flag for now, as there is a launcher
-	//LowerCrashFlag();
 
 	////////////////////////////////////////////////
 	// Check stuff matches after engine creation
@@ -1219,30 +1490,55 @@ bool cLuxBase::InitGame()
 {
 	///////////////////////////////////////
 	// Demo output
-	#ifdef LUX_DEMO_VERSION
-		Log("- DEMO VERSION -\n");
-	#endif
+#ifdef LUX_DEMO_VERSION
+	Log("- DEMO VERSION -\n");
+#endif
 
 	///////////////////////////////////////
 	// Create game data
-	mvHudVirtualCenterSize = cVector2f(800,600);
+	mvHudVirtualCenterSize = GetHudLegacy() ? cVector2f(800,600) : cVector2f(3840,2160);
 	LuxCalcGuiSetScreenOffset(mvHudVirtualCenterSize, mvHudVirtualSize, mvHudVirtualOffset);
-	mvHudVirtualStartPos = cVector3f(-mvHudVirtualOffset.x,-mvHudVirtualOffset.y,0);
+	mvHudVirtualStartPos = cVector3f(-mvHudVirtualOffset.x, -mvHudVirtualOffset.y, 0);
 
-	mpGameHudSet = mpEngine->GetGui()->CreateSet("GameHud",NULL);
-	mpGameHudSet->SetVirtualSize(mvHudVirtualSize,-1000, 1000, mvHudVirtualOffset);
-	mpGameDebugSet = mpEngine->GetGui()->CreateSet("GameDebug",NULL);
+	Log("Head-up display canvas created with the size of:\n   x: %f,\n   y: %f pixels.\n\n", mvHudVirtualCenterSize.x, mvHudVirtualCenterSize.y);
+
+	mpGameHudSet = mpEngine->GetGui()->CreateSet("GameHud", NULL);
+	mpGameHudSet->SetVirtualSize(mvHudVirtualSize, -1000, 1000, mvHudVirtualOffset);
+	mpGameDebugSet = mpEngine->GetGui()->CreateSet("GameDebug", NULL);
 	mpGameDebugSet->SetDrawPriority(1);
 	mpGameHudSet->SetDrawPriority(0);
-	
+
+	const cVector2f vScreenSize = gpBase->mpEngine->GetGraphics()->GetLowLevel()->GetScreenSizeFloat();
+	if (vScreenSize.x > 0.0f && vScreenSize.y > 0.0f)
+	{
+		const cVector2f vPerAxisScale = cVector2f(vScreenSize.x / 1920.f, vScreenSize.y / 1080.f);
+		float fMul = cMath::Min(vPerAxisScale.x, vPerAxisScale.y);
+		mfSkinScaleMul = cMath::Clamp(fMul, 0.5f, 2.0f);
+	}
+	else
+	{
+		mfSkinScaleMul = 1.0f;
+	}
+
 	/////////////////////////////
 	// Load another font if game is in chinese, 
 	// might want to fix this later since some debug text is tiny now
 
 	if (msCurrentLanguage == "chinese.lang")
+	{
 		mpDefaultFont = mpEngine->GetResources()->GetFontManager()->CreateFontData("game_default.fnt");
+		mpSubtitleFont = mpEngine->GetResources()->GetFontManager()->CreateFontData("game_default.fnt");
+	}
 	else
+	{
 		mpDefaultFont = mpEngine->GetResources()->GetFontManager()->CreateFontData("font_default.fnt");
+	
+		tString sSubtFont = mpMenuCfg->GetString("Subtitles", "DefaultFont", "font_default.fnt");
+		mpSubtitleFont = mpEngine->GetResources()->GetFontManager()->CreateFontData(sSubtFont);
+
+		if(mpSubtitleFont == NULL)
+			mpSubtitleFont = mpEngine->GetResources()->GetFontManager()->CreateFontData("font_default.fnt");
+	}
 
 	///////////////////////////////////////
 	// Create updater containers
@@ -1252,9 +1548,7 @@ bool cLuxBase::InitGame()
 	mpEngine->GetUpdater()->AddContainer("Journal");
 	mpEngine->GetUpdater()->AddContainer("Credits");
 	mpEngine->GetUpdater()->AddContainer("LoadScreen");
-#ifdef LUX_DEMO_VERSION
 	mpEngine->GetUpdater()->AddContainer("DemoEnd");
-#endif
 
 	///////////////////////////////////////
 	// Create Modules
@@ -1265,7 +1559,11 @@ bool cLuxBase::InitGame()
 	mpSaveHandler = CreateGlobalModule( cLuxSaveHandler);
 	mpScriptHandler = CreateGlobalModule( cLuxScriptHandler);
 	mpProgressLogHandler = CreateGlobalModule( cLuxProgressLogHandler);
-	
+	mpAchievementHandler_Local = CreateGlobalModule(cLuxAchievementHandler_Local);
+	mpAchievementHandler_Local_CustomStories = CreateGlobalModule(cLuxAchievementHandler_Local);
+	mpPlayTimeTracker = CreateGlobalModule(cLuxPlayTimeTracker);
+	mpSoundHandler = CreateGlobalModule(cLuxSoundHandler);
+
 	//Default
 	mpMapHandler = CreateModule( cLuxMapHandler, "Default");
 	mpMapHelper = CreateModule( cLuxMapHelper, "Default");
@@ -1280,10 +1578,7 @@ bool cLuxBase::InitGame()
 	mpGlobalDataHandler = CreateModule( cLuxGlobalDataHandler, "Default"); 
 	mpHintHandler = CreateModule( cLuxHintHandler, "Default"); 
 	mpPostEffectHandler = CreateModule( cLuxPostEffectHandler, "Default"); 
-	mpAchievementHandler = CreateModule( iLuxAchievementHandler, "Default");
 
-	InitAchievements();
-	
 	//PreMenu
 	mpPreMenu = CreateModule( cLuxPreMenu, "PreMenu");
 
@@ -1297,15 +1592,11 @@ bool cLuxBase::InitGame()
 	mpJournal = CreateModule( cLuxJournal, "Journal");
 
 	//Credits
-#ifndef LUX_DEMO_VERSION
 	mpCredits = CreateModule( cLuxCredits, "Credits");
-#endif
 
 	//Demo End
-	mpDemoEnd = NULL;
-#ifdef LUX_DEMO_VERSION
+	if(mpDemoCfg)
 	mpDemoEnd = CreateModule( cLuxDemoEnd, "DemoEnd");
-#endif
 
 	//Load screen
 	mpLoadScreenHandler = CreateModule( cLuxLoadScreenHandler, "LoadScreen");
@@ -1351,6 +1642,7 @@ bool cLuxBase::InitGame()
 	mpEngine->GetResources()->AddAreaLoader(hplNew(cLuxAreaNodeLoader_PlayerStart, ("PlayerStart")));
 	mpEngine->GetResources()->AddAreaLoader(hplNew(cLuxAreaNodeLoader_PathNode, ("PathNode")));
 	mpEngine->GetResources()->AddAreaLoader(hplNew(cLuxAreaNodeLoader_PosNode, ("PosNode")));
+	mpEngine->GetResources()->AddAreaLoader(hplNew(cLuxAreaNodeLoader_ItemNode, ("ItemNode")));
 
 	mpEngine->GetResources()->AddAreaLoader(hplNew(cLuxAreaLoader_Script, ("Script")));
 	mpEngine->GetResources()->AddAreaLoader(hplNew(cLuxAreaLoader_Flashback, ("Flashback")));
@@ -1366,7 +1658,8 @@ bool cLuxBase::InitGame()
 	mpEngine->GetResources()->AddAreaLoader(hplNew(cLuxAreaLoader_Sign, ("Sign")));
 	mpEngine->GetResources()->AddAreaLoader(hplNew(cLuxAreaLoader_SlimeDamage, ("SlimeDamage")));
 	mpEngine->GetResources()->AddAreaLoader(hplNew(cLuxAreaRopeLoader, ("Rope")));
-	
+	mpEngine->GetResources()->AddAreaLoader(hplNew(cLuxAreaLoader_Reverb, ("Reverb")));
+	 
 
 	RunModuleMessage(eLuxUpdateableMessage_LoadFonts);
 	///////////////////////////////////////////////////////
@@ -1395,19 +1688,27 @@ void cLuxBase::InitOver()
 {
 	//Set proper caption when loading is done.
     gpBase->mpEngine->GetGraphics()->GetLowLevel()->SetWindowCaption(msGameName);
-
 }
 
 //-----------------------------------------------------------------------
 
 bool cLuxBase::CreateProfile(const tWString& asName)
 {
-	tWString sPath = msBaseSavePath + asName + _W("/");
+	const tWString sPath = cString::AddSlashAtEndW(msBaseSavePath + asName);
 
-	if(cPlatform::FolderExists(sPath)) return false;
+	if (cPlatform::FolderExists(sPath))
+		return false;
 
-	cPlatform::CreateFolder(sPath);
-	
+	cPlatform::CreateDirectories(sPath);
+
+	if (!cPlatform::FolderExists(sPath))
+	{
+		Error("\nCould not create profile directory '%s'.\nBase save path: '%s'\nProfile name: '%s'\n\n",
+			cString::To8Char(sPath).c_str(), cString::To8Char(msBaseSavePath).c_str(), cString::To8Char(asName).c_str());
+
+		return false;
+	}
+
 	return true;
 }
 
@@ -1426,14 +1727,16 @@ void cLuxBase::SetProfile(const tWString& asName)
 		mpUserConfig->Save();
 		if(mpUserKeyConfig)
 			mpUserKeyConfig->Save();
-	}
+	} 
 
 	msProfileName = asName;
 	if(msProfileName!=_W(""))
 	{
 		msMainProfileSavePath = cString::AddSlashAtEndW(msBaseSavePath + asName,_W('/'));
 		msProfileSavePath = msMainProfileSavePath;
-		Log(" Setting profile: '%s' Path: '%s'\n",cString::To8Char(asName).c_str(), cString::To8Char(msMainProfileSavePath).c_str());
+		Log("\n--------------------------------------------------------\n");
+		Log("\nSetting profile: '%s'\nPath: '%s'\n",cString::To8Char(asName).c_str(), cString::To8Char(msMainProfileSavePath).c_str());
+		Log("\n--------------------------------------------------------\n");
 	}
 	else
 	{
@@ -1454,6 +1757,109 @@ void cLuxBase::PreloadParticleSystem(const tString &asFile)
 {
 	if(asFile=="") return;
 	gpBase->mpEngine->GetResources()->GetParticleManager()->Preload(asFile);	
+}
+
+//-----------------------------------------------------------------------
+
+tWString cLuxBase::GetWorkShopPath(uint32_t appId)
+{
+	tWString sWorkDir = cString::RemoveSlashAtEndW(cPlatform::GetWorkingDir());
+	Log("Steam workshop: Game Directory = %s\n", cString::To8Char(sWorkDir).c_str());
+
+	tString sWorkDir8 = cString::To8Char(sWorkDir);
+	size_t posSteamApps = sWorkDir8.find("steamapps");
+	//posSteamApps = std::string::npos;
+
+	///////////////////////////////
+	//Did not find steamapps folder
+	if (posSteamApps == std::string::npos)
+	{
+		Error("Steam workshop: 'steamapps' not found in working directory path. Trying Program Files..\n");
+
+		bool bX86 = true;
+		size_t posProgramFiles = sWorkDir8.find("Program Files (x86)");
+		if (posProgramFiles == std::string::npos)
+		{
+			posProgramFiles = sWorkDir8.find("Program Files");
+			bX86 = false;
+		}
+		//posProgramFiles = std::string::npos;
+		
+		//////////////////////
+		//Found Program Files
+		if (posProgramFiles != std::string::npos)
+		{
+			size_t endPos = posProgramFiles + (bX86 ? strlen("Program Files (x86)") : strlen("Program Files"));
+			sWorkDir8.erase(endPos);
+			Log("Steam workshop: Program Files = %s\n", sWorkDir8.c_str()); // C:\Program Files(x86) or
+																			// C:\Program Files
+
+			tWStringList tWFolders;
+			cPlatform::FindFoldersInDir(tWFolders, cString::AddSlashAtEndW(cString::To16Char(sWorkDir8)), false);
+
+			for (tWStringListIt it = tWFolders.begin(); it != tWFolders.end(); ++it)
+			{
+				tString sFolderName8 = cString::To8Char(*it);
+
+				for (auto& ch : sFolderName8)
+					ch = (char)tolower((unsigned char)ch);
+
+				if (sFolderName8 == "steam")
+				{
+					tString sWorkshop8 = sWorkDir8 + "\\Steam\\steamapps\\workshop\\content\\" + cString::ToString(appId);
+					Log("Steam workshop: Workshop Content = %s\n", sWorkshop8.c_str());
+					return cString::To16Char(sWorkshop8);
+				}
+			}
+		}
+		/////////////////////////////
+		//Did not find Program Files
+		else
+		{
+			Error("Steam workshop: Could NOT find Steam directory. Trying Registry..\n");
+
+			HKEY hKey;
+			if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam", 0, KEY_READ, &hKey) != ERROR_SUCCESS)
+			{
+				Error("Steam workshop: Steam registry key not found.\n");
+				return _W("");
+			}
+
+			wchar_t buffer[MAX_PATH];
+			DWORD bufSize = sizeof(buffer);
+			DWORD type = REG_SZ;
+
+			if (RegQueryValueExW(hKey, L"SteamPath", NULL, &type, (LPBYTE)buffer, &bufSize) != ERROR_SUCCESS)
+			{
+				RegCloseKey(hKey);
+				Error("Steam workshop: Steam registry key not found.\n");
+				return _W("");
+			}
+
+			RegCloseKey(hKey);
+			tString sSteamPath8 = cString::To8Char(tWString(buffer)); // C:\Program Files(x86)\Steam
+			sSteamPath8 += "\\steamapps\\workshop\\content\\"+cString::ToString(appId);
+
+			for (auto& ch : sSteamPath8)
+				if (ch == '/') ch = '\\';
+
+			Log("Steam workshop: Workshop Content = %s\n", sSteamPath8.c_str());
+			return cString::To16Char(sSteamPath8);
+		}
+
+		return _W("");
+	}
+
+	////////////////////////
+	//Found steamapps folder
+	size_t tSteamAppsEnd = posSteamApps + strlen("steamapps");
+	tString sSteamApps = sWorkDir8.erase(tSteamAppsEnd);
+	Log("Steam workshop: Steam Apps = %s\n", sSteamApps.c_str());  // C:\Program Files(x86)\Steam\steamapps
+
+	tString sWorkshop8 = sSteamApps + "\\workshop\\content\\" + cString::ToString(appId);
+	Log("Steam workshop: Workshop Content = %s\n", sWorkshop8.c_str());
+
+	return cString::To16Char(sWorkshop8);
 }
 
 //-----------------------------------------------------------------------
@@ -1487,6 +1893,13 @@ void cLuxBase::SetCustomStory(cLuxCustomStorySettings* apCustomStory)
 		msProfileSavePath = cString::AddSlashAtEndW(msMainProfileSavePath + _W("custom")) +
 								cString::AddSlashAtEndW(sStoryFolder);
 
+		//Per-custom-story achievements
+		cLuxAchievementHandler_Local* pAHandler = gpBase->mpAchievementHandler_Local_CustomStories;
+		if (pAHandler && !mpCustomStory->mbCSFullConversion)
+		{
+			pAHandler->Init(msProfileSavePath, msProfileSavePath);
+		}
+
 		mpEngine->GetResources()->AddResourceDir(mpCustomStory->msStoryRootFolder, true);
 	}
 	else
@@ -1513,80 +1926,84 @@ bool cLuxBase::LoadLanguage(const tString& asName, bool abForceReload)
 
 	msCurrentLanguage = sLowName;
 
-	//Debug
-	//Log("Loading language %s\n", asName.c_str());
-
 	tString sGameFileName = cString::SetFileExt(asName,"lang");
 	tString sBaseFileName = "base_"+sGameFileName;
 
-	////////////////////////////////////////////////////
-	//Clear the resources so we can load other fonts
-	// NOTE: This made sense when the lang was changed on the fly
-	// Stays here commented out just in case
-	/*RunModuleMessage(eLuxUpdateableMessage_ClearFonts);
-
-	pResources->ClearResourceDirs();
-	pResources->AddResourceDir(_W("core/shaders"),false);
-	pResources->AddResourceDir(_W("core/textures"),false);
-	pResources->AddResourceDir(_W("core/models"),false);
-	pResources->LoadResourceDirsFile(msResourceConfigPath);
-
-	if(mpCustomStory)
-		mpEngine->GetResources()->AddResourceDir(mpCustomStory->msStoryRootFolder, true);
-	*/
-
 	////////////////////////////////////////////
-	//Load the language files
-
-	// Custom story
+	//Build extra_[language].lang for custom stories
 	if(mpCustomStory && mpCustomStory->msExtraLangFilePrefix!="")
 	{
 		tString sExtraLangFileName = cString::To8Char(mpCustomStory->msStoryRootFolder) + mpCustomStory->msExtraLangFilePrefix + sGameFileName;
 		if(gpBase->mpEngine->GetResources()->GetFileSearcher()->GetFilePath(sExtraLangFileName)!=_W(""))
 			pResources->AddLanguageFile(sExtraLangFileName, true);
 	}
-	
-	// Main game lang
-#ifdef USERDIR_RESOURCES
-	pResources->AddLanguageFile(msGameLanguageFolder + sGameFileName, true, msUserResourceDir);
-#else
-	pResources->AddLanguageFile(msGameLanguageFolder + sGameFileName, true);
-#endif
 
-#ifdef USERDIR_RESOURCES
-	pResources->AddLanguageFile(msBaseLanguageFolder + sBaseFileName, true, msUserResourceDir);
-#else
-	pResources->AddLanguageFile(msBaseLanguageFolder + sBaseFileName, true);
-#endif
-
-    
 	////////////////////////////////////////////
-	//If not default language, add default to so only missing entries are filled in
+	//Load
+	tString sGame = msGameLanguageFolder + sGameFileName;
+	tString sBase = msBaseLanguageFolder + sBaseFileName;
+	pResources->AddLanguageFile(sGame, true);
+	pResources->AddLanguageFile(sBase, true);
+
+	////////////////////////////////////////////
+	//Fill in missing entries in custom stories
 	if(mpCustomStory && sGameFileName != mpCustomStory->msDefaultExtraLanguage)
+	{
 		pResources->AddLanguageFile(cString::To8Char(mpCustomStory->msStoryRootFolder) + 
 										mpCustomStory->msExtraLangFilePrefix + 
 										mpCustomStory->msDefaultExtraLanguage, false);
+	}
 
+	////////////////////////////////////////////
+	//Fill in missing entries from other lang files
 	if(sGameFileName != msDefaultGameLanguage)
-#ifdef USERDIR_RESOURCES
-		pResources->AddLanguageFile(msGameLanguageFolder + msDefaultGameLanguage, false, msUserResourceDir);
-#else
 		pResources->AddLanguageFile(msGameLanguageFolder + msDefaultGameLanguage, false);
-#endif
 
 	if(sBaseFileName != msDefaultBaseLanguage)	
-#ifdef USERDIR_RESOURCES
-		pResources->AddLanguageFile(msBaseLanguageFolder + msDefaultBaseLanguage, false, msUserResourceDir);
-#else
 		pResources->AddLanguageFile(msBaseLanguageFolder + msDefaultBaseLanguage, false);
-#endif
 
-	// Refresh all modules with new translation
-	//RunModuleMessage(eLuxUpdateableMessage_LoadFonts, NULL);
-    
+	////////////////////////////////////////////
+	//Fill in missing entries in full conversion mods
+	if (mbGameFullConversion)
+	{
+		tString sLuxGame = msLuxGameLanguageFolder + msLuxGameLanguage;
+		tString sLuxBase = msLuxBaseLanguageFolder + msLuxBaseLanguage;
+
+		if (!msLuxGameLanguage.empty() && sGame != sLuxGame)
+		{
+			pResources->AddLanguageFile(sLuxGame, false);
+		}
+
+		if (!msLuxBaseLanguage.empty() && sBase != sLuxBase)
+		{
+			pResources->AddLanguageFile(sLuxBase, false);
+		}
+	}
+
 	return true;
 }
 
+//-----------------------------------------------------------------------
+
+const tWString& cLuxBase::Translate(const tString& asCat, const tString& asEntry)
+{
+	cResources* pResources = mpEngine->GetResources();
+
+	tString sDifficultyCat;
+
+	if		(GetDifficulty() == eLuxDifficultyLevel_Easy)	sDifficultyCat = asCat + "_DifficultyLevelEasy";
+	else if (GetDifficulty() == eLuxDifficultyLevel_Hard)	sDifficultyCat = asCat + "_DifficultyLevelHard";
+
+	if (!sDifficultyCat.empty())
+	{
+		bool bFound = false;
+		const tWString& sText = pResources->Translate(sDifficultyCat, asEntry, true, &bFound);
+
+		if (bFound) return sText;
+	}
+
+	return pResources->Translate(asCat, asEntry);
+}
 
 //-----------------------------------------------------------------------
 
@@ -1604,6 +2021,68 @@ iLuxUpdateable* cLuxBase::AddGlobalModule(iLuxUpdateable *apModule)
 	mvModules.push_back(apModule);
 	return apModule;
 }
+
+//-----------------------------------------------------------------------
+
+bool cLuxBase::InitEnvSound()
+{
+	iLowLevelSound* pSound= mpEngine->GetSound()->GetLowLevel();
+	int lSlot = 0;
+
+	cConfigFile* pSoundData = hplNew( cConfigFile, (_W("sounds/SoundEffects.dat")));
+	if (pSoundData->Load() == false) {hplDelete(pSoundData); return false;}
+
+	//////////////////
+	// Reverb
+	cSoundEffect_ReverbParams reverbParams;
+	for (int i = eLuxReverbSize_Small; i < eLuxReverbSize_LastEnum; i++)
+	{
+		const eLuxReverbSize reverbSize = (eLuxReverbSize)i;
+		const tString sEffectName = "Reverb" + ReverbSizeToString(reverbSize);
+
+		///////////////////////
+		//Load presets
+		reverbParams.mfDensity				= pSoundData->GetFloat(sEffectName, "Density", 1.0f);
+		reverbParams.mfDiffusion			= pSoundData->GetFloat(sEffectName, "Diffusion", 1.0f);
+		reverbParams.mfGain					= pSoundData->GetFloat(sEffectName, "Gain", 0.32f);
+		reverbParams.mfGainHF				= pSoundData->GetFloat(sEffectName, "GainHF", 0.89f);
+		reverbParams.mfGainLF				= pSoundData->GetFloat(sEffectName, "GainLF", 0.0f);
+		reverbParams.mfDecayTime			= pSoundData->GetFloat(sEffectName, "DecayTime", 1.49f);
+		reverbParams.mfDecayHFRatio			= pSoundData->GetFloat(sEffectName, "DecayHFRatio", 0.83f);
+		reverbParams.mfDecayLFRatio			= pSoundData->GetFloat(sEffectName, "DecayLFRatio", 1.0f);
+		reverbParams.mfReflectionsGain		= pSoundData->GetFloat(sEffectName, "ReflectionsGain", 0.05f);
+		reverbParams.mfReflectionsDelay		= pSoundData->GetFloat(sEffectName, "ReflectionsDelay", 0.007f);
+		reverbParams.mfLateReverbGain		= pSoundData->GetFloat(sEffectName, "LateReverbGain", 1.25f);
+		reverbParams.mfLateReverbDelay		= pSoundData->GetFloat(sEffectName, "LateReverbDelay", 0.011f);
+		reverbParams.mfEchoTime				= pSoundData->GetFloat(sEffectName, "EchoTime", 0.25f);
+		reverbParams.mfEchoDepth			= pSoundData->GetFloat(sEffectName, "EchoDepth", 0.0f);
+		reverbParams.mfModulationTime		= pSoundData->GetFloat(sEffectName, "ModulationTime", 0.25f);
+		reverbParams.mfModulationDepth		= pSoundData->GetFloat(sEffectName, "ModulationDepth", 0.0f);
+		reverbParams.mfAirAbsorptionGainHF	= pSoundData->GetFloat(sEffectName, "AirAbsorptionGainHF", 0.994f);
+		reverbParams.mfHFReference			= pSoundData->GetFloat(sEffectName, "HFReference", 5000.0f);
+		reverbParams.mfLFReference			= pSoundData->GetFloat(sEffectName, "LFReference", 250.0f);
+		reverbParams.mfRoomRolloffFactor	= pSoundData->GetFloat(sEffectName, "RoomRolloffFactor", 0.0f);
+		reverbParams.mbDecayHFLimit			= pSoundData->GetBool(sEffectName,	"DecayHFLimit", false);
+
+		///////////////////////
+		//Create effect
+		int lResult = pSound->CreateEffectAndAddToAuxSlot(eSoundEffectType_Reverb, sEffectName, &reverbParams, lSlot);
+
+		if (lResult < 0)
+		{
+			hplDelete(pSoundData);
+			return false;
+		}
+		mlReverbSizeSlot[reverbSize] = lSlot;
+		++lSlot;
+	}
+
+	mlReverbSizeSlot[eLuxReverbSize_None] = -1;
+	mpEngine->GetSound()->GetSoundHandler()->SetCheckSoundOcclusion(mpConfigHandler->mbSoundOcclusion);
+	hplDelete(pSoundData);
+	return true;
+}
+
 //-----------------------------------------------------------------------
 
 void cLuxBase::RaiseCrashFlag()
@@ -1643,65 +2122,114 @@ bool cLuxBase::CheckFirstStartFlag()
 	return cPlatform::FileExists(msFirstStartFlagPath);
 }
 
-void cLuxBase::InitAchievements()
+//-----------------------------------------------------------------------
+
+void cLuxBase::InitAchievements_Local(const tWString& asPathGame, const tWString& asPathUser)
 {
-	if(mpAchievementHandler == NULL) return;
+	cLuxAchievementHandler_Local* pHandler = mpAchievementHandler_Local;
+	if (!pHandler) return;
 
-	mpAchievementHandler->CreateAchievement(eLuxAchievement_Insanity, "Insanity");
-
-	// tdd
-	mpAchievementHandler->CreateAchievement(eLuxAchievement_Alchemist, "Alchemist");
-	mpAchievementHandler->CreateAchievement(eLuxAchievement_EscapeArtist, "EscapeArtist");
-	mpAchievementHandler->CreateAchievement(eLuxAchievement_Descendant, "Descendant");
-	mpAchievementHandler->CreateAchievement(eLuxAchievement_Pipeworker, "Pipeworker");
-	mpAchievementHandler->CreateAchievement(eLuxAchievement_Restorer, "Restorer");
-	mpAchievementHandler->CreateAchievement(eLuxAchievement_Survivor, "Survivor");
-	mpAchievementHandler->CreateAchievement(eLuxAchievement_Sacrifice, "Sacrifice");
-	mpAchievementHandler->CreateAchievement(eLuxAchievement_Benefactor, "Benefactor");
-	mpAchievementHandler->CreateAchievement(eLuxAchievement_Illuminatus, "Illuminatus");
-	mpAchievementHandler->CreateAchievement(eLuxAchievement_NOPE, "NOPE");
-	mpAchievementHandler->CreateAchievement(eLuxAchievement_Quitter, "Quitter");
+	///////////////////////////////////
+	// Start up the handler
+	pHandler->Init(asPathGame, asPathUser);
 	
-	// justine
-	mpAchievementHandler->CreateAchievement(eLuxAchievement_Egotist, "Egotist");
-	mpAchievementHandler->CreateAchievement(eLuxAchievement_Altruist, "Altruist");
-	mpAchievementHandler->CreateAchievement(eLuxAchievement_Vacillator, "Vacillator");
-	mpAchievementHandler->CreateAchievement(eLuxAchievement_StillAlive, "StillAlive");
+	///////////////////////////////////
+	// Full Conversions
+	if (mbGameFullConversion)
+	{
+		return;
+	}
 
-	/////////////////////
-	// HARDMODE
-	mpAchievementHandler->CreateAchievement(eLuxAchievement_Masochist, "Masochist");
-	
-	
-	// general
-	mpAchievementHandler->CreateAchievement(eLuxAchievement_MasterArchivist, "MasterArchivist");
-	//mpAchievementHandler->CreateAchievement(eLuxAchievement_Insomniac, "Insomniac");
-	/*
-	// pig
-	mpAchievementHandler->CreateAchievement(eLuxAchievement_TheTeeth, "TheTeeth");
-	mpAchievementHandler->CreateAchievement(eLuxAchievement_TheThroat, "TheThroat");
-	mpAchievementHandler->CreateAchievement(eLuxAchievement_TheGut, "TheGut");
-	mpAchievementHandler->CreateAchievement(eLuxAchievement_TheEntrails, "TheEntrails");
-	mpAchievementHandler->CreateAchievement(eLuxAchievement_TheHeart, "TheHeart");
-	*/
-
-	mpAchievementHandler->RegisterAchievements();
-	/*
-	mpAchievementHandler->UnlockAchievement(eLuxAchievement_Alchemist);
-	mpAchievementHandler->UnlockAchievement(eLuxAchievement_EscapeArtist);
-	mpAchievementHandler->UnlockAchievement(eLuxAchievement_Descendant);
-	mpAchievementHandler->UnlockAchievement(eLuxAchievement_Pipeworker);
-	mpAchievementHandler->UnlockAchievement(eLuxAchievement_Restorer);
-	mpAchievementHandler->UnlockAchievement(eLuxAchievement_Survivor);
-	mpAchievementHandler->UnlockAchievement(eLuxAchievement_Sacrifice);
-	mpAchievementHandler->UnlockAchievement(eLuxAchievement_Benefactor);
-	mpAchievementHandler->UnlockAchievement(eLuxAchievement_Illuminatus);
-	mpAchievementHandler->UnlockAchievement(eLuxAchievement_Quitter);
-	mpAchievementHandler->UnlockAchievement(eLuxAchievement_NOPE);
-	mpAchievementHandler->UnlockAchievement(eLuxAchievement_Egotist);
-	mpAchievementHandler->UnlockAchievement(eLuxAchievement_Altruist);
-	mpAchievementHandler->UnlockAchievement(eLuxAchievement_Vacillator);
-	mpAchievementHandler->UnlockAchievement(eLuxAchievement_StillAlive);
-	mpAchievementHandler->UnlockAchievement(eLuxAchievement_MasterArchivist);
-	*/
+	///////////////////////////////////
+	// Amnesia: The Dark Descent
+	pHandler->CreateAchievement("NOPE", true);
+	pHandler->CreateAchievement("Alchemist", true);
+	pHandler->CreateAchievement("Beaconer", true);
+	pHandler->CreateAchievement("EscapeArtist", true);
+	pHandler->CreateAchievement("Plodder", true);
+	pHandler->CreateAchievement("Lodger", true);
+	pHandler->CreateAchievement("Gallant", true);
+	pHandler->CreateAchievement("Daunter", true);
+	pHandler->CreateAchievement("Recusant", true);
+	pHandler->CreateAchievement("Artificer", true);
+	pHandler->CreateAchievement("Descendant", true);
+	pHandler->CreateAchievement("Sleuth", true);
+	pHandler->CreateAchievement("Peruser", true);
+	pHandler->CreateAchievement("Liquefier", true);
+	pHandler->CreateAchievement("Vaulter", true);
+	pHandler->CreateAchievement("Pipeworker", true);
+	pHandler->CreateAchievement("Unaided", true);
+	pHandler->CreateAchievement("Foreseer", true);
+	pHandler->CreateAchievement("Improviser", true);
+	pHandler->CreateAchievement("Extrovert", true);
+	pHandler->CreateAchievement("Boor", true);
+	pHandler->CreateAchievement("Introvert", true);
+	pHandler->CreateAchievement("Quitter", true);
+	pHandler->CreateAchievement("Besieger", true);
+	pHandler->CreateAchievement("Betrayer", true);
+	pHandler->CreateAchievement("Valetudinarian", true);
+	pHandler->CreateAchievement("Oilmonger", true);
+	pHandler->CreateAchievement("Illuminatus", true);
+	pHandler->CreateAchievement("Prodigal", true);
+	pHandler->CreateAchievement("Restorer", true);
+	pHandler->CreateAchievement("Fugitive", true);
+	pHandler->CreateAchievement("Tenebrist", true);
+	pHandler->CreateAchievement("Husbander", true);
+	pHandler->CreateAchievement("MasterArchivist", true);
+	pHandler->CreateAchievement("Bedlamite", true);
+	pHandler->CreateAchievement("SelfMaster", true);
+	pHandler->CreateAchievement("Luddite", true);
+	pHandler->CreateAchievement("Survivor", true);
+	pHandler->CreateAchievement("Sacrifice", true);
+	pHandler->CreateAchievement("Benefactor", true);
+	pHandler->CreateAchievement("Fleetfoot", true);
+	pHandler->CreateAchievement("Hale", true);
+	pHandler->CreateAchievement("Forbearer", true);
+	pHandler->CreateAchievement("Masochist", true);
+	pHandler->CreateAchievement("Hastener", true);
+	pHandler->CreateAchievement("Monomaniac", true);
+	pHandler->CreateAchievement("Insanity", true);
 }
+
+//-----------------------------------------------------------------------
+
+void cLuxBase::UnlockAchievement(const tString& asName)
+{
+	cLuxAchievementHandler_Local* pAchHdlr = mpAchievementHandler_Local;
+	if (!pAchHdlr) return;
+
+	cLuxAchievement* pAch = pAchHdlr->GetAchievement(asName);
+	if (!pAch) return;
+
+	pAchHdlr->UnlockAchievement(pAch);
+}
+bool cLuxBase::GetAchievementUnlocked(const tString& asName)
+{
+	cLuxAchievementHandler_Local* pAchHdlr = mpAchievementHandler_Local;
+	if (!pAchHdlr) return false;
+
+	cLuxAchievement* pAch = pAchHdlr->GetAchievement(asName);
+	if (!pAch) return false;
+
+	return pAchHdlr->GetAchievementUnlocked(pAch);
+}
+
+//-----------------------------------------------------------------------
+
+bool cLuxBase::LoadAdditionalResourcesSettings()
+{
+	tWString sFile = _W("resources.cfg");
+	cConfigFile cfg(sFile);
+
+	if (!cfg.Load())
+	{
+		Error("Could not load %s.", cString::To8Char(sFile).c_str());
+		return false;
+	}
+
+	msAdditionalResourcesRootIdentifier = cfg.GetStringW("Resources", "AdditionalResourcesRootIdentifier",_W(""));
+
+	return true;
+}
+
+//-----------------------------------------------------------------------

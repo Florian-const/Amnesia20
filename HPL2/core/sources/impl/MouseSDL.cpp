@@ -19,11 +19,7 @@
 
 #include "impl/MouseSDL.h"
 
-#if USE_SDL2
 #include "SDL2/SDL.h"
-#else
-#include "SDL/SDL.h"
-#endif
 
 #include "graphics/LowLevelGraphics.h"
 #include "impl/LowLevelInputSDL.h"
@@ -47,7 +43,7 @@ namespace hpl {
 
 		mpLowLevelInputSDL = apLowLevelInputSDL;
 
-		mvMouseRelPos = cVector2l(0,0);
+		mvMouseRelPos = cVector2f(0,0);
 		mvMouseAbsPos = cVector2l(0,0);
 
 		mbWheelUpMoved = false;
@@ -92,9 +88,7 @@ namespace hpl {
 
 			if(	pEvent->type != SDL_MOUSEMOTION && 
 				pEvent->type != SDL_MOUSEBUTTONDOWN &&
-#if SDL_VERSION_ATLEAST(2, 0, 0)
                 pEvent->type != SDL_MOUSEWHEEL &&
-#endif
 				pEvent->type != SDL_MOUSEBUTTONUP)
 			{
 				continue;
@@ -102,7 +96,7 @@ namespace hpl {
 
 			if(pEvent->type == SDL_MOUSEMOTION)
 			{
-#if SDL_VERSION_ATLEAST(2, 0, 0) && _WIN32
+#if defined(_WIN32)
 				/*if(pLowLevelGfx->GetFullscreenModeActive() == false)
 				{
 					/////////////
@@ -121,7 +115,6 @@ namespace hpl {
 				if(buttonState & SDL_BUTTON(2)) mvMButtonArray[eMouseButton_Middle] = true;
 				if(buttonState & SDL_BUTTON(3)) mvMButtonArray[eMouseButton_Right] = true;*/
 			}
-#if SDL_VERSION_ATLEAST(2, 0, 0)
             else if(pEvent->type == SDL_MOUSEWHEEL)
             {
                 if (pEvent->wheel.y > 0) {
@@ -133,7 +126,6 @@ namespace hpl {
                 }
                 break;
             }
-#endif
 			else
 			{
 				bool bButtonIsDown = pEvent->type==SDL_MOUSEBUTTONDOWN;
@@ -147,16 +139,6 @@ namespace hpl {
 					case SDL_BUTTON_RIGHT: mvMButtonArray[eMouseButton_Right] = bButtonIsDown;break;
 					case SDL_BUTTON_X1: mvMButtonArray[eMouseButton_Button6] = bButtonIsDown;break;
 					case SDL_BUTTON_X2: mvMButtonArray[eMouseButton_Button7] = bButtonIsDown;break;
-#if !SDL_VERSION_ATLEAST(2, 0, 0)
-					case SDL_BUTTON_WHEELUP: 
-						mvMButtonArray[eMouseButton_WheelUp] = bButtonIsDown;
-						if(bButtonIsDown) mbWheelUpMoved = true;
-						break;
-					case SDL_BUTTON_WHEELDOWN: 
-						mvMButtonArray[eMouseButton_WheelDown] = bButtonIsDown;
-						if(bButtonIsDown) mbWheelDownMoved = true;
-						break;
-#endif
 				}
 			}
 		}
@@ -168,7 +150,7 @@ namespace hpl {
 		
 		int lX,lY; 
 		SDL_GetRelativeMouseState(&lX, &lY);
-		mvMouseRelPos = cVector2l(lX,lY);
+		mvMouseRelPos = cVector2f((float)lX, (float)lY);
 
 		
 	}
@@ -189,10 +171,10 @@ namespace hpl {
 	
 	//-----------------------------------------------------------------------
 
-	cVector2l cMouseSDL::GetRelPosition()
+	cVector2f cMouseSDL::GetRelPosition()
 	{
-		cVector2l vPos = mvMouseRelPos;
-		mvMouseRelPos = cVector2l(0,0);
+		cVector2f vPos = mvMouseRelPos;
+		mvMouseRelPos = cVector2f(0,0);
 		
 		return vPos;
 	}

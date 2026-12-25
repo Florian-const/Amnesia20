@@ -38,8 +38,8 @@
 
 cEditorEditModeSelectToolTranslate::cEditorEditModeSelectToolTranslate(cEditorEditModeSelect* apParent, cEditorSelection* apSelection) : cEditorEditModeSelectTool(eSelectToolMode_Translate,apParent, apSelection)
 {
-	for(int i=0;i<4;++i)
-		mvArrowQuads[i].resize(4);
+	/*for (int i = 0; i<4; ++i)
+		mvArrowQuads[i].resize(4);*/
 }
 
 //----------------------------------------------------------------
@@ -228,75 +228,169 @@ void cEditorEditModeSelectToolTranslate::UpdateToolBoundingVolume()
 }
 
 //----------------------------------------------------------------
+//////////////////////////////////
+//Helper for drawing arrows
+inline void DrawArrowHead(cRendererCallbackFunctions* apFunctions, float afHeadLen, float afHalfSize, float afBevelFrac, const cColor& aColor)
+{
+	const float fTipLen = afHeadLen * 0.01f;
+	const float x0 = -afHeadLen;
+	const float xt = -fTipLen;
+	const cVector3f vApex(0, 0, 0);
+
+	auto Q = [&](const cVector3f& a, const cVector3f& b, const cVector3f& c, const cVector3f& d)
+	{
+		tVertexVec q(4);
+		q[0].pos = a; q[1].pos = b; q[2].pos = c; q[3].pos = d;
+		apFunctions->GetLowLevelGfx()->DrawQuad(q, aColor);
+	};
+
+	// 0 → 1
+	auto fSizeAt = [&](float x) 
+	{
+		float t = (x - x0) / (0.0f - x0);
+		return afHalfSize * (1.0f - t);
+	};
+
+	// build octagon
+	auto ring = [&](float x, cVector3f out[8]) 
+	{
+		const float s = fSizeAt(x);
+		const float c = afBevelFrac * s;
+
+		out[0] = { x, +s,      +s - c };
+		out[1] = { x, +s - c,  +s };
+		out[2] = { x, -s + c,  +s };
+		out[3] = { x, -s,      +s - c };
+		out[4] = { x, -s,      -s + c };
+		out[5] = { x, -s + c,  -s };
+		out[6] = { x, +s - c,  -s };
+		out[7] = { x, +s,      -s + c };
+	};
+
+	// connect at x0 to xt
+	cVector3f r0[8], rt[8];
+	ring(x0, r0);
+	ring(xt, rt);
+	for (int i = 0; i < 8; ++i) 
+	{
+		int j = (i + 1) & 7;
+		Q(r0[i], r0[j], rt[j], rt[i]);
+	}
+
+	// cap inner square at xt to vApex
+	{
+		const float s = fSizeAt(xt);
+		const float c = afBevelFrac * s;
+
+		cVector3f a = { xt, +s - c, +s - c };
+		cVector3f b = { xt, -s + c, +s - c };
+		cVector3f d = { xt, +s - c, -s + c };
+		cVector3f e = { xt, -s + c, -s + c };
+
+		Q(a, b, vApex, vApex); // +Z face
+		Q(b, e, vApex, vApex); // -Y face
+		Q(e, d, vApex, vApex); // -Z face
+		Q(d, a, vApex, vApex); // +Y face
+	}
+}
 
 void cEditorEditModeSelectToolTranslate::DrawAxes(cEditorWindowViewport* apViewport, cRendererCallbackFunctions *apFunctions, float afAxisLength)
 {
+	apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
+
+	//////////////////////////////
+	//Axes
 	cVector3f vAxes[3];
-	cColor col[3];
 
 	float fX = 0.2f*afAxisLength;
 	float fYZ = 0.05f*afAxisLength;
-
-	mvArrowQuads[0][0].pos = cVector3f(-fX,fYZ,fYZ);
-	mvArrowQuads[0][1].pos = cVector3f(0,0,0);
-	mvArrowQuads[0][2].pos = cVector3f(0,0,0);
-	mvArrowQuads[0][3].pos = cVector3f(-fX,-fYZ,fYZ);
-
-	mvArrowQuads[1][0].pos = cVector3f(-fX,-fYZ,-fYZ);
-	mvArrowQuads[1][1].pos = cVector3f(0,0,0);
-	mvArrowQuads[1][2].pos = cVector3f(0,0,0);
-	mvArrowQuads[1][3].pos = cVector3f(-fX,fYZ,-fYZ);
-
-	mvArrowQuads[2][0].pos = cVector3f(-fX,fYZ,-fYZ);
-	mvArrowQuads[2][1].pos = cVector3f(0,0,0);
-	mvArrowQuads[2][2].pos = cVector3f(0,0,0);
-	mvArrowQuads[2][3].pos = cVector3f(-fX,fYZ,fYZ);
-
-	mvArrowQuads[3][0].pos = cVector3f(-fX,-fYZ,fYZ);
-	mvArrowQuads[3][1].pos = cVector3f(0,0,0);
-	mvArrowQuads[3][2].pos = cVector3f(0,0,0);
-	mvArrowQuads[3][3].pos = cVector3f(-fX,-fYZ,-fYZ);
-
 	
 	cMatrixf mtxTransform = cMath::MatrixTranslate(mpSelection->GetCenterTranslation());
 	apFunctions->SetMatrix(&mtxTransform);
 
-	for(int i=eSelectToolAxis_X; i<eSelectToolAxis_LastEnum; ++i)
+	///////////////////////
+	//Color
+	bool bAnySelected = false;
+	for (int j = eSelectToolAxis_X; j < eSelectToolAxis_LastEnum; ++j)
+		bAnySelected |= mvAxisSelected[j];
+
+	cColor cC[3];
+	for (int i = eSelectToolAxis_X; i < eSelectToolAxis_LastEnum; ++i)
 	{
-		col[i] = mvAxisSelected[i] ? mColorSelected : (mvAxisMouseOver[i] ? mColorMouseOver : mvAxisColor[i]);
+		cC[i] = mvAxisColor[i];
 		vAxes[i] = 0;
-		vAxes[i].v[i] = afAxisLength;
+		vAxes[i].v[i] = afAxisLength - fX;
 
-		apFunctions->GetLowLevelGfx()->DrawLine(0, vAxes[i], col[i]);
+		float fF = 0.0f;
+		if (mvAxisMouseOver[i])	fF = mfColorMouseOverFactor;
+		if (mvAxisSelected[i])	fF = mfColorMouseSelectedFactor;
 
-		// DEBUG: Draw axes bounding boxes
-		//apFunctions->GetLowLevelGfx()->DrawBoxMinMax(mvAxisMin[i], mvAxisMax[i], cColor(1,1));
-		//apFunctions->GetLowLevelGfx()->DrawBoxMinMax(mvHeadMin[i], mvHeadMax[i], cColor(1,1));
+		if (fF > 0.0f)
+		{
+			if (cC[i].r <= kEpsilonf) cC[i].r += fF;
+			if (cC[i].g <= kEpsilonf) cC[i].g += fF;
+			if (cC[i].b <= kEpsilonf) cC[i].b += fF;
+		}
+
+		if (bAnySelected && !mvAxisSelected[i] && !mvAxisMouseOver[i])
+		{
+			fF = mfColorActiveFadeFactor;
+			if (cC[i].r > kEpsilonf) cC[i].r -= fF;
+			if (cC[i].g > kEpsilonf) cC[i].g -= fF;
+			if (cC[i].b > kEpsilonf) cC[i].b -= fF;
+		}
+
+		apFunctions->GetLowLevelGfx()->DrawLine(0, vAxes[i], cC[i], 3);
 	}
 
-	apFunctions->GetLowLevelGfx()->DrawBoxMinMax(0, (vAxes[0]+vAxes[1])*.2f, col[0] + col[1]);
-	apFunctions->GetLowLevelGfx()->DrawBoxMinMax(0, (vAxes[0]+vAxes[2])*.2f, col[0] + col[2]);
-	apFunctions->GetLowLevelGfx()->DrawBoxMinMax(0, (vAxes[1]+vAxes[2])*.2f, col[1] + col[2]);
+	//////////////////////////////
+	//Plane handles
+	auto HandleAlpha = [&](const cColor& cA, const cColor& cB, bool aSel, bool bSel, bool aOver, bool bOver)
+	{
+		cColor cColOut = cA + cB;
+		if (bAnySelected && !aSel && !bSel && !aOver && !bOver)
+		{
+			float fF = mfColorActiveFadeFactor;
+			if (cColOut.r > kEpsilonf) cColOut.r -= fF;
+			if (cColOut.g > kEpsilonf) cColOut.g -= fF;
+			if (cColOut.b > kEpsilonf) cColOut.b -= fF;
+		}
+		return cColOut;
+	};
 
+	apFunctions->GetLowLevelGfx()->DrawBoxMinMax(0, (vAxes[0] + vAxes[1]) * .2f,
+		HandleAlpha(cC[0], cC[1],mvAxisSelected[0], mvAxisSelected[1],mvAxisMouseOver[0], mvAxisMouseOver[1]),3);
+
+	apFunctions->GetLowLevelGfx()->DrawBoxMinMax(0, (vAxes[0] + vAxes[2]) * .2f,
+		HandleAlpha(cC[0], cC[2],mvAxisSelected[0], mvAxisSelected[2],mvAxisMouseOver[0], mvAxisMouseOver[2]),3);
+
+	apFunctions->GetLowLevelGfx()->DrawBoxMinMax(0, (vAxes[1] + vAxes[2]) * .2f,
+		HandleAlpha(cC[1], cC[2],mvAxisSelected[1], mvAxisSelected[2],mvAxisMouseOver[1], mvAxisMouseOver[2]),3);
+
+	//////////////////////////////
+	//Arrows
 	cMatrixf mtxXAxisHeadTransform = cMath::MatrixMul(cMath::MatrixTranslate(cVector3f(afAxisLength,0,0)),mtxTransform);
 	cMatrixf mtxYAxisHeadTransform = cMath::MatrixMul(cMath::MatrixTranslate(cVector3f(0,afAxisLength,0)),
 													  cMath::MatrixMul(mtxTransform, cMath::MatrixRotate(cVector3f(0,0,kPi2f),eEulerRotationOrder_XYZ)));
 	cMatrixf mtxZAxisHeadTransform = cMath::MatrixMul(cMath::MatrixTranslate(cVector3f(0,0,afAxisLength)),
 													  cMath::MatrixMul(mtxTransform, cMath::MatrixRotate(cVector3f(0,-kPi2f,0),eEulerRotationOrder_XYZ)));
+	
+	float fBevel = 0.5f;
 
-	// TODO: Fixed
+	apFunctions->SetCullActive(false);
+
 	apFunctions->SetMatrix(&mtxXAxisHeadTransform);
-	for(int i=0; i<4;++i)
-		apFunctions->GetLowLevelGfx()->DrawQuad(mvArrowQuads[i],col[0]);
+	DrawArrowHead(apFunctions, fX, fYZ, fBevel, cC[0]);
 
 	apFunctions->SetMatrix(&mtxYAxisHeadTransform);
-	for(int i=0; i<4;++i)
-		apFunctions->GetLowLevelGfx()->DrawQuad(mvArrowQuads[i],col[1]);
+	DrawArrowHead(apFunctions, fX, fYZ, fBevel, cC[1]);
 
 	apFunctions->SetMatrix(&mtxZAxisHeadTransform);
-	for(int i=0; i<4;++i)
-		apFunctions->GetLowLevelGfx()->DrawQuad(mvArrowQuads[i],col[2]);
+	DrawArrowHead(apFunctions, fX, fYZ, fBevel, cC[2]);
 
+	apFunctions->SetCullActive(true);
+
+	apFunctions->SetBlendMode(eMaterialBlendMode_None);
 }
 
 //-----------------------------------------------------------------------------------

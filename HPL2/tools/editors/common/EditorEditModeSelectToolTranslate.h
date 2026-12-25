@@ -62,7 +62,7 @@ public:
 	cVector3f mvAxesPlaneBoxMin;
 	cVector3f mvAxesPlaneBoxMax[3];
 
-	tVertexVec mvArrowQuads[4];
+	//tVertexVec mvArrowQuads[4];
 
 	cPlanef mTranslationPlane;
 

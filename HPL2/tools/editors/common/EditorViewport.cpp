@@ -329,8 +329,8 @@ void cEditorViewportCamera::FetchSettings()
 {
 	iEditorBase* pEditor = mpViewport->GetEditorBase();
 	
-	mfMinZoom = 0;
-	mfMaxZoom = 5.5f;
+	mfMinZoom = -2.0f;
+	mfMaxZoom =  5.5f;
 	mfTrackFactor = cString::ToFloat(pEditor->GetSetting("TrackFactor").c_str(), 0.005f);
 	mfMouseDragZoomFactor = cString::ToFloat(pEditor->GetSetting("ZoomFactor").c_str(), 0.001f);
 	mfMouseWheelZoomFactor = cString::ToFloat(pEditor->GetSetting("MouseWheelZoom").c_str(), 0.1f);
@@ -467,7 +467,7 @@ void cEditorViewportCamera::FocusOnSelection(cEditorSelection* apSelection)
 
 	if(IsOrtho())
 	{
-		float fWidth;
+		float fWidth =0;
 		vCenter = (vMin+vMax)*0.5f;
 
 		switch(mCamType)
@@ -493,7 +493,7 @@ void cEditorViewportCamera::FocusOnSelection(cEditorSelection* apSelection)
 		mbTargetPosUpdated = true;
 		mbCameraUpdated = true;
 
-		SetZoom(fZoom);
+		SetZoom(GetZoom());
 	}
 	else
 	{
@@ -515,7 +515,7 @@ void cEditorViewportCamera::FocusOnSelection(cEditorSelection* apSelection)
 		mbTargetPosUpdated = true;
 		mbCameraUpdated = true;
 
-		SetZoom(-1, true);
+		SetZoom(GetZoom());
 	}
 
 	UpdateCamera(0);
@@ -834,7 +834,7 @@ void iEditorViewport::SetRenderMode(eRenderer aMode)
 		aMode = eRenderer_WireFrame;
 
 	mRenderMode = aMode;
-	
+
 	iRenderer* pRenderer = mpGfx->GetRenderer(mRenderMode);
 	mpEngineViewport->SetRenderer(pRenderer);
 	SetClearColor(mpEditorBase->GetEditorWorld()->GetBGDefaultColor());
@@ -954,8 +954,8 @@ const cVector2f& iEditorViewport::GetMouseViewportPosition()
 		cVector2f vViewportGlobalPos = cVector2f(mpImgViewport->GetGlobalPosition().x,mpImgViewport->GetGlobalPosition().y);
 		mvMouseViewportPos = mvMouseScreenPos - vViewportGlobalPos;
 
-		mvMouseViewportPos.x = cMath::Clamp(mvMouseViewportPos.x, 0, GetGuiViewportSize().x);
-		mvMouseViewportPos.y = cMath::Clamp(mvMouseViewportPos.y, 0, GetGuiViewportSize().y);
+		mvMouseViewportPos.x = cMath::Clamp(mvMouseViewportPos.x, 0.0f, GetGuiViewportSize().x);
+		mvMouseViewportPos.y = cMath::Clamp(mvMouseViewportPos.y, 0.0f, GetGuiViewportSize().y);
 
 		mbMousePositionUpdated = false;
 	}
@@ -1126,6 +1126,31 @@ kGuiCallbackDeclaredFuncEnd(iEditorViewport,Viewport_OnMouseMove);
 
 bool iEditorViewport::Viewport_OnMouseDown(iWidget* apWidget, const cGuiMessageData& aData)
 {
+	///////////////////
+	// Shared
+	if(aData.mlVal & eGuiMouseButton_Right && !mpEngine->GetInput()->GetKeyboard()->KeyIsDown(eKey_LeftAlt))
+	{
+		iEditorBase* pE = mpEditorBase;
+		iEditorEditMode* pESelectEditMode = pE->GetEditMode("Select");
+		iEditorEditMode* pPrevEMode = pE->GetPreviousEditMode();
+		bool bInSelectMode = pE->GetCurrentEditMode() == pESelectEditMode;
+		bool bSelection = bInSelectMode && pE->GetSelection()->GetNumEntities() > 0;
+
+		if (bInSelectMode) 
+		{
+			if(pPrevEMode && !bSelection) pE->SetCurrentEditMode(pPrevEMode);
+		}
+		else 
+		{
+			pE->SetPreviousEditMode(pE->GetCurrentEditMode());
+			pE->SetCurrentEditMode(pESelectEditMode);
+		}
+
+		pE->SetLayoutNeedsUpdate(true);
+	}
+
+	///////////////////
+	// Class specific
 	return OnViewportMouseDown(aData);
 }
 kGuiCallbackDeclaredFuncEnd(iEditorViewport,Viewport_OnMouseDown);

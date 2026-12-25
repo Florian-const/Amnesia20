@@ -60,6 +60,7 @@ public:
 	void ViewportMouseDown(cEditorWindowViewport* apViewport, int alButtons){}
 	void ViewportMouseUp(cEditorWindowViewport* apViewport, int alButtons){}
 
+	cParticleEditorWindowEmitters* GetEmittersWindow() { return mpWEmitters; }
 protected:
 	///////////////////////////
 	// Own functions
@@ -110,6 +111,8 @@ protected:
 	cWidgetMenuItem* mpMainMenuSaveAs;
 	cWidgetMenuItem* mpMainMenuLoad;
 	cWidgetMenuItem* mpMainMenuRecent;
+	cWidgetMenuItem* mpMainMenuProjectDir;
+	cWidgetMenuItem* mpMainMenuBackup;
 	cWidgetMenuItem* mpMainMenuExit;
 
 	// Edit menu
@@ -121,6 +124,10 @@ protected:
 	cWidgetMenuItem* mpMIShowFloor;
 	cWidgetMenuItem* mpMIShowWalls;
 	cWidgetMenuItem* mpMISetColor[3];
+	cWidgetMenuItem* mpShowAxis;
+	cWidgetMenuItem* mpShowGrid;
+	cWidgetMenuItem* mpResetView;
+	cWidgetMenuItem* mpLTCam;
 
 	////////////////////////////////
 	// Some windows

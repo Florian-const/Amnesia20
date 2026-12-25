@@ -31,6 +31,10 @@ namespace hpl {
 	{
 	public:
 		
+		static bool IsAlpha(const tString &asString);
+		static bool IsAlNum(const tString &asString, bool abAllowUnderscore=false);
+		static bool IsAlNum(char acCharacter, bool abAllowUnderscore = false);
+
 		/**
 		 * Converts local encoding (ascii, utf-8, etc, what ever printf and the like uses) to unicode. 
 		 */
@@ -66,6 +70,14 @@ namespace hpl {
 		*/
 		static tString Sub(const tString& asString,int alStart,int alCount=-1);
 		static tWString SubW(const tWString& asString,int alStart,int alCount=-1);
+		/**
+		 * Attempt to return first words of string
+		 * \param asString The string to get the word from. Checks for space, "_", CamelCase
+		 * \param alX Number of words to get
+		 * \return
+		 */
+		static tString GetFirstWords(const tString& asString, int alWordCount);
+		static tWString GetFirstWordsW(const tWString& asString, int alWordCount);
 		/**
 		 * Get the file extension of a string
 		 * \param aString extension (for example ".exe"). If none "" is returned.
@@ -112,7 +124,13 @@ namespace hpl {
 		 */
 		static tString GetRelativePath(const tString& aPath, const tString& aRelativeToPath);
 		static tWString GetRelativePathW(const tWString& aPath, const tWString& aRelativeToPath);
-
+		/**
+		* Keeps x levels of a path
+		* \param asPath Target path
+		* \param alLevels Amount of last levels to keep
+		*/
+		static tString GetPathLevels(const tString& asPath, int alLevels);
+		static tWString GetPathLevelsW(const tWString& asPath, int alLevels);
 		/**
 		* If string does not have a slash at the end. Add one.
 		*/
@@ -159,6 +177,7 @@ namespace hpl {
 		* \return
 		*/
 		static tString ReplaceStringTo(const tString& aString, const tString& asOldString,const tString& asNewString);
+		static tWString ReplaceStringToW(const tWString& aString, const tWString& asOldString,const tWString& asNewString);
 
 		static tString ToString(const char* asString,tString asDefault);
 		static int ToInt(const char* asString,int alDefault);
@@ -175,10 +194,12 @@ namespace hpl {
 		static tString ToString(int alX, int alPaddingZeros=0);
 		static tString ToString(unsigned int alX, int alPaddingZeros=0);
 		static tString ToString(unsigned long alX, int alPaddingZeros=0);
+		static tString ToString(unsigned long long alX, int alPaddingZeros = 0);
 		static tString ToString(float afX, int alNumDecimals=20, bool abRemoveZeroes=false);
 
 		static tWString ToStringW(int alX, int alPaddingZeros=0);
 		static tWString ToStringW(unsigned long alX, int alPaddingZeros=0);
+		static tWString ToStringW(unsigned long long alX, int alPaddingZeros = 0);
 		static tWString ToStringW(float afX, int alNumDecimals=20, bool abRemoveZeroes=false);
 
 		/**
@@ -273,6 +294,16 @@ namespace hpl {
 		*/
 		static void DecodeDataFromTextString(const tString &asStr, void *apDest, size_t alSize);
 
+		/**
+		 Remove whitespace from beginning and end of string.
+		 */
+		static tString Trim(const tString& asText);
+		
+		static tString RemoveWhitespace(const tString& asText);
+
+		static bool IsSpace(char acCharacter);
+
+		static tWString IntToBase36(int alValue);
 
 	private:
 		static tString GetFormatOptions(const tString& asDataType,int alZeroesOnLeft=0, int alNumDecimals=-1);

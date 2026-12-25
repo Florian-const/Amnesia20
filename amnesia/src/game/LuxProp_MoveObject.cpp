@@ -125,14 +125,14 @@ cLuxProp_MoveObject::~cLuxProp_MoveObject()
 
 bool cLuxProp_MoveObject::CanInteract(iPhysicsBody *apBody)
 {
-	return msInteractCallback!="";
+	return !mlstInteractCallbacks.empty();
 }
 
 //-----------------------------------------------------------------------
 
 bool cLuxProp_MoveObject::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
 {
-	return msInteractCallback!="";
+	return !mlstInteractCallbacks.empty();
 }
 
 //-----------------------------------------------------------------------
@@ -211,8 +211,11 @@ void cLuxProp_MoveObject::BeforePropDestruction()
 
 eLuxFocusCrosshair cLuxProp_MoveObject::GetFocusCrosshair(iPhysicsBody *apBody, const cVector3f &avPos)
 {
-	if(msInteractCallback != "")
+	if(!mlstInteractCallbacks.empty())
+	{
+		if (mCustomFocusCrossHair) return mCustomFocusCrossHair;
 		return eLuxFocusCrosshair_Grab;
+	}
 	else
 		return eLuxFocusCrosshair_Default;
 }

@@ -73,31 +73,31 @@ namespace hpl {
 	//-----------------------------------------------------------------------
 
 	iTexture* cTextureManager::Create1D(const tString& asName,bool abUseMipMaps, 
-										eTextureUsage aUsage, unsigned int alTextureSizeLevel)
+										eTextureUsage aUsage, unsigned int alTextureSizeLevel, bool abStandardRGB)
 	{
-		return CreateSimpleTexture(asName,abUseMipMaps,aUsage, eTextureType_1D,alTextureSizeLevel);
+		return CreateSimpleTexture(asName,abUseMipMaps,aUsage, eTextureType_1D,alTextureSizeLevel, abStandardRGB);
 	}
 
 	//-----------------------------------------------------------------------
 
 	iTexture* cTextureManager::Create2D(const tString& asName,bool abUseMipMaps, eTextureType aType,
-										eTextureUsage aUsage, unsigned int alTextureSizeLevel)
+										eTextureUsage aUsage, unsigned int alTextureSizeLevel, bool abStandardRGB)
 	{
-		return CreateSimpleTexture(asName,abUseMipMaps,aUsage, aType,alTextureSizeLevel);
+		return CreateSimpleTexture(asName,abUseMipMaps,aUsage, aType,alTextureSizeLevel, abStandardRGB);
 	}
 
 	//-----------------------------------------------------------------------
 
 	iTexture* cTextureManager::Create3D(const tString& asName,bool abUseMipMaps, eTextureUsage aUsage,
-										unsigned int alTextureSizeLevel)
+										unsigned int alTextureSizeLevel, bool abStandardRGB)
 	{
-		return CreateSimpleTexture(asName,abUseMipMaps,aUsage, eTextureType_3D,alTextureSizeLevel);
+		return CreateSimpleTexture(asName,abUseMipMaps,aUsage, eTextureType_3D,alTextureSizeLevel, abStandardRGB);
 	}
 
 	//-----------------------------------------------------------------------
 
 	iTexture* cTextureManager::CreateAnim(const tString& asFirstFrameName,bool abUseMipMaps,eTextureType aType,
-											eTextureUsage aUsage, unsigned int alTextureSizeLevel)
+											eTextureUsage aUsage, unsigned int alTextureSizeLevel, bool abStandardRGB)
 	{
 		BeginLoad(asFirstFrameName);
 		
@@ -107,6 +107,7 @@ namespace hpl {
 		if(lPos <0)
 		{
 			Error("First frame of animation '%s' must contain '01'!\n", asFirstFrameName.c_str());
+			EndLoad();
 			return NULL;
 		}
 
@@ -118,6 +119,7 @@ namespace hpl {
 		if(sSub2.size()==0 || sSub2[0]!='.')
 		{
 			Error("First frame of animation '%s' must contain '01' before extension!\n", asFirstFrameName.c_str());
+			EndLoad();
 			return NULL;
 		}
 
@@ -129,12 +131,26 @@ namespace hpl {
 		if(sFirstFramePath == _W(""))
 		{
 			Error("First frame of animation '%s' could not be found!\n", asFirstFrameName.c_str());
+			EndLoad();
 			return NULL;
 		}
 		tWString sFakeFullPath = cString::GetFilePathW(sFirstFramePath) + cString::To16Char(cString::GetFileName(sBaseName));
-		
         iTexture* pTexture = static_cast<iTexture*>(GetResource(sFakeFullPath));
-		
+
+		if (pTexture && pTexture->GetLoadAsStandardRGB() != abStandardRGB)
+		{
+			if (pTexture->GetUserCount() == 0)
+			{
+				RemoveResource(pTexture);
+				hplDelete(pTexture);
+				pTexture = NULL;
+			}
+			else
+			{
+				Warning("sRGB request conflict for '%s' (in use). Using cached.\n", cString::To8Char(sFakeFullPath).c_str());
+			}
+		}
+
 		///////////////////////////
 		//Check if texture exists
 		if(pTexture==NULL)
@@ -194,7 +210,8 @@ namespace hpl {
 			//Create the animated texture
 			pTexture = mpGraphics->GetLowLevel()->CreateTexture(sBaseName, aType, aUsage);
 			pTexture->SetFullPath(sFakeFullPath);
-			
+			pTexture->SetLoadAsStandardRGB(abStandardRGB);
+			pTexture->SetUseMipMaps(abUseMipMaps);
 			pTexture->SetSizeDownScaleLevel(alTextureSizeLevel);
 
 			if(pTexture->CreateAnimFromBitmapVec(&vBitmaps)==false)
@@ -224,7 +241,7 @@ namespace hpl {
 	
 	iTexture* cTextureManager::CreateCubeMap(const tString& asPathName,bool abUseMipMaps, 
 											eTextureUsage aUsage,
-											unsigned int alTextureSizeLevel)
+											unsigned int alTextureSizeLevel, bool abStandardRGB)
 	{
 		tString sExt = cString::ToLowerCase(cString::GetFileExt(asPathName));
 
@@ -232,7 +249,7 @@ namespace hpl {
 		// Load Cubemap from single file
 		if(sExt == "dds")
 		{
-			return CreateSimpleTexture(asPathName,abUseMipMaps,aUsage,eTextureType_CubeMap,alTextureSizeLevel);	
+			return CreateSimpleTexture(asPathName,abUseMipMaps,aUsage,eTextureType_CubeMap,alTextureSizeLevel, abStandardRGB);	
 		}
 		/////////////////////////////////////////////////////////
 		// Load Cubemap from multiple files
@@ -244,6 +261,20 @@ namespace hpl {
 			iTexture* pTexture = static_cast<iTexture*>(GetResource(sFakeFullPath));
 
 			BeginLoad(asPathName);
+
+			if (pTexture && pTexture->GetLoadAsStandardRGB() != abStandardRGB)
+			{
+				if (pTexture->GetUserCount() == 0)
+				{
+					RemoveResource(pTexture);
+					hplDelete(pTexture);
+					pTexture = NULL;
+				}
+				else
+				{
+					Warning("sRGB request conflict for '%s' (in use). Using cached.\n", cString::To8Char(sFakeFullPath).c_str());
+				}
+			}
 					
 			if(pTexture==NULL)
 			{
@@ -265,6 +296,7 @@ namespace hpl {
 					{
 						tString sNewName = sName + mvCubeSideSuffixes[i];
 						Error("Couldn't find %d-face '%s', for cubemap '%s' in path: '%s'\n",i,sNewName.c_str(),sName.c_str(), asPathName.c_str());
+						EndLoad();
 						return NULL;
 					}
 
@@ -291,6 +323,7 @@ namespace hpl {
 				pTexture->SetFullPath(sFakeFullPath);
 				
 				pTexture->SetUseMipMaps(abUseMipMaps);
+				pTexture->SetLoadAsStandardRGB(abStandardRGB);
 				pTexture->SetSizeDownScaleLevel(alTextureSizeLevel);
 
 				if(pTexture->CreateCubeFromBitmapVec(&vBitmaps)==false)
@@ -363,7 +396,7 @@ namespace hpl {
 
 	iTexture* cTextureManager::CreateSimpleTexture(	const tString& asName,bool abUseMipMaps, 
 													eTextureUsage aUsage, eTextureType aType,
-													unsigned int alTextureSizeLevel)
+													unsigned int alTextureSizeLevel, bool abStandardRGB)
 	{
 		tWString sPath;
 		iTexture* pTexture;
@@ -371,6 +404,20 @@ namespace hpl {
 		BeginLoad(asName);
 
 		pTexture = FindTexture2D(asName,sPath);
+
+		if (pTexture && pTexture->GetLoadAsStandardRGB() != abStandardRGB)
+		{
+			if (pTexture->GetUserCount() == 0)
+			{
+				RemoveResource(pTexture);
+				hplDelete(pTexture);
+				pTexture = NULL;
+			}
+			else
+			{
+				Warning("sRGB request conflict for '%s' (in use). Using cached.\n", cString::To8Char(pTexture->GetFullPath()).c_str());
+			}
+		}
 
 		if(pTexture==NULL && sPath!=_W(""))
 		{
@@ -389,6 +436,7 @@ namespace hpl {
 			pTexture->SetFullPath(sPath);
 			
 			pTexture->SetUseMipMaps(abUseMipMaps);
+			pTexture->SetLoadAsStandardRGB(abStandardRGB);
 			pTexture->SetSizeDownScaleLevel(alTextureSizeLevel);
 			
 			if(pTexture->CreateFromBitmap(pBmp)==false)

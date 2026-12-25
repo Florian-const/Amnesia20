@@ -61,6 +61,7 @@ protected:
 
 	////////////////////////////////
 	// Data
+	cVector2f mvScreenSize;
 
 	// Grid controls
 	cWidgetGroup*	mpGridControlsGroup;
@@ -68,6 +69,8 @@ protected:
 	cWidgetButton*	mpBSnap;
 	cEditorInputNumber* mpInpSnapSep;
 	cEditorInputNumber* mpInpPlaneHeight;
+	float mfGridHeightTemp;
+	bool mbLTCamTemp;
 
 	// Viewport controls
 	cWidgetDummy* mpHandleViewportControls;

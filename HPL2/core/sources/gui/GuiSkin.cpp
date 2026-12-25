@@ -64,6 +64,8 @@ namespace hpl {
 		mpGui = apGui;
 		msName = asName;
 
+		mfScale = 1.0f;
+
 		mvGfxElements.resize(eGuiSkinGfx_LastEnum, NULL);
 		mvFonts.resize(eGuiSkinFont_LastEnum, NULL);
 		mvAttributes.resize(eGuiSkinAttribute_LastEnum, cVector3f(0) );
@@ -164,16 +166,32 @@ namespace hpl {
 			if(type == eGuiSkinAttribute_LastEnum) continue;
 
 			tString sValue = cString::ToString(pAttributeElem->Attribute("value"),"");
+			bool bScalable = cString::ToBool(pAttributeElem->Attribute("scalable"),false);
 
 			cVector3f vVal(0);
 			tFloatVec vValues;
             tString sSepp=" ";
 			cString::GetFloatVec(sValue,vValues,&sSepp);
-            
-			if(vValues.size()>0) vVal.x = vValues[0];
-			if(vValues.size()>1) vVal.y = vValues[1];
-			if(vValues.size()>2) vVal.z = vValues[2];
-			
+
+			if(vValues.size()>0) 
+			{
+				vVal.x = vValues[0];
+				if (bScalable)
+					vVal.x *= mfScale;
+			}
+			if(vValues.size()>1) 
+			{
+				vVal.y = vValues[1];
+				if (bScalable)
+					vVal.y *= mfScale;
+			}
+			if(vValues.size()>2) 
+			{
+				vVal.z = vValues[2];
+				if (bScalable)
+					vVal.z *= mfScale;
+			}
+
 			mvAttributes[type] = vVal;
 			vAttribLoaded[type] = true;
 		}
@@ -206,9 +224,14 @@ namespace hpl {
 			cGuiSkinFont *pFont = hplNew( cGuiSkinFont, (mpGui) );
 
 			pFont->mpFont = mpGui->GetResources()->GetFontManager()->CreateFontData(sFontFile);
-			pFont->mvSize = vSize;
-			pFont->mColor = color;
+			
+			if (pFont->mpFont == NULL && type != eGuiSkinFont_Default && mvFonts[eGuiSkinFont_Default] != NULL)
+			{
+				pFont->mpFont = mvFonts[eGuiSkinFont_Default]->mpFont;
+			}
 
+			pFont->mvSize = vSize * mfScale;
+			pFont->mColor = color;
 
 			mvFonts[type] = pFont;
         }
@@ -256,6 +279,15 @@ namespace hpl {
 				{
 					pGfx = mpGui->CreateGfxImage(sFile, material,color);
 				}
+
+				if (pGfx == NULL)
+				{
+					Warning("Failed to load gui skin gfx %s for skin %s from file:\n\t%s\n",
+						mpGui->GetSkinGfxString(type).c_str(),
+						msName.c_str(),
+						sFile.c_str());
+					continue;
+				}
 			}
 			else
 			{
@@ -272,17 +304,12 @@ namespace hpl {
 				}
 
 				if(vSize.x >=0) 
-					pGfx->SetActiveSize(vSize);
-				pGfx->SetOffset(cVector3f(vOffset.x, vOffset.y,0));
+					pGfx->SetActiveSize(vSize * mfScale);
+
+				pGfx->SetOffset(cVector3f(vOffset.x * mfScale, vOffset.y * mfScale,0));
 				
 				mvGfxElements[type] = pGfx;
 			}
-		}
-
-		// Error checking, see so all elements are there
-		for(int i=0; i<eGuiSkinGfx_LastEnum; ++i)
-		{
-			if(mvGfxElements[i]==NULL) Error("Could not find gui skin '%s' gfx %s!\n", msName.c_str(),mpGui->GetSkinGfxString((eGuiSkinGfx)i).c_str());
 		}
 
 		hplDelete(pXmlDoc);
@@ -306,6 +333,7 @@ namespace hpl {
 	{
 		return mvAttributes[aType];
 	}
+
 	//-----------------------------------------------------------------------
 
 	//////////////////////////////////////////////////////////////////////////
@@ -315,5 +343,4 @@ namespace hpl {
 	//-----------------------------------------------------------------------
 	
 	//-----------------------------------------------------------------------
-
 }

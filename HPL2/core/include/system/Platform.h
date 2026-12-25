@@ -56,11 +56,13 @@ namespace hpl {
 		static bool CreateFolder(const tWString& asPath);
 		static bool RemoveFolder(const tWString& asPath, bool abDeleteAllFiles, bool abDeleteAllSubFolders);
 		static bool FolderExists(const tWString& asPath);
+		static void CreateDirectories(const tWString& asPath);
 		static tWString GetFullFilePath(const tWString& asFilePath);
 		static FILE *OpenFile(const tWString& asFileName, const tWString asMode);
 		
 		static cDate FileModifiedDate(const tWString& asFilePath);
 		static cDate FileCreationDate(const tWString& asFilePath);
+		static tWString FileOriginalName(const tWString& asFilePath);
 
 		/**
 		* Returns a list of files in a dir
@@ -68,8 +70,16 @@ namespace hpl {
 		* \param asDir Directory
 		* \param asMask Mask to be used, for example "*.*" to search for all kinds of files.
 		* \param abAddHidden If hidden files should be added
+		* \param abSubFolders If to search in subfolders too
 		*/
-		static void FindFilesInDir(tWStringList &alstStrings, const tWString& asDir, const tWString& asMask, bool abAddHidden=false);
+		static void FindFilesInDir(tWStringList& alstStrings, const tWString& asDir, const tWString& asMask, bool abAddHidden = false);
+
+		/**
+		* Finds then returns the full path to a file
+		* \param &asDirectory: where to look for (search includes subfolders)
+		* \param &asFilename: what to look for (FileName.txt)
+		*/
+		static tWString FindFileInDir(const tWString& asDirectory, const tWString& asFilename);
 
 		/**
 		* Returns a list of folders in a dir
@@ -80,16 +90,20 @@ namespace hpl {
 		*/
 		static void FindFoldersInDir(tWStringList &alstStrings, const tWString& asDir, bool abAddHidden, bool abAddUpFolder=false);
 
+		static tWStringList FindExecutablesInDir(const tWString& asDir);
+		static tWString FindExecutableByOriginalName(const tWString& asExeName, const tWString& asDir);
 
-        static tString GetDataDir();
+		static tWString FindParentDirectoryContainingFile(const tWString& asPath, const tWString& asFileName);
+        
+		static tString GetDataDir();
 		static tWString GetWorkingDir();
-		
 
 		//////////////////////////////////////////////////////
 		////////// APPLICATION ///////////////////////////////
 		//////////////////////////////////////////////////////
 
 		static unsigned long GetApplicationTime();
+		static double GetApplicationTimeDouble();
 		static void Sleep (unsigned int alMilliSecs);
 
 		//////////////////////////////////////////////////////
@@ -134,7 +148,9 @@ namespace hpl {
 
 		static bool RunProgram( const tWString& asPath, const tWString& asParams );
 
-		static bool OpenFileOnShell(const tWString& asPath);
+		static bool RunCloneProgram(const tWString& asArgs);
+
+		static bool OpenFileOnShell(const tWString& asPath, bool abOpenMaximized=true);
 
 		//////////////////////////////////////////////////////
 		////////// THREADING /////////////////////////////////

@@ -56,6 +56,8 @@ cEditorObjectIndexStaticObjects::cEditorObjectIndexStaticObjects(iEditorBase* ap
 																													true)
 {
 	AddFileFilter(_W("*.dae"));
+	AddFileFilter(_W("*.gltf"));
+	AddFileFilter(_W("*.glb"));
 }
 
 //-------------------------------------------------------------------
@@ -107,25 +109,55 @@ cEditorWindowStaticObjects::~cEditorWindowStaticObjects()
 
 void cEditorWindowStaticObjects::OnInitLayout()
 {
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+
 	cEditorWindowObjectBrowser::OnInitLayout();
-	mpBGFrame->SetSize(mpBGFrame->GetSize()+cVector2f(0,200));
-	//////////////////////
-	// Set up layout
 	mpSelectionGroup->SetText(_W("Static objects"));
 	mpObjectList->SetName("Static objects list");
 
-	cVector3f vPos;
-	cVector2f vSize;
+	/////////////////////
+	// Frame
+	cVector2f vFrameSize = mpBGFrame->GetSize();
 
-	///////////////////////////////////////////////
-	// Scale and Rotation inputs
-	vPos = cVector3f(5,520,0.1f);
+	/////////////////////
+	// Group
+	cVector2f vGroupSize;
+	vGroupSize.x = vFrameSize.x - (fPadding * 2);
+	vGroupSize.y = vFrameSize.y - (fPadding * 2);
+	mpBGGroup = mpSet->CreateWidgetGroup(cVector3f(fPadding, vFrameSize.y, 0.1f), vGroupSize, _W("Pre-creation Properties"), mpBGFrame);
+	
+	/////////////////////
+	// Inputs
+	cVector3f vPos = cVector3f(fPadding, fPadding, 0.1f);
 
+	/////////////////////
+	// Cast Shadows, Static Physics
+	const bool bStaticPhy = false;
+	const bool bCollision = true;
+
+	AddMiscVariableSettings(bStaticPhy, bCollision);
+	mpGCastsShadows->SetPosition(vPos);
+	vPos.y += mpGCastsShadows->GetSize().y + fPadding;
+
+	mpGHasCollision->SetPosition(vPos);
+	vPos.y += mpGHasCollision->GetSize().y + fPadding * 2;
+
+	/////////////////////
+	// Scale
 	AddScaleControls();
 	mpGScale->SetPosition(vPos);
+	vPos.y+= mpGScale->GetSize().y + fPadding * 2;
+
+	/////////////////////
+	// Rotate
 	AddRotateControls();
-	vPos.y+= mpGScale->GetSize().y+10;
 	mpGRotate->SetPosition(vPos);
+	vPos.y += mpGRotate->GetSize().y + fPadding;
+
+	/////////////////////
+	// Expand bg
+	mpBGGroup->SetSize(cVector2f(mpBGGroup->GetSize().x, vPos.y));
+	mpBGFrame->SetSize(cVector2f(mpBGFrame->GetSize().x, mpBGGroup->GetSize().y + mpBGGroup->GetLocalPosition().y + fPadding));
 }
 
 //-------------------------------------------------------------------
@@ -135,7 +167,6 @@ void cEditorWindowStaticObjects::OnInitLayout()
 void cEditorWindowStaticObjects::ResetInputs()
 {
 }
-
 
 //-------------------------------------------------------------------
 

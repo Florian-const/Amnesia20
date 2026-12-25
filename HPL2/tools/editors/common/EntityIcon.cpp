@@ -34,12 +34,12 @@ cEntityIcon::cEntityIcon(iEntityWrapper* apParent, const tString& asIconGfxName)
 	mbVisible = true;
 
 	mpParent = apParent;
-	for(int i=0;i<2;++i)
-		mvIconGfx[i] = NULL;
+	
+	mpIconGfx = NULL;
 
 	cTextureManager* pTexMgr = apParent->GetEditorWorld()->GetEditor()->GetEngine()->GetResources()->GetTextureManager();
-	mvIconGfx[0] = pTexMgr->Create2D("Billboard" + asIconGfxName + ".tga", true);
-	mvIconGfx[1] = pTexMgr->Create2D("Billboard" + asIconGfxName + "Selected.tga", true);
+
+	mpIconGfx = pTexMgr->Create2D(cString::To8Char(mpParent->GetEditorWorld()->GetEditor()->GetSkinGuiFolder() + cString::To16Char("/Billboard" + asIconGfxName + ".tga")), true);
 }
 
 //------------------------------------------------------------------
@@ -48,8 +48,7 @@ cEntityIcon::~cEntityIcon()
 {
 	cTextureManager* pTexMgr = mpParent->GetEditorWorld()->GetEditor()->GetEngine()->GetResources()->GetTextureManager();
 
-	for(int i=0; i<2; ++i)
-		if(mvIconGfx[i]) pTexMgr->Destroy(mvIconGfx[i]);
+	pTexMgr->Destroy(mpIconGfx);
 }
 
 //------------------------------------------------------------------
@@ -88,12 +87,39 @@ void cEntityIcon::DrawIcon(cEditorWindowViewport* apViewport,
 {
 	if(mbVisible==false)
 		return;
-
-	if(mvIconGfx[abIsSelected])
-	{
-		cColor bbColor = abIsSelected ? cColor(1,1) : (abIsActive ? cColor(0.5f,1) : aDisabledCol);
 	
-		cEditorHelper::DrawBillboard(mvIconGfx[abIsSelected], avPos, 0.1f,bbColor, apViewport, apFunctions);
+	if(mpIconGfx)
+	{
+		apFunctions->SetDepthTest(false);
+		apFunctions->SetMatrix(NULL);
+		apFunctions->SetBlendMode(eMaterialBlendMode_None);
+		apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+		apFunctions->SetProgram(NULL);
+
+		const float fDisabledMul = 0.45f;
+		const float fSelectedMulActive = 1.5f;
+
+		cColor bbColor(0.5f, 1.0f);
+
+		if (!abIsActive)
+		{
+			bbColor.r *= fDisabledMul;
+			bbColor.g *= fDisabledMul;
+			bbColor.b *= fDisabledMul;
+		}
+
+		if (abIsSelected)
+		{
+			const float fMul = abIsActive ? fSelectedMulActive : fDisabledMul * 1.5f;
+
+			bbColor.r = cMath::Min(1.0f, bbColor.r * fMul);
+			bbColor.g = cMath::Min(1.0f, bbColor.g * fMul);
+			bbColor.b = cMath::Min(1.0f, bbColor.b * fMul);
+		}
+
+		cEditorHelper::DrawBillboard(mpIconGfx, avPos, 0.1f,bbColor, apViewport, apFunctions);
+		if (abIsSelected)
+		cEditorHelper::DrawBillboard(mpIconGfx, avPos, 0.1f, bbColor, apViewport, apFunctions, eMaterialBlendMode_Add);
 	}
 }
 

@@ -262,7 +262,7 @@ namespace hpl {
 
 
 		Log(" Creating scene module\n");
-		mpScene = mpGameSetup->CreateScene(mpGraphics, mpResources, mpSound,mpPhysics,mpSystem,mpAI,mpGui,mpHaptic);
+		mpScene = mpGameSetup->CreateScene(mpGraphics, mpResources, mpSound,mpPhysics,mpSystem,mpAI,mpGui,mpHaptic, apVars->mGame.mfMaxTimeStep);
 
 		Log("--------------------------------------------------------\n\n");
 
@@ -275,7 +275,7 @@ namespace hpl {
 							apVars->mGraphics.mvScreenSize.y,
 							apVars->mGraphics.mlDisplay,
 							apVars->mGraphics.mlScreenBpp,
-							apVars->mGraphics.mbFullscreen,
+							apVars->mGraphics.mDisplayMode,
 							apVars->mGraphics.mlMultisampling, 
 							apVars->mGraphics.mGpuProgramFormat,
 							apVars->mGraphics.msWindowCaption,
@@ -285,6 +285,7 @@ namespace hpl {
 		//Init Sound
 		mpSound->Init(mpResources, apVars->mSound.mlSoundDeviceID,
 						apVars->mSound.mbUseEnvironmentalAudio,
+						apVars->mSound.mbUseHRTF,
 						apVars->mSound.mlMaxChannels,
 						apVars->mSound.mlStreamUpdateFreq,
 						apVars->mSound.mbUseThreading,
@@ -333,7 +334,7 @@ namespace hpl {
 		mpUpdater->SetContainer("Default");
 
 		//Create the logic timer.
-		mpLogicTimer = mpSystem->CreateLogicTimer(apVars->mGame.mlUpdateRate);
+		mpLogicTimer = mpSystem->CreateLogicTimer(apVars->mGame.mfMaxTimeStep);
 
 		//Init some standard script funcs
 		Log(" Initializing script functions\n");
@@ -348,14 +349,11 @@ namespace hpl {
 
 		mbRenderOnce = false;
 
-		mfGameTime =0;
-
-		mbLimitFPS = true;
-
+		mfGameTime = 0;
+		
 		mpFPSCounter = hplNew( cFPSCounter,(mpSystem->GetLowLevel()) );
 		mpFrameTimer = cPlatform::CreateTimer();
 		Log("--------------------------------------------------------\n\n");
-
 		Log("User Initialization\n");
 		Log("--------------------------------------------------------\n");
 	}
@@ -403,7 +401,7 @@ namespace hpl {
 	void cEngine::Run()
 	{
 		//Log line that ends user init.
-		Log("--------------------------------------------------------\n\n");
+		Log("\n\n--------------------------------------------------------\n\n");
 		
 		double fNumOfTimes=0;
 		double fMediumTime=0;
@@ -415,8 +413,8 @@ namespace hpl {
 		//Loop the game... fix the var...
 		unsigned long lTempTime = cPlatform::GetApplicationTime();
 		
-		Log("Game Running\n");
-		Log("--------------------------------------------------------\n");
+		Log(" - Game Running - \n");
+		Log("\n\n--------------------------------------------------------\n\n");
 
 		mfFrameTime = 0;
 		mpFrameTimer->Start();
@@ -447,13 +445,34 @@ namespace hpl {
 			{
 				//////////////////////////
 				//Update logic.
-				while(mpLogicTimer->WantUpdate() && !GetGameIsDone())
+				if(mpLogicTimer->WantUpdate() && !GetGameIsDone())
 				{
+					const float fStep = GetStepSize();
+
+					/*static int lUpdates = 0;
+					static float fSimulatedTime = 0.0f;
+					static double fStartTime = (double)cPlatform::GetApplicationTime();
+
+					++lUpdates;
+					fSimulatedTime += fStep;
+
+					const double fNow =
+						(double)cPlatform::GetApplicationTime();
+
+					if (fNow - fStartTime >= 1000.0)
+					{
+						Log("Logic updates: %d, simulated time: %f\n", lUpdates, fSimulatedTime);
+
+						lUpdates = 0;
+						fSimulatedTime = 0.0f;
+						fStartTime = fNow;
+					}*/
+
 					/////////////////////////////////////////////
 					// Run Update callback in updater
-					mpUpdater->RunMessage(eUpdateableMessage_PreUpdate, GetStepSize());
-					mpUpdater->RunMessage(eUpdateableMessage_Update, GetStepSize());
-					mpUpdater->RunMessage(eUpdateableMessage_PostUpdate, GetStepSize());
+					mpUpdater->RunMessage(eUpdateableMessage_PreUpdate,		fStep);
+					mpUpdater->RunMessage(eUpdateableMessage_Update,		fStep);
+					mpUpdater->RunMessage(eUpdateableMessage_PostUpdate,	fStep);
 					bIsUpdated = true;
 
                     if (mpInput->isQuitMessagePosted()) {
@@ -483,9 +502,8 @@ namespace hpl {
 					}
 				
 					//Increase game time.
-					mfGameTime += GetStepSize();
+					mfGameTime += fStep;
 				}
-				mpLogicTimer->EndUpdateLoop();
 			}
 
 			//if(GetGameIsDone()) Log("1\n");
@@ -522,7 +540,7 @@ namespace hpl {
 
 			////////////////////////////////////
 			// Render frame
-			if(mbLimitFPS==false || bIsUpdated)
+			if(/*mbLimitFPS==false || */bIsUpdated)
 			{
 				///////////////////////////////////////
            		//Get the the from the last frame.
@@ -594,6 +612,7 @@ namespace hpl {
 
 		return bDone;
 	}
+
 	//-----------------------------------------------------------------------
 
 	void cEngine::ResetLogicTimer()
@@ -601,19 +620,17 @@ namespace hpl {
 		mpLogicTimer->Reset();
 	}
 
-	void cEngine::SetUpdatesPerSec(int alUpdatesPerSec)
-	{
-		mpLogicTimer->SetUpdatesPerSec(alUpdatesPerSec);
-	}
+	//-----------------------------------------------------------------------
 
-	int cEngine::GetUpdatesPerSec()
-	{
-		return mpLogicTimer->GetUpdatesPerSec();
-	}
-
-	float cEngine::GetStepSize()
+	float cEngine::GetStepSize() const
 	{
 		return mpLogicTimer->GetStepSize();
+	}
+
+
+	float cEngine::GetMaxStepSize() const
+	{
+		return mpLogicTimer->GetMaxTimeStep();
 	}
 
 	//-----------------------------------------------------------------------

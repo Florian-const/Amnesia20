@@ -79,6 +79,10 @@ void cLuxAreaLoader_Ladder::SetupArea(iLuxArea *apArea, cWorld *apWorld)
 cLuxArea_Ladder::cLuxArea_Ladder(const tString &asName, int alID, cLuxMap *apMap)  : iLuxArea(asName,alID,apMap, eLuxAreaType_Ladder)
 {
 	mfMaxFocusDistance = gpBase->mpGameCfg->GetFloat("Player_Interaction","Ladder_MaxFocusDist",0);
+	
+	////////////////////////////
+	//Ladder Fall Damage
+	mfFallDamageLadderBounceBackAmount = gpBase->mpGameCfg->GetFloat("Player_General", "FallDamageLadderBounceBackAmount", 0);
 }
 
 //-----------------------------------------------------------------------
@@ -124,10 +128,14 @@ bool cLuxArea_Ladder::CanInteract(iPhysicsBody *apBody)
 
 bool cLuxArea_Ladder::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
 {
+	cLuxPlayer* pPlayer = gpBase->mpPlayer;
+	
+	if (pPlayer->GetLadderInteractionDisabled())
+		return false;
+
 	///////////////////////////////
 	//Check if the pos in front of the ladder is free.
-	iCharacterBody *pCharBody = gpBase->mpPlayer->GetCharacterBody();
-	iPhysicsWorld *pWorld = gpBase->mpMapHandler->GetCurrentMap()->GetPhysicsWorld();
+	iCharacterBody *pCharBody = pPlayer->GetCharacterBody();
 	cVector3f vStartPos = GetStartPosition();
 	bool bFound = false;
 	bool bFirstTry = true;
@@ -158,10 +166,32 @@ bool cLuxArea_Ladder::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
 		return false;
 	}
 
+	///////////////////////
+	// Check if falling
+	const float fPlayerYSpeed = pPlayer->GetCharacterBody()->GetVelocity(gpBase->mpEngine->GetStepSize()).y;
+
+	if (pPlayer->FallDamage(fPlayerYSpeed, eLuxFallDamageType_Ladder))
+	{
+		pPlayer->SetLadderInteractionDisabled(true);
+
+		cVector3f vLadderPos = apBody->GetWorldPosition();
+		cVector3f vPlayerPos = pPlayer->GetCharacterBody()->GetPosition();
+		cVector3f vAwayFromLadder = vPlayerPos - vLadderPos;
+		vAwayFromLadder.y = 0.0f;
+
+		if (vAwayFromLadder.SqrLength() > kEpsilonf)
+			vAwayFromLadder.Normalize();
+
+		pPlayer->GetCharacterBody()->AddForceVelocity(cVector3f(vAwayFromLadder.x	* mfFallDamageLadderBounceBackAmount, 
+																-fPlayerYSpeed		* 0.85f, 
+																vAwayFromLadder.z	* mfFallDamageLadderBounceBackAmount));
+		return false;
+	}
+
 	////////////////////////////
 	// Change state
 	cLuxPlayerStateVars::SetupLadder(this, vStartPos);
-	gpBase->mpPlayer->ChangeState(eLuxPlayerState_Ladder);
+	pPlayer->ChangeState(eLuxPlayerState_Ladder);
 
 	return true;
 }
@@ -170,7 +200,13 @@ bool cLuxArea_Ladder::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
 
 eLuxFocusCrosshair cLuxArea_Ladder::GetFocusCrosshair(iPhysicsBody *apBody, const cVector3f &avPos)
 {
-	return eLuxFocusCrosshair_Ladder;	
+	if (gpBase->mpPlayer->GetLadderInteractionDisabled())
+		return eLuxFocusCrosshair_Default;
+
+	if (mCustomFocusCrossHair)
+		return mCustomFocusCrossHair;
+
+	return eLuxFocusCrosshair_Ladder;
 }
 
 //-----------------------------------------------------------------------

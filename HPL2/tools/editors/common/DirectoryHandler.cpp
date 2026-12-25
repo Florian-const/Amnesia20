@@ -99,7 +99,7 @@ void cDirectoryHandler::OnLoadGlobalConfig(cConfigFile* apCfg)
 	msUserResourceDir = cString::AddSlashAtEndW(msUserResourceDir);
 #endif
 
-	msHomeDir = sPersonalDir + PERSONAL_RELATIVEROOT + apCfg->GetStringW("Directories", "EditorHomeDir", _W("HPL2"));
+	msHomeDir = sPersonalDir + PERSONAL_RELATIVEROOT + apCfg->GetStringW("Directories", "EditorHomeDir", _W("frictionalgames/HPL2.0/"));
 	msHomeDir = cString::AddSlashAtEndW(msHomeDir);
 
 	msTempDir = msHomeDir + apCfg->GetStringW("Directories", "EditorTempDir", _W("Temp"));
@@ -227,6 +227,8 @@ tWStringVec cDirectoryHandler::GetLookUpDirs(int alCategory)
 
 tWString cDirectoryHandler::GetPathRelToWD(const tWString& asPath)
 {
+	if (asPath == _W("")) return _W("");
+
 	tWString sSep = _W("/");
 
 	tWString sRelPath;

@@ -96,15 +96,18 @@ protected:
 	cWidgetDummy* mpGroupShadows;
 	cEditorInputBool* mpInpCastShadows;
 	cEditorInputEnum* mpInpShadowRes;
+	cEditorInputEnum* mpInpShadowSoftness;
 	cEditorInputBool* mpInpShadowAffectStatic;
 	cEditorInputBool* mpInpShadowAffectDynamic;
 
 	///////////////////////////////
 	// Flicker stuff
 	cEditorInputBool* mpInpFlickerActive;
+	cEditorInputText* mpInpFlickerSync;
+	cEditorInputBool* mpInpFlickerSyncCol;
+	cEditorInputBool* mpInpFlickerSyncRad;
 
 	// On params
-	cWidgetDummy* mpGFlickerOn;
 	cEditorInputNumber* mpInpFlickerOnMinLength;
 	cEditorInputNumber* mpInpFlickerOnMaxLength;
 
@@ -112,8 +115,6 @@ protected:
 	cEditorInputFile* mpInpFlickerOnPS;
 
 	// Off params
-	cWidgetDummy* mpGFlickerOff;
-
 	cEditorInputNumber* mpInpFlickerOffMinLength;
 	cEditorInputNumber* mpInpFlickerOffMaxLength;
 	
@@ -124,10 +125,6 @@ protected:
 	cEditorInputColorFrame* mpInpFlickerOffColor;
 
 	// Fade
-	cWidgetDummy* mpGFlickerFade;
-
-	cEditorInputBool* mpInpFlickerFade;
-
 	cEditorInputNumber* mpInpFlickerFadeOnMinLength;
 	cEditorInputNumber* mpInpFlickerFadeOnMaxLength;
 	cEditorInputNumber* mpInpFlickerFadeOffMinLength;
@@ -141,6 +138,9 @@ protected:
 	cWidgetLabel* mvLabelBoxSize[4];
 	cWidgetTextBox* mvInputBoxSize[3];
 
+	cWidgetLabel* mpLabelFadeDist;
+	cWidgetTextBox* mpTextBoxFadeDist;
+	
 	cEditorInputEnum* mpInpBoxBlendFunc;
 	cEditorInputVec3* mpInpBoxSize;
 

@@ -114,9 +114,9 @@ void cEditorEditModeDecals::DrawPostGrid(cEditorWindowViewport* apViewport, cRen
 	iEditorEditModeObjectCreator::DrawPostGrid(apViewport, apFunctions, avPos);
 	apFunctions->SetTextureRange(NULL,0);
 	apFunctions->SetMatrix(NULL);
-
+	SetDrawEditModeRings(false);
 	cDecalCreator* pCreator = mpEditor->GetEngine()->GetGraphics()->GetDecalCreator();
-	pCreator->DrawDebug(apFunctions, false, false);
+	pCreator->DrawDebug(apFunctions, false, true);
 }
 
 //-----------------------------------------------------------------------------------

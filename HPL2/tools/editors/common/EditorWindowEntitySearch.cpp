@@ -37,7 +37,7 @@
 //-------------------------------------------------------------------------------
 
 cEditorWindowEntitySearch::cEditorWindowEntitySearch(iEditorBase* apEditor) : iEditorWindowPopUp(apEditor,"Search Window", false, false, 
-																								 false, cVector2f(640,410))
+																								 false, cVector2f(-1))
 {
 	mpEditMode = (cEditorEditModeSelect*)mpEditor->GetEditMode("Select");
 	mbStartingWithLocation = true;
@@ -216,70 +216,102 @@ void cEditorWindowEntitySearch::UpdateItemHighlight()
 
 void cEditorWindowEntitySearch::OnInitLayout()
 {
+	const float fTop = 35 * mpEditor->GetUserInterfaceScale();
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+
+	/////////////////////////////////////////////
+	// Window Setup
 	iEditorWindowPopUp::OnInitLayout();
+	
+	cVector2f vWindowSize = cVector2f(500, 500);
+	vWindowSize.x *= mpEditor->GetUserInterfaceScale();
+	vWindowSize.y *= mpEditor->GetUserInterfaceScale();
+
+	mpWindow->SetSize(vWindowSize);
 	mpWindow->SetText(_W("Find Objects"));
 
-	cVector2f vTextSize = cVector2f(11);
-	cVector3f vPos = cVector3f(20,35,0.1f);
+	/////////////////////////////////////////////
+	// Group
+	cVector3f vPos = cVector3f(fPadding, fTop, 0.1f);
+	cVector2f vGroupSize = vWindowSize;
+	vGroupSize.x -= fPadding*2;
+	vGroupSize.y -= fTop + fPadding;
+
+	mpBGGroup = mpSet->CreateWidgetGroup(vPos, vGroupSize, L"", mpWindow);
+	vPos.y = fPadding;
+
+	/////////////////////////////////////////////
+	// Lower Buttons
+	cVector2f vButtonsSize;
+	cVector3f vButtonsPos;
+	
+	vButtonsPos.x = (vGroupSize.x * 0.5f) + fPadding;
+	
+	vButtonsSize.x = vGroupSize.x - (vButtonsPos.x + fPadding*2);
+	vButtonsSize.x /= 2;
+	vButtonsSize.y = mpSkin->GetFont(eGuiSkinFont_Default)->mvSize.y * 2;
+
+	vButtonsPos.y = vGroupSize.y - (fPadding + vButtonsSize.y);
 
 	/////////////////////////////////////////////
 	// Search Text
-	mpLabelSearch = mpSet->CreateWidgetLabel(vPos, -1, _W("Search Text"), mpWindow);
-	mpLabelSearch->SetDefaultFontSize(vTextSize);
-	vPos.x += mpLabelSearch->GetSize().x+5;
-	mpInputSearch = mpSet->CreateWidgetTextBox(vPos+cVector3f(0,-3,0), cVector2f(200,0), _W(""), mpWindow, eWidgetTextBoxInputType_Normal);
-	mpInputSearch->AddCallback(eGuiMessage_TextChange, this, kGuiCallback(SearchParam_OnChange));
-	mpInputSearch->SetDefaultFontSize(vTextSize);
+	mpLabelSearch = mpSet->CreateWidgetLabel(vPos, -1, _W("Search Text:"), mpBGGroup);
+	vPos.x += mpLabelSearch->GetSize().x+(fPadding*0.5f);
 
-	vPos.x += mpInputSearch->GetSize().x + 15;
+	mpInputSearch = mpSet->CreateWidgetTextBox(vPos, (vGroupSize.x * (2.0f/3.0f)) - vPos.x, _W(""), mpBGGroup, eWidgetTextBoxInputType_Normal);
+	mpInputSearch->AddCallback(eGuiMessage_TextChange, this, kGuiCallback(SearchParam_OnChange));
+	vPos.x += mpInputSearch->GetSize().x + fPadding;
 
 	/////////////////////////////////////////////
 	// Text filter
-	mpLabelInside = mpSet->CreateWidgetLabel(vPos, -1, _W("In"), mpWindow);
-	mpLabelInside->SetDefaultFontSize(vTextSize);
-	mpComboBoxInside = mpSet->CreateWidgetComboBox(vPos+cVector3f(mpLabelInside->GetSize().x+5,-3,0), cVector2f(100,0), _W(""), mpWindow);
-	mpComboBoxInside->SetDefaultFontSize(vTextSize);
+	mpLabelInside = mpSet->CreateWidgetLabel(vPos, -1, _W("Search In:"), mpBGGroup);
+	vPos.x += mpLabelInside->GetSize().x + (fPadding*0.5f);
+
+	mpComboBoxInside = mpSet->CreateWidgetComboBox(vPos, (vGroupSize.x) - (vPos.x+fPadding), _W(""), mpBGGroup);
 	mpComboBoxInside->AddItem(_W("Name"));
 	//mpComboBoxInside->AddItem(_W("Tag"));
 	mpComboBoxInside->AddItem(_W("Type"));
 	mpComboBoxInside->SetSelectedItem(0);
 	mpComboBoxInside->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(SearchParam_OnChange));
 
-	vPos.x = 20;
-	vPos.y += mpComboBoxInside->GetSize().y+10;
+	vPos.x = fPadding;
+	vPos.y += mpComboBoxInside->GetSize().y + fPadding;
 
 	//////////////////////////////////////////
 	// Found Entities List
-	mpListFoundEntities = mpSet->CreateWidgetMultiPropertyListBox(vPos, cVector2f(600,300), mpWindow);
+	cVector2f vListSize;
+	vListSize.x = vGroupSize.x - (fPadding * 2);
+	vListSize.y = vGroupSize.y - (vPos.y+(fPadding*2)+vButtonsSize.y);
+
+	mpListFoundEntities = mpSet->CreateWidgetMultiPropertyListBox(vPos, vListSize, mpBGGroup);
 	mpListFoundEntities->SetBackgroundZ(-0.01f);
 	mpListFoundEntities->SetAllowMultiSelection(true);
-	mpListFoundEntities->SetDefaultFontSize(vTextSize);
 	mpListFoundEntities->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(InputCallback));
 
+	const float fScrollBarSize = mpSkin->GetAttribute(eGuiSkinAttribute_SliderButtonSize).x;
+
+	float fRatio = (1.0f / 7.0f);
 	mpListFoundEntities->AddColumn("ID", 0);
-	mpListFoundEntities->SetColumnWidth(0, 50);
+	mpListFoundEntities->SetColumnWidth(0, (vListSize.x - fScrollBarSize) * fRatio);
 
+	fRatio = (4.0f / 7.0f);
 	mpListFoundEntities->AddColumn("Name", 1);
-	mpListFoundEntities->SetColumnWidth(1, 350);
+	mpListFoundEntities->SetColumnWidth(1, (vListSize.x - fScrollBarSize) * fRatio);
 
-	//mpListFoundEntities->AddColumn("Tag", 2);
-	//mpListFoundEntities->SetColumnWidth(2, 200);
+	fRatio = (2.0f / 7.0f);
+	mpListFoundEntities->AddColumn("Type", 2);
+	mpListFoundEntities->SetColumnWidth(2, (vListSize.x - fScrollBarSize) * fRatio);
 
-	mpListFoundEntities->AddColumn("Type",2);
-	mpListFoundEntities->SetColumnWidth(2,200);
-
-	vPos.y += mpListFoundEntities->GetSize().y+10;
-	vPos.x = 500;
-
-	////////////////////////////////////////////
-	// Buttons
 	tWString vButtonStrings[] = {
-		_W("Focus"),
-		_W("Delete"),
+		_W("Focus (F)"),
+		_W("Delete (Del)"),
 	};
+	vButtonsPos.z = vPos.z + 0.1f;
 	for(int i=0;i<2;++i)
 	{
-		cWidgetButton* pButton = mpSet->CreateWidgetButton(vPos+cVector3f(i*60.0f,0,0),cVector2f(50,20),vButtonStrings[i], mpWindow);
+		vButtonsPos.x += (fPadding * i) + (vButtonsSize.x * i);
+
+		cWidgetButton* pButton = mpSet->CreateWidgetButton(vButtonsPos,vButtonsSize,vButtonStrings[i], mpBGGroup);
 
 		pButton->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
 		mvButtons[i] = pButton;

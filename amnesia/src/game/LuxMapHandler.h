@@ -35,14 +35,19 @@ typedef tLuxMapList::iterator tLuxMapListIt;
 
 //----------------------------------------------
 
-class cMapHandlerSoundCallback : public iSoundEntityGlobalCallback
+class cMapHandlerEnemySoundCallback : public iSoundEntryCallback
 {
 public:
-	cMapHandlerSoundCallback();
+	cMapHandlerEnemySoundCallback();
 
-	void OnStart(cSoundEntity *apSoundEntity);
+	void OnSoundStart(cSoundEntry* apEntry);
+	void Reload();
+
+	tStringVec GetEnemyHearableSounds() const { return mvEnemyHearableSounds; }
 
 private:
+	void Load();
+
 	tStringVec mvEnemyHearableSounds;
 };
 
@@ -122,10 +127,20 @@ public:
 	void PauseSoundsAndMusic();
 	void ResumeSoundsAndMusic();
 
-	iPostEffect *GetPostEffect_Bloom(){ return mpPostEffect_Bloom;}
 	iPostEffect *GetPostEffect_ImageTrail(){ return mpPostEffect_ImageTrail;}
+	iPostEffect *GetPostEffect_MotionBlur(){ return mpPostEffect_MotionBlur;}
 	iPostEffect *GetPostEffect_Sepia(){ return mpPostEffect_Sepia;}
+	iPostEffect* GetPostEffect_ColorBalance() { return mpPostEffect_ColorBalance; }
 	iPostEffect *GetPostEffect_RadialBlur(){ return mpPostEffect_RadialBlur;}
+	iPostEffect* GetPostEffect_sRGBEncode() { return mpPostEffect_sRGBEncode; }
+	iPostEffect* GetPostEffect_Tonemap() { return mpPostEffect_Tonemap; }
+	iPostEffect* GetPostEffect_Bloom() { return mpPostEffect_Bloom; }
+	iPostEffect* GetPostEffect_LensDistortion() { return mpPostEffect_LensDistortion; }
+	iPostEffect* GetPostEffect_ColorGrade() { return mpPostEffect_ColorGrade; }
+	iPostEffect* GetPostEffect_FXAA() { return mpPostEffect_FXAA; }
+	iPostEffect* GetPostEffect_Sharpen() { return mpPostEffect_Sharpen; }
+
+	void UpdatePostEffectColorBalance();
 
 	void ClearSaveMapCollection();
 	cLuxSavedGameMapCollection *GetSavedMapCollection(){ return mpSavedGame;}
@@ -138,6 +153,9 @@ public:
 
 	void AppLostInputFocus();
 	void AppGotInputFocus();
+
+	void ReloadEnemyHearableSounds();
+	cMapHandlerEnemySoundCallback* GetEnemySoundCallback() { return mpEnemySoundCallback; }
 
 	//////////////////////////////////
 	// Used to lock the SavedMapCollection
@@ -159,7 +177,7 @@ private:
 	tLuxMapList mlstMaps;
 
 	cViewport *mpViewport;
-	cMapHandlerSoundCallback* mpSoundCallback;
+	cMapHandlerEnemySoundCallback* mpEnemySoundCallback;
 
 	bool mbPausedSoundsAndMusic;
 
@@ -167,10 +185,18 @@ private:
 
 	bool mbShowCommentary;
 
-	iPostEffect *mpPostEffect_Bloom;
 	iPostEffect *mpPostEffect_ImageTrail;
+	iPostEffect *mpPostEffect_MotionBlur;
 	iPostEffect *mpPostEffect_Sepia;
+	iPostEffect *mpPostEffect_ColorBalance;
 	iPostEffect *mpPostEffect_RadialBlur;
+	iPostEffect *mpPostEffect_sRGBEncode;
+	iPostEffect *mpPostEffect_Tonemap;
+	iPostEffect *mpPostEffect_Bloom;
+	iPostEffect *mpPostEffect_LensDistortion;
+	iPostEffect *mpPostEffect_ColorGrade;
+	iPostEffect *mpPostEffect_FXAA;
+	iPostEffect *mpPostEffect_Sharpen;
 
 	cLuxMapHandler_ChangeMap mMapChangeData;
 

@@ -247,6 +247,18 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	void cConfigFile::SetColor(const tString& asLevel, const tString& asName, const cColor& aCol)
+	{
+		tString sVal =	cString::ToString(aCol.r) + " " +
+						cString::ToString(aCol.g) + " " +
+						cString::ToString(aCol.b) + " " +
+						cString::ToString(aCol.a);
+
+		SetString(asLevel, asName, sVal.c_str());
+	}
+
+	//-----------------------------------------------------------------------
+
 	tString cConfigFile::GetString(const tString& asLevel, const tString& asName, const tString& asDefault)
 	{
 		const char *sVal = GetCharArray(asLevel,asName);
@@ -318,6 +330,31 @@ namespace hpl {
 	cColor cConfigFile::GetColor(const tString& asLevel, const tString& asName, const cColor& aDefault)
 	{
 		return cString::ToColor(GetCharArray(asLevel,asName),aDefault);
+	}
+
+	//-----------------------------------------------------------------------
+
+	tString cConfigFile::ResolveConfigPath(const tString& asRoot, const tString& asRelativeOrAbsolute)
+	{
+		tString sCandidate = asRoot + asRelativeOrAbsolute;
+		if (cPlatform::FileExists(cString::To16Char(sCandidate))/* ||
+			cPlatform::FolderExists(cString::To16Char(sCandidate))*/)
+			return sCandidate;
+		return asRelativeOrAbsolute;
+	}
+
+	//-----------------------------------------------------------------------
+
+	tWString cConfigFile::ResolveConfigPathW(const tWString& asRoot, const tWString& asRelativeOrAbsolute)
+	{
+		tWString sCandidate = asRoot + asRelativeOrAbsolute;
+
+		if (cPlatform::FileExists(sCandidate))
+		{
+			return sCandidate;
+		}
+
+		return asRelativeOrAbsolute;
 	}
 
 	//-----------------------------------------------------------------------

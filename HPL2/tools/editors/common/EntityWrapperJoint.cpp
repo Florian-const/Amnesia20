@@ -24,6 +24,7 @@
 #include "EditorWindowEntityEditBoxJoint.h"
 
 #include "EditorWorld.h"
+#include "EditorWindowViewport.h"
 
 #include "EntityWrapperJointBall.h"
 #include "EntityWrapperJointHinge.h"
@@ -491,27 +492,62 @@ cEditorWindowEntityEditBox* iEntityWrapperJoint::CreateEditBox(cEditorEditModeSe
 
 //------------------------------------------------------------------------------
 
-void iEntityWrapperJoint::Draw(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode, bool abIsSelected, const cColor& aHighlightCol, const cColor& aDisabledCol)
+void iEntityWrapperJoint::DrawImpl(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode, bool abIsSelected, const cColor& aHighlightCol, const cColor& aDisabledCol)
 {
-	iEntityWrapper::Draw(apViewport, apFunctions, apEditMode, abIsSelected);
-	//DrawIcon(apViewport, apFunctions, apEditMode, abIsSelected, mvPosition);
-
-	//cMatrixf mtxTrans = cMath::MatrixTranslate(mvPosition);
-	//cMatrixf mtxRot = cMath::MatrixRotate(mvRotation,eEulerRotationOrder_XYZ);
+	iEntityWrapper::DrawImpl(apViewport, apFunctions, apEditMode, abIsSelected, aHighlightCol, aDisabledCol);
+	
+	if (abIsSelected == false)
+		return;
+	
 	cMatrixf mtxTransRot = cMath::MatrixMul(mmtxTranslate,mmtxRotate);
-
-	//apFunctions->SetMatrix(&mtxTransRot);
-
-	DrawArrow(apViewport, apFunctions, mtxTransRot, 1, true, cVector2f(0.05f, 0.2f), cColor(1));
+	
+	bool bLimitRender = apViewport->GetOverMaxDepthTestRenders();
+	const float fUIScale = apEditMode->GetEditor()->GetUserInterfaceScale();
+	const float fArrowLength = 0.45f;
+	const bool bKeepSize = false;
+	const cVector2f vHeadToSizeRatio(0.05f,0.25f);
+	cColor arrowColor=cColor(1.0f, 0.85f, 0.55f, 1);
 
 	apFunctions->SetDepthTest(false);
-	apFunctions->GetLowLevelGfx()->DrawSphere(mvPosition, 0.01f, cColor(1,1,0,1));
+	DrawArrow(apViewport, apFunctions, mtxTransRot, fArrowLength, bKeepSize, vHeadToSizeRatio, arrowColor);
 	apFunctions->SetDepthTest(true);
-	
+
 	if(mpParentBody)
-		apFunctions->GetLowLevelGfx()->DrawLine(mvPosition, mpParentBody->GetPosition(), cColor(0,1,0,1));
+	{
+		cColor parentColor = cColor(1.0f, 0.75f, 0.0f, 1);
+
+		apFunctions->GetLowLevelGfx()->DrawLine(mvPosition, mpParentBody->GetPosition(), parentColor, 3 * fUIScale);
+
+		if (!bLimitRender)
+		{
+			apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+			apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
+			parentColor.a = 0.5f;
+			apFunctions->GetLowLevelGfx()->DrawLine(mvPosition, mpParentBody->GetPosition(), parentColor, 1 * fUIScale);
+			apFunctions->SetBlendMode(eMaterialBlendMode_None);
+			apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+		}
+
+	}
 	if(mpChildBody)
-		apFunctions->GetLowLevelGfx()->DrawLine(mvPosition, mpChildBody->GetPosition(), cColor(0,0,1,1));
+	{
+		cColor childColor = cColor(1.0f * 0.5f, 0.75f * 0.5f, 0.1f, 1);
+
+		apFunctions->GetLowLevelGfx()->DrawLine(mvPosition, mpChildBody->GetPosition(), childColor, 3 * fUIScale);
+
+		if (!bLimitRender)
+		{
+			apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+			apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
+			childColor.a = 0.5f;
+			apFunctions->GetLowLevelGfx()->DrawLine(mvPosition, mpChildBody->GetPosition(), childColor, 1 * fUIScale);
+			apFunctions->SetBlendMode(eMaterialBlendMode_None);
+			apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+		}
+	}
+
+	apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+	apFunctions->SetBlendMode(eMaterialBlendMode_None);
 }
 
 //-------------------------------------------------------------------

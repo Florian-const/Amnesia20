@@ -24,7 +24,7 @@
 using namespace hpl;
 
 #include "EditorTypes.h"
-
+#include <cassert>
 //---------------------------------------------------------------
 
 class iEditorBase;
@@ -94,7 +94,12 @@ enum eEditorFlag
 
 	eEditorFlag_PopUpActive			=0x00000400,
 
-	eEditorFlag_LastEnum			=0x00000800,
+	eEditorFlag_AmbientLightLit		=0x00000800,
+	eEditorFlag_PointLightLit		=0x00001000,
+	eEditorFlag_LockedToGrid		=0x00002000,
+	eEditorFlag_SnapToGrid			=0x00004000,
+
+	eEditorFlag_LastEnum			=0x80000000,
 };
 
 enum eLayoutVec3
@@ -111,6 +116,13 @@ enum eLayoutVec2
 	eLayoutVec2_ViewportAreaSize,
 
 	eLayoutVec2_LastEnum
+};
+
+enum ePreCreationVariable
+{
+	ePreCreationVariable_CastsShadows,
+	ePreCreationVariable_StaticPhysics,
+	ePreCreationVariable_Collides
 };
 
 //---------------------------------------------------------------
@@ -156,14 +168,19 @@ public:
 
 //---------------------------------------------------------------
 
+
+
 //////////////////////////////////////////////////////////
 // iEditorBase
 // Base interface
 class iEditorBase : public iUpdateable
 {
 public:
-	iEditorBase(const tWString& asFileCategoryName, const tWString& asFileCategoryString);
+	iEditorBase(const tWString& asFileCategoryName, const tWString& asFileCategoryString, eEditor aEditor, const tString& asName);
 	virtual ~iEditorBase();
+
+	eEditor GetEditorType() const { return mEditorType; }
+	tString& GetCurrentEditorName() { return msCurrentEditorName; }
 
 	void SetWorldModified() { mbWorldModified = true; }
 	iEditorWorld* GetEditorWorld() { return mpEditorWorld; }
@@ -194,25 +211,33 @@ public:
 	void Command_Save();
 	void Command_SaveAs();
 	void Command_Exit();
+	void Command_OpenProjectDir();
+	void Command_Backups();
 
 	void Reset();
 	void Load();
+	void LoadFromFile(const tWString& asFileName);
 	void Save();
+	bool SaveToFile(const tWString& asFileName, bool abSetAsCurrentFile);
 	void Exit();
+	void OnQuit();
 
 	virtual void OnNew(){}
-	virtual void OnPostWorldLoad(){}
-	
+	virtual void OnBeforeWorldLoad(const tWString& asFilename) {}
+	virtual void OnPostWorldLoad();
+
+	static const size_t kMaxRecentFiles = 9;
 	void AddRecentFile(const tWString& asFilename);
+	const tWString GetProjectFileName() {return msSaveFilename;}
 
 	///////////////////////////////////////////////
 	// Regular Pop Ups
 	virtual void ShowLoadFilePicker(tWStringVec& avLoadFilenames,const tWString& asStartPath, void* apCallbackObject, tGuiCallbackFunc apCallback, const tWString& asCategoryName=_W(""), const tWStringList& alstCategoryStrings=tWStringList());
 	virtual void ShowSaveFilePicker(void* apCallbackObject, tGuiCallbackFunc apCallback);
 	
-	void ShowMessageBox(const tWString& asCaption, 
-						const tWString& asText, 
-						const tWString& asButton1, 
+	void ShowMessageBox(const tWString& asCaption,
+						const tWString& asText,
+						const tWString& asButton1,
 						const tWString& asButton2,
 						void* apCallbackObject,
 						tGuiCallbackFunc apCallback);
@@ -221,13 +246,12 @@ public:
 	// Utility windows
 	cEditorWindowLoaderStatus* GetLoaderStatusWindow() { return mpLoaderStatusWindow; }
 	void ShowLoadingWindow(const tWString& asCaption, const tWString& asStatus);
+	void HideLoadingWindow();
 	cEditorWindowTextureBrowser* ShowTextureBrowser(eEditorTextureResourceType aType,
 													const tWString& asStartDir,
 													tWString& asDestFilename,
 													void* apCallbackObject, tGuiCallbackFunc apCallback,
 													const tWStringList& alstFilters=tWStringList());
-
-	cEditorWindowMaterialEditor* ShowMaterialEditor(cEditorInputFile* apInput=NULL, const tWString& asFile=_W(""));
 
 	cEditorWindowSoundBrowser* ShowSoundBrowser(const tWString& asStartDir, tWString& asDestFilename, 
 												void *apCallbackObject, tGuiCallbackFunc apCallback);
@@ -257,6 +281,11 @@ public:
 	tWString GetPathRelToWD(const tWString& asPath);
 	tWString GetPathRelToWD(const tString& asPath);
 
+	void LoadAdditionalResourcesSettings();
+	void ClearAdditionalResources();
+	tWString GetAdditionalResourcesRoot(const tWString& asFilename);
+	const tWString& GetActiveAdditionalResourcesRoot() const { return msActiveAdditionalResourcesRoot; }
+
 	///////////////////////////////////////////////
 	// Action management
 	cEditorActionHandler* GetActionHandler() { return mpActionHandler; }
@@ -277,6 +306,10 @@ public:
 	void SetLayoutNeedsUpdate(bool abX) { mbLayoutNeedsUpdate=abX;}
 	void UpdateLayout();
 
+	float GetUserInterfaceScale() const { return mfUIScale; }
+	// Already scaled!
+	float GetUserInterfacePadding() const { return mfUIPadding; }
+
     ///////////////////////////////////////////////
 	// Grid Functions
 	cEditorGrid* GetGrid();
@@ -292,11 +325,16 @@ public:
 	iEditorEditMode* GetCurrentEditMode() { return mpCurrentEditMode; }
 	void SetCurrentEditMode(iEditorEditMode* apEditMode);
 
+	iEditorEditMode* GetPreviousEditMode() { return mpPreviousEditMode; }
+	void SetPreviousEditMode(iEditorEditMode* apPrevEditMode) { mpPreviousEditMode = apPrevEditMode; }
+
 	void AddEditMode(iEditorEditMode* apEditMode);
 
 	iEditorEditMode* GetEditMode(const tString& asName);
 	tEditorEditModeVec& GetEditModes() { return mvEditModes;} 
 
+	void SetEditModePreCreationVar(ePreCreationVariable aType, bool abX);
+	bool GetEditModePreCreationVar(ePreCreationVariable aType);
 
 	///////////////////////////////////////////////
 	// Control Flags
@@ -330,6 +368,8 @@ public:
 
 	tEditorViewportVec& GetViewports() { return mvViewports; }
 
+	void UpdateViewportsGridProperties();
+
 	iEditorAction* CreateFocusOnSelectionAction();
 
 	///////////////////////////////////////////////
@@ -351,10 +391,23 @@ public:
 	float GetTime() { return mfTimer; }
 
 	///////////////////////////////////////////////
+	// Auto-Saving
+	float	GetLastAutoSaveTime() { return mfLastAutoSaveTime; }
+	float	GetNextAutoSaveTime() { return GetLastAutoSaveTime() + GetAutoSaveIntervalSeconds(); }
+	int		GetAutoSaveIntervalMinutes() { return mlAutoSaveIntervalMinutes; }
+	float	GetAutoSaveIntervalSeconds() { return (float)mlAutoSaveIntervalMinutes * 60.0f; }
+	float	GetSecondsUntilAutoSave(){ return GetNextAutoSaveTime() - GetTime();}
+	int		GetMaxAutoSaves() { return mlMaxAutosaves; }
+
+	void	SetLastAutoSaveTime() { mfLastAutoSaveTime = GetTime(); }
+	void	SetMaxAutoSaves(int alMax) { mlMaxAutosaves = alMax;}
+	void	SetAutoSaveIntervalMinutes(int alSaveEvery) { mlAutoSaveIntervalMinutes = alSaveEvery; }
+
+	///////////////////////////////////////////////
 	// Input config	and options
 	void SetSettingValue(const tString& asSetting, const tString& asValue) { mmapEditorSettings[asSetting] = asValue; }
 	const tString& GetSetting(const tString& asSetting) { return mmapEditorSettings[asSetting]; }
-
+	void CopyCfgToAll();
 
 	///////////////////////////////////
 	// Execution Control
@@ -371,6 +424,8 @@ public:
 	cGuiSkin* GetSkin() { return mpSkin; }
 	cEngine* GetEngine() { return mpEngine; }
 
+	const tWString& GetSkinGuiFolder() const { return msEditorGuiFolder; }
+
 	cViewport* GetEngineViewport() { return mpViewport; }
 	iFrameBuffer* GetViewportsFrameBuffer() { return mpFrameBuffer; }
 
@@ -379,8 +434,8 @@ public:
 
 	///////////////////////////////////
 	// Various Data
+	tEditorWindowList GetWindowsList(){ return mlstWindows; }
 	cWidgetMainMenu* GetMainMenu() { return mpMainMenu; }
-
 
 	/////////////////////////////////////////////
 	// Temporary objects world (for thumbnails/indexing)
@@ -398,10 +453,16 @@ public:
 
 	void AppGotMouseFocus();
 	void AppLostMouseFocus();
+	
+	cColor GetBGColor();
 
 protected:
     ////////////////////////////
 	// Own functions
+	void TimeAutosave();
+	void AutoSave();
+	tWString& GetAutoSaveDir() { return msAutoSaveDirectory; }
+
 	void InitInput();
 	void InitLayout();
 
@@ -416,6 +477,8 @@ protected:
 
 	virtual void OnUpdate(float afTimeStep){}
 	virtual void AppGotInputFocus();
+
+	virtual void OnSave(){}
 
 	virtual void OnLoadConfig()=0;
 	virtual void OnSaveConfig()=0;
@@ -466,19 +529,27 @@ protected:
 
 	bool QuitCallback(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(QuitCallback);
-
 	
 	bool PopUpCloseCallback(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(PopUpCloseCallback);
 
+	
 	////////////////////////////////////////////////////////////////////////////////////
 	// Data
+	eEditor mEditorType;
+	tString msCurrentEditorName;
+
 	bool mbDestroyEngineOnExit;
 	bool mbDestroyingEditor;
 	bool mbWorldModified;
 	bool mbSelectionChanged;
 
 	iEditorEditMode* mpCurrentEditMode;
+	iEditorEditMode* mpPreviousEditMode;
+	bool mbEditModeEntityPreCreationCastsShadows;
+	bool mbEditModeEntityPreCreationStaticPhysics;
+	bool mbEditModeEntityPreCreationCollides;
+
 	iEditorWorld* mpEditorWorld;
 	cEditorSelection* mpSelection;
 	cEditorActionHandler* mpActionHandler;
@@ -506,6 +577,9 @@ protected:
 	//////////////////////////////////
 	// Folder stuff
 	cDirectoryHandler* mpDirHandler;
+
+	tWString msAdditionalResourcesRootIdentifier;
+	tWString msActiveAdditionalResourcesRoot;
 
 	//////////////////////////////////
 	// Config stuff
@@ -536,6 +610,8 @@ protected:
 	tEditorEditModeVec mvEditModes;
 
 	// Layout
+	float mfUIPadding;
+	float mfUIScale;
 	cVector2f mvScreenSize;
 	cWidgetFrame* mpBGFrame;
 	cWidgetMainMenu* mpMainMenu;
@@ -544,6 +620,8 @@ protected:
 
 	std::map<int, cVector3f> mmapLayoutVecs3f;
 	std::map<int, cVector2f> mmapLayoutVecs2f;
+
+	tWString msEditorGuiFolder;
 
 	///////////////////////
 	// Saving / Loading
@@ -559,6 +637,15 @@ protected:
 	tWString msLastSavePath;
 
 	tWString msFilename;
+
+	bool mbCopyCfgToAll;
+
+	/* autosaves */
+	int mlAutoSaveIntervalMinutes;
+	float mfLastAutoSaveTime;
+	int mlMaxAutosaves;
+	tWString msAutoSaveDirectory;
+	bool mbAutoSaveDirSet;
 };
 
 //---------------------------------------------------------------

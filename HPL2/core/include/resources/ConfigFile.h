@@ -60,10 +60,13 @@ namespace hpl {
 		void SetVector3f(const tString& asLevel, const tString& asName, const cVector3f& avVal);
 		void SetVector2l(const tString& asLevel, const tString& asName, const cVector2l& avVal);
 		void SetVector3l(const tString& asLevel, const tString& asName, const cVector3l& avVal);
-
+		void SetColor(const tString& asLevel, const tString& asName, const cColor& aCol);
 
 		tString GetString(const tString& asLevel, const tString& asName, const tString& asDefault);
 		tWString GetStringW(const tString& asLevel, const tString& asName, const tWString& asDefault);
+
+		tString ResolveConfigPath(const tString& asRoot, const tString& asRelativeOrAbsolute);
+		tWString ResolveConfigPathW(const tWString& asRoot, const tWString& asRelativeOrAbsolute);
 
 		int GetInt(const tString& asLevel, const tString& asName, int alDefault);
 		float GetFloat(const tString& asLevel, const tString& asName, float afDefault);

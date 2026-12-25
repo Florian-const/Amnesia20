@@ -44,7 +44,7 @@ namespace hpl {
 		cGraphics* CreateGraphics();
 		cResources* CreateResources(cGraphics* apGraphics);
 		cScene* CreateScene(cGraphics* apGraphics, cResources* apResources, cSound* apSound,
-							cPhysics *apPhysics, cSystem *apSystem,cAI *apAI,cGui *apGui,cHaptic *apHaptic);
+							cPhysics *apPhysics, cSystem *apSystem,cAI *apAI,cGui *apGui,cHaptic *apHaptic, float afMaxTimeStep);
 		cSound* CreateSound();
 		cPhysics* CreatePhysics();
 		cAI* CreateAI();

@@ -169,7 +169,7 @@ void iLuxPropLoader::AfterLoad(cXmlElement *apRootElem, const cMatrixf &a_mtxTra
 		pProp->SetPlayerLookAtCallback(	apInstanceVars->GetVarString("PlayerLookAtCallback",""),
 										apInstanceVars->GetVarBool("PlayerLookAtCallbackAutoRemove",false) );
 
-		pProp->SetPlayerInteractCallback(	apInstanceVars->GetVarString("PlayerInteractCallback",""),
+		pProp->AddPlayerInteractCallback(	apInstanceVars->GetVarString("PlayerInteractCallback",""),
 											apInstanceVars->GetVarBool("PlayerInteractCallbackAutoRemove",false) );
 
 		pProp->SetStaticPhysics(apInstanceVars->GetVarBool("StaticPhysics", false));
@@ -450,7 +450,13 @@ void iLuxProp::SetEffectsActive(bool abActive, bool abFadeAndPlaySounds)
 			if(pPS)
 			{
 				pPS->SetMatrix(pPSData->m_mtxLocalTransform);
-				if(pPSData->mpParent) pPSData->mpParent->AddChild(pPS);
+				if (pPSData->mpParent) pPSData->mpParent->AddChild(pPS);
+				pPS->SetColor(pPSData->mcColor);
+				pPS->SetFadeAtDistance(pPSData->mbFadeAtDistance);
+				pPS->SetMinFadeDistanceStart(pPSData->mfFadeMinStart);
+				pPS->SetMinFadeDistanceEnd(pPSData->mfFadeMinEnd);
+				pPS->SetMaxFadeDistanceStart(pPSData->mfFadeMaxStart);
+				pPS->SetMaxFadeDistanceEnd(pPSData->mfFadeMaxEnd);
 			}
 
 			mvParticleSystems[i] = pPS;
@@ -940,6 +946,18 @@ void iLuxProp::InteractConnectionTurn(float afAngle, float afPrevAngle, float af
 
 //-----------------------------------------------------------------------
 
+iPhysicsBody* iLuxProp::GetBody(int alIdx)
+{
+	if (alIdx < 0 || static_cast<size_t>(alIdx) >= mvBodies.size())
+	{
+		return NULL;
+	}
+	return mvBodies[alIdx];
+}
+
+//-----------------------------------------------------------------------
+
+
 iPhysicsBody* iLuxProp::GetBodyFromID(int alID)
 {
 	for(size_t i=0; i<mvBodies.size(); ++i)
@@ -1056,6 +1074,12 @@ void iLuxProp::SetupEffectData()
 		psData.msDataName = pPS->GetDataName();
 		psData.m_mtxLocalTransform = pPS->GetLocalMatrix();
 		psData.mpParent = pPS->GetEntityParent();
+		psData.mcColor = pPS->GetColor();
+		psData.mbFadeAtDistance = pPS->GetFadeAtDistance();
+		psData.mfFadeMinStart = pPS->GetMinFadeDistanceStart();
+		psData.mfFadeMinEnd = pPS->GetMinFadeDistanceEnd();
+		psData.mfFadeMaxStart = pPS->GetMaxFadeDistanceStart();
+		psData.mfFadeMaxEnd = pPS->GetMaxFadeDistanceEnd();
 
 		mvEffectPSData.push_back(psData);
 	}
@@ -1823,7 +1847,9 @@ void iLuxProp::SaveToSaveData(iLuxEntity_SaveData* apSaveData)
 	pData->mvPS.Resize(mvParticleSystems.size());
 	for(size_t i=0; i<mvParticleSystems.size(); ++i)
 	{
-		if(pWorld->ParticleSystemExists(mvParticleSystems[i])==false)
+		cParticleSystem* pPS = mvParticleSystems[i];
+
+		if (pPS && pWorld->ParticleSystemExists(pPS) == false)
 		{
 			mvParticleSystems[i] = NULL;
 			Warning("particle system %d in %s does not exist anymore!\n",i,GetName().c_str());
@@ -1957,7 +1983,7 @@ void iLuxProp::LoadFromSaveData(iLuxEntity_SaveData* apSaveData)
 	//Lights
 	for(size_t i=0; i<mvLights.size(); ++i)
 	{
-		pData->mvLights[i].ToLight(mvLights[i]);
+		pData->mvLights[i].ToLight(mvLights[i], mpMap);
 	}
 	
 	///////////////////////

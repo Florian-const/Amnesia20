@@ -19,6 +19,7 @@
 
 #include "EditorUserClassDefinitionManager.h"
 #include "EditorWindow.h"
+#include "EditorHelper.h"
 
 //------------------------------------------------------------------------------
 
@@ -418,17 +419,20 @@ cEditorUserClassInputPanel::cEditorUserClassInputPanel(cEditorUserClassInstance*
 
 void cEditorUserClassInputPanel::Create(iEditorWindow* apWindow, iWidget* apWidget)
 {
+	const float fPadding = apWindow->GetEditor()->GetUserInterfacePadding();
 	cGuiSet* pSet = apWindow->GetSet();
 	cEditorUserClassInstance* pClass = (cEditorUserClassInstance*)mpClass;
 
 	if(pClass->GetCategory()==eEditorVarCategory_Type)
 	{
-		cWidgetTabFrame* pTabFrame = pSet->CreateWidgetTabFrame(0,apWidget->GetSize()-4, _W(""), apWidget);
+		cWidgetTabFrame* pTabFrame = pSet->CreateWidgetTabFrame(0,apWidget->GetSize(), _W(""), apWidget);
 
 		cEditorUserClassInstance* pClass = (cEditorUserClassInstance*)mpClass;
 		tVector3fVec vPositions;
 
-		for(int i=0;i<pClass->GetVarInstanceNum();++i)
+		tWString sPreviousFirstWords = _W("");
+
+		for (int i = 0; i < pClass->GetVarInstanceNum(); ++i)
 		{
 			cWidgetTab* pTab = NULL;
 			tWString sGroupName = _W("Uncategorized");
@@ -436,25 +440,80 @@ void cEditorUserClassInputPanel::Create(iEditorWindow* apWindow, iWidget* apWidg
 			cEditorVarInstance* pVar = pClass->GetVarInstance(i);
 			iEditorVar* pVarType = pVar->GetVarType();
 			cEditorVarGroup* pGroup = (cEditorVarGroup*)pVarType->GetExtData();
-			if(pGroup)
+			if (pGroup)
 				sGroupName = cString::To16Char(pGroup->GetName());
 
 			pTab = pTabFrame->GetTab(sGroupName);
-			if(pTab==NULL)
+			if (pTab == NULL)
 			{
 				pTab = pTabFrame->AddTab(sGroupName);
-				vPositions.push_back(cVector3f(10,10,0.1f));
+				vPositions.push_back(cVector3f(fPadding, fPadding, 0.1f));
 			}
 
 			iEditorVarInput* pInput = pVar->CreateInput(apWindow, pTab);
-			pInput->SetPanel(this);
-			pInput->GetInput()->SetPosition(vPositions[pTab->GetIndex()]);
-			pInput->GetInput()->SetTabWidth(0.4f*pTab->GetSize().x);
-			pInput->GetInput()->UpdateLayout();
+			if (pInput)
+			{
+				pInput->SetPanel(this);
 
-			mvInputs.push_back(pInput);
+				const tWString& sVarName = pVar->GetVarType()->GetName();
+				tWString sCurrentFirstWords = cString::GetFirstWordsW(sVarName, 1);
 
-			vPositions[pTab->GetIndex()].y += pInput->GetInput()->GetSize().y + 5;
+				if (sPreviousFirstWords != _W(""))
+				{
+					float fWPadding = fPadding * 0.5f;
+
+					if (sCurrentFirstWords != sPreviousFirstWords)
+						fWPadding *= 3.0f;
+
+					vPositions[pTab->GetIndex()].y += fPadding;
+				}
+
+				const float fTabHalfPoint = 0.5f * pTab->GetSize().x;
+
+				pInput->GetInput()->SetPosition(vPositions[pTab->GetIndex()]);
+
+				const float fScrollBarSize = apWidget->GetSet()->GetSkin()->GetAttribute(eGuiSkinAttribute_SliderButtonSize).x;
+
+				cVector2f vInputWidgetSize;
+				vInputWidgetSize.x = fTabHalfPoint - ((fPadding*2) + fScrollBarSize);
+				vInputWidgetSize.y = pInput->GetInput()->GetInputWidget()->GetSize().y;
+
+				eVariableInputType inputType = pInput->GetVar()->GetVarType()->GetInputType();
+				switch (inputType)
+				{
+					case eVariableInputType_String:
+					case eVariableInputType_Float:
+					case eVariableInputType_Int:
+					case eVariableInputType_Vector2f:
+					case eVariableInputType_Vector3f:
+					{
+						if(inputType == eVariableInputType_Vector2f)
+							vInputWidgetSize.x *= 2.0f / 3.0f;
+
+						cEditorInputText* pText = static_cast<cEditorInputText*>(pInput->GetInput());
+						pText->SetTextBoxWidth(vInputWidgetSize.x);
+						break;
+					}
+					case eVariableInputType_File:
+					{
+						cEditorInputFile* pFile = static_cast<cEditorInputFile*>(pInput->GetInput());
+						pFile->SetTextBoxWidth(vInputWidgetSize.x);
+						break;
+					}
+					case eVariableInputType_Enum:
+					{
+						cEditorInputEnum* pEnum = static_cast<cEditorInputEnum*>(pInput->GetInput());
+						pEnum->SetComboBoxWidth(vInputWidgetSize.x);
+						break;
+					}
+				}
+
+				cEditorHelper::TabInputToPos(pInput->GetInput(), fTabHalfPoint);
+				mvInputs.push_back(pInput);
+
+				vPositions[pTab->GetIndex()].y += pInput->GetInput()->GetSize().y;
+				sPreviousFirstWords = sCurrentFirstWords;
+			}
 		}
 
 		mpHandle = pTabFrame;

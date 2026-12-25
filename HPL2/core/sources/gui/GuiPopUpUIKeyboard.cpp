@@ -229,7 +229,7 @@ namespace hpl {
 		mpWindow->AddCallback(eGuiMessage_UIButtonPress, this, kGuiCallback(Window_OnUIButtonPress));
 		mpWindow->AddCallback(eGuiMessage_UIButtonRelease, this, kGuiCallback(Window_OnUIButtonRelease));
 
-		float fKeySize = 32;
+		float fKeySize = 32 * mfUIScale;
 		cWidgetButton* pKey = NULL;
 		
 		// Adds numeric keys
@@ -250,13 +250,13 @@ namespace hpl {
 
 		////////////////////////////////////////
 		// Add enter, cancel and space keys
-		pKey = mpSet->CreateWidgetButton(0, cVector2f(fKeySize*2+1, fKeySize), _W("Enter"), mpWindow);
+		pKey = mpSet->CreateWidgetButton(0, cVector2f(fKeySize*2+mfUIScale, fKeySize), _W("Enter"), mpWindow);
 		SetUpKey(pKey, eKey_Return, 0, false);
 
-		pKey = mpSet->CreateWidgetButton(0, cVector2f(fKeySize*2+1, fKeySize), _W("Cancel"), mpWindow);
+		pKey = mpSet->CreateWidgetButton(0, cVector2f(fKeySize*2+mfUIScale, fKeySize), _W("Cancel"), mpWindow);
 		SetUpKey(pKey, eKey_None, 0, false);
 
-		pKey = mpSet->CreateWidgetButton(0, cVector2f((fKeySize+1)*10-1, fKeySize), _W("Space"), mpWindow);
+		pKey = mpSet->CreateWidgetButton(0, cVector2f((fKeySize+mfUIScale)*10-mfUIScale, fKeySize), _W("Space"), mpWindow);
 		SetUpKey(pKey, eKey_Space, _W(' '), false);
 
 
@@ -274,32 +274,32 @@ namespace hpl {
 		{
 			iWidget* pKey = *it;
 
-			if(vPos.x+pKey->GetSize().x > (fKeySize+1)*10-1)
+			if(vPos.x+pKey->GetSize().x > (fKeySize+mfUIScale)*10-mfUIScale)
 			{
 				vKeyMatrix.push_back(tWidgetVec());
 				pWidgetRow = &vKeyMatrix.back();
 				
 				vPos.x = 0;
-				vPos.y += pKey->GetSize().y+1;
+				vPos.y += pKey->GetSize().y+mfUIScale;
 			}
 			
 			pKey->SetPosition(vPos);
 			pWidgetRow->push_back(pKey);
 
-			vPos.x += pKey->GetSize().x+1;
+			vPos.x += pKey->GetSize().x+mfUIScale;
 		}
 
 		//////////////////////////////////////////////////////////
 		// Position window right below the textbox
-		cVector2f vWindowSize = cVector2f((fKeySize+1)*10, vPos.y+fKeySize+1);
+		cVector2f vWindowSize = cVector2f((fKeySize+mfUIScale)*10, vPos.y+fKeySize+mfUIScale);
 
 		mpWindow->SetSize(vWindowSize);
 		cVector3f vGlobalPos = mpTargetTextBox->GetGlobalPosition();
 
 		// This 8 is a magic number since I cannot access the activesize for the window border without hacking a bit.
-		vGlobalPos.y += mpTargetTextBox->GetSize().y+8; 
-		vGlobalPos.x += mpTargetTextBox->GetSize().x*0.5f;
-		vGlobalPos.x -= vWindowSize.x*0.5f;
+		vGlobalPos.y += mpTargetTextBox->GetSize().y + 8 * mfUIScale;
+		vGlobalPos.x += mpTargetTextBox->GetSize().x * 0.5f;
+		vGlobalPos.x -= vWindowSize.x * 0.5f;
 		mpWindow->SetGlobalPosition(vGlobalPos);
 
 		mpSet->PositionWidgetInsideBounds(mpWindow);

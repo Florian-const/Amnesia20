@@ -44,6 +44,8 @@ namespace hpl {
 
 		mfBackgroundZ = -0.5;
 
+		mlScrollAmount = 5;
+
 		mlFirstItem = 0;
 		mlMaxItems = 1;
 
@@ -60,6 +62,10 @@ namespace hpl {
 
 		mbAllowMultiSelection = false;
 		mbClearingSelection = false;
+
+		mbToolTipFromItems = false;
+
+		mlHoverIndex =-1;
 
 		mbLocked = false;
 	}
@@ -81,7 +87,7 @@ namespace hpl {
 	//////////////////////////////////////////////////////////////////////////
 
 	//-----------------------------------------------------------------------
-	
+
 	void iWidgetListBoxBase::SetSelectedItem(int alX, bool abMoveList, bool abGenerateCallback, eListBoxSelectType aType, 
 												bool abClearPrevious)
 	{
@@ -174,6 +180,16 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	void iWidgetListBoxBase::ClearItems()
+	{
+		mlHoverIndex = -1;
+		SetToolTipEnabled(false);
+
+		iWidgetItemContainer::ClearItems();
+	}
+
+	//-----------------------------------------------------------------------
+
 	cVector3f iWidgetListBoxBase::GetItemStartPos()
 	{
 		return GetGlobalPosition() + cVector3f(0,2,0.01f);
@@ -213,15 +229,19 @@ namespace hpl {
 	void iWidgetListBoxBase::UpdateProperties()
 	{
 		mlNumItems = (int)mvItems.size();
-		mlMaxItems = (int)(mvSize.y /(mvDefaultFontSize.y +2))-1;
 
-        if(mpSlider == NULL)
+		const int lMaxFirst = GetMaxFirstItem();
+		mlFirstItem = cMath::Min(cMath::Max(mlFirstItem, 0), lMaxFirst);
+
+		mlMaxItems = GetVisibleItemCount(mlFirstItem);
+
+		if (mpSlider == NULL)
 			return;
-		
-		if((int)mvItems.size() > mlMaxItems)
+
+		if (mlNumItems > mlMaxItems)
 		{
 			mpSlider->SetBarValueSize(mlMaxItems);
-			mpSlider->SetMaxValue((int)mvItems.size() - mlMaxItems);
+			mpSlider->SetMaxValue(lMaxFirst);
 		}
 		else
 		{
@@ -230,22 +250,20 @@ namespace hpl {
 		}
 
 		mpSlider->SetButtonValueAdd(1);
-		mpSlider->SetBarClickValueAdd(mlMaxItems-1);
+		mpSlider->SetBarClickValueAdd(cMath::Max(1, mlMaxItems - 1));
+		mpSlider->SetValue(mlFirstItem, true);
 
-		tIntListIt it = mlstSelectedItems.begin();
-		for(;it!=mlstSelectedItems.end();)
+		for (tIntListIt it = mlstSelectedItems.begin(); it != mlstSelectedItems.end(); )
 		{
 			int lIdx = *it;
-			if(lIdx>=GetItemNum())
+			if (lIdx < 0 || lIdx >= GetItemNum())
 				it = mlstSelectedItems.erase(it);
 			else
 				++it;
 		}
 
-		mpSlider->SetValue(GetSelectedItem(), true);
-
-		if(mlNumItems==0)
-			SetCursorPos(0,true, true);
+		if (mlNumItems == 0)
+			SetCursorPos(0, true, true);
 	}
 
 	//-----------------------------------------------------------------------
@@ -302,15 +320,28 @@ namespace hpl {
 
 		mpGfxSelection = mpSkin->GetGfx(eGuiSkinGfx_TextBoxSelectedTextBack);
 
-		mvGfxBorders[0] = mpSkin->GetGfx(eGuiSkinGfx_FrameBorderRight);
-		mvGfxBorders[1] = mpSkin->GetGfx(eGuiSkinGfx_FrameBorderLeft);
-		mvGfxBorders[2] = mpSkin->GetGfx(eGuiSkinGfx_FrameBorderUp);
-		mvGfxBorders[3] = mpSkin->GetGfx(eGuiSkinGfx_FrameBorderDown);
+		mvGfxBorders[0] = mpSkin->GetGfx(eGuiSkinGfx_ListBoxBorderRight);
+		mvGfxBorders[1] = mpSkin->GetGfx(eGuiSkinGfx_ListBoxBorderLeft);
+		mvGfxBorders[2] = mpSkin->GetGfx(eGuiSkinGfx_ListBoxBorderUp);
+		mvGfxBorders[3] = mpSkin->GetGfx(eGuiSkinGfx_ListBoxBorderDown);
+	
+		mvGfxCorners[0] = mpSkin->GetGfx(eGuiSkinGfx_ListBoxCornerLU);
+		mvGfxCorners[1] = mpSkin->GetGfx(eGuiSkinGfx_ListBoxCornerRU);
+		mvGfxCorners[2] = mpSkin->GetGfx(eGuiSkinGfx_ListBoxCornerRD);
+		mvGfxCorners[3] = mpSkin->GetGfx(eGuiSkinGfx_ListBoxCornerLD);
+	
+		if (!mvGfxCorners[0] || !mvGfxBorders[0])
+		{
+			mvGfxBorders[0] = mpSkin->GetGfx(eGuiSkinGfx_FrameBorderRight);
+			mvGfxBorders[1] = mpSkin->GetGfx(eGuiSkinGfx_FrameBorderLeft);
+			mvGfxBorders[2] = mpSkin->GetGfx(eGuiSkinGfx_FrameBorderUp);
+			mvGfxBorders[3] = mpSkin->GetGfx(eGuiSkinGfx_FrameBorderDown);
 
-		mvGfxCorners[0] = mpSkin->GetGfx(eGuiSkinGfx_FrameCornerLU);
-		mvGfxCorners[1] = mpSkin->GetGfx(eGuiSkinGfx_FrameCornerRU);
-		mvGfxCorners[2] = mpSkin->GetGfx(eGuiSkinGfx_FrameCornerRD);
-		mvGfxCorners[3] = mpSkin->GetGfx(eGuiSkinGfx_FrameCornerLD);
+			mvGfxCorners[0] = mpSkin->GetGfx(eGuiSkinGfx_FrameCornerLU);
+			mvGfxCorners[1] = mpSkin->GetGfx(eGuiSkinGfx_FrameCornerRU);
+			mvGfxCorners[2] = mpSkin->GetGfx(eGuiSkinGfx_FrameCornerRD);
+			mvGfxCorners[3] = mpSkin->GetGfx(eGuiSkinGfx_FrameCornerLD);
+		}
 	}
 
 	//-----------------------------------------------------------------------
@@ -334,39 +365,104 @@ namespace hpl {
 	}
 
 	//-----------------------------------------------------------------------
-
+	///////////////////////////
+	//Draws a 1-pixel row cursor
 	void iWidgetListBoxBase::OnDrawAfterClip(float afTimeStep, cGuiClipRegion* apClipRegion)
 	{
-		cGuiClipRegion* pRegion = apClipRegion->CreateChild(GetGlobalPosition(), mvSize-cVector2f(mfSliderWidth,0));
+		cGuiClipRegion* pRegion = apClipRegion->CreateChild(GetGlobalPosition(), mvSize - cVector2f(mfSliderWidth, 0));
 		mpSet->SetCurrentClipRegion(pRegion);
 
 		DrawItems(afTimeStep, pRegion);
-		// Draw cursor
-		if(HasFocus())
-		{
-			int lIndex = mlCursorPos-mlFirstItem;
-			if(lIndex!=-1)
-			{
-				cVector3f vPosition = GetItemStartPos();
-				
-				cVector3f vUpperLeftCorner = vPosition + cVector3f(-1,lIndex*(mvDefaultFontSize.y+2),0);
-				cVector2f vWidth = cVector2f(mvSize.x-mfSliderWidth,1);
-				cVector2f vHeight = cVector2f(1, mvDefaultFontSize.y);
 
-				mpSet->DrawGfx(cGui::mpGfxRect, vUpperLeftCorner, vWidth, cColor(0.3f, 0.4f));
-				mpSet->DrawGfx(cGui::mpGfxRect, vUpperLeftCorner+cVector3f(0,vHeight.y,0), vWidth, cColor(0.3f, 0.4f));
-				mpSet->DrawGfx(cGui::mpGfxRect, vUpperLeftCorner, vHeight, cColor(0.3f, 0.4f));
-				mpSet->DrawGfx(cGui::mpGfxRect, vUpperLeftCorner+cVector3f(vHeight.x,0,0), vHeight, cColor(0.3f, 0.4f));
-			}
-		}
+		////////////////////////////////
+		//Draw a border
+		auto DrawFrameAt = [&](int alItemIdx, const cColor& aCol)
+		{
+			if (alItemIdx < mlFirstItem || alItemIdx >= (int)mvItems.size()) return;
+
+			cVector3f vPosition = GetItemStartPos();
+			float fOffY = 0.0f;
+			for (int i = mlFirstItem; i < alItemIdx; ++i) fOffY += GetItemRowHeight(i) + 2.0f;
+			float fRh = GetItemRowHeight(alItemIdx);
+
+			cVector3f vUl = vPosition + cVector3f(-1, fOffY, 0);
+			cVector2f vW = cVector2f(mvSize.x - mfSliderWidth, 1);
+			cVector2f vH = cVector2f(1, fRh);
+
+			vUl.z = 5.0;
+			mpSet->DrawGfx(cGui::mpGfxRect, vUl, vW, aCol);							// top
+			mpSet->DrawGfx(cGui::mpGfxRect, vUl + cVector3f(0, fRh, 0), vW, aCol);	// bottom
+			mpSet->DrawGfx(cGui::mpGfxRect, vUl, vH, aCol);							// left
+			mpSet->DrawGfx(cGui::mpGfxRect, vUl + cVector3f(vW.x, 0, 0), vH, aCol);	// right
+		};
+		////////////////////////////////
+		//Draw a rectangle
+		auto DrawRectAt = [&](int alItemIdx, const cColor& aCol)
+		{
+			if (alItemIdx < mlFirstItem || alItemIdx >= (int)mvItems.size()) return;
+
+			cVector3f vPosition = GetItemStartPos();
+			float fOffY = 0.0f;
+			for (int i = mlFirstItem; i < alItemIdx; ++i)
+				fOffY += GetItemRowHeight(i) + 2.0f;
+
+			float fRh = GetItemRowHeight(alItemIdx);
+
+			cVector3f vUl = vPosition + cVector3f(0, fOffY, -kEpsilonf);
+			cVector2f vSize = cVector2f(mvSize.x - mfSliderWidth, fRh);
+
+			mpSet->DrawGfx(cGui::mpGfxRect, vUl, vSize, aCol, eGuiMaterial_Additive);
+		};
+
+		////////////////////////////////
+		//Draw at selected
+		//for (int idx : mlstSelectedItems) DrawFrameAt(idx, cColor(0.3f, 0.4f));
+
+		////////////////////////////////
+		//Draw at  hovered
+		//if (mlHoverIndex >= 0) DrawFrameAt(mlHoverIndex, cColor(0.5f, 0.6f));
+		if (mlHoverIndex >= 0) DrawRectAt(mlHoverIndex, cColor(0.1f));
 
 		mpSet->SetCurrentClipRegion(apClipRegion);
+
+		////////////////////////////////
+		//Per-item tooltips
+		if (mbToolTipFromItems)
+		{
+			if (mlHoverIndex >= 0 && mlHoverIndex < (int)mvItems.size() && mvItems[mlHoverIndex] != NULL)
+			{
+				SetToolTipEnabled(true);
+				SetToolTip(mvItems[mlHoverIndex]->GetToolTip());
+			}
+			else
+			{
+				SetToolTipEnabled(false);
+			}
+		}
 	}
 
 	//-----------------------------------------------------------------------
 	
 	bool iWidgetListBoxBase::OnMouseMove(const cGuiMessageData& aData)
 	{
+		/////////////////////////////////////
+		// Calculate mouse pos for the cursor
+		cVector3f vLocalPos = WorldToLocalPosition(aData.mvPos);
+		float fY = vLocalPos.y - 2.0f;
+
+		int lIdx = mlFirstItem;
+		float fAcc = 0.0f;
+		for (; lIdx < (int)mvItems.size(); ++lIdx) {
+			float fRh = GetItemRowHeight(lIdx) + 2.0f;
+			if (fY < fAcc + fRh) break;
+			fAcc += fRh;
+		}
+
+		lIdx -= mlNumBlankRows;
+
+		if (lIdx < 0 || lIdx >= (int)mvItems.size()) lIdx = -1;
+
+		if (mlHoverIndex != lIdx) mlHoverIndex = lIdx;
 		return true;
 	}
 
@@ -375,24 +471,51 @@ namespace hpl {
 	bool iWidgetListBoxBase::OnMouseDown(const cGuiMessageData& aData)
 	{
 		int lSliderValue = mpSlider->GetValue();
+
+		///////////////////////////////
+		// Scroll Up
 		if(aData.mlVal == eGuiMouseButton_WheelUp)
 		{
-			mpSlider->SetValue(lSliderValue-5);
+			mpSlider->SetValue(lSliderValue - GetScrollAmount());
 			return true;
 		}
-
+		///////////////////////////////
+		// Scroll Down
 		if(aData.mlVal == eGuiMouseButton_WheelDown)
 		{
-			mpSlider->SetValue(lSliderValue+5);
+			mpSlider->SetValue(lSliderValue + GetScrollAmount());
 			return true;
 		}
 
 		cVector3f vLocalPos = WorldToLocalPosition(aData.mvPos);
 
-		int lSelection = (int)((vLocalPos.y - 2) / (mvDefaultFontSize.y+2)) - mlNumBlankRows;
-		if(lSelection < 0) return false;
+		float fY = vLocalPos.y - 2.0f;
+		int lSelection = mlFirstItem;
+		float fAccum = 0.0f;
+		for (; lSelection < (int)mvItems.size(); ++lSelection) 
+		{
+			float fRowHeight = GetItemRowHeight(lSelection) + 2.0f;
+			
+			if (fY < fAccum + fRowHeight) break;
+			
+			fAccum += fRowHeight;
+		}
 
-		lSelection = lSelection + mlFirstItem;
+		lSelection -= mlNumBlankRows;
+		if (lSelection < 0) return false;
+		if (lSelection >= (int)mvItems.size()) return false;
+
+		///////////////////////////////
+		// Fit one below if last is selected
+		int lLastVisibleItem = mlFirstItem + mlMaxItems - 1;
+		bool bOneMoreItem = (lSelection == lLastVisibleItem && lSelection + 1 < mlNumItems);
+		if (bOneMoreItem)
+		{
+			int lNewFirst = mlFirstItem + 1;
+			int lMaxFirst = GetMaxFirstItem();
+			mlFirstItem = cMath::Min(lNewFirst, lMaxFirst);
+			mpSlider->SetValue(mlFirstItem);
+		}
 
 		bool bUsingCtrl = (aData.mKeyPress.mlModifier & eKeyModifier_Ctrl)!=0;
 		bool bUsingShift = (aData.mKeyPress.mlModifier & eKeyModifier_Shift)!=0;
@@ -458,6 +581,7 @@ namespace hpl {
 	
 	bool iWidgetListBoxBase::OnMouseLeave(const cGuiMessageData& aData)
 	{
+		if (mlHoverIndex != -1) mlHoverIndex = -1;
 		return false;
 	}
 
@@ -471,7 +595,22 @@ namespace hpl {
 		bool bUsingCtrl = ((keyMod&eKeyModifier_Ctrl)!=0);
 		bool bUsingShift = ((keyMod&eKeyModifier_Shift)!=0);
 
-		if(key == eKey_Up)
+		////////////////////////////
+		//Enter
+		if (key == eKey_KP_Enter || key == eKey_Return)
+		{
+			if (mlNumItems > 0) 
+			{
+				int lIdx = (int)cMath::Clamp((float)mlCursorPos, 0.0f, (float)mvItems.size() - 1.0f);
+				if (lIdx != GetSelectedItem())
+					SetSelectedItem(lIdx, false, true, eListBoxSelectType_Select, true);
+			}
+			ProcessMessage(eGuiMessage_ButtonPressed, aData);
+			return true;
+		}
+		////////////////////////////
+		//UP Arrow
+		else if(key == eKey_Up)
 		{
 			SetCursorPos(mlCursorPos-1, true, true);
 			if(bUsingCtrl==false && bUsingShift==false)
@@ -488,6 +627,8 @@ namespace hpl {
 
 			return true;
 		}
+		////////////////////////////
+		//DOWN Arrow
 		else if(key == eKey_Down)
 		{
 			SetCursorPos(mlCursorPos+1, true, true);
@@ -505,6 +646,8 @@ namespace hpl {
 
 			return true;
 		}
+		////////////////////////////
+		//Spacebar
 		else if(key == eKey_Space)
 		{
 			eListBoxSelectType type;
@@ -666,5 +809,73 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	float iWidgetListBoxBase::GetListVisibleHeight()
+	{
+		return cMath::Max(0.0f, mvSize.y - (2.0f * 2) - GetBlankRowsHeight());
+	}
+	
+	//-----------------------------------------------------------------------
 
+	float iWidgetListBoxBase::GetItemFullHeight(int alIdx)
+	{
+		return GetItemRowHeight(alIdx) + 2.0f;
+	}
+	
+	//-----------------------------------------------------------------------
+
+	int iWidgetListBoxBase::GetVisibleItemCount(int alFirst)
+	{
+		const float fAvail = GetListVisibleHeight();
+
+		float fUsed = 0.0f;
+		int lCount = 0;
+
+		for (int i = alFirst; i < (int)mvItems.size(); ++i)
+		{
+			const float fH = GetItemFullHeight(i);
+
+			// Always allow at least one item, even if it is taller than the viewport.
+			if (lCount > 0 && fUsed + fH > fAvail)
+				break;
+
+			fUsed += fH;
+			++lCount;
+		}
+
+		return cMath::Max(1, lCount);
+	}
+	
+	//-----------------------------------------------------------------------
+
+	int iWidgetListBoxBase::GetMaxFirstItem()
+	{
+		const float fAvailable = GetListVisibleHeight();
+
+		float fUsed = 0.0f;
+		int i = (int)mvItems.size();
+		int lCount = 0;
+
+		while (i > 0)
+		{
+			const float fH = GetItemFullHeight(i - 1);
+
+			if (lCount > 0 && fUsed + fH > fAvailable)
+				break;
+
+			fUsed += fH;
+			--i;
+			++lCount;
+		}
+
+		return cMath::Max(0, i);
+	}
+
+	//-------------------------------------------------------------------------------
+
+	float iWidgetListBoxBase::GetBlankRowsHeight()
+	{
+		return mlNumBlankRows * (mvDefaultFontSize.y + 2.0f);
+	}
+
+	//-------------------------------------------------------------------------------
 }

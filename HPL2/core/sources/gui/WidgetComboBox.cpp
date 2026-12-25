@@ -45,6 +45,8 @@ namespace hpl {
 		mfButtonWidth = mpSkin->GetAttribute(eGuiSkinAttribute_ComboBoxButtonWidth).x;
 		mfSliderWidth = mpSkin->GetAttribute(eGuiSkinAttribute_ComboBoxSliderWidth).x;
 
+		mvButtonHoverArrowSetColor = mpSkin->GetAttribute(eGuiSkinAttribute_ButtonHoverArrowSetColor);
+
 		mpText = NULL;
 		mpButton = NULL;
 		mpSlider = NULL;
@@ -202,8 +204,8 @@ namespace hpl {
 			mpSlider->SetEnabled(true);
 			mpSlider->SetVisible(true);
 
-			mpSlider->SetPosition(mvMenuPos + cVector3f(mvSize.x - 20 - mvGfxBorders[1]->GetActiveSize().x,1,0.2f));
-			mpSlider->SetSize(cVector2f(20,mfMenuHeight - mvGfxBorders[1]->GetActiveSize().y -
+			mpSlider->SetPosition(mvMenuPos + cVector3f(mvSize.x - mfSliderWidth - mvGfxBorders[1]->GetActiveSize().x,1,0.2f));
+			mpSlider->SetSize(cVector2f(mfSliderWidth,mfMenuHeight - mvGfxBorders[1]->GetActiveSize().y -
 														mvGfxBorders[2]->GetActiveSize().y));
 
 			//mpSlider->SetMaxValue(GetItemNum());
@@ -262,6 +264,16 @@ namespace hpl {
 			}
 			return true;
 		}
+		
+		if (aData.mMessage == eGuiMessage_MouseEnter || aData.mMessage == eGuiMessage_MouseLeave)
+		{
+			cWidgetButton* pButton = static_cast<cWidgetButton*>(apWidget);
+			cGuiGfxElement* pImg = pButton->GetImage();
+			pImg->SetColor(aData.mMessage == eGuiMessage_MouseEnter
+				? cColor(mvButtonHoverArrowSetColor.x, mvButtonHoverArrowSetColor.y, mvButtonHoverArrowSetColor.z, 1.0f)
+				: cColor(1.0f));
+		}
+
 		return false;
 	}
 	kGuiCallbackDeclaredFuncEnd(cWidgetComboBox,ButtonPress)
@@ -294,10 +306,14 @@ namespace hpl {
 		mpText = mpSet->CreateWidgetTextBox(0,mvSize,_W(""),this);
 		mpText->SetText(msText);
 		mpText->SetCanEdit(false);
-		
+
+		cGuiGfxElement* pImg = hplNew(cGuiGfxElement, (*mpSkin->GetGfx(eGuiSkinGfx_ComboBoxButtonIcon)));
+		mpGfxButton = pImg;
 		mpButton = mpSet->CreateWidgetButton(0,0,_W(""),this);
-		mpButton->SetImage(mpSkin->GetGfx(eGuiSkinGfx_ComboBoxButtonIcon), false);
+		mpButton->SetImage(mpGfxButton, true);
 		mpButton->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(ButtonPress));
+		mpButton->AddCallback(eGuiMessage_MouseEnter, this, kGuiCallback(ButtonPress));
+		mpButton->AddCallback(eGuiMessage_MouseLeave, this, kGuiCallback(ButtonPress));
 
 		mpSlider = mpSet->CreateWidgetSlider(eWidgetSliderOrientation_Vertical,0,0,0,this);
 		mpSlider->AddCallback(eGuiMessage_SliderMove,this,kGuiCallback(SliderMove));
@@ -307,8 +323,6 @@ namespace hpl {
 		mpSlider->AddCallback(eGuiMessage_UIButtonRelease, this, kGuiCallback(SliderOnUIButtonRelease));
 		mpSlider->SetEnabled(false);
 		mpSlider->SetVisible(false);
-
-
 
 		AddCallback(eGuiMessage_OnDraw,this, kGuiCallback(DrawText));
 	
@@ -325,10 +339,13 @@ namespace hpl {
 			mvSize = mpText->GetSize();	
 
 			cVector2f vBackSize = mpText->GetBackgroundSize();
-			
-			mpButton->SetSize(cVector2f(mfButtonWidth,vBackSize.y));
+			cVector2f vButtonSize = cVector2f(mfButtonWidth, vBackSize.y);
+
+			mpButton->SetSize(vButtonSize);
 			mpButton->SetPosition(cVector3f( mvSize.x - (mvSize.x - vBackSize.x)/2 - mfButtonWidth,
 											(mvSize.y - vBackSize.y)/2, 0.3f));
+
+			mpGfxButton->SetActiveSize(cVector2f(vButtonSize.x * (2.0f / 3.0f), vButtonSize.y * (2.0f/3.0f)));
 
 			mpSlider->SetBarValueSize(mlMaxItems);
 			mpSlider->SetMaxValue((int)mvItems.size() - mlMaxItems);
@@ -339,7 +356,10 @@ namespace hpl {
 
 	void cWidgetComboBox::OnChangeText()
 	{
-		if(mpText) mpText->SetText(msText);
+		if (mpText)
+		{
+			mpText->SetText(msText);
+		}
 	}
 
 	//-----------------------------------------------------------------------

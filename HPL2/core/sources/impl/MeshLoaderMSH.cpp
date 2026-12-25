@@ -185,7 +185,7 @@ namespace hpl {
 			if(sMaterial != "")
 			{
 				//Use fast load material if set.
-				if(	mpMeshManager->GetUseFastloadMaterial() &&	mpMeshManager->GetFastloadMaterial() != "")
+				if(	mpMeshManager->GetUseFastloadMaterial() && mpMeshManager->GetFastloadMaterial() != "")
 				{
 					sMaterial = mpMeshManager->GetFastloadMaterial();
 				}
@@ -374,7 +374,6 @@ namespace hpl {
 			binBuff.AddMatrixf(pSubMesh->GetLocalTransform());
 			binBuff.AddVector3f(pSubMesh->GetModelScale());
 			binBuff.AddBool(pSubMesh->IsCollideShape());
-
 
 			if(gbLogMSHLoad) Log("Submesh %d: '%s' '%s'\n", sub, pSubMesh->GetName().c_str(), pSubMesh->GetMaterialName().c_str());
 
@@ -565,7 +564,8 @@ namespace hpl {
 	{
 		////////////////////////
 		// General properties
-		apBuffer->AddString(apAnimation->GetName());
+		const tString sAnimName = apAnimation->GetAnimationName();
+		apBuffer->AddString(sAnimName.empty() ? apAnimation->GetName() : sAnimName);
 		apBuffer->AddFloat32(apAnimation->GetLength());
 		apBuffer->AddInt32(apAnimation->GetTrackNum());
 
@@ -613,6 +613,8 @@ namespace hpl {
 		int lTrackNum = apBuffer->GetInt32();
 		
 		cAnimation *pAnimation = hplNew(cAnimation, (cString::To8Char(asFullPath), asFullPath, cString::GetFileName(cString::To8Char(asFullPath))));
+		
+		pAnimation->SetAnimationName(sAnimName);
 		pAnimation->SetLength(fLength);
 
 		if(gbLogMSHLoad) Log(" Animation %s: %f %d\n", pAnimation->GetName().c_str(), pAnimation->GetLength(), lTrackNum);

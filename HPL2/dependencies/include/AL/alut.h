@@ -16,10 +16,13 @@
 extern "C" {
 #endif
 
-#if 0
 #if defined(_WIN32) && !defined(_XBOX)
- #if defined (ALUT_BUILD_LIBRARY)
+ #if defined(ALUT_BUILD_LIBRARY)
   #define ALUT_API __declspec(dllexport)
+ #elif defined(ALUT_BUILD_STATIC)
+  #define ALUT_API extern
+ #elif defined(ALUT_STATIC)
+  #define ALUT_API extern
  #else
   #define ALUT_API __declspec(dllimport)
  #endif
@@ -29,9 +32,6 @@ extern "C" {
  #else
   #define ALUT_API extern
  #endif
-#endif
-#else
-#define ALUT_API // building as a static library
 #endif
 
 #if defined(_WIN32)

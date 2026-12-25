@@ -34,8 +34,10 @@ namespace hpl {
 	#define kMaxTextureUnits (8)
 	#define kMaxNumOfLights (30)
 	#define kMaxClipPlanes (6)
-	#define kMaxDrawColorBuffers (4)
+	#define kMaxDrawColorBuffers (5)
 
+	#define kTranslucentLightUpdateInterval (1.0f / 20.0f)
+	
 	//-----------------------------------------
 
 	class cVideoMode
@@ -252,6 +254,16 @@ namespace hpl {
 
 	//-----------------------------------------
 
+	enum eDisplayMode
+	{
+		eDisplayMode_Windowed,
+		eDisplayMode_Fullscreen,
+		eDisplayMode_Borderless,
+
+		eDisplayMode_LastEnum
+	};
+
+	//-----------------------------------------
 
 	enum eGraphicCaps
 	{
@@ -279,6 +291,8 @@ namespace hpl {
 		eGraphicCaps_PackedDepthStencil,
 		eGraphicCaps_TextureFloat,
 
+		eGraphicCaps_InstancedArrays,
+
 		eGraphicCaps_PolygonOffset,
 
 		eGraphicCaps_ShaderModel_2,
@@ -289,11 +303,23 @@ namespace hpl {
 
 		eGraphicCaps_MaxColorRenderTargets,
 
+		eGraphicCaps_sRGBFrameBuffer,
+		GraphicCaps_FrameBufferSRGBCapable,
+
 		eGraphicCaps_LastEnum
 	};
-	
+
 	//-----------------------------------------
 
+	enum eFrameBufferColorEncoding
+	{
+		eFrameBufferColorEncoding_Linear,
+		eFrameBufferColorEncoding_SRGB,
+		eFrameBufferColorEncoding_Unknown,
+		eFrameBufferColorEncoding_LastEnum
+	};
+
+	//-----------------------------------------
 
 	typedef tFlag tClearFrameBufferFlag;
 
@@ -405,9 +431,8 @@ namespace hpl {
 		eTextureType_3D,
 		eTextureType_LastEnum
 	};
-
+	
 	//-----------------------------------------
-
 
 	enum eTextureWrap
 	{
@@ -536,6 +561,27 @@ namespace hpl {
 
 	//---------------------------------------
 
+	enum eSystemCursorType
+	{
+		eSystemCursorType_Normal,
+		eSystemCursorType_Text,
+		eSystemCursorType_HandPointer,
+		eSystemCursorType_Wait,
+		eSystemCursorType_Crosshair,
+		eSystemCursorType_WaitArrow,
+		eSystemCursorType_ResizeNWSE,
+		eSystemCursorType_ResizeNESW,
+		eSystemCursorType_ResizeWE,
+		eSystemCursorType_ResizeNS,
+		eSystemCursorType_Move,
+		eSystemCursorType_No,
+
+		eSystemCursorType_LastEnum
+	};
+	
+	//---------------------------------------
+
+
 	enum eFrameBufferAttachment
 	{	
 		eFrameBufferAttachment_RenderBuffer,	
@@ -625,6 +671,8 @@ namespace hpl {
 		eShadowMapResolution_Low,
 		eShadowMapResolution_Medium,
 		eShadowMapResolution_High,
+		eShadowMapResolution_Ultra,
+
 		eShadowMapResolution_LastEnum,
 	};
 
@@ -638,6 +686,18 @@ namespace hpl {
 		eShadowMapQuality_LastEnum,
 	};
 	
+	//---------------------------------------
+
+	enum eShadowMapBlurAmount
+	{
+		eShadowMapBlurAmount_None,
+		eShadowMapBlurAmount_Low,
+		eShadowMapBlurAmount_Medium,
+		eShadowMapBlurAmount_High,
+		eShadowMapBlurAmount_Ultra,
+		eShadowMapBlurAmount_LastEnum,
+	};
+
 	//---------------------------------------
 
 	enum eParallaxQuality

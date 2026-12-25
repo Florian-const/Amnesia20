@@ -120,6 +120,8 @@ public:
 	void SetTargetSphCoords(const cVector2f& avSphCoords);
 
 	float GetZoom() { return mfZoom; }
+	float GetMinZoom() { return mfMinZoom; }
+	float GetMaxZoom() { return mfMaxZoom; }
 	const cVector3f& GetCameraPosition();
 	const cVector2f& GetCameraSphCoords();
 	const cVector3f& GetTargetPosition();
@@ -237,7 +239,6 @@ public:
 
 	void LogDebug();
 
-
 	void SetViewportActive(bool abX);
 	bool IsViewportActive() { return mbViewportActive; }
 
@@ -249,6 +250,7 @@ public:
 	iFrameBuffer* GetFrameBuffer() { return mpFB; }
 	cViewport* GetEngineViewport() { return mpEngineViewport; }
 	void SetRenderMode(eRenderer aRenderMode);
+	eRenderer GetRenderMode() const { return mRenderMode; }
 	void SetFrameBuffer(iFrameBuffer* apFB);
 	void SetEngineViewportPositionAndSize(const cVector2l& avPos, const cVector2l& avSize);
 	void SetEngineViewportSize(const cVector2l& avSize);

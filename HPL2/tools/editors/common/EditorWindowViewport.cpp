@@ -91,7 +91,7 @@ void cViewportCallback::OnPostSolidDraw(cRendererCallbackFunctions* apFunctions)
 			cVector3f vAxisEnd = 0;
 			vAxisStart.v[i] = vCenter.v[i] -1000.0f;
 			vAxisEnd.v[i] = vCenter.v[i] +1000.0f;
-			apFunctions->GetLowLevelGfx()->DrawLine(vAxisStart, vAxisEnd, col);
+			apFunctions->GetLowLevelGfx()->DrawLine(vAxisStart, vAxisEnd, col, mpViewport->GetGrid()->GetThickness() * mpEditor->GetUserInterfaceScale());
 		}
 	}
 	tEditorClipPlaneVec& vClipPlanes = mpEditor->GetEditorWorld()->GetClipPlanes();
@@ -99,8 +99,75 @@ void cViewportCallback::OnPostSolidDraw(cRendererCallbackFunctions* apFunctions)
 	{
 		vClipPlanes[i]->Draw(apFunctions, 0);
 	}
+	
+	//////////////////////////////////////////////////////
+	// Draw Viewport Camera Center Position
+	cEditorViewportCamera* pCam = mpViewport->GetVCamera();
+	if (!pCam->IsLockedToGrid())
+	{
+		float fFadeFactor = 0.2f;
+		float fZoomSpan = (pCam->GetMinZoom() + pCam->GetMaxZoom()) * fFadeFactor;
+		float fMaxZoom = pCam->GetMaxZoom() * (1.0f - fFadeFactor);
+		float fSizeFactor = 1.0f - (pCam->GetZoom() - fZoomSpan) / (fMaxZoom - fZoomSpan);
 
-	apFunctions->GetLowLevelGfx()->DrawSphere(mpViewport->GetVCamera()->GetTargetPosition(),0.1f, cColor(0,1,1,1));
+		float fAlpha = 1.0f;//cMath::Max(0.0f, cMath::Min(1.0f, fSizeFactor));
+
+		const float fSize = 0.25f;
+
+		if (fAlpha > 0.0f)
+		{
+			cVector3f vTargetPos = pCam->GetTargetPosition();
+
+			apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
+			apFunctions->SetDepthTest(true);
+
+			////////////////////////////
+			// Visible
+			apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+
+			for (int i = 0; i < 3; ++i)
+			{
+				cColor col = cColor(0, 1);
+				col.v[i] = 1;
+				col.a = fAlpha;
+
+				cVector3f vAxisEnd = vTargetPos;
+				vAxisEnd.v[i] += fSize;
+
+				apFunctions->GetLowLevelGfx()->DrawLine(
+					vTargetPos,
+					vAxisEnd,
+					col,
+					2 * mpEditor->GetUserInterfaceScale());
+			}
+
+			////////////////////////////
+			// Hidden
+			apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+
+			for (int i = 0; i < 3; ++i)
+			{
+				cColor col = cColor(0, 1);
+				col.v[i] = 1;
+				col.a = fAlpha * 0.5f;
+
+				cVector3f vAxisEnd = vTargetPos;
+				vAxisEnd.v[i] += fSize;
+
+				apFunctions->GetLowLevelGfx()->DrawLine(
+					vTargetPos,
+					vAxisEnd,
+					col,
+					1 * mpEditor->GetUserInterfaceScale());
+			}
+
+			////////////////////////////
+			// Reset
+			apFunctions->SetBlendMode(eMaterialBlendMode_None);
+			apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+			apFunctions->SetDepthTest(false);
+		}
+	}
 
 	apFunctions->SetMatrix(NULL);
 	apFunctions->SetBlendMode(eMaterialBlendMode_None);
@@ -190,7 +257,7 @@ void cViewportCallback::OnPostTranslucentDraw(cRendererCallbackFunctions* apFunc
 
 //----------------------------------------------------------------
 
-cEditorWindowViewport::cEditorWindowViewport(iEditorBase* apEditor, 
+cEditorWindowViewport::cEditorWindowViewport(iEditorBase* apEditor,
 											 iFrameBuffer* apFB,
 											 bool abAddViewMenu):	iEditorWindow(apEditor,
 																				  "Viewport Window"),
@@ -202,6 +269,10 @@ cEditorWindowViewport::cEditorWindowViewport(iEditorBase* apEditor,
 	mbDrawDebug = false;
 	mbDrawAxes = true; 
 	mbAddViewMenu = abAddViewMenu;
+
+	mbViewModeCursor = false;
+
+	mVPDrawBitMask = (eEditorWindowViewportWrapperBitMask)0xFFFF;
 
 	////////////////////////////////////
 	// Init renderer callback (grid,...)
@@ -218,6 +289,7 @@ cEditorWindowViewport::cEditorWindowViewport(iEditorBase* apEditor,
 	mpPrevAttention = NULL;
 
 	mpShortcutToggleGrid = NULL;
+	mpShortcutToggleAxis = NULL;
 }
 
 //----------------------------------------------------------------
@@ -294,6 +366,9 @@ void cEditorWindowViewport::SetFocused(bool abX)
 
 	if(mpShortcutToggleGrid)
 		mpShortcutToggleGrid->SetEnabled(abX);
+
+	if (mpShortcutToggleAxis)
+		mpShortcutToggleAxis->SetEnabled(abX);
 }
 
 //----------------------------------------------------------------
@@ -327,20 +402,26 @@ void cEditorWindowViewport::FocusOnSelection(cEditorSelection* apSelection)
 
 void cEditorWindowViewport::Load(cXmlElement* apElement)
 {
+	Log("\nLoading Viewport Settings...\n");
+
 	SetPreset((eEditorWindowViewportPreset)apElement->GetAttributeInt("Preset",0));
 	SetRenderMode((eRenderer)apElement->GetAttributeInt("RenderMode",0));
 	SetDrawGrid(apElement->GetAttributeBool("ShowGrid", true));
 	SetDrawAxes(apElement->GetAttributeBool("ShowAxes", true));
+	
+	uint16_t lMask = (uint16_t)apElement->GetAttributeInt("ViewportWrapperDrawBitMask",0xFFFF);
+	//Log("ViewportWrapperDrawBitMask=%u 0x%04X\n", lMask, lMask);
+	SetViewportWrapperDrawBitMask(lMask);
 
 	mCamera.SetTargetPosition(apElement->GetAttributeVector3f("CameraTarget"));
 	mCamera.SetCameraPosition(apElement->GetAttributeVector3f("CameraPosition"));
-	float fZoom = apElement->GetAttributeFloat("Zoom");
+	float fZoom = apElement->GetAttributeFloat("CameraZoom");
 	if(fZoom==0)
 		fZoom = mCamera.GetZoomFunc()->GetZoomFromDistToTarget((mCamera.GetCameraPosition()-mCamera.GetTargetPosition()).Length());
 
 	mCamera.SetZoom(fZoom);
 	mCamera.LockToGrid(apElement->GetAttributeBool("UsingLTCam", true));
-
+	mpEditor->SetFlags(eEditorFlag_LockedToGrid, mCamera.IsLockedToGrid());
 	mCamera.UpdateCamera(0);
 
 	ePlaneNormal plane = mpGrid->GetPlaneNormal();
@@ -353,10 +434,16 @@ void cEditorWindowViewport::Load(cXmlElement* apElement)
 
 void cEditorWindowViewport::Save(cXmlElement* apElement)
 {
+	Log("\nSaving Viewport Settings...\n");
+
 	apElement->SetAttributeInt("RenderMode", (int)mRenderMode);
 	apElement->SetAttributeInt("Preset", (int)mPreset);
 	apElement->SetAttributeBool("ShowGrid", GetDrawGrid());
 	apElement->SetAttributeBool("ShowAxes", GetDrawAxes());
+
+	uint16_t lMask = GetViewportWrapperDrawBitMask();
+	//Log("ViewportWrapperDrawBitMask=%u 0x%04X\n", lMask, lMask);
+	apElement->SetAttributeInt("ViewportWrapperDrawBitMask", (int)lMask);
 
 	apElement->SetAttributeVector3f("CameraPosition", mCamera.GetCameraPosition());
 	apElement->SetAttributeVector3f("CameraTarget", mCamera.GetTargetPosition());
@@ -446,7 +533,8 @@ bool cEditorWindowViewport::MenuView_Rendering(iWidget *apWidget, const cGuiMess
 	// Set render mode
 	cWidgetMenuItem* pItem = (cWidgetMenuItem*) apWidget;
 
-	for(int i=0;i<eRenderer_LastEnum;++i)
+	//for(int i=0;i<eRenderer_LastEnum;++i)
+	for (int i = 0; i < 2; ++i)
 	{
 		bool bSelected = (pItem==mpMainMenuRenderModes[i]);
 
@@ -491,6 +579,55 @@ kGuiCallbackDeclaredFuncEnd(cEditorWindowViewport, MenuView_ShowAxes);
 
 //----------------------------------------------------------------
 
+bool cEditorWindowViewport::MenuView_WrapperWidgets(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	cWidgetMenuItem* pItem = (cWidgetMenuItem*)apWidget;
+
+	eEditorWindowViewportWrapperTypes eType = StringToWrapperWidgetType(pItem->GetText());
+	if (eType >= eEditorWindowViewportWrapperTypes_LastEnum)
+		return true;
+
+	const int lIdx = (int)eType;
+	if (lIdx < 0 || lIdx >= (int)eEditorWindowViewportWrapperTypes_LastEnum)
+		return true;
+
+	const uint16_t lBit = (uint16_t)TypeToMask[lIdx];
+
+	const bool bChecked = (mVPDrawBitMask & lBit) == 0;
+
+	if (bChecked) mVPDrawBitMask	|= lBit;
+	else          mVPDrawBitMask	&= (uint16_t)~lBit;
+
+	UpdateMenu();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cEditorWindowViewport, MenuView_WrapperWidgets);
+
+bool cEditorWindowViewport::MenuView_WrapperWidgetsToggle(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	int lNum = (int)eEditorWindowViewportWrapperTypes_LastEnum;
+	int lTotalOn = 0;
+
+	for (int i = 0; i < lNum; ++i)
+	{
+		cWidgetMenuItem* pWidget = mpMainMenuWrapperWidgets[i];
+
+		if (!pWidget) continue;
+
+		if (mpMainMenuWrapperWidgets[i]->IsChecked()) lTotalOn++;
+	}
+
+	bool bToggleTo = (lTotalOn * 2 >= lNum);
+
+	mVPDrawBitMask = bToggleTo ? 0x0000 : 0xFFFF;
+
+	UpdateMenu();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cEditorWindowViewport, MenuView_WrapperWidgetsToggle);
+
+//----------------------------------------------------------------
+
 void cEditorWindowViewport::UpdateMenu()
 {
 	if(mpMainMenu==NULL)
@@ -506,6 +643,16 @@ void cEditorWindowViewport::UpdateMenu()
 
     mpMainMenuShowGrid->SetChecked(GetDrawGrid());
 	mpMainMenuShowAxes->SetChecked(GetDrawAxes());
+
+	for (int i = 0; i < eEditorWindowViewportWrapperTypes_LastEnum; ++i)
+	{
+		cWidgetMenuItem* pWidget = mpMainMenuWrapperWidgets[i];
+
+		if (pWidget == NULL)
+			continue;
+
+		pWidget->SetChecked((mVPDrawBitMask & TypeToMask[i]) != 0);
+	}
 }
 
 //----------------------------------------------------------------
@@ -550,21 +697,35 @@ bool cEditorWindowViewport::OnViewportDraw(const cGuiMessageData& aData)
 {
 	//////////////////////////////////////////////
 	// Draw red frame around selected viewport
-	if(IsFocused()==false)
-		return true;
+	if(IsFocused()==false) return true;
+	
+	bool bViewMode		= mpEditor->GetFlags(eEditorFlag_ViewModeActive);
+	bool bViewLocked	= mpEditor->GetFlags(eEditorFlag_ViewLocked);
 
-	cVector3f vPos = mpBGFrame->GetGlobalPosition() + cVector3f(0,0,2);
+	if(mpGuiSet->GetCurrentPointer()==NULL)
+	{
+		if (bViewMode && !bViewLocked)
+		{
+			mbViewModeCursor = true;
+			mpGuiSet->GetGui()->SetSystemCursor(eSystemCursorType_Move);
+		}
+		else if (mbViewModeCursor)
+		{
+			mpGuiSet->GetGui()->SetSystemCursor(eSystemCursorType_Normal);
+			mbViewModeCursor = false;
+		}
+	}
+
+	if (mpEditor->GetFlags(eEditorFlag_ViewportEnlarged)) return true;
+
+	cVector3f vPos	= mpBGFrame->GetGlobalPosition() + cVector3f(0, 0, 2);
 	cVector2f vSize = mpBGFrame->GetSize();
+	cColor    color	= cColor(0.5f, 1);
 
-	bool bViewMode =mpEditor->GetFlags(eEditorFlag_ViewModeActive);
-	bool bViewLocked = mpEditor->GetFlags(eEditorFlag_ViewLocked);
-
-	cColor color = (bViewMode && bViewLocked==false)?cColor(1,1,0,1):cColor(1,0,0,1);
-
-	mpSet->DrawGfx(mpGfxRedFrame, vPos, cVector2f(vSize.x,2), color);
-	mpSet->DrawGfx(mpGfxRedFrame, vPos + cVector3f(0,vSize.y-2,0), cVector2f(vSize.x,2), color);
-	mpSet->DrawGfx(mpGfxRedFrame, vPos, cVector2f(2,vSize.y), color);
-	mpSet->DrawGfx(mpGfxRedFrame, vPos + cVector3f(vSize.x-2,0,0), cVector2f(2,vSize.y), color);
+	mpSet->DrawGfx(mpGfxViewportFrame, vPos, cVector2f(vSize.x,2), color);
+	mpSet->DrawGfx(mpGfxViewportFrame, vPos + cVector3f(0,vSize.y-2,0), cVector2f(vSize.x,2), color);
+	mpSet->DrawGfx(mpGfxViewportFrame, vPos, cVector2f(2,vSize.y), color);
+	mpSet->DrawGfx(mpGfxViewportFrame, vPos + cVector3f(vSize.x-2,0,0), cVector2f(2,vSize.y), color);
 	
 	return true;
 }
@@ -575,19 +736,41 @@ bool cEditorWindowViewport::OnViewportMouseDown(const cGuiMessageData& aData)
 {
 	if((aData.mlVal&eGuiMouseButton_WheelUp) || (aData.mlVal&eGuiMouseButton_WheelDown))
 	{
-		cVector2f vZoom = 0;
-		if(aData.mlVal & eGuiMouseButton_WheelUp)
-			vZoom=-1;
-		if(aData.mlVal & eGuiMouseButton_WheelDown)
-			vZoom=1;
+		bool bScrolledUp = aData.mlVal & eGuiMouseButton_WheelUp;
 
-		if(vZoom!=0)
+		////////////////////
+		//Control Grid Height
+		if(mpEngine->GetInput()->IsTriggerd("LeftControl"))
 		{
-			mCamera.Zoom(vZoom,true);
-			mCamera.UpdateCamera(0);
+			cEditorGrid* pGrid = mpEditor->GetGrid();
+			float fStepSize = pGrid->GetSnapSeparation();
+			float fCurrentHeight =  pGrid->GetHeight();
+			float fSnapTo = std::roundf(fCurrentHeight / fStepSize) * fStepSize;
+
+			if (cMath::Abs(fCurrentHeight - fSnapTo) > kEpsilonf)
+				fCurrentHeight = fSnapTo;
+
+			pGrid->SetHeight(fCurrentHeight + (bScrolledUp ? fStepSize : -fStepSize));
+
+			mpEditor->SetLayoutNeedsUpdate(true);
+		}
+		////////////////////
+		//Control Zoom
+		else
+		{
+			cVector2f vZoom = 0;
+			if (bScrolledUp)
+				vZoom = -1;
+			if (!bScrolledUp)
+				vZoom = 1;
+
+			if (vZoom != 0)
+			{
+				mCamera.Zoom(vZoom, true);
+				mCamera.UpdateCamera(0);
+			}
 		}
 
-		return true;
 	}
 
 	if(mpImgViewport->GetMouseIsOver()==false && mpSet->GetAttentionWidget()!=mpImgViewport)
@@ -691,7 +874,7 @@ void cEditorWindowViewport::OnInitLayout()
 
 	/////////////////////////////////////////////
 	// Gfx Init
-	mpGfxRedFrame = mpSet->GetGui()->CreateGfxFilledRect(cColor(1,1,1,1), eGuiMaterial_Diffuse);
+	mpGfxViewportFrame = mpSet->GetGui()->CreateGfxFilledRect(cColor(1,1,1,1), eGuiMaterial_Diffuse);
 	
 	mpGfxPointerTumble = mpSet->GetGui()->CreateGfxImage("gui_def_pointer_tumble.tga",eGuiMaterial_Alpha);
 	mpGfxPointerTrack = mpSet->GetGui()->CreateGfxImage("gui_def_pointer_track.tga",eGuiMaterial_Alpha);
@@ -702,8 +885,15 @@ void cEditorWindowViewport::OnInitLayout()
 	mpBGFrame->SetDrawFrame(true);
 	//mpBGFrame->AddCallback(eGuiMessage_MouseEnter, this, kGuiCallback(Viewport_OnMouseEnter));
 
-	mpPresetLabel = mpSet->CreateWidgetLabel(cVector3f(5,30,1),cVector2f(50,20),_W(""), mpBGFrame);
-	mpPresetLabel->SetDefaultFontColor(cColor(1,1));
+	cVector3f vPos;
+	vPos.y = mpEditor->GetMainMenu()->GetSize().y + mpEditor->GetUserInterfacePadding();
+	vPos.x = mpEditor->GetUserInterfacePadding();
+	vPos.z = 1.0f;
+
+	mpPresetLabel = mpSet->CreateWidgetLabel(vPos,cVector2f(50,20),_W(""), mpBGFrame);
+	mpPresetLabel->SetDefaultFontColor(cColor(1.0f, 0.5f));
+	mpPresetLabel->SetDefaultFontType(mpSkin->GetFont(eGuiSkinFont_WindowLabel)->mpFont);
+	mpPresetLabel->SetDefaultFontSize(mpSkin->GetFont(eGuiSkinFont_WindowLabel)->mvSize);
 
 	cVector2f vMenuSize = 0;
 	// Menu Init
@@ -720,7 +910,6 @@ void cEditorWindowViewport::OnInitLayout()
 
 		for(int i=0;i<2;++i)
 			mpMainMenuRenderModes[i]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MenuView_Rendering));
-
 		
 		pSubItem1 = pItem->AddMenuItem(_W("Presets"));
 
@@ -736,14 +925,59 @@ void cEditorWindowViewport::OnInitLayout()
 		pSubItem2 = pSubItem1->AddMenuItem(_W("Perspective"));
 		pSubItem2->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MenuView_Presets));
 
+		mpMainMenu->AddSeparator();
+
 		mpMainMenuShowGrid = pItem->AddMenuItem(_W("Show Grid"));
 		mpMainMenuShowGrid->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MenuView_ShowGrid));
 		mpShortcutToggleGrid = mpMainMenuShowGrid->AddShortcut(eKeyModifier_None, eKey_G);
 		mpShortcutToggleGrid->SetEnabled(false);
 
-
 		mpMainMenuShowAxes = pItem->AddMenuItem(_W("Show Axes"));
 		mpMainMenuShowAxes->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MenuView_ShowAxes));
+		mpShortcutToggleAxis = mpMainMenuShowAxes->AddShortcut(eKeyModifier_None, eKey_X);
+		mpShortcutToggleAxis->SetEnabled(false);
+
+		mpMainMenu->AddSeparator();
+
+		pSubItem1 = pItem->AddMenuItem(_W("Widgets"));
+
+		uint16_t lAllowedMask = 0xFFFF;
+		eEditor editorType = mpEditor->GetEditorType();
+		if (editorType == eEditor_Level)
+		{
+			lAllowedMask &= ~eEditorWindowViewportWrapperBitMask_Joint;
+			lAllowedMask &= ~eEditorWindowViewportWrapperBitMask_Bone;
+		}
+		else if (editorType == eEditor_Entity)
+		{
+			lAllowedMask &= ~eEditorWindowViewportWrapperBitMask_Area;
+			lAllowedMask &= ~eEditorWindowViewportWrapperBitMask_FogArea;
+		}
+
+		for (int i = 0; i < eEditorWindowViewportWrapperTypes_LastEnum; ++i)
+		{
+			mpMainMenuWrapperWidgets[i] = NULL;
+
+			if ((lAllowedMask & (uint16_t)TypeToMask[i]) == 0)
+				continue;
+
+			mpMainMenuWrapperWidgets[i] =
+				pSubItem1->AddMenuItem(
+					WrapperWidgetTypeToString((eEditorWindowViewportWrapperTypes)i)
+				);
+
+			mpMainMenuWrapperWidgets[i]->AddCallback(
+				eGuiMessage_ButtonPressed,
+				this,
+				kGuiCallback(MenuView_WrapperWidgets)
+			);
+		}
+
+		pSubItem1->GetChildMenu()->SetAutoHide(false);
+		pSubItem1->AddSeparator();
+
+		pSubItem2 = pSubItem1->AddMenuItem(_W("Toggle All"));
+		pSubItem2->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MenuView_WrapperWidgetsToggle));
 
 		vMenuSize = mpMainMenu->GetSize();
 	}

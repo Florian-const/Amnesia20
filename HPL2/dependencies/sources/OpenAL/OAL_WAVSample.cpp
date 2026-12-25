@@ -60,16 +60,20 @@ bool cOAL_WAVSample::CreateFromFile(const wstring &asFilename)
 			break;
 	}
 
+	mlChannels = (mFormat == AL_FORMAT_STEREO8 || mFormat == AL_FORMAT_STEREO16) ? 2 : 1;
+
 	cOAL_Buffer* pBuffer = mvBuffers.front();
-	if(pBuffer->Feed(pPCMBuffer, lSize)==false)
+
+	if (!pBuffer->Feed(pPCMBuffer, lSize))
 	{
-		mlBuffersUsed = 1;
 		//hplFree ( pPCMBuffer );
 		alutUnloadWAV( mFormat, pPCMBuffer, lSize, mlFrequency);
 		status = alutGetError();
 		mbStatus = false;
 		return false;
 	}
+
+	mlBuffersUsed = 1;
 
 	RUN_AL_FUNC(alGetBufferi( pBuffer->GetObjectID(), AL_CHANNELS, &mlChannels ));
 	

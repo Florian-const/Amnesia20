@@ -25,6 +25,9 @@
 namespace hpl {
 
 	class cGuiSkinFont;
+	class cWidgetButton;
+
+	typedef std::vector<cWidgetButton*> tWidgetButtonVec;
 
 	class cWidgetButton : public iWidget
 	{
@@ -45,7 +48,10 @@ namespace hpl {
 
 		void SetPressed(bool abX, bool abGenCallback=true);
 		bool IsPressed() { return mbPressed; }
-		
+	
+		void SetInvertGraphics(bool abX) { mbInvertGraphics = abX; }
+		bool GetInvertGraphics() { return mbInvertGraphics; }
+
 	protected:
 		/////////////////////////
 		// Implemented functions
@@ -71,8 +77,10 @@ namespace hpl {
 		/////////////////////////
 		// Data
 		bool mbPressed;
-
 		bool mbToggleable;
+
+		bool mbInvertButtonColor;
+		bool mbInvertGraphics;
 
 		cGuiGfxElement *mpImage;
 		bool mbDestroyImage;
@@ -82,6 +90,10 @@ namespace hpl {
 		float mfRepeatPeriod;
 		int mlRepeatTimes;
 		cGuiMessageData mPressedData;
+
+		cGuiGfxElement *mpGfxBackgroundHover;
+		cGuiGfxElement* mvGfxBordersHover[4];
+		cGuiGfxElement* mvGfxCornersHover[4];
 
 		cGuiGfxElement *mpGfxBackgroundUp;
 		cGuiGfxElement *mvGfxBordersUp[4];

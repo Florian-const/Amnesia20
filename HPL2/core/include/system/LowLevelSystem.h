@@ -85,6 +85,36 @@ namespace hpl {
 
 	//--------------------------------------------------------
 
+	class cScriptFuncDefinition
+	{
+	public:
+		cScriptFuncDefinition(const tString& asDeclaration, const tString& asDescription, const tStringVec& avParameterDescriptions = tStringVec(), const tString& asRemarks = "") : 
+			msDeclaration(asDeclaration), msDescription(asDescription), mvParameterDescs(avParameterDescriptions) , msRemarks(asRemarks)
+		{
+		}
+
+		const tString&		GetDeclaration()			const { return msDeclaration; }
+		const tString&		GetDescription()			const { return msDescription; }
+		const tStringVec&	GetParameterNames()			const { return mvParameterNames; }
+		const tStringVec&	GetParameterDescriptions()	const { return mvParameterDescs; }
+		const tString&		GetRemarks()				const { return msRemarks; }
+
+		void SetParameterNames(const tStringVec& avParameterNames) { mvParameterNames = avParameterNames; }
+
+	private:
+		tString msDeclaration;
+		tString msDescription;
+
+		tStringVec mvParameterNames;
+		tStringVec mvParameterDescs;
+
+		tString msRemarks;
+	};
+
+	typedef std::vector<cScriptFuncDefinition> tScriptFuncDefinitionsVec;
+
+	//--------------------------------------------------------
+
 	class iLowLevelSystem
 	{
 	public:
@@ -99,10 +129,10 @@ namespace hpl {
 
 		/**
 		 * Add a function to the script vm. Example: "void test(float x)". must be __stdcall
-		 * \param asFuncDecl the declaration.
+		 * \param aDefinition containst both declaration and description.
 		 * \return 
 		 */
-		virtual bool AddScriptFunc(const tString& asFuncDecl, void* pFunc)=0;
+		virtual bool AddScriptFunc(const cScriptFuncDefinition& aDefinition, void* apFunc)=0;
 		
 		/**
 		 * Add a variable to the script vm. Example: "int MyVar"
@@ -112,7 +142,20 @@ namespace hpl {
 		 */
 		virtual bool AddScriptVar(const tString& asVarDecl, void *pVar)=0;
 		
-
+		/**
+		 * Generates an 'as.predefined' file
+		 * \param asOutputPath the path
+		 * \return
+		 */
+		virtual bool WriteScriptPredefined(const tWString& asOutputPath)const=0;
+		/**
+		 * Generates a 'cpp.json' file
+		 * \param asOutputPath the path
+		 * \return
+		 */
+		virtual bool WriteScriptSnippets(const tWString& asOutputPath, bool abWriteParamSnippets)const = 0;
+		virtual void ClearScriptPredefinedDeclarations()=0;
+		virtual bool GetScriptParameterNames(const tString& asDeclaration, tStringVec& avParameterNames)const=0;
 	};
 };
 #endif // HPL_LOWLEVELSYSTEM_H

@@ -271,7 +271,7 @@ namespace hpl {
 	//-----------------------------------------------------------------------
 
 	void cSurfaceData::CreateImpactEffect(	float afSpeed,const cVector3f &avPos,int alContacts, 
-											cSurfaceData *apSecondSurface, iPhysicsWorld *apPhysicsWorld)
+											cSurfaceData *apSecondSurface, iPhysicsWorld *apPhysicsWorld, const cVector3f& avNormal)
 	{
 		if(afSpeed == 0) return;
 
@@ -329,12 +329,24 @@ namespace hpl {
 				sPS = pDataB->GetPSName();
 		}
 
+		/////////////////////////////
+		// On-impact Particle System
 		if(sPS != "")
 		{
-            cMatrixf mtxPos = cMath::MatrixTranslate(avPos);
 			cParticleSystem *pPS = pWorld->CreateParticleSystem("ImpactPS",sPS,1);
-			if(pPS) pPS->SetMatrix(mtxPos);
 
+			if (pPS) 
+			{
+				//////////////////////
+				//Rotation
+				cMatrixf mtxPS = cMath::MatrixFromNormal(avNormal);
+
+				//////////////////////
+				//Translation
+				mtxPS.SetTranslation(avPos);
+
+				pPS->SetMatrix(mtxPS);
+			}
 
 			//Log("Mat1: '%s' Mat2: '%s' Speed %f particle system '%s' pos: %s\n",
 			//	GetName().c_str(),

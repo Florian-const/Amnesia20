@@ -130,7 +130,7 @@ namespace hpl
 	bool cInput::IsTriggerd(const tString& asName)
 	{
 		cAction *pAction = GetAction(asName);
-		if(pAction==NULL){return false;}//Log("doesn't exist!!!");return false;}
+		if(pAction==NULL){return false;}
 
 		return pAction->IsTriggerd();
 	}
@@ -236,11 +236,6 @@ namespace hpl
 			cGamepadXInput::SetWasConnected(i, bConnected);
 		}
 #else
-#ifndef USE_SDL2
-        // SDL2 supports hot plugging so no need to re-init
-		mpLowLevelInput->DropGamepadSupport();
-		mpLowLevelInput->InitGamepadSupport();
-#endif
 		for(int i=0; i<mpLowLevelInput->GetPluggedGamepadNum(); ++i)
 		{
 			iGamepad* pGamepad = mpLowLevelInput->CreateGamepad(i);
@@ -386,6 +381,13 @@ namespace hpl
 		}
 
 		return pSubAction;
+	}
+
+	//-----------------------------------------------------------------------
+
+	eUserInputType cInput::GetLastUserInputType()
+	{
+		return mpLowLevelInput->GetLastUserInputType();
 	}
 	
 	//-----------------------------------------------------------------------

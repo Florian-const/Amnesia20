@@ -60,33 +60,39 @@ cEditorWindowEntityEditBoxBody::~cEditorWindowEntityEditBoxBody()
 
 void cEditorWindowEntityEditBoxBody::Create()
 {
-	mpTabGeneral = mpTabs->AddTab(_W("General"));
-	mpTabBody = mpTabs->AddTab(_W("Body"));
-	mpTabAttachments = mpTabs->AddTab(_W("Attachments"));
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fTabLabelWidth = (mpTabs->GetSize().x) / 3;
 
 	////////////////////////////////////////
 	// Properties in Tab 'General'
+	mpTabGeneral = mpTabs->AddTab(_W("General"));
+	mpTabGeneral->GetTabLabel()->SetSize(cVector2f(fTabLabelWidth - (fPadding *2), mpTabGeneral->GetTabLabel()->GetSize().y));
+
 	AddPropertyName(mpTabGeneral);
 	AddPropertyPosition(mpTabGeneral);
 	AddPropertyRotation(mpTabGeneral);
 	AddPropertyScale(mpTabGeneral);
 
-	cVector3f vPos = cVector3f(10,10,0.1f);
+	cVector3f vPos = cVector3f(fPadding, fPadding,0.1f);
 	mpInpName->SetPosition(vPos);
-	vPos.y += mpInpName->GetSize().y;
+	vPos.y += mpInpName->GetSize().y + fPadding;
 	mpInpPosition->SetPosition(vPos);
-	vPos.y += mpInpPosition->GetSize().y;
+	vPos.y += mpInpPosition->GetSize().y + fPadding;
 	mpInpRotation->SetPosition(vPos);
-	vPos.y += mpInpRotation->GetSize().y;
+	vPos.y += mpInpRotation->GetSize().y + fPadding;
 	mpInpScale->SetPosition(vPos);
-	vPos.y += mpInpScale->GetSize().y;
+	vPos.y += mpInpScale->GetSize().y + fPadding;
 
     ////////////////////////////////////////
 	// Properties in Tab 'Specific'
+	mpTabBody = mpTabs->AddTab(_W("Body"));
+	mpTabBody->GetTabLabel()->SetSize(cVector2f(fTabLabelWidth - (fPadding * 2), mpTabBody->GetTabLabel()->GetSize().y));
 	AddPropertySetBody(mpTabBody);
 
 	////////////////////////////////////////
 	// Attachment stuff
+	mpTabAttachments = mpTabs->AddTab(_W("Attachments"));
+	mpTabAttachments->GetTabLabel()->SetSize(cVector2f(fTabLabelWidth, mpTabAttachments->GetTabLabel()->GetSize().y));
 	AddPropertySetAttachments(mpTabAttachments);
 }
 
@@ -100,16 +106,20 @@ void cEditorWindowEntityEditBoxBody::Create()
 
 void cEditorWindowEntityEditBoxBody::AddPropertySetBody(cWidgetTab* apParentTab)
 {
-	cVector3f vPos = cVector3f(10,30,0.1f);
-	cVector2f vSize = cVector2f(120, 25);
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fTextInputWidthReserve = (fPadding * 2) + mpSkin->GetAttribute(eGuiSkinAttribute_SliderButtonSize).x;
+	const float fInputWidth = apParentTab->GetSize().x - fTextInputWidthReserve;
+	const float fFontY = mpSkin->GetFont(eGuiSkinFont_Default)->mvSize.y;
 
-	float fAddNear = 18;
-	float fAddFar = 25;
+	cVector3f vPos = cVector3f(fPadding, fPadding,0.1f);
+	
+	////////////////////
+	// Material
+	mpLabelMaterial = mpSet->CreateWidgetLabel(vPos, cVector2f(fInputWidth, fFontY), _W("Body Material"), apParentTab);
+	vPos.y += mpLabelMaterial->GetSize().y;
 
-	mpLabelMaterial = mpSet->CreateWidgetLabel(vPos, 0, _W("Body Material"), apParentTab);
-
-	vPos.y += fAddNear;
-	mpComboBoxMaterial = mpSet->CreateWidgetComboBox(vPos, vSize, _W(""), apParentTab);
+	mpComboBoxMaterial = mpSet->CreateWidgetComboBox(vPos, fInputWidth, _W(""), apParentTab);
+	
 	cSurfaceDataIterator it = mpEditor->GetEngine()->GetPhysics()->GetSurfaceDataIterator();
 	while(it.HasNext())
 	{
@@ -119,104 +129,129 @@ void cEditorWindowEntityEditBoxBody::AddPropertySetBody(cWidgetTab* apParentTab)
 	}
 
 	mpComboBoxMaterial->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(InputCallback));
+	vPos.y += mpComboBoxMaterial->GetSize().y + (fPadding*0.5f);
 
+	////////////////////
+	// Surface Effects
+	mpInpUseSurfaceEffects = CreateInputBool(vPos, _W("Has Surface Effects"), "", apParentTab);
+	mpInpUseSurfaceEffects->GetInputWidget()->SetToolTip(_W("If false, particles and sounds will not be created on impacts, scrapes, hits."));
+	vPos.y += mpInpUseSurfaceEffects->GetSize().y + fPadding;
 
-	vPos.y += fAddFar;
-
-	mpLabelMass = mpSet->CreateWidgetLabel(vPos, 0, _W("Mass"), apParentTab);
-
-	vPos.y += fAddNear;
-	mpInputMass = mpSet->CreateWidgetTextBox(vPos, cVector2f(120,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric, 0.5f);
+	////////////////////
+	// Mass
+	mpLabelMass = mpSet->CreateWidgetLabel(vPos, cVector2f(fInputWidth, fFontY), _W("Mass"), apParentTab);
+	vPos.y += mpLabelMass->GetSize().y;
+	
+	mpInputMass = mpSet->CreateWidgetTextBox(vPos, fInputWidth, _W(""), apParentTab, eWidgetTextBoxInputType_Numeric, 0.5f);
 	mpInputMass->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
-
-	
-	vPos.y += fAddFar;
+	mpInputMass->SetLowerBound(true, 0.0f);
+	mpInputMass->SetToolTip(_W("How heavy the body is. 0: static."));
+	vPos.y += mpInputMass->GetSize().y + (fPadding*0.5f);
     
-	mpLabelAngularDamping = mpSet->CreateWidgetLabel(vPos, 0, _W("Angular Damping"), apParentTab);
+	////////////////////
+	// Gravity
+	mpInpHasGravity = CreateInputBool(vPos, _W("Has Gravity"), "", apParentTab);
+	vPos.y += mpInpUseSurfaceEffects->GetSize().y+fPadding;
 
-	vPos.y +=fAddNear;
-	mpInputAngularDamping = mpSet->CreateWidgetTextBox(vPos, vSize, _W(""), apParentTab, eWidgetTextBoxInputType_Numeric, 0.5f);
-	mpInputAngularDamping->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
-
+	////////////////////
+	// Ang. Damping
+	mpLabelAngularDamping = mpSet->CreateWidgetLabel(vPos, cVector2f(fInputWidth, fFontY), _W("Angular Damping"), apParentTab);
+	vPos.y += mpLabelAngularDamping->GetSize().y;
 	
-	vPos.y += fAddFar;
+	mpInputAngularDamping = mpSet->CreateWidgetTextBox(vPos, fInputWidth, _W(""), apParentTab, eWidgetTextBoxInputType_Numeric, 0.5f);
+	mpInputAngularDamping->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
+	mpInputAngularDamping->SetLowerBound(true, 0.0f);
+	mpInputAngularDamping->SetUpperBound(true, 1.0f);
+	mpInputAngularDamping->SetToolTip(_W("How quickly the body's spinning slows down."));
+	vPos.y += mpInputAngularDamping->GetSize().y + fPadding;
 
-	mpLabelLinearDamping = mpSet->CreateWidgetLabel(vPos, 0, _W("Linear Damping"), apParentTab);
-
-	vPos.y +=fAddNear;
-	mpInputLinearDamping = mpSet->CreateWidgetTextBox(vPos, vSize, _W(""), apParentTab, eWidgetTextBoxInputType_Numeric, 0.5f);
+	////////////////////
+	// Lin. Damping
+	mpLabelLinearDamping = mpSet->CreateWidgetLabel(vPos, cVector2f(fInputWidth, fFontY), _W("Linear Damping"), apParentTab);
+	vPos.y += mpLabelLinearDamping->GetSize().y;
+	
+	mpInputLinearDamping = mpSet->CreateWidgetTextBox(vPos, fInputWidth, _W(""), apParentTab, eWidgetTextBoxInputType_Numeric, 0.5f);
 	mpInputLinearDamping->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
+	mpInputLinearDamping->SetLowerBound(true, 0.0f);
+	mpInputLinearDamping->SetUpperBound(true, 1.0f);
+	mpInputLinearDamping->SetToolTip(_W("How quickly the body's movement slows down."));
+	vPos.y += mpInputLinearDamping->GetSize().y + fPadding;
 
-
-	vPos.y += fAddFar;
-
-	mpLabelMaxAngularSpeed = mpSet->CreateWidgetLabel(vPos, 0, _W("Max Angular Speed"), apParentTab);
-
-	vPos.y +=fAddNear;
-	mpInputMaxAngularSpeed = mpSet->CreateWidgetTextBox(vPos, vSize, _W(""), apParentTab, eWidgetTextBoxInputType_Numeric, 0.5f);
+	////////////////////
+	// Ang. Speed
+	mpLabelMaxAngularSpeed = mpSet->CreateWidgetLabel(vPos, cVector2f(fInputWidth, fFontY), _W("Max. Angular Speed"), apParentTab);
+	vPos.y += mpLabelMaxAngularSpeed->GetSize().y;
+	
+	mpInputMaxAngularSpeed = mpSet->CreateWidgetTextBox(vPos, fInputWidth, _W(""), apParentTab, eWidgetTextBoxInputType_Numeric, 0.5f);
 	mpInputMaxAngularSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
+	mpInputMaxAngularSpeed->SetLowerBound(true, 0.0f);
+	mpInputMaxAngularSpeed->SetToolTip(_W("Maximum speed the body can spin."));
+	vPos.y += mpInputMaxAngularSpeed->GetSize().y + fPadding;
 
+	////////////////////
+	// Lin. Speed
+	mpLabelMaxLinearSpeed = mpSet->CreateWidgetLabel(vPos, cVector2f(fInputWidth, fFontY), _W("Max. Linear Speed"), apParentTab);
+	vPos.y += mpLabelMaxLinearSpeed->GetSize().y;
 
-	vPos.y += fAddFar;
-
-	mpLabelMaxLinearSpeed = mpSet->CreateWidgetLabel(vPos, 0, _W("Max Linear Speed"), apParentTab);
-
-	vPos.y +=fAddNear;
-	mpInputMaxLinearSpeed = mpSet->CreateWidgetTextBox(vPos, vSize, _W(""), apParentTab, eWidgetTextBoxInputType_Numeric, 0.5f);
+	mpInputMaxLinearSpeed = mpSet->CreateWidgetTextBox(vPos, fInputWidth, _W(""), apParentTab, eWidgetTextBoxInputType_Numeric, 0.5f);
+	mpInputMaxLinearSpeed->SetLowerBound(true, 0.0f);
+	mpInputMaxLinearSpeed->SetToolTip(_W("Maximum speed the body can move."));
 	mpInputMaxLinearSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
+	vPos.y += mpInputMaxLinearSpeed->GetSize().y + fPadding;
 
+	////////////////////
+	// Buoyancy
+	mpInpBuoyancyDensityMul = CreateInputNumber(vPos, _W("Buoyancy Multiplier"), "", apParentTab, fInputWidth, 0.1f);
+	mpInpBuoyancyDensityMul->SetLowerBound(true, 0.0f);
+	mpInpBuoyancyDensityMul->GetInputWidget()->SetToolTip(_W("How well the body floats in liquid."));
+	vPos.y += mpInpBuoyancyDensityMul->GetSize().y+fPadding;
 
-	vPos.y += fAddFar;
-
-	mpInpBuoyancyDensityMul = CreateInputNumber(vPos, _W("Buoyancy density mul"), "", apParentTab, 50, 0.1f);
-
-	vPos.y += mpInpBuoyancyDensityMul->GetSize().y+10;
-
-
-	mpCheckBoxBlocksSound = mpSet->CreateWidgetCheckBox(vPos, 0, _W("Blocks sound"), apParentTab);
-	mpCheckBoxBlocksSound->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(InputCallback));
-
-
-	vPos.y += fAddNear;
-
-	mpCheckBoxContinuousCollision = mpSet->CreateWidgetCheckBox(vPos, 0, _W("Continuous collision"), apParentTab);
-	mpCheckBoxContinuousCollision->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(InputCallback));
-
-
-	vPos.y += fAddNear;
-
-	mpCheckBoxCanAttachCharacter = mpSet->CreateWidgetCheckBox(vPos, 0, _W("Can attach character"), apParentTab);
-	mpCheckBoxCanAttachCharacter->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(InputCallback));
-
-
-	vPos.y += fAddNear;
-
-	mpCheckBoxPushedByCharacterGravity = mpSet->CreateWidgetCheckBox(vPos, 0, _W("Pushed by character gravity"), apParentTab);
-	mpCheckBoxPushedByCharacterGravity->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(InputCallback));
-
-
-	vPos.y += fAddNear;
-
-	mpCheckBoxCollideCharacter = mpSet->CreateWidgetCheckBox(vPos, 0, _W("Collide character"), apParentTab);
-	mpCheckBoxCollideCharacter->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(InputCallback));
-
-
-	vPos.y += fAddNear;
-
-	mpCheckBoxCollideNonCharacter = mpSet->CreateWidgetCheckBox(vPos, 0, _W("Collide non character"), apParentTab);
+	////////////////////
+	// Collisions
+	mpCheckBoxCollideNonCharacter = mpSet->CreateWidgetCheckBox(vPos, 0, _W("Collides"), apParentTab);
 	mpCheckBoxCollideNonCharacter->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(InputCallback));
+	mpCheckBoxCollideNonCharacter->SetToolTip(_W("Applies to non-characters only."));
+	vPos.y += mpCheckBoxCollideNonCharacter->GetSize().y + (fPadding*0.5f);
+	
+	mpCheckBoxCollideCharacter = mpSet->CreateWidgetCheckBox(vPos, 0, _W("Collides (Characters)"), apParentTab);
+	mpCheckBoxCollideCharacter->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(InputCallback));
+	mpCheckBoxCollideCharacter->SetToolTip(_W("Applies to characters only."));
+	vPos.y += mpCheckBoxCollideCharacter->GetSize().y + (fPadding * 0.5f);
 
+	////////////////////
+	// Cont. Collision
+	mpCheckBoxContinuousCollision = mpSet->CreateWidgetCheckBox(vPos, 0, _W("Continuous Collision"), apParentTab);
+	mpCheckBoxContinuousCollision->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(InputCallback));
+	mpCheckBoxContinuousCollision->SetToolTip(_W("Checks for collision constantly. Can prevent physics bugs on fast/small/complex bodies."));
+	vPos.y += mpCheckBoxContinuousCollision->GetSize().y + (fPadding * 0.5f);
 
-	vPos.y += fAddNear;
+	////////////////////
+	// Can attach character
+	mpCheckBoxCanAttachCharacter = mpSet->CreateWidgetCheckBox(vPos, 0, _W("Attaches Characters"), apParentTab);
+	mpCheckBoxCanAttachCharacter->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(InputCallback));
+	mpCheckBoxCanAttachCharacter->SetToolTip(_W("If characters (players, enemies, NPCs) will 'attach' (stick) to the body."));
+	vPos.y += mpCheckBoxCanAttachCharacter->GetSize().y + (fPadding * 0.5f);
 
+	////////////////////
+	// Pushed by char. grav
+	mpCheckBoxPushedByCharacterGravity = mpSet->CreateWidgetCheckBox(vPos, 0, _W("Pushed by Character Gravity"), apParentTab);
+	mpCheckBoxPushedByCharacterGravity->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(InputCallback));
+	mpCheckBoxPushedByCharacterGravity->SetToolTip(_W("If the body will be affected when a characters stands on top"));
+	vPos.y += mpCheckBoxPushedByCharacterGravity->GetSize().y + (fPadding * 0.5f);
+
+	////////////////////
+	// Volatile
 	mpCheckBoxVolatile = mpSet->CreateWidgetCheckBox(vPos, 0, _W("Volatile"), apParentTab);
 	mpCheckBoxVolatile->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(InputCallback));
+	mpCheckBoxVolatile->SetToolTip(_W("If a static (0 mass) body can disappear if required."));
+	vPos.y += mpCheckBoxVolatile->GetSize().y + (fPadding * 0.5f);
 
-
-	vPos.y += fAddNear;
-	mpInpUseSurfaceEffects = CreateInputBool(vPos, _W("Use surface effects"), "", apParentTab);
-	vPos.y += mpInpUseSurfaceEffects->GetSize().y + 10;
-	mpInpHasGravity = CreateInputBool(vPos, _W("Has gravity"), "", apParentTab);
+	////////////////////
+	// Sound Block
+	mpCheckBoxBlocksSound = mpSet->CreateWidgetCheckBox(vPos, 0, _W("Blocks Sound"), apParentTab);
+	mpCheckBoxBlocksSound->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(InputCallback));
+	mpCheckBoxBlocksSound->SetToolTip(_W("Whether sounds occluded by this body will be muffled."));
+	vPos.y += mpCheckBoxBlocksSound->GetSize().y + (fPadding * 0.5f);
 }
 
 //----------------------------------------------------------------------------
@@ -244,22 +279,84 @@ void cEditorWindowEntityEditBoxBody::OnUpdate(float afTimeStep)
 
 		mpComboBoxMaterial->SetSelectedItem(lMaterialIdx, false, false);
 	}
-	if(mpInputMass) mpInputMass->SetNumericValue(mpEntity->GetMass());
-	if(mpInputAngularDamping) mpInputAngularDamping->SetNumericValue(mpEntity->GetAngularDamping());
-	if(mpInputLinearDamping) mpInputLinearDamping->SetNumericValue(mpEntity->GetLinearDamping());
-	if(mpInputMaxAngularSpeed) mpInputMaxAngularSpeed->SetNumericValue(mpEntity->GetMaxAngularSpeed());
-	if(mpInputMaxLinearSpeed) mpInputMaxLinearSpeed->SetNumericValue(mpEntity->GetMaxLinearSpeed());
-	mpInpBuoyancyDensityMul->SetValue(mpEntity->GetBuoyancyDensityMul(),false);
 
-	if(mpCheckBoxBlocksSound) mpCheckBoxBlocksSound->SetChecked(mpEntity->BlocksSound(), false);
-	if(mpCheckBoxContinuousCollision) mpCheckBoxContinuousCollision->SetChecked(mpEntity->HasContinuousCollision(), false);
-	if(mpCheckBoxCanAttachCharacter) mpCheckBoxCanAttachCharacter->SetChecked(mpEntity->CanAttachCharacter(), false);
-	if(mpCheckBoxPushedByCharacterGravity) mpCheckBoxPushedByCharacterGravity->SetChecked(mpEntity->IsPushedByCharacterGravity(), false);
-	if(mpCheckBoxCollideCharacter) mpCheckBoxCollideCharacter->SetChecked(mpEntity->CollidesCharacter(), false);
-	if(mpCheckBoxCollideNonCharacter) mpCheckBoxCollideNonCharacter->SetChecked(mpEntity->CollidesNonCharacter(), false);
-	if(mpCheckBoxVolatile) mpCheckBoxVolatile->SetChecked(mpEntity->IsVolatile(), false);
-	if(mpInpUseSurfaceEffects) mpInpUseSurfaceEffects->SetValue(mpEntity->UsesSurfaceEffects(), false);
-	mpInpHasGravity->SetValue(mpEntity->HasGravity(), false);
+	float fMass = mpEntity->GetMass();
+
+	if (mpInputMass){
+		mpInputMass->SetNumericValue(fMass);
+	}
+	if (mpInputAngularDamping) {
+		mpInputAngularDamping->SetNumericValue(mpEntity->GetAngularDamping());
+		mpInputAngularDamping->SetEnabled(fMass > 0.0f);
+
+		if (mpLabelAngularDamping)
+			mpLabelAngularDamping->SetEnabled(fMass > 0.0f);
+	}
+	if (mpInputLinearDamping) {
+		mpInputLinearDamping->SetNumericValue(mpEntity->GetLinearDamping());
+		mpInputLinearDamping->SetEnabled(fMass > 0.0f);
+
+		if (mpLabelLinearDamping)
+			mpLabelLinearDamping->SetEnabled(fMass > 0.0f);
+	}
+	if (mpInputMaxAngularSpeed) {
+		mpInputMaxAngularSpeed->SetNumericValue(mpEntity->GetMaxAngularSpeed());
+		mpInputMaxAngularSpeed->SetEnabled(fMass > 0.0f);
+
+		if (mpLabelMaxAngularSpeed)
+			mpLabelMaxAngularSpeed->SetEnabled(fMass > 0.0f);
+	} 
+	if (mpInputMaxLinearSpeed) {
+		mpInputMaxLinearSpeed->SetNumericValue(mpEntity->GetMaxLinearSpeed());
+		mpInputMaxLinearSpeed->SetEnabled(fMass > 0.0f);
+
+		if (mpLabelMaxLinearSpeed)
+			mpLabelMaxLinearSpeed->SetEnabled(fMass > 0.0f);
+	} 
+	if (mpInpBuoyancyDensityMul) {
+		mpInpBuoyancyDensityMul->SetValue(mpEntity->GetBuoyancyDensityMul(), false);
+		mpInpBuoyancyDensityMul->SetEnabled(fMass > 0.0f);
+	}
+
+	bool bCollidesChar = mpEntity->CollidesCharacter();
+	bool bCollidesNonChar = mpEntity->CollidesNonCharacter();
+
+	if (mpCheckBoxCollideCharacter) 
+		mpCheckBoxCollideCharacter->SetChecked(bCollidesChar, false);
+	
+	if (mpCheckBoxCollideNonCharacter) 
+		mpCheckBoxCollideNonCharacter->SetChecked(bCollidesNonChar, false);
+	
+	if (mpCheckBoxContinuousCollision) {
+		mpCheckBoxContinuousCollision->SetChecked(mpEntity->HasContinuousCollision(), false);
+		mpCheckBoxContinuousCollision->SetEnabled(bCollidesChar || bCollidesNonChar);
+	}
+
+	if (mpCheckBoxCanAttachCharacter) {
+		mpCheckBoxCanAttachCharacter->SetChecked(mpEntity->CanAttachCharacter(), false);
+		mpCheckBoxCanAttachCharacter->SetEnabled(bCollidesChar);
+	}
+	
+	if (mpCheckBoxPushedByCharacterGravity) {
+		mpCheckBoxPushedByCharacterGravity->SetChecked(mpEntity->IsPushedByCharacterGravity(), false);
+		mpCheckBoxPushedByCharacterGravity->SetEnabled(bCollidesChar);
+	}
+	
+	if(mpCheckBoxBlocksSound) 
+		mpCheckBoxBlocksSound->SetChecked(mpEntity->BlocksSound(), false);
+	
+	if (mpCheckBoxVolatile) {
+		mpCheckBoxVolatile->SetChecked(mpEntity->IsVolatile(), false);
+		mpCheckBoxVolatile->SetEnabled(fMass <= 0.0f);
+	}
+	
+	if(mpInpUseSurfaceEffects) 
+		mpInpUseSurfaceEffects->SetValue(mpEntity->UsesSurfaceEffects(), false);
+	
+	if (mpInpHasGravity){
+		mpInpHasGravity->SetValue(mpEntity->HasGravity(), false);
+		mpInpHasGravity->SetEnabled(fMass>0.0f);
+	}
 }
 
 //----------------------------------------------------------------------------

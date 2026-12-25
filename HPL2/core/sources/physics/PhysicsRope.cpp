@@ -88,6 +88,8 @@ namespace hpl {
 		mlMaxIterations = 3;
 		
 		mbHasUpdated = false;
+
+		mfPrevTimeStep = -1;
 	}
 
 
@@ -126,14 +128,22 @@ namespace hpl {
 			return;
 		}
 
-		UpdateMotorAndAutoMove(afTimeStep);
-		UpdateMovement(afTimeStep);
+		const float fMaxRopeTimeStep = 1.0f / 60.0f;
+		const int lSubStepCount = cMath::Max(1, (int)std::ceil(afTimeStep / fMaxRopeTimeStep));
 
-		UpdateAttachedParticlePositions(afTimeStep);
+		const float fSubTimeStep = afTimeStep / (float)lSubStepCount;
 
-		for(int i=0; i<mlMaxIterations; ++i)
+		for (int lStep = 0; lStep < lSubStepCount; ++lStep)
 		{
-			UpdateConstraints(afTimeStep);
+			UpdateMotorAndAutoMove(fSubTimeStep);
+			UpdateMovement(fSubTimeStep);
+
+			UpdateAttachedParticlePositions(fSubTimeStep);
+
+			for (int iteration = 0; iteration < mlMaxIterations; ++iteration)
+			{
+				UpdateConstraints(fSubTimeStep);
+			}
 		}
 
 		UpdateAttachedBodies(afTimeStep);
@@ -344,8 +354,10 @@ namespace hpl {
 		{
 			cVerletParticle *pPart = *it;
 
-			pPart->UpdateMovement(afTimeStep);
+			pPart->UpdateMovement(afTimeStep, mfPrevTimeStep > 0 ? mfPrevTimeStep : afTimeStep);
 		}
+
+		mfPrevTimeStep = afTimeStep;
 	}
 
 	//-----------------------------------------------------------------------
@@ -451,7 +463,7 @@ namespace hpl {
             
 			cVector3f vPos = cMath::MatrixMul(mvAttachedBody[i].mpBody->GetLocalMatrix(), mvAttachedBody[i].mvBodyLocalPos);
 
-			mvAttachedBody[i].mpParticle->SetPosition(vPos, false);
+			mvAttachedBody[i].mpParticle->SetPosition(vPos, true);
 		}
 	}
 
@@ -651,7 +663,7 @@ namespace hpl {
 		{
 			mvAttachedBody[alIdx].mpBody->RemoveAttachedVerletContainer(this);
 		}
-		
+
 		apBody->AddAttachedVerletContainer(this);
 
 		mvAttachedBody[alIdx].mpBody = apBody;

@@ -139,7 +139,6 @@ namespace hpl {
 		glGenFramebuffersEXT(1, &mlHandle);
 
 		mbIsUpdated = true;
-
 	}
 
 	//-----------------------------------------------------------------------
@@ -354,6 +353,18 @@ namespace hpl {
 		}
         if(mpDepthBuffer) PostBindUpdateAttachment(mpDepthBuffer);
 		if(mpStencilBuffer) PostBindUpdateAttachment(mpStencilBuffer);
+	}
+
+	//-----------------------------------------------------------------------
+
+	eFrameBufferColorEncoding cFrameBufferGL::GetColorEncoding(int alColorIndex) const
+	{
+		if (!mpColorBuffer[alColorIndex]) return eFrameBufferColorEncoding_Unknown;
+
+		iTexture* pColBufferTexture = mpColorBuffer[alColorIndex]->ToTexture();
+		if (!pColBufferTexture) return eFrameBufferColorEncoding_Unknown;
+
+		return pColBufferTexture->IsStandardRGB() ? eFrameBufferColorEncoding_SRGB : eFrameBufferColorEncoding_Linear;
 	}
 	
 	//-----------------------------------------------------------------------

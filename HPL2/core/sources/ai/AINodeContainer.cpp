@@ -34,6 +34,8 @@
 
 namespace hpl {
 
+	#define NODES_CACHE_FORMAT_VERSION	2
+
 	//////////////////////////////////////////////////////////////////////////
 	// AI NODE
 	//////////////////////////////////////////////////////////////////////////
@@ -253,6 +255,8 @@ namespace hpl {
 		mlMinNodeEnds = 2;
 		mfMaxEndDistance = 3.0f;
 		mfMaxHeight = 0.1f;
+		mfMaxEdgeHeight = 3.5f;
+		mfMaxSlopeAngle = cMath::ToRad(45.0f);
 
 		mlNodesPerGrid = 6;
 
@@ -381,20 +385,19 @@ namespace hpl {
 				float fDist = cMath::Vector3Dist(pNode->mvPosition, pEndNode->mvPosition);
 				if(fDist > mfMaxEndDistance*2) continue;
 				//Log("'%s'(%f) ",pEndNode->GetName().c_str(),fDist);
-                				
-				float fHeight = fabs(pNode->mvPosition.y - pEndNode->mvPosition.y);
 				
 				tAIFreePathFlag flag = eAIFreePathFlag_SkipDynamic | eAIFreePathFlag_SkipVolatile;
-				if(	fHeight <= mfMaxHeight &&
-					FreePath(pNode->mvPosition, pEndNode->mvPosition,-1,flag))
+				
+				cVector3f vDelta = pEndNode->mvPosition - pNode->mvPosition;
+				float fHeight = fabs(vDelta.y);
+				float fHorizontalDist = sqrt(vDelta.x * vDelta.x + vDelta.z * vDelta.z);
+				float fSlopeAngle = atan2(fHeight, fHorizontalDist);
+
+				if (fHeight < mfMaxEdgeHeight && fSlopeAngle <= mfMaxSlopeAngle && FreePath(pNode->mvPosition, pEndNode->mvPosition, -1, flag))
 				{
 					pNode->AddEdge(pEndNode);	
-					//Log("Added!");
 				}
-				//Log(", ");
 			}
-			//Log("\n");
-
 			
 			///////////////////////////////////////
 			//Sort nodes and remove unwanted ones.
@@ -560,6 +563,8 @@ namespace hpl {
 		
 		TiXmlElement *pRootElem = static_cast<TiXmlElement*>(pXmlDoc->InsertEndChild(TiXmlElement("AINodes")));
 
+		pRootElem->SetAttribute("Version", NODES_CACHE_FORMAT_VERSION);
+
 		for(size_t i=0; i< mvNodes.size(); ++i)
 		{
 			cAINode * pNode = mvNodes[i];
@@ -592,12 +597,12 @@ namespace hpl {
 	
 	//-----------------------------------------------------------------------
 	
-	void cAINodeContainer::LoadFromFile(const tWString &asFile)
+	bool cAINodeContainer::LoadFromFile(const tWString &asFile)
 	{
 		BuildNodeGridMap();
 
 		FILE *pFile = cPlatform::OpenFile(asFile, _W("rb"));
-		if(pFile==NULL) return;
+		if(pFile==NULL) return false;
 		
 		TiXmlDocument* pXmlDoc = hplNew( TiXmlDocument, () );
 		if(pXmlDoc->LoadFile(pFile)==false)
@@ -605,11 +610,28 @@ namespace hpl {
 			Warning("Couldn't open XML file %s\n",cString::To8Char(asFile).c_str());
 			fclose(pFile);
 			hplDelete(pXmlDoc);
-			return;
+			return false;
 		}
 		fclose(pFile);
 
 		TiXmlElement *pRootElem = pXmlDoc->RootElement();
+
+		if (pRootElem == NULL)
+		{
+			hplDelete(pXmlDoc);
+			return false;
+		}
+
+		int lVersion = 0;
+		pRootElem->QueryIntAttribute("Version", &lVersion);
+
+		if (lVersion != NODES_CACHE_FORMAT_VERSION)
+		{
+			Log("AI node cache '%s' is outdated (version %d, expected %d). Rebuilding.\n", cString::To8Char(asFile).c_str(), lVersion, NODES_CACHE_FORMAT_VERSION);
+
+			hplDelete(pXmlDoc);
+			return false;
+		}
 
 		TiXmlElement *pNodeElem = pRootElem->FirstChildElement("Node");
 		for(; pNodeElem != NULL; pNodeElem = pNodeElem->NextSiblingElement("Node"))
@@ -635,6 +657,7 @@ namespace hpl {
 		}
 
 		hplDelete(pXmlDoc);
+		return true;
 	}
 	//-----------------------------------------------------------------------
 	

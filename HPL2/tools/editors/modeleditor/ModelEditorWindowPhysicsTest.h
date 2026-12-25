@@ -128,8 +128,8 @@ protected:
 	cPhysicsTestRenderCallback mRenderCallback;
 	iPhysicsBody* mpFloorBody;
 
-	iLight* mpMainLight;
-	iLight* mpBackLight;
+	std::vector<iLight*> mvMainLights;
+	std::vector<iLight*> mvBackLights;
 	cMeshEntity* mpFloor;
 	cMeshEntity* mpWater;
 	cMeshEntity* mpTestEntity;

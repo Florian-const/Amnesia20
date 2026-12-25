@@ -116,7 +116,6 @@ public:
 	// Open up a file picker for importing the contents of a map file into the current map. 
 	void Command_Import();
 	
-	
 	// Open up a file picker for exporting all currently selected entities into a map file.
 	void Command_Export();
 
@@ -132,6 +131,8 @@ public:
 
 	const tWStringVec& GetStaticObjectExtraDirs() { return mvExtraSODirs; }
 	const tWStringVec& GetEntityExtraDirs() { return mvExtraEntDirs; }
+
+	bool GenerateScriptFile(const tWString& asMapFilePath);
 
 protected:
 	///////////////////////////
@@ -168,6 +169,8 @@ protected:
 
 	void OnPostUpdateLayout();
 
+	void OnSave();
+
 	void OnInit();
 	void OnInitInput();
 	void OnInitLayout();
@@ -195,6 +198,8 @@ protected:
 	cWidgetMenuItem* mpMainMenuRecent;
 	cWidgetMenuItem* mpMainMenuImport;
 	cWidgetMenuItem* mpMainMenuExport;
+	cWidgetMenuItem* mpMainMenuBackup;
+	cWidgetMenuItem* mpMainMenuProjectDir;
 	cWidgetMenuItem* mpMainMenuExit;
 
 	// Edit menu
@@ -208,8 +213,17 @@ protected:
 	cWidgetMenuItem* mpMainMenuOptions;
 	cWidgetMenuItem* mpMainMenuCompound;
 
+	// Run menu
+	cWidgetMenuItem* mpMainMenuStartMap;
+	cWidgetMenuItem* mpMainMenuViewMap;
+	cWidgetMenuItem* mpMainMenuEditScript;
 
-	
+	// Create menu
+	cWidgetMenuItem* mpMainMenuCreateMod;
+	cWidgetMenuItem* mpMainMenuCreateEnt;
+	cWidgetMenuItem* mpMainMenuCreateMat;
+	cWidgetMenuItem* mpMainMenuCreatePS;
+
 	////////////////////////////////
 	// Some windows
 	cEditorWindowOptions* mpWindowOptions;

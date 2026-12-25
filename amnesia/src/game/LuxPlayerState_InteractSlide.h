@@ -65,7 +65,7 @@ public:
 
 	void OnSaveBody(iPhysicsBody *apBody, float &afMass, bool &abCollideCharacter);
 
-	float DrawDebug(cGuiSet *apSet,iFontData *apFont, float afStartY);
+	float DrawDebug(cGuiSet* apSet, iFontData* apFont, cVector2f& avFontSize, cColor& aFontColor, float afStartY);
 	
 	void RenderSolid(cRendererCallbackFunctions* apFunctions);
 
@@ -95,9 +95,9 @@ protected:
 
 	float mfSlideSpeed;
 
+	float mfCharBodyMoveToMouseMul;
 	float mfMoveToMouseAddFactor;
 	float mfMaxForce;
-	
 };
 
 //----------------------------------------------

@@ -23,19 +23,17 @@
 #include "LuxInputHandler.h"
 #include "LuxHelpFuncs.h"
 #include "LuxPlayer.h"
-#include "LuxHelpFuncs.h"
 #include "LuxEffectHandler.h"
 #include "LuxProgressLogHandler.h"
 #include "LuxMap.h"
 #include "LuxInventory.h"
 #include "LuxHintHandler.h"
+#include "LuxSoundHandler.h"
 
-#include "LuxAchievementHandler.h"
-
-//-----------------------------------------------------------------------
+ //-----------------------------------------------------------------------
 
 //////////////////////////////////////////////////////////////////////////
-// GOBAL STRUCTS
+// GLOBAL STRUCTS
 //////////////////////////////////////////////////////////////////////////
 
 //-----------------------------------------------------------------------
@@ -53,13 +51,24 @@ static eLuxJournalState gvPressExitState[eLuxJournalState_LastEnum] =
 
 static tString gsBackgroundImage[eLuxJournalState_LastEnum] =
 {
-		"journal/bg_main.tga",	//Main,
-		"journal/bg_notes.tga",		//Notes,
+		"journal/bg_main.tga",			//Main,
+		"journal/bg_notes.tga",			//Notes,
 		"journal/bg_diaries.tga",		//Diaries,
 		"journal/bg_questlog.tga",		//QuestLog,
 		"",		//OpenNote
 		"",		//OpenDiary
 		""		//OpenNarratedDiary
+};
+
+static tString gsBackgroundImageLegacy[eLuxJournalState_LastEnum] =
+{
+		"journal/legacy/bg_main.tga",			
+		"journal/legacy/bg_notes.tga",			
+		"journal/legacy/bg_diaries.tga",		
+		"journal/legacy/bg_questlog.tga",		
+		"",		
+		"",		
+		""		
 };
 
 //-----------------------------------------------------------------------
@@ -82,6 +91,15 @@ void cLuxJournalTextData::Update(float afTimeStep)
 		mfEffectfAlpha -= afTimeStep * 2.0f;
 		if(mfEffectfAlpha < 0) mfEffectfAlpha = 0;
 	}
+
+	const float fT = mfEffectfAlpha;
+	cColor color;
+	color.r = mNormalColor.r + (mSelectedColor.r - mNormalColor.r) * fT;
+	color.g = mNormalColor.g + (mSelectedColor.g - mNormalColor.g) * fT;
+	color.b = mNormalColor.b + (mSelectedColor.b - mNormalColor.b) * fT;
+	color.a = mNormalColor.a + (mSelectedColor.a - mNormalColor.a) * fT;
+	mpWidget->SetDefaultFontColor(color);
+
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -192,6 +210,7 @@ void cLuxJournalStateData::Update(float afTimeStep)
 		col.a = mpJournal->mfAlpha * mfAlpha;
 		pWidget->SetColorMul(col);
 	}
+
 }
 
 //-----------------------------------------------------------------------
@@ -210,20 +229,19 @@ void cLuxJournalStateData::OnDraw(float afFrameTime)
 
 		/////////////////////////
 		// Header
-		cVector3f vHeaderPos(400, mpJournal->mfNoteHeaderStartY, 3);
+		cVector3f vHeaderPos(gpBase->mvHudVirtualCenterSize.x / 2, mpJournal->mfNoteHeaderStartY, 3);
 
-		mpJournal->mpGuiSet->DrawFont(mpJournal->msHeader, mpJournal->mpFontMenu,vHeaderPos, mpJournal->mfNoteHeaderFontSize, cColor(1,fAlpha),eFontAlign_Center);
+		mpJournal->mpGuiSet->DrawFont(mpJournal->msHeader, mpJournal->mpFontMenu,vHeaderPos, mpJournal->mvNoteHeaderFontSize, cColor(1,fAlpha),eFontAlign_Center);
 
 		/////////////////////////
 		// Text
 		cLuxNotePage *pPage = &mpJournal->mvPages[mpJournal->mlCurrentNotePage];
 
-		cVector3f vPos(400 - mpJournal->mfNoteTextWidth/2, mpJournal->mfNoteTextStartY, 3);
+		cVector3f vPos((gpBase->mvHudVirtualCenterSize.x / 2) - (mpJournal->mfNoteTextWidth/2), mpJournal->mfNoteTextStartY, 3);
 		
-		//if(	mpJournal->mlCurrentNotePage == 0 && mpJournal->mvPages.size()==1) //Should be good to center all pages!
 		{
 			float fHalfRowNum = ((float)pPage->mvRows.size())*0.5f;
-			vPos.y = 300 - (mpJournal->mfNoteRowDist * fHalfRowNum);	
+			vPos.y = ((gpBase->mvHudVirtualCenterSize.y / 2)) - (mpJournal->mfNoteRowDist * fHalfRowNum);
 		}
 		
 		for(size_t i=0; i<pPage->mvRows.size(); ++i)
@@ -238,8 +256,12 @@ void cLuxJournalStateData::OnDraw(float afFrameTime)
 	if(mpJournal->mpStateBackgroundGfx && mpJournal->mCurrentState == mState)
 	{
 		cVector2f vSize = mpJournal->mpStateBackgroundGfx->GetActiveSize();
+		cVector3f vPos = cVector3f(
+			(gpBase->mvHudVirtualCenterSize.x / 2) - (vSize.x / 2),
+			(gpBase->mvHudVirtualCenterSize.y / 2) - (vSize.y / 2),
+			1);
 
-		mpJournal->mpGuiSet->DrawGfx(mpJournal->mpStateBackgroundGfx, cVector3f(400-vSize.x/2, 300-vSize.y/2, 1), -1, cColor(1, fAlpha));
+		mpJournal->mpGuiSet->DrawGfx(mpJournal->mpStateBackgroundGfx, vPos, -1, cColor(1, fAlpha));
 	}
 }
 
@@ -274,11 +296,11 @@ cLuxJournal::cLuxJournal() : iLuxUpdateable("LuxJournal")
 
 	///////////////////////////////
 	//Setup GUI stuff
-	mpGuiSkin = mpGui->CreateSkin("gui_main_menu.skin");
+	mpGuiSkin = mpGui->CreateSkin("gui_main_menu.skin", gpBase->GetSkinScaleMul());
 	mpGuiSet = mpGui->CreateSet("Inventory", mpGuiSkin);
 	mpGuiSet->SetDrawMouse(false);//Init
 	
-	mvGuiSetCenterSize = cVector2f(800, 600);
+	mvGuiSetCenterSize = gpBase->mvHudVirtualCenterSize;
 	LuxCalcGuiSetScreenOffset(mvGuiSetCenterSize, mvGuiSetSize, mvGuiSetOffset);
 	mvGuiSetStartPos = cVector3f(-mvGuiSetOffset.x,-mvGuiSetOffset.y,0);
 
@@ -298,21 +320,45 @@ cLuxJournal::cLuxJournal() : iLuxUpdateable("LuxJournal")
 	//Load settings
 	mvScreenSize = gpBase->mpEngine->GetGraphics()->GetLowLevel()->GetScreenSizeFloat();
 
-	mfNoteTextWidth = gpBase->mpMenuCfg->GetFloat("Journal","NoteTextWidth",0);
-	mlNoteMaxPageRows = gpBase->mpMenuCfg->GetInt("Journal","NoteMaxPageRows",0);
-	mvNoteFontSize = gpBase->mpMenuCfg->GetVector2f("Journal","NoteFontSize",0);
-	mfNoteRowDist = gpBase->mpMenuCfg->GetFloat("Journal","NoteRowDist",0);
-	mfNoteHeaderFontSize = gpBase->mpMenuCfg->GetVector2f("Journal","NoteHeaderFontSize",0);
-	mfNoteHeaderStartY = gpBase->mpMenuCfg->GetFloat("Journal","NoteHeaderStartY",0);
-	mfNoteTextStartY = gpBase->mpMenuCfg->GetFloat("Journal","NoteTextStartY",0);
+	mfNoteTextWidth = gpBase->mpMenuCfg->GetFloat("Journal","NoteTextWidth",450);
+	mlNoteMaxPageRows = gpBase->mpMenuCfg->GetInt("Journal","NoteMaxPageRows",18);
+	mvNoteFontSize = gpBase->mpMenuCfg->GetVector2f("Journal", "NoteFontSize", 20);
+	mfNoteRowDist = gpBase->mpMenuCfg->GetFloat("Journal", "NoteRowDist", 21);
+	mvNoteHeaderFontSize = gpBase->mpMenuCfg->GetVector2f("Journal", "NoteHeaderFontSize", 25);
+	mfNoteHeaderStartY = gpBase->mpMenuCfg->GetFloat("Journal", "NoteHeaderStartY", 60);
+	mfNoteTextStartY = gpBase->mpMenuCfg->GetFloat("Journal", "NoteTextStartY", 105);
+	mfGuiMaxListY = gpBase->mpMenuCfg->GetFloat("Journal", "GuiMaxListY", 450);
+	mfGuiListHeaderY = gpBase->mpMenuCfg->GetFloat("Journal", "GuiListHeaderY", 40);
 
-	mfBackTextY = 530;
-	mvBackTextFontSize = 28;
+	//Main Gui (Notes, Diaries, Mementos, Back)
+	mfMainGuiStartPosY = gpBase->mpMenuCfg->GetFloat("Journal", "MainGuiStartPosY", 200);
+	mvMainGuiLabelSize = gpBase->mpMenuCfg->GetVector2f("Journal", "MainGuiLabelSize", cVector2f(200, 25));
+	mfMainGuiStartLabelSpacing = gpBase->mpMenuCfg->GetFloat("Journal", "MainGuiStartLabelSpacing", 50);
+	mfMainGuiLabelFontHeight = gpBase->mpMenuCfg->GetFloat("Journal", "MainGuiLabelFontHeight", 30);
+	mfBackTextY = gpBase->mpMenuCfg->GetFloat("Journal", "BackTextY", 530);
+	mMainGuiDefaultLabelColor  = gpBase->mpMenuCfg->GetColor("Journal", "MainGuiDefaultLabelColor",  cColor(1,1));
+	mMainGuiSelectedLabelColor = gpBase->mpMenuCfg->GetColor("Journal", "MainGuiSelectedLabelColor", cColor(0.8f,1));
+	mbMainGuiAnimateSelectedLabel = gpBase->mpMenuCfg->GetBool("Journal", "MainGuiAnimateSelectedLabel", true);
+	mvMainGuiSelectedLabelEffectColor = gpBase->mpMenuCfg->GetVector3f("Journal", "MainGuiSelectedLabelEffectColor", cVector3f(1,0,0));
 
-	mfMaxNoteListY = 450;
-	mfNoteListHeaderY = 40;
+	//Note and Diary Gui (No notes message/diaries, notes/diares list & icons)
+	mvGuiHeaderSize = gpBase->mpMenuCfg->GetVector2f("Journal", "GuiHeaderSize", cVector2f(300, 32));
+	mfGuiLabelFontHeight = gpBase->mpMenuCfg->GetFloat("Journal", "GuiLabelFontHeight", 24);
+	mfGuiListStart = gpBase->mpMenuCfg->GetFloat("Journal", "GuiListStart", 100);
+	mvGuiListIconPad = gpBase->mpMenuCfg->GetVector2f("Journal", "GuiListIconPad", cVector2f(-25, 2));
+	mvGuiListIconSize = gpBase->mpMenuCfg->GetVector2f("Journal", "GuiListIconSize", cVector2f(20, 20));
+	mfGuiListEntrySpacing = gpBase->mpMenuCfg->GetFloat("Journal", "GuiListEntrySpacing", 30);
 
+	//Navigation Gui (Left+Right+Down+BACK)
+	mvNavigationIconsSize = gpBase->mpMenuCfg->GetVector2f("Journal", "NavigationIconsSize", cVector2f(65, 46));
+	mfNavigationIconsOffsetX = gpBase->mpMenuCfg->GetFloat("Journal", "NavigationIconsOffsetX", 80);
 
+	//Mementos
+	mfQuestFontHeight = gpBase->mpMenuCfg->GetFloat("Journal", "QuestFontHeight", 19);
+	mfQuestTextMaxWidth = gpBase->mpMenuCfg->GetFloat("Journal", "QuestTextMaxWidth", 500);
+	mfQuestDashPadX = gpBase->mpMenuCfg->GetFloat("Journal", "QuestDashPadX", 15);
+	int lMaxDiff = gpBase->mpMenuCfg->GetInt("Journal", "ShowQuestLogMaxDifficulty", (int)eLuxDifficultyLevel_Normal);
+	mShowQuestLogMaxDiff = (eLuxDifficultyLevel)cMath::Clamp(lMaxDiff, (int)0, (int)eLuxDifficultyLevel_LastEnum-1);
 
 	///////////////////////////////
 	//Load state data
@@ -325,9 +371,6 @@ cLuxJournal::cLuxJournal() : iLuxUpdateable("LuxJournal")
 	///////////////////////////////
 	//Load Data
 	mpWhiteGfx = mpGui->CreateGfxFilledRect(cColor(1,1), eGuiMaterial_Alpha);
-
-	cParserVarContainer programVars;
-	mpEffectProgram = mpGraphics->CreateGpuProgramFromShaders("InventoryEffect","inventory_screen_effect_vtx.glsl", "inventory_screen_effect_frag.glsl", &programVars);
 
 	mpFontDefault = NULL;
 	mpFontMenu = NULL;
@@ -357,10 +400,17 @@ void cLuxJournal::OnClearFonts()
 
 void cLuxJournal::LoadFonts()
 {
-	tString sFontFile = gpBase->mpMenuCfg->GetString("Journal","DefaultFont","");
-	tString sFontMenu = gpBase->mpMenuCfg->GetString("Journal","MenuFont","");
+	tString sFontFile = gpBase->mpMenuCfg->GetString("Journal","DefaultFont","game_journal.fnt");
 	mpFontDefault = LoadFont(sFontFile);
+
+	if (mpFontDefault == NULL)
+		mpFontDefault = LoadFont("game_journal.fnt");
+
+	tString sFontMenu = gpBase->mpMenuCfg->GetString("Journal","MenuFont","game_header.fnt");
 	mpFontMenu = LoadFont(sFontMenu);
+
+	if (mpFontMenu == NULL)
+		mpFontMenu = LoadFont("game_header.fnt");
 }
 
 //-----------------------------------------------------------------------
@@ -377,6 +427,8 @@ void cLuxJournal::Reset()
 	///////////////////////////////
 	//Reset variables
 	mfAlpha =0;	
+
+	mfNarrationTime = 0;
 
 	mbActive = false;
 
@@ -411,10 +463,7 @@ void cLuxJournal::Reset()
 
 //-----------------------------------------------------------------------
 
-void cLuxJournal::OnGameStart()
-{
-
-}
+void cLuxJournal::OnGameStart(){}
 
 //-----------------------------------------------------------------------
 
@@ -437,11 +486,11 @@ void cLuxJournal::Update(float afTimeStep)
 			if(mbOpenedFromInventory)
 			{
 				gpBase->mpInventory->SetEnterFromJournal(true);
-				gpBase->mpEngine->GetUpdater()->SetContainer("Inventory");
+				gpBase->SetContainer("Inventory");
 			}
 			else
 			{
-				gpBase->mpEngine->GetUpdater()->SetContainer("Default");
+				gpBase->SetContainer("Default");
 				gpBase->mpInputHandler->ChangeState(eLuxInputState_Game);
 			}
 		}
@@ -450,7 +499,6 @@ void cLuxJournal::Update(float afTimeStep)
 	/////////////////////////
 	// Update Mouse over pulse
 	mfMouseOverPulse += afTimeStep;
-	
 
 	/////////////////////////
 	// Update state data
@@ -469,15 +517,23 @@ void cLuxJournal::Update(float afTimeStep)
 	}
 
 	/////////////////////
-	//Check if narration voice is finnished
+	//Check if narration voice is finished
 	if(mCurrentState == eLuxJournalState_OpenNarratedDiary && mbActive)
 	{
-		cSoundHandler *pSoundHandler = gpBase->mpEngine->GetSound()->GetSoundHandler();
-		if(mpVoiceEntry==NULL || pSoundHandler->IsValid(mpVoiceEntry,mlVoiceEntryID)==false)
+		cSoundHandler* pSoundHandler = gpBase->mpEngine->GetSound()->GetSoundHandler();
+
+		if (mpVoiceEntry)
 		{
-			mpVoiceEntry = NULL;
-		
-			ExitPressed(false);
+			if (pSoundHandler->IsValid(mpVoiceEntry, mlVoiceEntryID))
+			{
+				if (mpVoiceEntry->GetChannel())
+					mfNarrationTime += afTimeStep;
+			}
+			else if (mfNarrationTime > 0.0f)
+			{
+				mpVoiceEntry = NULL;
+				ExitPressed(false, false);
+			}
 		}
 	}
 
@@ -492,8 +548,14 @@ void cLuxJournal::OnEnterContainer(const tString& asOldContainer)
 {
 	////////////////////////
 	//Create stuff
-	CreateBackground();
 	CreateGui();
+
+	////////////////////////////
+	//Create overlay
+	tString sJournalOverlay = "journal_gradient.tga";
+	mpJournalOverlay = mpGui->CreateGfxTexture("graphics/inventory/" + sJournalOverlay, eGuiMaterial_Modulative, eTextureType_2D);
+	iTexture* pOverlayTex = mpJournalOverlay->GetTexture();
+	pOverlayTex->SetUseMipMaps(false);
 
 	////////////////////////////
 	//Set up states and viewport
@@ -505,7 +567,6 @@ void cLuxJournal::OnEnterContainer(const tString& asOldContainer)
 	mpViewport->SetVisible(true);
 	mpGuiSet->SetActive(true);
 
-#ifdef USE_GAMEPAD
 	if(gpBase->mpInputHandler->IsGamepadPresent() == false)
 	{
 		mpGuiSet->SetDrawMouse(true);
@@ -516,9 +577,6 @@ void cLuxJournal::OnEnterContainer(const tString& asOldContainer)
 		mpGuiSet->SetDrawMouse(false);
 		mpGuiSet->SetMouseMovementEnabled(false);
 	}
-#else
-	mpGuiSet->SetDrawMouse(true);
-#endif
 
 	mpGuiSet->ResetMouseOver();
 	mpGui->SetFocus(mpGuiSet);
@@ -527,7 +585,7 @@ void cLuxJournal::OnEnterContainer(const tString& asOldContainer)
 
 	/////////////////////
 	//Effects
-	gpBase->mpHelpFuncs->PlayGuiSoundData("journal_open", eSoundEntryType_Gui);
+	gpBase->mpHelpFuncs->PlayGuiSoundData("journal_open", eSoundEntryType_Gui, true);
 
 	gpBase->mpMapHandler->GetCurrentMap()->GetPhysicsWorld()->FadeoutAllLoopSounds(1.0f);
 
@@ -549,8 +607,15 @@ void cLuxJournal::OnEnterContainer(const tString& asOldContainer)
 
 	/////////////////////
 	//Load main background
-	if(gsBackgroundImage[mCurrentState]!="")
-		SetStateBackgroundGfx(gsBackgroundImage[mCurrentState]);
+
+	if (!gpBase->GetHudLegacy()) {
+		if(gsBackgroundImage[mCurrentState]!="")
+				SetStateBackgroundGfx(gsBackgroundImage[mCurrentState]);
+	}
+	else {
+		if (gsBackgroundImageLegacy[mCurrentState] != "")
+			SetStateBackgroundGfx(gsBackgroundImageLegacy[mCurrentState]);
+	}
 }
 
 //-----------------------------------------------------------------------
@@ -566,7 +631,7 @@ void cLuxJournal::OnLeaveContainer(const tString& asNewContainer)
 		cSoundHandler *pSoundHandler = gpBase->mpEngine->GetSound()->GetSoundHandler();
 		pSoundHandler->FadeGlobalVolume(1.0f, 0.5f,eSoundEntryType_World,eLuxGlobalVolumeType_GameMenu, false);
 	}
-	
+
 	////////////////////////////
 	//Set up states
 	mpViewport->SetActive(false);
@@ -574,11 +639,12 @@ void cLuxJournal::OnLeaveContainer(const tString& asNewContainer)
 	mpGuiSet->SetActive(false);
 
 	DestroyGui();
-	DestroyBackground();
 
 	mbForceInstantExit = false;
 	mbOpenedFromInventory = false;
 
+	if (mpJournalOverlay) mpGui->DestroyGfx(mpJournalOverlay);
+	mpJournalOverlay = NULL;
 }
 
 //-----------------------------------------------------------------------
@@ -587,11 +653,19 @@ void cLuxJournal::OnDraw(float afFrameTime)
 {
 	////////////////////////
 	//Draw background
-	if(mpScreenGfx && mfAlpha<1) 
-		mpGuiSet->DrawGfx(mpScreenGfx,mvGuiSetStartPos,mvGuiSetSize);
+	//Overlay
+	if (mpJournalOverlay)
+		mpGuiSet->DrawGfx(mpJournalOverlay, mvGuiSetStartPos + cVector3f(0, 0, 0.4f), mvGuiSetSize, cColor(1, 1));
 
-	if(mpScreenBgGfx)
-		mpGuiSet->DrawGfx(mpScreenBgGfx,mvGuiSetStartPos+cVector3f(0,0,0.2f),mvGuiSetSize,cColor(1, mfAlpha));
+	// Blur texture
+	cGuiGfxElement* pScreenGfx = gpBase->mpHelpFuncs->GetScreenCapture();
+
+	if (pScreenGfx && mfAlpha < 1)
+		mpGuiSet->DrawGfx(pScreenGfx, mvGuiSetStartPos + cVector3f(0, 0, 0), mvGuiSetSize);
+
+	cGuiGfxElement* pBlurScreenGfx = gpBase->mpHelpFuncs->GetBlurredScreenCapture();
+	if (pBlurScreenGfx)
+		mpGuiSet->DrawGfx(pBlurScreenGfx, mvGuiSetStartPos + cVector3f(0, 0, 0.2f), mvGuiSetSize, cColor(1, mfAlpha));
 
 
 	for(size_t i=0; i<mvStateData.size(); ++i)
@@ -600,7 +674,7 @@ void cLuxJournal::OnDraw(float afFrameTime)
 			mvStateData[i]->OnDraw(afFrameTime);
 	}
 
-	//////////////////////////////////7
+	//////////////////////////////////
 	//Fade
 	if(mbOpenedFromInventory)
 	{
@@ -614,9 +688,17 @@ void cLuxJournal::OnDraw(float afFrameTime)
 
 //-----------------------------------------------------------------------
 
-void cLuxJournal::ExitPressed(bool abInstantExit)
+void cLuxJournal::ExitPressed(bool abInstantExit, bool abFromInput)
 {
 	if(mbActive==false) return;
+
+	if (abFromInput && mCurrentState == eLuxJournalState_OpenNarratedDiary && mfNarrationTime < 0.2f)
+	{
+		cSoundHandler* pSoundHandler = gpBase->mpEngine->GetSound()->GetSoundHandler();
+
+		if (mpVoiceEntry && pSoundHandler->IsValid(mpVoiceEntry, mlVoiceEntryID) && mpVoiceEntry->GetChannel())
+			return;
+	}
 
 	////////////////////
 	//Narrated diary open
@@ -630,7 +712,7 @@ void cLuxJournal::ExitPressed(bool abInstantExit)
 	else if(abInstantExit || mbForceInstantExit)
 	{
 		Exit();
-		gpBase->mpHelpFuncs->PlayGuiSoundData("journal_close", eSoundEntryType_Gui);
+		gpBase->mpHelpFuncs->PlayGuiSoundData("journal_close", eSoundEntryType_Gui, true);
 
 		gpBase->mpHintHandler->Add("RecentlyReadText", kTranslate("Hints", "RecentlyReadText"), -1);
 	}
@@ -643,7 +725,7 @@ void cLuxJournal::ExitPressed(bool abInstantExit)
 		if(newState == eLuxJournalState_LastEnum)
 		{
 			Exit();
-			gpBase->mpHelpFuncs->PlayGuiSoundData("journal_close", eSoundEntryType_Gui);
+			gpBase->mpHelpFuncs->PlayGuiSoundData("journal_close", eSoundEntryType_Gui, true);
 		}
 		else
 		{
@@ -689,39 +771,97 @@ cLuxNote* cLuxJournal::AddNote(const tString& asNameAndTextEntry, const tString&
 	pNote->msTextEntry = "Note_"+asNameAndTextEntry+"_Text";
 	
 	tString sExt = cString::GetFileExt(asImage);
-	pNote->msImageFile = cString::SetFileExt( cString::SetFileExt(asImage,"")+"_large",sExt);
-	pNote->msIconFile = cString::SetFileExt( cString::SetFileExt(asImage,"")+"_icon",sExt);
+
+	tString sImg = "journal" + gpBase->GetHudFolder() + asImage.substr(asImage.find_last_of("/") + 1);
+
+	pNote->msImageFile = cString::SetFileExt( cString::SetFileExt(sImg,"")+"_large",sExt);
+	pNote->msIconFile = cString::SetFileExt( cString::SetFileExt(sImg,"")+"_icon",sExt);
 	
     mvNotes.push_back(pNote);
 
-	if(gpBase->msGameName == "Amnesia - The Dark Descent -")
+	gpBase->mpPlayer->GiveSanityBoost(eLuxPlayerSanityBoost_NotePickup);
+	return pNote;
+}
+
+//-----------------------------------------------------------------------
+
+bool cLuxJournal::RemoveNote(const tString& asNameAndTextEntry)
+{
+	if (mbActive) return false;
+
+	tString sBase, sNameEntry, sTextEntry;
+	GetNoteEntry(asNameAndTextEntry, sBase, sNameEntry, sTextEntry);
+
+	for (size_t i = 0; i < mvNotes.size(); ++i)
 	{
-		if(mvNotes.size() == 21)
+		cLuxNote* pNote = mvNotes[i];
+		if (pNote->msNameEntry == sNameEntry && pNote->msTextEntry == sTextEntry)
 		{
-			if(gpBase->mpMainConfig->GetBool("Main", "MasterArchivis_Justine", false))
+			if (mlLastReadTextType == 0)
 			{
-				gpBase->mpAchievementHandler->UnlockAchievement(eLuxAchievement_MasterArchivist);
+				if (mlLastReadTextEntry == (int)i)
+				{
+					mlLastReadTextType	= -1;
+					mlLastReadTextCat	= -1;
+					mlLastReadTextEntry = -1;
+				}
+				else if (mlLastReadTextEntry > (int)i)
+				{
+					--mlLastReadTextEntry;
+				}
 			}
-			
-			gpBase->mpMainConfig->SetBool("Main", "MasterArchivis_TDD", true);
-			gpBase->mpMainConfig->Save();
-		}
-	}
-	if(gpBase->msGameName == "Amnesia - Justine -")
-	{
-		if(mvNotes.size() == 9)
-		{
-			if(gpBase->mpMainConfig->GetBool("Main", "MasterArchivis_TDD", false))
-			{
-				gpBase->mpAchievementHandler->UnlockAchievement(eLuxAchievement_MasterArchivist);
-			}
-			
-			gpBase->mpMainConfig->SetBool("Main", "MasterArchivis_Justine", true);
-			gpBase->mpMainConfig->Save();
+
+			hplDelete(pNote);
+			mvNotes.erase(mvNotes.begin() + i);
+			return true;
 		}
 	}
 
-	return pNote;
+	return false;
+}
+
+//-----------------------------------------------------------------------
+
+bool cLuxJournal::RemoveAllNotes()
+{
+	if (mbActive) return false;
+
+	for (size_t i = 0; i < mvNotes.size(); ++i)
+	{
+		hplDelete(mvNotes[i]);
+	}
+	mvNotes.clear();
+
+	if (mlLastReadTextType == 0)
+	{
+		mlLastReadTextType	= -1;
+		mlLastReadTextCat	= -1;
+		mlLastReadTextEntry = -1;
+	}
+
+	return true;
+}
+
+//-----------------------------------------------------------------------
+
+bool cLuxJournal::HasNote(const tString& asNameAndTextEntry) const
+{
+	tString sBase, sNameEntry, sTextEntry;
+	GetNoteEntry(asNameAndTextEntry, sBase, sNameEntry, sTextEntry);
+
+	for (size_t i = 0; i < mvNotes.size(); ++i)
+	{
+		const cLuxNote* pNote = mvNotes[i];
+		
+		if (pNote == NULL) continue;
+
+		if (pNote->msNameEntry == sNameEntry || pNote->msTextEntry == sTextEntry)
+		{
+			return true;
+		}
+	}
+
+	return false;
 }
 
 //-----------------------------------------------------------------------
@@ -731,20 +871,222 @@ cLuxDiary* cLuxJournal::AddDiary(const tString& asNameAndTextEntry, const tStrin
 	cLuxDiary *pDiary = hplNew( cLuxDiary, () );
 	
     cLuxDiaryContainer *pContainer = CreateDiaryContainer(asNameAndTextEntry);
-	int lNum = (int)pContainer->mvDiaries.size()+1;
-
+	//int lNum = (int)pContainer->mvDiaries.size()+1;
+	const int lNum = pContainer->mlNextDiaryEntryIdx++;
 	alCurrentEntryIdx = lNum;
 
 	pDiary->msNameEntry = "Diary_"+asNameAndTextEntry+"_Name"+cString::ToString(lNum);
 	pDiary->msTextEntry = "Diary_"+asNameAndTextEntry+"_Text"+cString::ToString(lNum);
 
 	tString sExt = cString::GetFileExt(asImage);
-	pDiary->msImageFile = cString::SetFileExt( cString::SetFileExt(asImage,"")+"_large",sExt);
-	pDiary->msIconFile = cString::SetFileExt( cString::SetFileExt(asImage,"")+"_icon",sExt);
+	tString sImg = "journal" + gpBase->GetHudFolder() + asImage.substr(asImage.find_last_of("/") + 1);
+
+	pDiary->msImageFile = cString::SetFileExt( cString::SetFileExt(sImg,"")+"_large",sExt);
+	pDiary->msIconFile = cString::SetFileExt( cString::SetFileExt(sImg,"")+"_icon",sExt);
 
 	pContainer->mvDiaries.push_back(pDiary);
 
+	gpBase->mpPlayer->GiveSanityBoost(eLuxPlayerSanityBoost_DiaryPickup);
 	return pDiary;
+}
+
+//-----------------------------------------------------------------------
+
+bool cLuxJournal::RemoveDiary(const tString& asNameAndTextEntry, int alCurrentEntryIdx, bool abRememberProgress)
+{
+	if (mbActive) return false;
+
+	tString sBase, sFullEntry;
+	int lParsedIdx = -1;
+
+	GetDiaryEntry(asNameAndTextEntry, sBase, lParsedIdx, sFullEntry);
+
+	if (lParsedIdx > 0)
+	{
+		if (alCurrentEntryIdx > 0 && alCurrentEntryIdx != lParsedIdx)
+		{
+			return false;
+		}
+
+		alCurrentEntryIdx = lParsedIdx;
+	}
+
+	if (alCurrentEntryIdx <= 0)
+	{
+		return false;
+	}
+
+	cLuxDiaryContainer* pContainer = GetDiaryContainer(sBase);
+	if (pContainer == NULL) return false;
+
+	const tString sIndex = cString::ToString(alCurrentEntryIdx);
+	const tString sNameEntry = "Diary_" + sBase + "_Name" + sIndex;
+	const tString sTextEntry = "Diary_" + sBase + "_Text" + sIndex;
+
+
+	for (size_t i = 0; i < pContainer->mvDiaries.size(); ++i)
+	{
+		cLuxDiary* pDiary = pContainer->mvDiaries[i];
+		if (pDiary->msNameEntry == sNameEntry && pDiary->msTextEntry == sTextEntry)
+		{
+			if (mlLastReadTextType == 1 &&
+				mlLastReadTextCat >= 0 &&
+				mlLastReadTextCat < (int)mvDiaryContainers.size() &&
+				mvDiaryContainers[mlLastReadTextCat] == pContainer)
+			{
+				if (mlLastReadTextEntry == (int)i)
+				{
+					mlLastReadTextCat = -1;
+					mlLastReadTextEntry = -1;
+				}
+				else if (mlLastReadTextEntry > (int)i)
+				{
+					--mlLastReadTextEntry;
+				}
+			}
+
+			hplDelete(pDiary);
+			pContainer->mvDiaries.erase(pContainer->mvDiaries.begin() + i);
+
+			//////////////////////////////////
+			// Remove but keep index!
+			if (abRememberProgress == false)
+			{
+				if (pContainer->mvDiaries.empty())
+				{
+					size_t lRemovedContIdx = 0;
+					bool bFound = false;
+
+					for (size_t cont = 0; cont < mvDiaryContainers.size(); ++cont)
+					{
+						if (mvDiaryContainers[cont] == pContainer)
+						{
+							lRemovedContIdx = cont;
+							bFound = true;
+							hplDelete(pContainer);
+							mvDiaryContainers.erase(mvDiaryContainers.begin() + cont);
+							break;
+						}
+					}
+
+					if (bFound && mlLastReadTextType == 1)
+					{
+						if (mlLastReadTextCat == (int)lRemovedContIdx)
+						{
+							mlLastReadTextCat = -1;
+							mlLastReadTextEntry = -1;
+						}
+						else if (mlLastReadTextCat > (int)lRemovedContIdx)
+						{
+							--mlLastReadTextCat;
+						}
+					}
+				}
+				else
+				{
+					int lMaxIdx = 0;
+					const tString sPrefix = "Diary_" + sBase + "_Name";
+
+					for (size_t diary = 0; diary < pContainer->mvDiaries.size(); ++diary)
+					{
+						int lIdx = GetDiaryEntrySuffix(pContainer->mvDiaries[diary]->msNameEntry, sPrefix);
+						if (lIdx > lMaxIdx) lMaxIdx = lIdx;
+					}
+
+					pContainer->mlNextDiaryEntryIdx = lMaxIdx + 1;
+				}
+			}
+			return true;
+		}
+	}
+
+	return false;
+}
+
+//-----------------------------------------------------------------------
+
+bool cLuxJournal::RemoveAllDiaries(bool abRememberProgress)
+{
+	if (mbActive) return false;
+
+	if (abRememberProgress)
+	{
+		for (size_t cont = 0; cont < mvDiaryContainers.size(); ++cont)
+		{
+			cLuxDiaryContainer* pContainer = mvDiaryContainers[cont];
+			for (size_t i = 0; i < pContainer->mvDiaries.size(); ++i)
+			{
+				hplDelete(pContainer->mvDiaries[i]);
+			}
+			pContainer->mvDiaries.clear();
+		}
+	}
+	else
+	{
+		for (size_t cont = 0; cont < mvDiaryContainers.size(); ++cont)
+		{
+			hplDelete(mvDiaryContainers[cont]);
+		}
+		mvDiaryContainers.clear();
+	}
+
+	if (mlLastReadTextType == 1)
+	{
+		mlLastReadTextCat = -1;
+		mlLastReadTextEntry = -1;
+	}
+
+	return true;
+}
+
+//-----------------------------------------------------------------------
+
+bool cLuxJournal::HasDiary(const tString& asNameAndTextEntry) const
+{
+	tString sQuery = asNameAndTextEntry;
+
+	//   ..._Name1 or Diary_..._Name1
+	tString sFullEntry = sQuery;
+
+	if (cString::Sub(sFullEntry, 0, 6) != "Diary_")
+	{
+		sFullEntry = "Diary_" + sFullEntry;
+	}
+	
+	tString sBase = sQuery;
+
+	if (cString::Sub(sBase, 0, 6) == "Diary_")
+	{
+		sBase = cString::Sub(sBase, 6);
+	}
+
+	for (size_t lCont = 0; lCont < mvDiaryContainers.size(); ++lCont)
+	{
+		const cLuxDiaryContainer* pContainer = mvDiaryContainers[lCont];
+		
+		if (pContainer == NULL) continue;
+
+		// Name only will return if any has any idex
+		if (pContainer->msType == sBase && pContainer->mvDiaries.empty() == false)
+		{
+			return true;
+		}
+
+		// Full entry returns the exact index
+		for (size_t lDiary = 0; lDiary < pContainer->mvDiaries.size(); ++lDiary)
+		{
+			const cLuxDiary* pDiary = pContainer->mvDiaries[lDiary];
+			
+			if (pDiary == NULL) continue;
+
+			if (pDiary->msNameEntry == sFullEntry || pDiary->msTextEntry == sFullEntry)
+			{
+				return true;
+			}
+		}
+	}
+
+	return false;
 }
 
 //-----------------------------------------------------------------------
@@ -755,7 +1097,6 @@ bool cLuxJournal::AddQuestNote(const tString& asName, const tString& asNameAndTe
 	{
 		if(mvQuestNotes[i]->msName == asName) return false;
 	}
-
 	cLuxQuestNote *pQuestNote = hplNew( cLuxQuestNote, () );
 
 	pQuestNote->msName = asName;
@@ -764,7 +1105,8 @@ bool cLuxJournal::AddQuestNote(const tString& asName, const tString& asNameAndTe
 	pQuestNote->mbActive = true;
 
 	mvQuestNotes.push_back(pQuestNote);
-
+	
+	gpBase->mpPlayer->GiveSanityBoost(eLuxPlayerSanityBoost_QuestAdd);
 	return true;
 }
 
@@ -779,6 +1121,7 @@ bool cLuxJournal::DisableQuestNote(const tString& asName)
 			if(mvQuestNotes[i]->mbActive)
 			{
 				mvQuestNotes[i]->mbActive = false;
+				gpBase->mpPlayer->GiveSanityBoost(eLuxPlayerSanityBoost_QuestComplete);
 				return true;
 			}
 			else
@@ -807,6 +1150,19 @@ bool cLuxJournal::DisableQuestNote(const tString& asName)
 
 //-----------------------------------------------------------------------
 
+void cLuxJournal::DisableAllQuestNotes()
+{
+	for (size_t i = 0; i < mvQuestNotes.size(); ++i)
+	{
+		if (mvQuestNotes[i] && mvQuestNotes[i]->mbActive)
+		{
+			mvQuestNotes[i]->mbActive = false;
+		}
+	}
+}
+
+//-----------------------------------------------------------------------
+
 cLuxQuestNote* cLuxJournal::GetQuestNote(const tString& asName)
 {
 	for(size_t i=0; i<mvQuestNotes.size(); ++i)
@@ -821,12 +1177,25 @@ cLuxQuestNote* cLuxJournal::GetQuestNote(const tString& asName)
 
 //-----------------------------------------------------------------------
 
+bool cLuxJournal::CanShowQuestLog() const
+{
+	return gpBase->GetDifficulty() <= mShowQuestLogMaxDiff;
+}
+
+//-----------------------------------------------------------------------
+
 void cLuxJournal::ChangeState(eLuxJournalState aState)
 {
 	mCurrentState = aState;
 	
-	if(gsBackgroundImage[aState] != "")
-		SetStateBackgroundGfx(gsBackgroundImage[aState]);
+	if (!gpBase->GetHudLegacy()) {
+		if (gsBackgroundImage[aState] != "")
+			SetStateBackgroundGfx(gsBackgroundImage[mCurrentState]);
+	}
+	else {
+		if (gsBackgroundImageLegacy[aState] != "")
+			SetStateBackgroundGfx(gsBackgroundImageLegacy[mCurrentState]);
+	}
 
 	for(size_t i=0; i<mvStateData.size(); ++i)
 	{
@@ -840,7 +1209,7 @@ void cLuxJournal::ChangeState(eLuxJournalState aState)
 
 //-----------------------------------------------------------------------
 
-void cLuxJournal::OpenNote(cLuxNote *apNote, bool abNarration)
+void cLuxJournal::OpenNote(cLuxNote *apNote, bool abNarration, bool abFromJournal)
 {
 	///////////////////////////
 	// Get the entry number of the diary
@@ -870,11 +1239,46 @@ void cLuxJournal::OpenNote(cLuxNote *apNote, bool abNarration)
 	}
 	
 	SetStateBackgroundGfx(apNote->msImageFile);
+
+	if (abFromJournal)
+	{
+		tString sName = apNote->msNameEntry;
+		sName = cString::ReplaceStringTo(sName, "Note_", "");
+		sName = cString::ReplaceStringTo(sName, "_Name", "");
+
+		gpBase->mpMapHandler->GetCurrentMap()->RunItemActionScript(sName);
+	}
 }
 
 //-----------------------------------------------------------------------
 
-void cLuxJournal::OpenDiary(cLuxDiary *apDiary, bool abNarration)
+bool cLuxJournal::OpenNoteEntry(const tString& asNameAndTextEntry)
+{
+	tString sBase, sNameEntry, sTextEntry;
+	GetNoteEntry(asNameAndTextEntry, sBase, sNameEntry, sTextEntry);
+
+	for (size_t i = 0; i < mvNotes.size(); ++i)
+	{
+		cLuxNote* pNote = mvNotes[i];
+		if (pNote == NULL) continue;
+
+		if (pNote->msNameEntry == sNameEntry || pNote->msTextEntry == sTextEntry)
+		{
+			gpBase->SetContainer("Journal");
+
+			SetForceInstantExit(false);
+			OpenNote(pNote, false, true);
+
+			return true;
+		}
+	}
+
+	return false;
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxJournal::OpenDiary(cLuxDiary *apDiary, bool abNarration, bool abFromJournal)
 {
 	SetDiaryAsLastRead(apDiary);
 		
@@ -892,8 +1296,103 @@ void cLuxJournal::OpenDiary(cLuxDiary *apDiary, bool abNarration)
 	}
 	
 	SetStateBackgroundGfx(apDiary->msImageFile);
-	
+
+	if (abFromJournal)
+	{
+		tString sName = apDiary->msNameEntry;
+		sName = cString::ReplaceStringTo(sName, "Diary_", "");
+
+		tString sRepl = "";
+
+		const int lNameLen = static_cast<int>(sName.length());
+
+		if (lNameLen > 0 &&
+			cString::ToInt(cString::Sub(sName, lNameLen - 1, 1).c_str(), -1) > 0)
+		{
+			sRepl = "_";
+		}
+
+		sName = cString::ReplaceStringTo(sName, "_Name", sRepl);
+
+		gpBase->mpMapHandler->GetCurrentMap()->RunItemActionScript(sName);
+	}
 }
+
+//-----------------------------------------------------------------------
+
+bool cLuxJournal::OpenDiaryEntry(const tString& asNameAndTextEntry, int alEntryIdx)
+{
+	tString sQuery = asNameAndTextEntry;
+
+	tString sFullEntry = sQuery;
+
+	if (cString::Sub(sFullEntry, 0, 6) != "Diary_")
+		sFullEntry = "Diary_" + sFullEntry;
+
+	for (size_t cont = 0; cont < mvDiaryContainers.size(); ++cont)
+	{
+		cLuxDiaryContainer* pContainer = mvDiaryContainers[cont];
+		if (pContainer == NULL) continue;
+
+		for (size_t i = 0; i < pContainer->mvDiaries.size(); ++i)
+		{
+			cLuxDiary* pDiary = pContainer->mvDiaries[i];
+			if (pDiary == NULL) continue;
+
+			if (pDiary->msNameEntry == sFullEntry || pDiary->msTextEntry == sFullEntry)
+			{
+				gpBase->SetContainer("Journal");
+				SetForceInstantExit(false);
+				OpenDiary(pDiary, false, true);
+				return true;
+			}
+		}
+	}
+
+	tString sBase = sQuery;
+
+	if (cString::Sub(sBase, 0, 6) == "Diary_")
+		sBase = cString::Sub(sBase, 6);
+
+	cLuxDiaryContainer* pContainer = GetDiaryContainer(sBase);
+	if (pContainer == NULL)
+		return false;
+
+	// If there is only one entry, the index is unnecessary.
+	if (alEntryIdx <= 0)
+	{
+		if (pContainer->mvDiaries.size() != 1)
+			return false;
+
+		cLuxDiary* pDiary = pContainer->mvDiaries[0];
+
+		gpBase->SetContainer("Journal");
+		SetForceInstantExit(false);
+		OpenDiary(pDiary, false, true);
+		return true;
+	}
+
+	const tString sIndex = cString::ToString(alEntryIdx);
+	const tString sNameEntry = "Diary_" + sBase + "_Name" + sIndex;
+	const tString sTextEntry = "Diary_" + sBase + "_Text" + sIndex;
+
+	for (size_t i = 0; i < pContainer->mvDiaries.size(); ++i)
+	{
+		cLuxDiary* pDiary = pContainer->mvDiaries[i];
+		if (pDiary == NULL) continue;
+
+		if (pDiary->msNameEntry == sNameEntry || pDiary->msTextEntry == sTextEntry)
+		{
+			gpBase->SetContainer("Journal");
+			SetForceInstantExit(false);
+			OpenDiary(pDiary, false, true);
+			return true;
+		}
+	}
+
+	return false;
+}
+
 //-----------------------------------------------------------------------
 
 void cLuxJournal::SetDiaryAsLastRead(cLuxDiary *apDiary)
@@ -932,8 +1431,8 @@ void cLuxJournal::OpenLastReadText()
 		if(mlLastReadTextEntry >= (int)mvNotes.size()) return;
 
 		SetForceInstantExit(true);
-		gpBase->mpEngine->GetUpdater()->SetContainer("Journal");
-		OpenNote(mvNotes[mlLastReadTextEntry], false);
+		gpBase->SetContainer("Journal");
+		OpenNote(mvNotes[mlLastReadTextEntry], false, true);
 	}
 	///////////////////
 	//Diary
@@ -944,8 +1443,8 @@ void cLuxJournal::OpenLastReadText()
 		if(mlLastReadTextEntry >= (int)mvDiaryContainers[mlLastReadTextCat]->mvDiaries.size())return;
 		
 		SetForceInstantExit(true);
-		gpBase->mpEngine->GetUpdater()->SetContainer("Journal");
-		OpenDiary(mvDiaryContainers[mlLastReadTextCat]->mvDiaries[mlLastReadTextEntry], false);
+		gpBase->SetContainer("Journal");
+		OpenDiary(mvDiaryContainers[mlLastReadTextCat]->mvDiaries[mlLastReadTextEntry], false, true);
 	}
 }
 
@@ -961,32 +1460,108 @@ cLuxDiaryContainer* cLuxJournal::CreateDiaryContainer(const tString& asType)
 {
 	for(size_t i=0; i<mvDiaryContainers.size(); ++i)
 	{
-		cLuxDiaryContainer *pCont = mvDiaryContainers[i];
-		if(pCont->msType==asType) return pCont;
+		cLuxDiaryContainer *pContainer = mvDiaryContainers[i];
+		if(pContainer->msType==asType) return pContainer;
 	}
 
-	cLuxDiaryContainer *pCont = hplNew(cLuxDiaryContainer, () );
-	pCont->msType = asType;
-	mvDiaryContainers.push_back(pCont);
-	return pCont;
+	cLuxDiaryContainer *pContainer = hplNew(cLuxDiaryContainer, () );
+	pContainer->mlNextDiaryEntryIdx = 1;
+	pContainer->msType = asType;
+	mvDiaryContainers.push_back(pContainer);
+	return pContainer;
+}
+
+cLuxDiaryContainer* cLuxJournal::GetDiaryContainer(const tString& asType)
+{
+	for (size_t i = 0; i < mvDiaryContainers.size(); ++i)
+	{
+		cLuxDiaryContainer* pContainer = mvDiaryContainers[i];
+		if (pContainer->msType == asType)
+			return pContainer;
+	}
+	return NULL;
 }
 
 //-----------------------------------------------------------------------
 
-void cLuxJournal::SetupLabel(cWidgetLabel *apLabel, const cVector2f& avSize, int alIdx, eLuxJournalState aState, iFontData *apFont, eFontAlign aFontAlign)
+void cLuxJournal::GetNoteEntry(const tString& asEntry, tString& asBase, tString& asNameEntry, tString& asTextEntry) const
+{
+	asBase = asEntry;
+
+	if (cString::Sub(asBase, 0, 5) == "Note_")
+	{
+		asBase = cString::Sub(asBase, 5);
+	}
+
+	const int lLen = static_cast<int>(asBase.length());
+
+	if (lLen > 5 && (cString::Sub(asBase, lLen - 5) == "_Name" || cString::Sub(asBase, lLen - 5) == "_Text"))
+	{
+		asBase = cString::Sub(asBase, 0, lLen - 5);
+	}
+
+	asNameEntry = "Note_" + asBase + "_Name";
+	asTextEntry = "Note_" + asBase + "_Text";
+}
+
+void cLuxJournal::GetDiaryEntry(const tString& asEntry, tString& asBase, int& alParsedIdx, tString& asFullEntry) const
+{
+	asFullEntry = asEntry;
+
+	if (cString::Sub(asFullEntry, 0, 6) != "Diary_")
+	{
+		asFullEntry = "Diary_" + asFullEntry;
+	}
+
+	asBase = asEntry;
+
+	if (cString::Sub(asBase, 0, 6) == "Diary_")
+	{
+		asBase = cString::Sub(asBase, 6);
+	}
+
+	alParsedIdx = -1;
+
+	size_t lMarkerPos = asBase.rfind("_Name");
+
+	if (lMarkerPos == tString::npos)
+	{
+		lMarkerPos = asBase.rfind("_Text");
+	}
+
+	if (lMarkerPos != tString::npos)
+	{
+		const tString sIndex = asBase.substr(lMarkerPos + 5);
+
+		if (!sIndex.empty())
+		{
+			alParsedIdx = cString::ToInt(sIndex.c_str(), -1);
+		}
+
+		asBase = asBase.substr(0, lMarkerPos);
+	}
+}
+
+//-----------------------------------------------------------------------
+
+
+void cLuxJournal::SetupLabel(cWidgetLabel *apLabel, const cVector2f& avSize, int alIdx, eLuxJournalState aState, bool abInteractable, iFontData *apFont, eFontAlign aFontAlign)
 {
 	if(apFont==NULL) apFont = mpFontMenu;
 
-	apLabel->SetDefaultFontColor(cColor(1,1));
+	apLabel->SetDefaultFontColor(abInteractable ? mMainGuiDefaultLabelColor : cColor(1, 1));
 	apLabel->SetDefaultFontSize(avSize);
 	apLabel->SetTextAlign(aFontAlign);
 	apLabel->SetUserValue(alIdx);
 	apLabel->SetDefaultFontType(apFont);
 	AddSessionWidget(aState, apLabel);
 
-	cLuxJournalTextData *pData = hplNew(cLuxJournalTextData, (apLabel, aState));
-	apLabel->SetUserData(pData);
-	mlstSessionWidgetData.push_back(pData);
+	if (abInteractable)
+	{
+		cLuxJournalTextData* pData = hplNew(cLuxJournalTextData, (apLabel, aState, mMainGuiDefaultLabelColor, mMainGuiSelectedLabelColor, true));
+		apLabel->SetUserData(pData);
+		mlstSessionWidgetData.push_back(pData);
+	}
 }
 
 //-----------------------------------------------------------------------
@@ -996,7 +1571,7 @@ void cLuxJournal::SetupImage(cWidgetImage *apImage, int alIdx, eLuxJournalState 
 	apImage->SetUserValue(alIdx);
 	AddSessionWidget(aState, apImage);
 
-	cLuxJournalTextData *pData = hplNew(cLuxJournalTextData, (apImage, aState));
+	cLuxJournalTextData *pData = hplNew(cLuxJournalTextData, (apImage, aState, mMainGuiDefaultLabelColor, mMainGuiSelectedLabelColor, false));
 	apImage->SetUserData(pData);
 	mlstSessionWidgetData.push_back(pData);
 }
@@ -1005,15 +1580,18 @@ void cLuxJournal::SetupImage(cWidgetImage *apImage, int alIdx, eLuxJournalState 
 
 void cLuxJournal::SetupNavigationWidgets(eLuxJournalState aState, int alListIndex, int alForwardIndex, int alBackwardIndex, cWidgetDummy *apRoot)
 {
-	cVector2f vSize(65,46);
-	cVector3f vPos = cVector3f(400 + mfNoteTextWidth/2 - vSize.x-80, mfNoteTextStartY + ((float)mlNoteMaxPageRows+1) * mfNoteRowDist  , 3);
+	cVector2f vSize = mvNavigationIconsSize;
+	cVector3f vPos = cVector3f(
+		(mvGuiSetCenterSize.x / 2) + (mfNoteTextWidth / 2) - vSize.x - mfNavigationIconsOffsetX,
+		mfNoteTextStartY + ((float)mlNoteMaxPageRows + 1) * mfNoteRowDist, 
+		3);
 
 	iWidget* pFwd = NULL;
 	iWidget* pRet = NULL;
 	iWidget* pBck = NULL;
 
 	//Forward
-	mpImageForward[aState] = mpGuiSet->CreateWidgetImage("journal/note_forward.tga",vPos,vSize,eGuiMaterial_Alpha,false,apRoot);
+	mpImageForward[aState] = mpGuiSet->CreateWidgetImage("journal"+gpBase->GetHudFolder()+"note_forward.tga",vPos,vSize,eGuiMaterial_Alpha,false,apRoot);
 	mpImageForward[aState]->AddCallback(eGuiMessage_OnDraw,this, kGuiCallback(ImageButtonOnDraw));
 	mpImageForward[aState]->AddCallback(eGuiMessage_MouseDown,this, kGuiCallback(NoteArrowClick));
 	SetupImage(mpImageForward[aState], alForwardIndex, aState);
@@ -1022,8 +1600,8 @@ void cLuxJournal::SetupNavigationWidgets(eLuxJournalState aState, int alListInde
 	//Return
 	if(aState == eLuxJournalState_Diaries || aState == eLuxJournalState_Notes || aState == eLuxJournalState_QuestLog)
 	{
-		cWidgetLabel* pLabel = mpGuiSet->CreateWidgetLabel(cVector3f(350,mfBackTextY,3) , cVector2f(100, 24),kTranslate("Journal","MainBack"), apRoot);
-		SetupLabel(pLabel,mvBackTextFontSize, aState, aState, mpFontMenu);
+		cWidgetLabel* pLabel = mpGuiSet->CreateWidgetLabel(cVector3f((mvGuiSetCenterSize.x / 2) - (mvMainGuiLabelSize.x / 2),mfBackTextY,3) , mvMainGuiLabelSize,kTranslate("Journal","MainBack"), apRoot);
+		SetupLabel(pLabel,mfMainGuiLabelFontHeight, aState, aState, true, mpFontMenu);
 		pLabel->AddCallback(eGuiMessage_MouseDown,this, kGuiCallback(NoteBackClick));
 		pLabel->AddCallback(eGuiMessage_OnDraw,this, kGuiCallback(ListTextOnDraw));
 		pLabel->AddCallback(eGuiMessage_UIButtonPress, this, kGuiCallback(UIListenerJournalPress));
@@ -1032,11 +1610,12 @@ void cLuxJournal::SetupNavigationWidgets(eLuxJournalState aState, int alListInde
 	}
 	else
 	{
-		cWidgetImage* pImage = mpGuiSet->CreateWidgetImage("journal/note_return.tga",0,-1,eGuiMaterial_Alpha,false,apRoot);
+		cWidgetImage* pImage = mpGuiSet->CreateWidgetImage("journal"+gpBase->GetHudFolder()+"note_return.tga",0, vSize,eGuiMaterial_Alpha,false,apRoot);
 
 		if(aState != eLuxJournalState_OpenNarratedDiary)
 		{
-			pImage->SetPosition(cVector3f(400 - pImage->GetSize().x/2.0f, mfBackTextY, 3));
+			float fPosX = (mvGuiSetCenterSize.x / 2) - (pImage->GetSize().x / 2);
+			pImage->SetPosition(cVector3f(fPosX, mfBackTextY, 3));
 			pImage->AddCallback(eGuiMessage_OnDraw,this, kGuiCallback(ImageButtonOnDraw));
 			pImage->AddCallback(eGuiMessage_MouseDown,this, kGuiCallback(NoteBackClick));
 			pImage->AddCallback(eGuiMessage_UIButtonPress, this, kGuiCallback(UIListenerJournalPress));
@@ -1054,10 +1633,9 @@ void cLuxJournal::SetupNavigationWidgets(eLuxJournalState aState, int alListInde
 	pRet->SetGlobalUIInputListener(true);
 	mpWidgetReturn[aState] = pRet;
 
-
 	//Backward
-	vPos.x = 400 - mfNoteTextWidth/2 + 80;
-	mpImageBackward[aState] = mpGuiSet->CreateWidgetImage("journal/note_backward.tga",vPos,vSize,eGuiMaterial_Alpha,false,apRoot);
+	vPos.x = (mvGuiSetCenterSize.x / 2) - (mfNoteTextWidth / 2) + mfNavigationIconsOffsetX;
+	mpImageBackward[aState] = mpGuiSet->CreateWidgetImage("journal"+gpBase->GetHudFolder()+"note_backward.tga",vPos,vSize,eGuiMaterial_Alpha,false,apRoot);
 	mpImageBackward[aState]->AddCallback(eGuiMessage_OnDraw,this, kGuiCallback(ImageButtonOnDraw));
 	mpImageBackward[aState]->AddCallback(eGuiMessage_MouseDown,this, kGuiCallback(NoteArrowClick));
 	SetupImage(mpImageBackward[aState], alBackwardIndex, aState);
@@ -1069,30 +1647,6 @@ void cLuxJournal::SetupNavigationWidgets(eLuxJournalState aState, int alListInde
 	pUIListener->SetUserValue(aState);
 	pUIListener->SetGlobalUIInputListener(true);
 	pUIListener->AddCallback(eGuiMessage_UIArrowPress, this, kGuiCallback(UIListenerArrowPress));
-
-	////////////////////////////////////////////////////
-	// Set up focus navigation
-	{
-		/*
-		pBck->SetFocusNavigation(eUIArrow_Right, pRet);
-		pRet->SetFocusNavigation(eUIArrow_Left, pBck);
-		pRet->SetFocusNavigation(eUIArrow_Right, pFwd);
-		pFwd->SetFocusNavigation(eUIArrow_Left, pRet);
-
-		if(alListIndex!=-1)
-		{
-			for(size_t i=0; i<mvNoteListPages[alListIndex].size(); ++i)
-			{
-				cLuxJournal_ListPage *pListPage = &mvNoteListPages[alListIndex][i];
-				cLuxJournal_ListEntry* pLastEntry = &pListPage->mvEntries.back();
-				
-				iWidget* pLabel = pLastEntry->mlstWidgets.front();
-		
-				pLabel->SetFocusNavigation(eUIArrow_Down, pRet);
-			}
-		}
-		*/
-	}
 }
 
 //-----------------------------------------------------------------------
@@ -1121,36 +1675,38 @@ void cLuxJournal::ResetSessionVars()
 
 void cLuxJournal::SetStateBackgroundGfx(const tString& asFile)
 {
-	if(mpStateBackgroundGfx)
+	if (mpStateBackgroundGfx)
 	{
 		mpGui->DestroyGfx(mpStateBackgroundGfx);
 		mpStateBackgroundGfx = NULL;
 	}
-	
-	if(asFile != "")
-		mpStateBackgroundGfx = mpGui->CreateGfxTexture(asFile,eGuiMaterial_Alpha, eTextureType_Rect);
+
+	if (asFile != "")
+	{
+		mpStateBackgroundGfx = mpGui->CreateGfxTexture(asFile, eGuiMaterial_Alpha, eTextureType_Rect);
+	}
 }
 
 //-----------------------------------------------------------------------
 
-void cLuxJournal::LoadText(const tWString &asName, const tWString &asText)
+void cLuxJournal::LoadText(const tWString& asName, const tWString& asText)
 {
 	msHeader = asName;
 
 	mvPages.clear();
-	
-	tWStringVec sTempRows;
-	mpFontDefault->GetWordWrapRows(mfNoteTextWidth, 20, 20,asText, &sTempRows);
 
-	int lRowCount =0;
+	tWStringVec sTempRows;
+	mpFontDefault->GetWordWrapRows(mfNoteTextWidth, mvNoteFontSize.y, mvNoteFontSize, asText, &sTempRows);
+
+	int lRowCount = 0;
 	///////////////////////////////
 	// Iterate rows
-	for(size_t i=0; i<sTempRows.size(); ++i)
+	for (size_t i = 0; i < sTempRows.size(); ++i)
 	{
 		//Insert empty row for voice tags
-		if(cString::SubW(sTempRows[i],0,6)  == _W("[voice"))
+		if (cString::SubW(sTempRows[i], 0, 6) == _W("[voice"))
 		{
-			if(mvPages.empty()==false)
+			if (mvPages.empty() == false)
 			{
 				mvPages.back().mvRows.push_back(_W(""));
 				lRowCount++;
@@ -1159,15 +1715,15 @@ void cLuxJournal::LoadText(const tWString &asName, const tWString &asText)
 		}
 		///////////////////////////////
 		// If first row, max row num is reach or a new page tag found, then make new page and push all coming rows there.
-		if(mvPages.empty() || lRowCount >= mlNoteMaxPageRows || sTempRows[i] == _W("[new_page]") )
+		if (mvPages.empty() || lRowCount >= mlNoteMaxPageRows || sTempRows[i] == _W("[new_page]"))
 		{
 			mvPages.push_back(cLuxNotePage());
-			lRowCount =0;
-			if(sTempRows[i] == _W("[new_page]")) continue;
+			lRowCount = 0;
+			if (sTempRows[i] == _W("[new_page]")) continue;
 		}
-		
+
 		mvPages.back().mvRows.push_back(sTempRows[i]);
-        lRowCount++;
+		lRowCount++;
 	}
 
 	SetNotePage(0);
@@ -1182,7 +1738,7 @@ void cLuxJournal::LoadNarrationText(const tWString &asName ,const tWString &asTe
 	mvPages.clear();
 
 	tWStringVec sDraftRows;
-	mpFontDefault->GetWordWrapRows(mfNoteTextWidth, 20, 20,asText, &sDraftRows);
+	mpFontDefault->GetWordWrapRows(mfNoteTextWidth, mvNoteFontSize.y, mvNoteFontSize,asText, &sDraftRows);
 
     tWStringVec sTempRows;
 	/////////////////////////////////
@@ -1222,10 +1778,13 @@ void cLuxJournal::LoadNarrationText(const tWString &asName ,const tWString &asTe
 		
 		////////////////////////////////////////
 		// If first page or a voice row, add all coming lines to new page.
-		if(	mvPages.empty() || bIsVoiceRow)
+		if (mvPages.empty() || bIsVoiceRow)
 		{
-			mvPages.push_back(cLuxNotePage());
-			lRowCount =0;
+			if (mvPages.empty() || (bIsVoiceRow && !mvPages.back().msVoice.empty()))
+			{
+				mvPages.push_back(cLuxNotePage());
+				lRowCount = 0;
+			}
 			
 			////////////////////////////////////////
 			// Get the filename and add to page.
@@ -1273,21 +1832,33 @@ void cLuxJournal::SetNotePage(int alPageNum)
 	///////////////////////////////
 	//No arrows for narrated diary.
 	//Play voice instead!
-	if(mCurrentState == eLuxJournalState_OpenNarratedDiary)
+	if (mCurrentState == eLuxJournalState_OpenNarratedDiary)
 	{
-		if(alPageNum >=0)
+		mfNarrationTime = 0.0f;
+
+		if (alPageNum >= 0 && alPageNum < static_cast<int>(mvPages.size()))
 		{
-			cSoundHandler *pSoundHandler = gpBase->mpEngine->GetSound()->GetSoundHandler();
-			if(mpVoiceEntry && pSoundHandler->IsValid(mpVoiceEntry, mlVoiceEntryID))
+			cSoundHandler* pSoundHandler = gpBase->mpEngine->GetSound()->GetSoundHandler();
+
+			if (mpVoiceEntry && pSoundHandler->IsValid(mpVoiceEntry, mlVoiceEntryID))
 			{
 				mpVoiceEntry->FadeOut(3.0f);
 			}
 
-			mpVoiceEntry = pSoundHandler->PlayGuiStream(mvPages[alPageNum].msVoice,false, 1.0f);
-			if(mpVoiceEntry)
-				mlVoiceEntryID = mpVoiceEntry->GetId();
-		}
+			mpVoiceEntry = NULL;
+			mlVoiceEntryID = -1;
 
+			if (!mvPages[alPageNum].msVoice.empty())
+			{
+				mpVoiceEntry = pSoundHandler->PlayGuiStream(mvPages[alPageNum].msVoice, false, false, 1.0f);
+
+				if (mpVoiceEntry)
+				{
+					mpVoiceEntry->SetVoice(true);
+					mlVoiceEntryID = mpVoiceEntry->GetId();
+				}
+			}
+		}
 		return;
 	}
 
@@ -1311,6 +1882,19 @@ void cLuxJournal::SetNotePage(int alPageNum)
 		mpImageForward[lX]->SetEnabled(true);
 		mpImageForward[lX]->SetVisible(true);
 	}
+}
+
+//-----------------------------------------------------------------------
+
+int cLuxJournal::GetDiaryEntrySuffix(const tString& asEntry, const tString& asPrefix)
+{
+	if (cString::Sub(asEntry, 0, (int)asPrefix.length()) != asPrefix)
+		return -1;
+
+	tString sNum = cString::Sub(asEntry, (int)asPrefix.length());
+	if (sNum.empty()) return -1;
+
+	return cString::ToInt(sNum.c_str(), -1);
 }
 
 //-----------------------------------------------------------------------
@@ -1429,38 +2013,49 @@ void cLuxJournal::CreateMainGui()
 	
 	/////////////////////////
 	// State select
-	cVector3f vStartPos = cVector3f(400, 240, 1);
+	cVector3f vStartPos = cVector3f(
+		(mvGuiSetCenterSize.x / 2) - (mvMainGuiLabelSize.x / 2),
+		mfMainGuiStartPosY, 
+		3);
+
 	cWidgetLabel *pLabel = NULL;
-	float fSize = 30;
+	float fSize = mfMainGuiLabelFontHeight;
 
 	std::vector<iWidget*> vLabels;
 
 	//Notes
-	pLabel = mpGuiSet->CreateWidgetLabel(cVector3f(300, 200, 3),cVector2f(200, 25),kTranslate("Journal","Notes"), pState);
-	SetupLabel(pLabel,fSize,0, eLuxJournalState_Main);
+	pLabel = mpGuiSet->CreateWidgetLabel(vStartPos, mvMainGuiLabelSize, kTranslate("Journal","Notes"), pState);
+	SetupLabel(pLabel,fSize,0, eLuxJournalState_Main, true);
 	pLabel->AddCallback(eGuiMessage_MouseDown,this, kGuiCallback(MainMenuTextClick));
 	pLabel->AddCallback(eGuiMessage_OnDraw,this, kGuiCallback(MainMenuTextOnDraw));
 	vLabels.push_back(pLabel);
+
+	vStartPos.y += mfMainGuiStartLabelSpacing;
 
 	mpWidgetDefaultNav[eLuxJournalState_Main] = pLabel;
 	
 	//Diaries
-	pLabel = mpGuiSet->CreateWidgetLabel(cVector3f(300, 250, 3),cVector2f(200, 25),kTranslate("Journal","Diaries"), pState);
-	SetupLabel(pLabel,fSize,1, eLuxJournalState_Main);
+	pLabel = mpGuiSet->CreateWidgetLabel(vStartPos, mvMainGuiLabelSize,kTranslate("Journal","Diaries"), pState);
+	SetupLabel(pLabel,fSize,1, eLuxJournalState_Main, true);
 	pLabel->AddCallback(eGuiMessage_MouseDown,this, kGuiCallback(MainMenuTextClick));
 	pLabel->AddCallback(eGuiMessage_OnDraw,this, kGuiCallback(MainMenuTextOnDraw));
 	vLabels.push_back(pLabel);
 	
-	//Quest Log
-	pLabel = mpGuiSet->CreateWidgetLabel(cVector3f(300, 300, 3),cVector2f(200, 25),kTranslate("Journal","Quest Log"), pState);
-	SetupLabel(pLabel,fSize,2, eLuxJournalState_Main);
-	pLabel->AddCallback(eGuiMessage_MouseDown,this, kGuiCallback(MainMenuTextClick));
-	pLabel->AddCallback(eGuiMessage_OnDraw,this, kGuiCallback(MainMenuTextOnDraw));
-	vLabels.push_back(pLabel);
+	vStartPos.y += mfMainGuiStartLabelSpacing;
+
+	if(CanShowQuestLog())
+	{
+		//Quest Log
+		pLabel = mpGuiSet->CreateWidgetLabel(vStartPos, mvMainGuiLabelSize,kTranslate("Journal","Quest Log"), pState);
+		SetupLabel(pLabel,fSize,2, eLuxJournalState_Main,  true);
+		pLabel->AddCallback(eGuiMessage_MouseDown,this, kGuiCallback(MainMenuTextClick));
+		pLabel->AddCallback(eGuiMessage_OnDraw,this, kGuiCallback(MainMenuTextOnDraw));
+		vLabels.push_back(pLabel);
+	}
 
 	//Back
-	pLabel = mpGuiSet->CreateWidgetLabel(cVector3f(300, mfBackTextY, 3),cVector2f(200, 25),kTranslate("Journal","MainBack"), pState);
-	SetupLabel(pLabel,mvBackTextFontSize, 3, eLuxJournalState_Main);
+	pLabel = mpGuiSet->CreateWidgetLabel(cVector3f(vStartPos.x, mfBackTextY, vStartPos.z), mvMainGuiLabelSize,kTranslate("Journal","MainBack"), pState);
+	SetupLabel(pLabel,fSize, 3, eLuxJournalState_Main, true);
 	pLabel->AddCallback(eGuiMessage_MouseDown,this, kGuiCallback(MainMenuTextClick));
 	pLabel->AddCallback(eGuiMessage_OnDraw,this, kGuiCallback(MainMenuTextOnDraw));
 	vLabels.push_back(pLabel);
@@ -1501,28 +2096,31 @@ void cLuxJournal::CreateNotesGui()
 
 	/////////////////////////
 	// vars setup
-	cVector3f vStartPos = cVector3f(250, 100, 3);
+	cVector3f vStartPos = cVector3f(
+		(mvGuiSetCenterSize.x / 2) - (mvGuiHeaderSize.x / 2), 
+		mfGuiListHeaderY,
+		3);
 	cWidgetLabel *pLabel = NULL;
 	cWidgetImage *pImage = NULL;
 	eLuxJournalState state = eLuxJournalState_Notes;
 	int lListIdx = 0;
 
-
 	mvNoteListPages[lListIdx].clear();
 
 	/////////////////////////////
 	// Header
-	pLabel = mpGuiSet->CreateWidgetLabel(cVector3f(250, mfNoteListHeaderY, 3),cVector2f(300, 32),kTranslate("Journal","Notes"), pRoot);
-	SetupLabel(pLabel,28, 0, eLuxJournalState_Notes);
+	pLabel = mpGuiSet->CreateWidgetLabel(vStartPos, mvGuiHeaderSize,kTranslate("Journal","Notes"), pRoot);
+	SetupLabel(pLabel, mvNoteHeaderFontSize, 0, eLuxJournalState_Notes, false);
 
+	vStartPos.y = mfGuiListStart;
 
 	/////////////////////////////
 	// No Notes
 	if(mvNotes.empty())
 	{
-		vStartPos.y = 270;
-		pLabel = mpGuiSet->CreateWidgetLabel(vStartPos,cVector2f(300, 24),kTranslate("Journal","NotesEmpty"), pRoot);
-		SetupLabel(pLabel,24, 0, eLuxJournalState_Notes,mpFontDefault);
+		vStartPos.y = mvGuiSetCenterSize.y /2 - mfGuiLabelFontHeight;
+		pLabel = mpGuiSet->CreateWidgetLabel(vStartPos,cVector2f(mvGuiHeaderSize.x, mfGuiLabelFontHeight) ,kTranslate("Journal","NotesEmpty"), pRoot);
+		SetupLabel(pLabel, mfGuiLabelFontHeight, 0, eLuxJournalState_Notes, false, mpFontDefault);
 	}
 	/////////////////////////////
 	// Has notes
@@ -1536,23 +2134,23 @@ void cLuxJournal::CreateNotesGui()
 			cLuxNote *pNote = mvNotes[i];
 
 			//Check if new page is needed!
-			if(vStartPos.y > mfMaxNoteListY)
+			if(vStartPos.y > mfGuiMaxListY)
 			{
-				vStartPos.y = 100;
+				vStartPos.y = mfGuiListStart;
 				mvNoteListPages[lListIdx].push_back(cLuxJournal_ListPage());
 				pListPage = &mvNoteListPages[lListIdx].back();
 			}
 			
 			//Add label
-			pLabel = mpGuiSet->CreateWidgetLabel(vStartPos,cVector2f(300, 24),kTranslate("Journal",pNote->msNameEntry), pRoot);
-			SetupLabel(pLabel,24, (int)i, eLuxJournalState_Notes, mpFontDefault, eFontAlign_Left);
+			pLabel = mpGuiSet->CreateWidgetLabel(vStartPos,cVector2f(mvGuiHeaderSize.x, mfGuiLabelFontHeight),kTranslate("Journal",pNote->msNameEntry), pRoot);
+			SetupLabel(pLabel, mfGuiLabelFontHeight, (int)i, eLuxJournalState_Notes, true, mpFontDefault, eFontAlign_Left);
 			pLabel->AddCallback(eGuiMessage_MouseDown,this, kGuiCallback(NoteTextClick));
 			pLabel->AddCallback(eGuiMessage_OnDraw,this, kGuiCallback(ListTextOnDraw));
 
 			pLabel->AddCallback(eGuiMessage_UIButtonPress,this, kGuiCallback(JournalItemUIButtonPress));
 
 			//Add icon
-			pImage = mpGuiSet->CreateWidgetImage(pNote->msIconFile, vStartPos + cVector3f(-25,2,-0.05f), cVector2f(20, 20),eGuiMaterial_Alpha, false, pRoot);
+			pImage = mpGuiSet->CreateWidgetImage(pNote->msIconFile, vStartPos + cVector3f(mvGuiListIconPad.x, 0, 1), mvGuiListIconSize, eGuiMaterial_Alpha, false, pRoot);
 			SetupImage(pImage,(int)i,eLuxJournalState_Notes);
 
 			//Add list entry
@@ -1560,7 +2158,7 @@ void cLuxJournal::CreateNotesGui()
 			pListPage->mvEntries.back().AddWidget(pLabel);
 			pListPage->mvEntries.back().AddWidget(pImage);
 			
-			vStartPos.y += 30;
+			vStartPos.y += mfGuiListEntrySpacing;
 		}
 	}
 
@@ -1600,7 +2198,10 @@ void cLuxJournal::CreateDiariesGui()
 	
 	/////////////////////////
 	// vars setup
-	cVector3f vStartPos = cVector3f(250, 100, 3);
+	cVector3f vStartPos = cVector3f(
+		(mvGuiSetCenterSize.x / 2) - (mvGuiHeaderSize.x / 2),
+		mfGuiListHeaderY,
+		3);
 	cWidgetLabel *pLabel = NULL;
 	cWidgetImage *pImage = NULL;
 	eLuxJournalState state = eLuxJournalState_Diaries;
@@ -1610,17 +2211,28 @@ void cLuxJournal::CreateDiariesGui()
 
 	/////////////////////////////
 	// Header
-	pLabel = mpGuiSet->CreateWidgetLabel(cVector3f(250, mfNoteListHeaderY, 3),cVector2f(300, 32),kTranslate("Journal","Diaries"), pRoot);
-	SetupLabel(pLabel,28, 0, eLuxJournalState_Diaries);
+	pLabel = mpGuiSet->CreateWidgetLabel(cVector3f(vStartPos), mvGuiHeaderSize,kTranslate("Journal","Diaries"), pRoot);
+	SetupLabel(pLabel, mvNoteHeaderFontSize, 0, eLuxJournalState_Diaries, false);
 
+	vStartPos.y = mfGuiListStart;
 
 	/////////////////////////////
 	// No Diaries
-	if(mvDiaryContainers.empty())
+	bool bHasDiaries = false;
+	for (size_t cont = 0; cont < mvDiaryContainers.size(); ++cont)
 	{
-		vStartPos.y = 270;
-		pLabel = mpGuiSet->CreateWidgetLabel(vStartPos,cVector2f(300, 24),kTranslate("Journal","DiariesEmpty"), pRoot);
-		SetupLabel(pLabel,24, 0, eLuxJournalState_Diaries,mpFontDefault);
+		if (mvDiaryContainers[cont] && mvDiaryContainers[cont]->mvDiaries.empty() == false)
+		{
+			bHasDiaries = true;
+			break;
+		}
+	}
+
+	if (bHasDiaries == false)
+	{
+		vStartPos.y = mvGuiSetCenterSize.y /2 - mfGuiLabelFontHeight;
+		pLabel = mpGuiSet->CreateWidgetLabel(vStartPos,cVector2f(mvGuiHeaderSize.x, mfGuiLabelFontHeight),kTranslate("Journal","DiariesEmpty"), pRoot);
+		SetupLabel(pLabel, mfGuiLabelFontHeight, 0, eLuxJournalState_Diaries, false, mpFontDefault);
 	}
 	/////////////////////////////
 	// Has Diaries
@@ -1635,36 +2247,36 @@ void cLuxJournal::CreateDiariesGui()
 
 			for(size_t i=0; i<pCont->mvDiaries.size(); ++i)
 			{
-				cLuxDiary *pDiary = pCont->mvDiaries[i];
+				cLuxDiary* pDiary = pCont->mvDiaries[i];
 
 				//Check if new page is needed!
-				if(vStartPos.y > mfMaxNoteListY)
+				if (vStartPos.y > mfGuiMaxListY)
 				{
-					vStartPos.y = 100;
+					vStartPos.y = mfGuiListStart;
 					mvNoteListPages[lListIdx].push_back(cLuxJournal_ListPage());
 					pListPage = &mvNoteListPages[lListIdx].back();
 				}
 
-				pLabel = mpGuiSet->CreateWidgetLabel(vStartPos,cVector2f(300, 24),kTranslate("Journal",pDiary->msNameEntry), pRoot);
-				SetupLabel(pLabel,24, (int)i, eLuxJournalState_Diaries, mpFontDefault, eFontAlign_Left);
-				pLabel->AddCallback(eGuiMessage_MouseDown,this, kGuiCallback(DiaryTextClick));
+				pLabel = mpGuiSet->CreateWidgetLabel(vStartPos, cVector2f(mvGuiHeaderSize.x, mfGuiLabelFontHeight), kTranslate("Journal", pDiary->msNameEntry), pRoot);
+				SetupLabel(pLabel, mfGuiLabelFontHeight, (int)i, eLuxJournalState_Diaries, true, mpFontDefault, eFontAlign_Left);
+				pLabel->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(DiaryTextClick));
 
-				pLabel->AddCallback(eGuiMessage_UIButtonPress,this, kGuiCallback(JournalItemUIButtonPress));
+				pLabel->AddCallback(eGuiMessage_UIButtonPress, this, kGuiCallback(JournalItemUIButtonPress));
 
-				pLabel->AddCallback(eGuiMessage_OnDraw,this, kGuiCallback(ListTextOnDraw));
+				pLabel->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(ListTextOnDraw));
 
-				cLuxJournalTextData* pData =  (cLuxJournalTextData*)pLabel->GetUserData();
+				cLuxJournalTextData* pData = (cLuxJournalTextData*)pLabel->GetUserData();
 				pData->mpExtraData = pDiary;
 
-				pImage = mpGuiSet->CreateWidgetImage(pDiary->msIconFile, vStartPos - cVector3f(23,0,1), cVector2f(20, 20),eGuiMaterial_Alpha, false, pRoot);
-				SetupImage(pImage,(int)i,eLuxJournalState_Diaries);
+				pImage = mpGuiSet->CreateWidgetImage(pDiary->msIconFile, vStartPos + cVector3f(mvGuiListIconPad.x, 0, 1), mvGuiListIconSize, eGuiMaterial_Alpha, false, pRoot);
+				SetupImage(pImage, (int)i, eLuxJournalState_Diaries);
 
 				//Add list entry
 				pListPage->mvEntries.push_back(cLuxJournal_ListEntry());
 				pListPage->mvEntries.back().AddWidget(pLabel);
 				pListPage->mvEntries.back().AddWidget(pImage);
 
-				vStartPos.y += 30;
+				vStartPos.y += mfGuiListEntrySpacing;
 			}
 		}
 	}
@@ -1705,7 +2317,7 @@ void cLuxJournal::CreateQuestNotesGui()
 
 	/////////////////////////
 	// vars setup
-	cVector3f vStartPos = cVector3f(150, 100, 3);
+	cVector3f vStartPos = cVector3f((mvGuiSetCenterSize.x / 2) - (mvGuiHeaderSize.x / 2), mfGuiListHeaderY, 3);
 	cWidgetLabel *pLabel = NULL;
 	eLuxJournalState state = eLuxJournalState_QuestLog;
 	int lListIdx = 2;
@@ -1714,9 +2326,10 @@ void cLuxJournal::CreateQuestNotesGui()
 
 	/////////////////////////////
 	// Header
-	pLabel = mpGuiSet->CreateWidgetLabel(cVector3f(250, mfNoteListHeaderY, 3),cVector2f(300, 32),kTranslate("Journal","Quest Log"), pRoot);
-	SetupLabel(pLabel,28, 0, eLuxJournalState_QuestLog);
+	pLabel = mpGuiSet->CreateWidgetLabel(cVector3f(vStartPos), mvGuiHeaderSize, kTranslate("Journal","Quest Log"), pRoot);
+	SetupLabel(pLabel, mvNoteHeaderFontSize, 0, eLuxJournalState_QuestLog, false);
 
+	vStartPos.y = mfGuiListStart;
 
 	/////////////////////////////
 	// Check if there are any active quests
@@ -1735,14 +2348,17 @@ void cLuxJournal::CreateQuestNotesGui()
 	// No Quests
 	if(bHasActiveQuests==false)
 	{
-		vStartPos.y = 270;
-		pLabel = mpGuiSet->CreateWidgetLabel(vStartPos,cVector2f(300, 24),kTranslate("Journal","QuestsEmpty"), pRoot);
-		SetupLabel(pLabel,24, 0, eLuxJournalState_QuestLog,mpFontDefault);
+		//vStartPos.x = 250;
+		vStartPos.y = mvGuiSetCenterSize.y / 2 - mfGuiLabelFontHeight;
+		pLabel = mpGuiSet->CreateWidgetLabel(vStartPos, cVector2f(mvGuiHeaderSize.x, mfGuiLabelFontHeight), kTranslate("Journal","QuestsEmpty"), pRoot);
+		SetupLabel(pLabel, mfGuiLabelFontHeight, 0, eLuxJournalState_QuestLog, false, mpFontDefault);
 	}
 	/////////////////////////////
 	// Has Quests
 	else
 	{
+		vStartPos.x = (mvGuiSetCenterSize.x / 2) - (mfQuestTextMaxWidth / 2);
+
 		mvNoteListPages[lListIdx].push_back(cLuxJournal_ListPage());
 		cLuxJournal_ListPage *pListPage = &mvNoteListPages[lListIdx].back();
 
@@ -1752,12 +2368,12 @@ void cLuxJournal::CreateQuestNotesGui()
 			if(pQuest->mbActive==false) continue;
 
 			tWStringVec vRows;
-			mpFontDefault->GetWordWrapRows(500, 21, 19, kTranslate("Journal",pQuest->msTextEntry),&vRows);
+			mpFontDefault->GetWordWrapRows(mfQuestTextMaxWidth, mfGuiLabelFontHeight, mfQuestFontHeight, kTranslate("Journal", pQuest->msTextEntry), &vRows);
 
 			//Check if new page is needed! make sure to check so all rows fit
-			if(vStartPos.y > 200 && (vStartPos.y + (vRows.size()-1)*21 ) > mfMaxNoteListY)
+			if(vStartPos.y > (mfGuiListStart*2) && (vStartPos.y + (vRows.size()-1)* mfGuiLabelFontHeight) > mfGuiMaxListY)
 			{
-				vStartPos.y = 100;
+				vStartPos.y = mfGuiListStart;
 				mvNoteListPages[lListIdx].push_back(cLuxJournal_ListPage());
 				pListPage = &mvNoteListPages[lListIdx].back();
 			}
@@ -1766,21 +2382,21 @@ void cLuxJournal::CreateQuestNotesGui()
 			pListPage->mvEntries.push_back(cLuxJournal_ListEntry());
 			
 			//Start sign ("-")
-			pLabel = mpGuiSet->CreateWidgetLabel(vStartPos - cVector3f(15,0,1),cVector2f(12, 24),_W("-"), pRoot);
-			SetupLabel(pLabel,19, (int)i, eLuxJournalState_QuestLog, mpFontDefault, eFontAlign_Left);
+			pLabel = mpGuiSet->CreateWidgetLabel(vStartPos - (cVector3f(mfQuestDashPadX,0,1)),cVector2f(mfGuiLabelFontHeight*0.5f, mfGuiLabelFontHeight),_W("-"), pRoot);
+			SetupLabel(pLabel, mfQuestFontHeight, (int)i, eLuxJournalState_QuestLog, false, mpFontDefault, eFontAlign_Left);
 			pListPage->mvEntries.back().AddWidget(pLabel);
 
 			//Text
 			for(size_t j=0; j<vRows.size(); ++j)
 			{
-				pLabel = mpGuiSet->CreateWidgetLabel(vStartPos,cVector2f(500, 24),vRows[j], pRoot);
-				SetupLabel(pLabel,19, (int)i, eLuxJournalState_QuestLog, mpFontDefault, eFontAlign_Left);
+				pLabel = mpGuiSet->CreateWidgetLabel(vStartPos,cVector2f(mfQuestTextMaxWidth, mfGuiLabelFontHeight),vRows[j], pRoot);
+				SetupLabel(pLabel, mfQuestFontHeight, (int)i, eLuxJournalState_QuestLog, false, mpFontDefault, eFontAlign_Left);
 				pListPage->mvEntries.back().AddWidget(pLabel);
-				vStartPos.y += 21;
+				vStartPos.y += mfGuiLabelFontHeight;
 			}
 
 									
-			vStartPos.y += 30;
+			vStartPos.y += mfGuiListEntrySpacing;
 		}
 	}
 
@@ -1829,112 +2445,6 @@ void cLuxJournal::CreateOpenNoteGui()
 	mpImageBackward[eLuxJournalState_OpenNarratedDiary]->SetEnabled(false);
 	mpImageForward[eLuxJournalState_OpenNarratedDiary]->SetVisible(false);;
 	mpImageForward[eLuxJournalState_OpenNarratedDiary]->SetVisible(false);;
-}
-
-//-----------------------------------------------------------------------
-
-void cLuxJournal::CreateBackground()
-{
-	CreateScreenTextures();
-	RenderBackgroundImage();
-}
-
-//-----------------------------------------------------------------------
-
-void cLuxJournal::CreateScreenTextures()
-{
-	iLowLevelGraphics *pLowGfx = mpGraphics->GetLowLevel();
-	cVector3l vTexSize = pLowGfx->GetScreenSizeInt();
-	vTexSize.z = 0;
-
-	mpScreenTexture = mpGraphics->CreateTexture("Screen",eTextureType_Rect,eTextureUsage_RenderTarget);
-	mpScreenTexture->CreateFromRawData(vTexSize,ePixelFormat_RGBA,NULL);
-	mpScreenTexture->SetWrapSTR(eTextureWrap_ClampToEdge);
-
-	mpScreenBgTexture = mpGraphics->CreateTexture("ScreenBlur",eTextureType_Rect,eTextureUsage_RenderTarget);
-	mpScreenBgTexture->CreateFromRawData(vTexSize,ePixelFormat_RGBA,NULL);
-
-	mpScreenGfx = mpGui->CreateGfxTexture(mpScreenTexture,false,eGuiMaterial_Diffuse);
-	mpScreenBgGfx = mpGui->CreateGfxTexture(mpScreenBgTexture,false,eGuiMaterial_Alpha);
-}
-
-//-----------------------------------------------------------------------
-
-void cLuxJournal::RenderBackgroundImage()
-{
-	iLowLevelGraphics *pLowGfx = mpGraphics->GetLowLevel();
-
-	//////////////////////////////
-	// Create frame buffers
-	iFrameBuffer *pEffectBuffer  = mpGraphics->CreateFrameBuffer("InventoryEffectbuffer");
-	pEffectBuffer->SetTexture2D(0,mpScreenBgTexture);
-	pEffectBuffer->CompileAndValidate();
-
-	//////////////////////////////
-	// Render
-
-	//Render scene again without gui.
-	gpBase->mpHelpFuncs->RenderBackgroundScreen(false);
-
-
-	//Set up main states
-	pLowGfx->SetBlendActive(false);
-	pLowGfx->SetDepthTestActive(false);
-	pLowGfx->SetDepthWriteActive(false);
-
-	pLowGfx->SetOrthoProjection(mvScreenSize,-1000,1000);
-	pLowGfx->SetIdentityMatrix(eMatrix_ModelView);
-
-	//Copy screen to screen texture
-	pLowGfx->CopyFrameBufferToTexure(mpScreenTexture,0,pLowGfx->GetScreenSizeInt(),0);
-
-	//Bind shader and draw
-	mpEffectProgram->Bind();
-	pLowGfx->SetCurrentFrameBuffer(pEffectBuffer);
-
-	pLowGfx->SetTexture(0,mpScreenTexture);
-
-	pLowGfx->DrawQuad(0,mvScreenSize,cVector2f(0, mvScreenSize.y),cVector2f(mvScreenSize.x,0),cColor(1,1));
-	mpEffectProgram->UnBind();
-
-	//Copy a copy of the full gui with all HUD!
-	pLowGfx->SetCurrentFrameBuffer(NULL);
-	pLowGfx->SetTexture(0,NULL);
-
-	gpBase->mpHelpFuncs->RenderBackgroundScreen(true);
-	pLowGfx->CopyFrameBufferToTexure(mpScreenTexture,0,pLowGfx->GetScreenSizeInt(),0);
-
-
-
-	///////////////////////
-	// Exit
-
-	//Render states
-	pLowGfx->SetTexture(0,NULL);
-	pLowGfx->SetCurrentFrameBuffer(NULL);
-	pLowGfx->SetDepthTestActive(true);
-
-	//Flush the rendering
-	pLowGfx->FlushRendering();
-	pLowGfx->WaitAndFinishRendering();
-
-	//Destroy data
-	mpGraphics->DestroyFrameBuffer(pEffectBuffer);
-}	
-
-//-----------------------------------------------------------------------
-
-void cLuxJournal::DestroyBackground()
-{
-	if(mpScreenGfx) mpGui->DestroyGfx(mpScreenGfx);
-	if(mpScreenTexture) mpGraphics->DestroyTexture(mpScreenTexture);
-	if(mpScreenBgGfx) mpGui->DestroyGfx(mpScreenBgGfx);
-	if(mpScreenBgTexture) mpGraphics->DestroyTexture(mpScreenBgTexture);
-
-	mpScreenGfx = NULL;
-	mpScreenTexture = NULL;
-	mpScreenBgTexture = NULL;
-	mpScreenBgGfx = NULL;
 }
 
 //-----------------------------------------------------------------------
@@ -2002,16 +2512,30 @@ bool cLuxJournal::MainMenuTextOnDraw(iWidget* apWidget, const cGuiMessageData& a
 
 	if(pData->mfEffectfAlpha >0)
 	{
-		float fT = 0.3f + (sin(mfMouseOverPulse*2.5f)+1)*0.7f*0.5f;
-		float fXAdd = 1 + (1-fT)*5.0f;
+		float fScale = cMath::Min(mvScreenSize.x / 1920.0f, mvScreenSize.y / 1080.0f);
 
-		cVector3f vPos = apWidget->GetGlobalPosition() - cVector3f(fXAdd/2,2,1);
+		float fT;
+		float fXAdd;
+
+		if (mbMainGuiAnimateSelectedLabel)
+		{
+			fT = 0.3f + (sin(mfMouseOverPulse * 2.5f) + 1.0f) * 0.7f * 0.5f;
+			fXAdd = (1.0f + (1.0f - fT) * 5.0f) * fScale;
+		}
+		else
+		{
+			fT = 0.7f;
+			fXAdd = 3.0f * fScale;
+		}
+
+		cVector3f vPos = apWidget->GetGlobalPosition() - cVector3f(fXAdd/2,2*fScale,1);
 		vPos.x += apWidget->GetSize().x/2;
 
-		cVector2f vSize = apWidget->GetDefaultFontSize() + cVector2f(fXAdd,4);
+		cVector2f vSize = apWidget->GetDefaultFontSize() + cVector2f(fXAdd,4*fScale);
 
 		float fAlpha = apWidget->GetColorMul().a*fT *pData->mfEffectfAlpha;
-		mpGuiSet->DrawFont(	apWidget->GetText(), mpFontMenu, vPos, vSize, cColor(1,0,0, fAlpha),
+		mpGuiSet->DrawFont(	apWidget->GetText(), mpFontMenu, vPos, vSize, 
+			cColor(mvMainGuiSelectedLabelEffectColor.x, mvMainGuiSelectedLabelEffectColor.y, mvMainGuiSelectedLabelEffectColor.z, fAlpha),
 							eFontAlign_Center);
 	}
 	
@@ -2028,20 +2552,34 @@ bool cLuxJournal::ListTextOnDraw(iWidget* apWidget, const cGuiMessageData& aData
 
 	if(pData->mfEffectfAlpha >0)
 	{
-		float fT = 0.3f + (sin(mfMouseOverPulse*2.5f)+1)*0.7f*0.5f;
-		float fXAdd = 1 + (1-fT)*5.0f;
+		float fScale = cMath::Min(mvScreenSize.x / 1920.0f, mvScreenSize.y / 1080.0f);
 
-		cVector2f vSize = apWidget->GetDefaultFontSize() + cVector2f(fXAdd,4);
+		float fT;
+		float fXAdd;
+
+		if (mbMainGuiAnimateSelectedLabel)
+		{
+			fT = 0.3f + (sin(mfMouseOverPulse * 2.5f) + 1.0f) * 0.7f * 0.5f;
+			fXAdd = (1.0f + (1.0f - fT) * 5.0f) * fScale;
+		}
+		else
+		{
+			fT = 0.7f;
+			fXAdd = 3.0f * fScale;
+		}
+
+		cVector2f vSize = apWidget->GetDefaultFontSize() + cVector2f(fXAdd,4*fScale);
 		float fAlpha = apWidget->GetColorMul().a*fT *pData->mfEffectfAlpha;
 		
 		//////////////////////
 		//Centered text
 		if(pLabel->GetTextAlign() == eFontAlign_Center)
 		{
-			cVector3f vPos = apWidget->GetGlobalPosition() - cVector3f(fXAdd/2,2,1);
+			cVector3f vPos = apWidget->GetGlobalPosition() - cVector3f(fXAdd/2,2*fScale,1);
 			vPos.x += apWidget->GetSize().x/2;
 			
-			mpGuiSet->DrawFont(	apWidget->GetText(), apWidget->GetDefaultFontType(), vPos, vSize, cColor(1,0,0, fAlpha), eFontAlign_Center);
+			mpGuiSet->DrawFont(	apWidget->GetText(), apWidget->GetDefaultFontType(), vPos, vSize, 
+				cColor(mvMainGuiSelectedLabelEffectColor.x, mvMainGuiSelectedLabelEffectColor.y, mvMainGuiSelectedLabelEffectColor.z, fAlpha), eFontAlign_Center);
 		}
 		//////////////////////
 		//Left Aligned
@@ -2050,12 +2588,11 @@ bool cLuxJournal::ListTextOnDraw(iWidget* apWidget, const cGuiMessageData& aData
 			float fSizeAdd =	apWidget->GetDefaultFontType()->GetLength(vSize, apWidget->GetText().c_str()) - 
 								apWidget->GetDefaultFontType()->GetLength(apWidget->GetDefaultFontSize(), apWidget->GetText().c_str());
 
-			cVector3f vPos = apWidget->GetGlobalPosition() - cVector3f(fSizeAdd/2,2,1);
+			cVector3f vPos = apWidget->GetGlobalPosition() - cVector3f(fSizeAdd/2,2*fScale,1);
 
-			mpGuiSet->DrawFont(	apWidget->GetText(), apWidget->GetDefaultFontType(), vPos, vSize, cColor(1,0,0, fAlpha), eFontAlign_Left);
+			mpGuiSet->DrawFont(	apWidget->GetText(), apWidget->GetDefaultFontType(), vPos, vSize, 
+				cColor(mvMainGuiSelectedLabelEffectColor.x, mvMainGuiSelectedLabelEffectColor.y, mvMainGuiSelectedLabelEffectColor.z, fAlpha), eFontAlign_Left);
 		}
-
-		
 	}
 
 	return true;
@@ -2066,7 +2603,7 @@ kGuiCallbackDeclaredFuncEnd(cLuxJournal, ListTextOnDraw);
 
 bool cLuxJournal::NoteTextClick(iWidget* apWidget, const cGuiMessageData& aData)
 {
-	OpenNote(mvNotes[apWidget->GetUserValue()], false);
+	OpenNote(mvNotes[apWidget->GetUserValue()], false, true);
 
 	return true;
 }
@@ -2110,7 +2647,7 @@ bool cLuxJournal::DiaryTextClick(iWidget* apWidget, const cGuiMessageData& aData
 {
 	cLuxJournalTextData* pData = (cLuxJournalTextData*)apWidget->GetUserData();
 
-	OpenDiary((cLuxDiary*)pData->mpExtraData, false);
+	OpenDiary((cLuxDiary*)pData->mpExtraData, false, true);
 
 	return true;
 }
@@ -2120,21 +2657,43 @@ kGuiCallbackDeclaredFuncEnd(cLuxJournal, DiaryTextClick);
 
 bool cLuxJournal::ImageButtonOnDraw(iWidget* apWidget, const cGuiMessageData& aData)
 {
-	cLuxJournalTextData *pData = (cLuxJournalTextData*)apWidget->GetUserData();
-	cWidgetImage *pImage = static_cast<cWidgetImage*>(apWidget);
-	
-	if(pData->mfEffectfAlpha >0)
-	{
-		/*float fT = 0.3f + (sin(mfMouseOverPulse*2.5f)+1)*0.7f*0.5f;
-		float fAdd = 1 + (1-fT)*16.0f;
+	cLuxJournalTextData* pData = (cLuxJournalTextData*)apWidget->GetUserData();
+	const eLuxJournalState journalState = pData->mType;
 
-		cVector3f vPos = pImage->GetGlobalPosition() - cVector3f(fAdd/2,fAdd/2,1);
-		
-		cVector2f vSize = pImage->GetImage()->GetActiveSize() + cVector2f(fAdd,fAdd);
+	cLuxInputHandler* pInp = gpBase->mpInputHandler;
 
-		float fAlpha = apWidget->GetColorMul().a*fT *pData->mfEffectfAlpha;
-		mpGuiSet->DrawGfx(	pImage->GetImage(), vPos, vSize, cColor(1,0,0, fAlpha));*/
-	}
+	bool bUseGamepad = (pInp->IsGamepadPresent() && pInp->GetLastUserInputType() == eUserInputType_Gamepad);
+
+	if (!bUseGamepad) return true;
+
+	cGuiGfxElement* pGfx = NULL;
+
+	if (apWidget == mpImageForward[journalState])
+		pGfx = pInp->GetGamepadButtonIcon(eGamepadButton_DpadRight);
+
+	else if (apWidget == mpImageBackward[journalState])
+		pGfx = pInp->GetGamepadButtonIcon(eGamepadButton_DpadLeft);
+
+	else if (apWidget == mpWidgetReturn[journalState])
+		pGfx = pInp->GetGamepadButtonIcon(eGamepadButton_DpadDown);
+
+	if (pGfx == NULL) return true;
+
+	cVector3f vPos;
+	/*vPos.x = mvGuiSetCenterSize.x * .5f;
+	vPos.x +=	(apWidget == mpImageForward[journalState]) ?
+				pGfx->GetImageSize().x * 2.0f :
+				(apWidget == mpImageBackward[journalState]) ?
+				-pGfx->GetImageSize().x * 2.0f :
+				0;*/
+
+	vPos.x = apWidget->GetGlobalPosition().x;
+	vPos.x += apWidget->GetSize().x*.5f;
+	vPos.x -= pGfx->GetImageSize().x * 0.5f;
+	vPos.y = mfNoteTextStartY + ((float)mlNoteMaxPageRows + 0.5f) * mfNoteRowDist;
+	vPos.z = 5;
+
+	mpGuiSet->DrawGfx(pGfx, vPos, pGfx->GetImageSize(), apWidget->GetColorMul());
 
 	return true;
 }
@@ -2173,7 +2732,7 @@ bool cLuxJournal::NoteArrowClick(iWidget* apWidget, const cGuiMessageData& aData
 
 	///////////////////////////7
 	// Play sound
-	gpBase->mpHelpFuncs->PlayGuiSoundData("journal_page", eSoundEntryType_Gui);
+	gpBase->mpHelpFuncs->PlayGuiSoundData("journal_page", eSoundEntryType_Gui, true);
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cLuxJournal, NoteArrowClick);
@@ -2227,18 +2786,16 @@ bool cLuxJournal::UIListenerArrowPress(iWidget* apWidget, const cGuiMessageData&
 	{
 	case eUIArrow_Left:
 		if(bLeftAllowed) return NoteArrowClick(pBack, cGuiMessageData(eGuiMouseButton_Left));
-		break;
+			break;
+
 	case eUIArrow_Right:
 		if(bRightAllowed) return NoteArrowClick(pForward, cGuiMessageData(eGuiMouseButton_Left));
-		break;
+			break;
+
 	case eUIArrow_Down:
-#ifdef USE_GAMEPAD
-# if USE_SDL2
-		if(gpBase->mpInputHandler->GetGamepad() && gpBase->mpInputHandler->GetGamepad()->ButtonIsDown(eGamepadButton_DpadDown) == false) break;
-# else
-		if(gpBase->mpInputHandler->GetGamepad() && gpBase->mpInputHandler->GetGamepad()->HatIsInState(eGamepadHat_0, eGamepadHatState_Down) == false) break;
-# endif
-#endif
+		if(gpBase->mpInputHandler->GetGamepad() && gpBase->mpInputHandler->GetGamepad()->ButtonIsDown(eGamepadButton_DpadDown) == false) 
+			break;
+
 		if(lType == eLuxJournalState_OpenNote
 		|| lType == eLuxJournalState_OpenDiary
 		|| lType == eLuxJournalState_OpenNarratedDiary)
@@ -2297,7 +2854,7 @@ bool cLuxJournal::NoteBackUIButtonPress(iWidget* apWidget, const cGuiMessageData
 	*/
 	return false;
 }
+
 kGuiCallbackDeclaredFuncEnd(cLuxJournal, NoteBackUIButtonPress);
 
 //-----------------------------------------------------------------------
-

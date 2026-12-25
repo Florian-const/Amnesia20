@@ -39,25 +39,32 @@ namespace hpl {
 
 	enum eSoundEntryType
 	{
-		eSoundEntryType_World = eFlagBit_0,
-		eSoundEntryType_Gui =	eFlagBit_1,
-		eSoundEntryType_All =	eFlagBit_All
+		eSoundEntryType_World	=	eFlagBit_0,
+		eSoundEntryType_Gui		=	eFlagBit_1,
+		eSoundEntryType_All		=	eFlagBit_All
 	};
 
 	//----------------------------------------
 	
-	class cSoundRayCallback :public iPhysicsRayCallback
+	class cSoundRayCallback : public iPhysicsRayCallback
 	{
 	public:
-		void Reset();
+		void Reset(const cVector3f& avListenerPosition,const cVector3f& avSoundPosition,float afSourceIgnoreDistance,iPhysicsBody* apEmitterBody = NULL);
 		bool HasCollided(){ return mbHasCollided;}
 		
-		bool BeforeIntersect(iPhysicsBody *pBody);
+		bool BeforeIntersect(iPhysicsBody* pBody);
 		bool OnIntersect(iPhysicsBody *pBody,cPhysicsRayParams *apParams);
 		
+		bool HasCollided() const { return mbHasCollided; }
+
 	private:
 		bool mbHasCollided;
-		int mlCount;
+
+		cVector3f mvSoundPosition;
+		float mfRayLength;
+		float mfSourceIgnoreDistance;
+
+		iPhysicsBody* mpEmitterBody;
 	};
 
 	//----------------------------------------
@@ -75,13 +82,15 @@ namespace hpl {
 	class cSoundEntry
 	{
 	public:
-		cSoundEntry(const tString& asName, iSoundChannel* apSound, float afVolume,
+		cSoundEntry(const tString& asName, iSoundChannel* apSound, 
+					float afVolume, float afMinDist, float afMaxDist,
 					eSoundEntryType aType, bool ab3D,
 					bool abStream,int alId, 
 					cSoundHandler *apSoundHandler);
 		~cSoundEntry();
 
 		bool Update(float afTimeStep);
+		void UpdateBlockVolume(bool abInstant = false);
 
 		inline const tString& GetName() const { return msName;}
 		inline eSoundEntryType GetType() const { return mType; }
@@ -97,6 +106,7 @@ namespace hpl {
 		void SetDefaultSpeed(float afSpeed);
 
 		void SetVolumeMul(float afMul);
+		float GetDefaultVolume() const { return mfNormalVolume; }
 		void SetSpeedMul(float afMul);
 
 		void FadeVolumeMulTo(float afDestMul, float afSpeed);
@@ -105,24 +115,44 @@ namespace hpl {
 		void FadeOut(float afSpeed);
 		void FadeIn(float afVolumeMul,float afSpeed);
 
-		iSoundEntryCallback* GetCallBack(){ return mpCallback;}
-		void SetCallBack(iSoundEntryCallback* apCallback){ mpCallback = apCallback;}
+		iSoundEntryCallback* GetCallback(size_t alIdx = 0);
+		std::vector<iSoundEntryCallback*> GetCallbacks() { return mpCallbacks; }
+		void SetCallback(iSoundEntryCallback* apCallback, size_t alIdx);
+		void AddCallback(iSoundEntryCallback* apCallback);
+		void RemoveCallback(iSoundEntryCallback* apCallback);
+		void ClearCallbacks() { mpCallbacks.clear(); }
 
 		void SetStopDisabled(bool abX){mbStopDisabled = abX;}
 		bool GetStopDisabled(){ return mbStopDisabled;}
 		
+		bool GetBlockVolumeEvaluated() {return mbBlockVolumeEvaluated; }
+
+		void SetDefaultMinDistance(float afX){ mfDefaultMinDistance = afX; }
+		float GetDefaultMinDistance()	const { return mfDefaultMinDistance; }
+		void SetDefaultMaxDistance(float afX){ mfDefaultMaxDistance = afX; }
+		float GetDefaultMaxDistance()	const { return mfDefaultMaxDistance; }
+
+		void SetReverberated(bool abX);
+		bool GetReverberated() const { return mbReverberated; }
+
+		void SetVoice(bool abVoice) { mbVoice = abVoice; }
+		bool IsVoice() const { return mbVoice; }
+
 	private:
 		void UpdateVolumeMulFade(float afTimeStep);
 		void UpdateSpeedMulFade(float afTimeStep);
+		void UpdateBlockVolumeMulFade(float afTimeStep);
 
 		void Update3DSpecifics(float afTimeStep);
-		
+
 		tString msName;
 		iSoundChannel* mpSound;
 		cSoundHandler *mpSoundHandler;
 
 		eSoundEntryType mType;
 		int mlId;
+
+		bool mbVoice;
 
 		bool mb3D;
 
@@ -131,7 +161,10 @@ namespace hpl {
 		float mfVolumeFadeDest;
 		float mfVolumeFadeSpeed;
 		bool mbStopAfterFadeOut;
-				
+		
+		float mfDefaultMinDistance;
+		float mfDefaultMaxDistance;
+
 		float mfNormalSpeed;
 		float mfSpeedMul;
 		float mfSpeedFadeDest;
@@ -139,14 +172,19 @@ namespace hpl {
 
 		bool mbFirstTime;
 		
-		float mfBlockMul;
-		float mfBlockFadeDest;
-		float mfBlockFadeSpeed;
+		bool mbBlockVolumeEvaluated;
+		bool mbBlockOccludedPrev;
+		// Multiplier applied to volume (1.0=none)
+		float mfBlockVolumeMul;
+		float mfBlockVolumeMulPrev;
+		float mfBlockVolumeMulGoal;
 
 		bool mbStream;
 		bool mbStopDisabled;
 
-		iSoundEntryCallback *mpCallback;
+		bool mbReverberated;
+
+		std::vector<iSoundEntryCallback*> mpCallbacks;
 	};
 	
 	//----------------------------------------
@@ -189,27 +227,26 @@ namespace hpl {
 		 * \param alPriorityModifier The priority of the sound, if 3D then this number is added to a calculated priority based on distance from listener.
 		 * \return 
 		 */
-		cSoundEntry* Play(	const tString& asName,bool abLoop,float afVolume,const cVector3f& avPos,  
-							float afMinDist,float afMaxDist, eSoundEntryType aEntryType, 
+		cSoundEntry* Play(	const tString& asName, bool abReverberate, bool abLoop,float afVolume,const cVector3f& avPos,  
+							float afMinDist,float afMaxDist, float afDefaultMinDist, float afDefaultMaxDist, eSoundEntryType aEntryType, 
 							bool abRelative, bool ab3D, int alPriorityModifier, bool abStream,
 							bool *apNotEnoughChannels=NULL);
 		
-		cSoundEntry* Play3D(	const tString& asName,bool abLoop,float afVolume,const cVector3f& avPos,  
+		cSoundEntry* Play3D(	const tString& asName, bool abReverberate, bool abLoop,float afVolume,const cVector3f& avPos,  
 								float afMinDist,float afMaxDist, 
 								eSoundEntryType aEntryType = eSoundEntryType_World, 
 								bool abRelative=false,
 								int alPriorityModifier=0, bool abStream=false, bool *apNotEnoughChannels=NULL);
 		
-		cSoundEntry* PlayGuiStream(	const tString& asFileName,bool abLoop,float afVolume,const cVector3f& avPos=cVector3f(0,0,1),
+		cSoundEntry* PlayGuiStream(	const tString& asFileName, bool abReverberate, bool abLoop,float afVolume,float afMinDist=1.0f, float afMaxDist=1000.0f,const cVector3f& avPos=cVector3f(0,0,1),
 									eSoundEntryType aEntryType = eSoundEntryType_Gui, bool *apNotEnoughChannels=NULL);
 
-		cSoundEntry* PlayGui(	const tString& asName,bool abLoop,float afVolume,const cVector3f& avPos=cVector3f(0,0,1),
+		cSoundEntry* PlayGui(	const tString& asName, bool abReverberate, bool abLoop,float afVolume, float afMinDist=1.0f, float afMaxDist=1000.0f, const cVector3f& avPos=cVector3f(0,0,1),
 								eSoundEntryType aEntryType = eSoundEntryType_Gui, bool *apNotEnoughChannels=NULL);
 
-		cSoundEntry* PlaySoundEntityGui(const tString& asName,bool abLoop,float afVolume,
+		cSoundEntry* PlaySoundEntityGui(const tString& asName, bool abReverberate, bool abLoop,float afVolume,
 										eSoundEntryType aEntryType = eSoundEntryType_Gui,
 										const cVector3f& avPos=cVector3f(0,0,1), bool *apNotEnoughChannels=NULL);
-
 
 		void SetSilent(bool abX){ mbSilent = abX; }
 		bool GetSilent(){ return mbSilent; }
@@ -221,6 +258,9 @@ namespace hpl {
 		void PauseAll(tFlag mTypes);
 		void ResumeAll(tFlag mTypes);
 		void FadeOutAll(tFlag mTypes,float afFadeSpeed, bool abDisableStop);
+		
+		void FadeOutAllLooping(tFlag mTypes, float afFadeSpeed, bool abDisableStop);
+		void FadeInLooping(tFlag mTypes, float afFadeSpeed);
 
 		bool IsPlaying(const tString& asName);
 
@@ -245,16 +285,28 @@ namespace hpl {
 		cMultipleSettingsHandler* GetGlobalVolumeSettingsHandler(){ return &mGlobalVolumeHandler;}
 		cMultipleSettingsHandler* GetGlobalSpeedSettingsHandler(){ return &mGlobalSpeedHandler;}
 
+		void SetVoiceVolume(float afVolume) { mfVoiceVolume = afVolume; }
+		float GetVoiceVolume() const { return mfVoiceVolume; }
+
 		void SetWorld(cWorld *apWorld);
+		void SetSoundStartListener(iSoundEntryCallback* apListener) { mpSoundStartListener = apListener; }
 
 		iSoundChannel* CreateChannel(const tString& asName, int alPriority, bool abStream, bool *apNotEnoughChannels);
 
 		tSoundEntryList* GetEntryList();
 		
-		bool CheckSoundIsBlocked(const cVector3f& avSoundPosition);
-	
-	private:
+		bool CheckSoundIsBlocked(const cVector3f& avSoundPosition, iPhysicsBody* apEmitterBody);
+		void SetCheckSoundOcclusion(bool abX) { mbCheckSoundOcclusion = abX;}
+		bool GetCheckSoundOcclusion() const { return mbCheckSoundOcclusion; }
+
+		void SetAuxSlot(int alSlot);
+		int GetAuxSlot() const { return mlAuxSlot; }
+
+private:
 		cSoundEntry* GetEntry(const tString& asName);
+
+		void UpdateBlockSoundScheduling(float afTimeStep);
+		void UpdateOneShotBlockScheduling();
 
 		iLowLevelSound* mpLowLevelSound;
 		cResources* mpResources;
@@ -266,6 +318,7 @@ namespace hpl {
 		bool mbSilent;
 
 		cWorld *mpWorld;
+		iSoundEntryCallback* mpSoundStartListener;
 
 		cSoundRayCallback mSoundRayCallback;
 
@@ -275,8 +328,17 @@ namespace hpl {
 		float mfGlobalVolume[2];
 		float mfGlobalSpeed[2];
 
+		float mfVoiceVolume;
+
 		cMultipleSettingsHandler mGlobalVolumeHandler;
 		cMultipleSettingsHandler mGlobalSpeedHandler;
+	
+		int mlAuxSlot;
+
+		bool mbCheckSoundOcclusion;
+		float mfBlockSoundInterval;
+		float mfBlockSoundAccum;
+		tSoundEntryListIt m_lstBlockSoundIt;
 	};
 
 };

@@ -58,7 +58,7 @@ public:
 	void OnDamageCritter(float afAmount);
 	void OnKillCritter();
 	
-	float DrawDebug(cGuiSet *apSet,iFontData *apFont,float afStartY);
+	float DrawDebug(cGuiSet* apSet, iFontData* apFont, cVector2f& avFontSize, cColor& aFontColor, float afStartY);
 
 
 	//////////////////////

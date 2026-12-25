@@ -33,21 +33,28 @@ namespace hpl {
 		cLightBox(tString asName, cResources *apResources);
 
 		void SetSize(const cVector3f& avSize);
-		inline const cVector3f& GetSize(){ return mvSize;}
+		inline const cVector3f& GetSize() const { return mvSize;}
 
 		void SetBlendFunc(eLightBoxBlendFunc aFunc){ mBlendFunc = aFunc; }
-		eLightBoxBlendFunc GetBlendFunc(){ return mBlendFunc; }
+		eLightBoxBlendFunc GetBlendFunc() const { return mBlendFunc; }
+
+		void SetFadeDistance(float afX) { mfFadeDistance = afX; }
+		float GetFadeDistance() const { return mfFadeDistance; }
 
 		bool IsVisible();
 
 		void SetBoxLightPrio(int alX){ mlBoxLightPrio = alX;}
 		inline int GetBoxLightPrio()const{ return mlBoxLightPrio;}
 
+		cColor GetContributionAtPoint(const cVector3f& avPoint) override;
+
 	private:
 		void UpdateBoundingVolume();
 
 		cVector3f mvSize;
+		cVector3f mvInvSize;
 		eLightBoxBlendFunc mBlendFunc;
+		float mfFadeDistance;
 		int mlBoxLightPrio;
 	};
 

@@ -28,6 +28,11 @@ namespace hpl {
 
 	//------------------------------------------------------
 
+	typedef std::vector<tString> tScriptFuncDeclarationsVec;
+
+	//------------------------------------------------------
+
+
 	class cLogWriter
 	{
 	public:
@@ -48,20 +53,21 @@ namespace hpl {
 
 	//------------------------------------------------------
 	
-	class cScriptOutput// : public  asIOutputStream
+	class cScriptOutput
 	{
 	public:
-		cScriptOutput() : msMessage("") {}
-		~cScriptOutput(){}
-		
-		void AddMessage(const asSMessageInfo *msg);
+		cScriptOutput() : msMessage(""), mbCandidateList(false) {}
+		~cScriptOutput() {}
+
+		void AddMessage(const asSMessageInfo* msg);
 		void Display();
 		void Clear();
 
-		tString &GetMessage(){ return msMessage;}
+		tString& GetMessage() { return msMessage; }
 
 	private:
 		tString msMessage;
+		bool mbCandidateList;
 	};
 
 	//------------------------------------------------------
@@ -75,13 +81,19 @@ namespace hpl {
 
 		iScript* CreateScript(const tString& asName);
 
-		bool AddScriptFunc(const tString& asFuncDecl, void* pFunc);
+		bool AddScriptFunc(const cScriptFuncDefinition& aDefinition, void* apFunc);
 		bool AddScriptVar(const tString& asVarDecl, void *pVar);
 
+		bool WriteScriptPredefined(const tWString& asOutputPath)const;
+		bool WriteScriptSnippets(const tWString& asOutputPath, bool abWriteParamSnippets)const;
+		void ClearScriptPredefinedDeclarations();
+		bool GetScriptParameterNames(const tString& asDeclaration, tStringVec& avParameterNames) const;
 	private:
 		asIScriptEngine *mpScriptEngine;
 		cScriptOutput *mpScriptOutput;
 		int mlHandleCount;
+
+		tScriptFuncDefinitionsVec mvScriptFuncDefinitions;
 	};
 
 	//------------------------------------------------------

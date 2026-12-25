@@ -103,6 +103,7 @@ namespace hpl {
 
 		mpVtxBuffer->Compile(eVertexCompileFlag_CreateTangents);
 
+		mbKeepRot = false;
 		mbIsHalo = false;
 		mvHaloSourceSize = 1;
 		mpHaloSourceBV = NULL;
@@ -233,11 +234,10 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	void cBillboard::SetMaterial(cMaterial * apMaterial)
+	void cBillboard::SetMaterial(cMaterial* apMaterial)
 	{
 		mpMaterial = apMaterial;
 	}
-
 	//-----------------------------------------------------------------------
 
 	cMatrixf* cBillboard::GetModelMatrix(cFrustum *apFrustum)
@@ -296,6 +296,29 @@ namespace hpl {
 			m_mtxTempTransform.SetTranslation(vPos);
 		}
 
+		if (mbKeepRot)
+		{
+			const cVector3f vWorldUp(0, -1, 0);
+
+			vForward = vCameraForward;
+
+			cVector3f vUpProj = vWorldUp - vForward * cMath::Vector3Dot(vWorldUp, vForward);
+			if (vUpProj.SqrLength() < 1e-8f)
+			{
+				const cVector3f aux(1, 0, 0);
+				vUpProj = aux - vForward * cMath::Vector3Dot(aux, vForward);
+			}
+			vUpProj.Normalize();
+			vUp = vUpProj;
+
+			vRight = cMath::Vector3Cross(vUp, vForward);
+			vRight.Normalize();
+
+			cVector3f vPos = m_mtxTempTransform.GetTranslation();
+			vPos -= vWorldUp * (mvSize.y * 0.5f);
+			m_mtxTempTransform.SetTranslation(vPos);
+		}
+
 		//Set right vector
 		m_mtxTempTransform.m[0][0] = vRight.x;
 		m_mtxTempTransform.m[1][0] = vRight.y;
@@ -329,6 +352,13 @@ namespace hpl {
 		if(mColor.r <= 0 && mColor.g <= 0 && mColor.b <= 0) return false;
 
 		return mbIsVisible;
+	}
+
+	//-----------------------------------------------------------------------
+	
+	void cBillboard::SetKeepRot(bool abX)
+	{
+		mbKeepRot = abX;
 	}
 
 	//-----------------------------------------------------------------------

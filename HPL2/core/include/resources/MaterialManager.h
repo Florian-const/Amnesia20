@@ -69,7 +69,7 @@ namespace hpl {
 
 		eMaterialUvAnimation GetUvAnimType(const char* apString);
 		eMaterialAnimationAxis GetAnimAxis(const char* apString);
-
+		bool IsMaterialTextureDataMap(eMaterialTexture aMaterialTexture);
 	private:
 		cMaterial* LoadFromFile(const tString& asName,const tWString& asPath);
 

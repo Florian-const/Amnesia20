@@ -86,8 +86,22 @@ namespace hpl {
 		eVariableType_String,
 		eVariableType_Enum,
 		eVariableType_Bool,
+		eVariableType_Null,
 
 		eVariableType_LastEnum
+	};
+
+	enum eVariableInputType
+	{
+		eVariableInputType_Bool,
+		eVariableInputType_Color,
+		eVariableInputType_Enum,
+		eVariableInputType_File,
+		eVariableInputType_Float,
+		eVariableInputType_Int,
+		eVariableInputType_String,
+		eVariableInputType_Vector2f,
+		eVariableInputType_Vector3f
 	};
 
 	//---------------------------------------

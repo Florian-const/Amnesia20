@@ -62,8 +62,8 @@ protected:
 
 	iEntityWrapperPrimitive* mpEntity;
 
-	cEditorInputVec3* mpInpTileAmount;
-	cEditorInputVec3* mpInpTileOffset;
+	cEditorInputVec2* mpInpTileAmount;
+	cEditorInputVec2* mpInpTileOffset;
 	cEditorInputNumber* mpInpTextureAngle;
 
 	//cWidgetLabel* mpLTileAmount;

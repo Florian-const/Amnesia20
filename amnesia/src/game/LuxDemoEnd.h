@@ -102,6 +102,7 @@ private:
 	cColor mMessageFontColor;
 	cColor mAvailableAtFontColor;
 	cColor mButtonFontColor;
+	cColor mButtonFontHoverColor;
 
 	float mfFadeSpeed;
 

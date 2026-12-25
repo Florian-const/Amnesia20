@@ -30,11 +30,7 @@
 #include <Cg/cgGL.h>
 #endif
 
-#if USE_SDL2
 #include "SDL2/SDL.h"
-#else
-#include "SDL/SDL.h"
-#endif
 
 // Include these AFTER SDL
 #ifdef __linux__
@@ -71,7 +67,10 @@ namespace hpl {
 
 	GLenum PixelFormatToGLFormat(ePixelFormat aFormat);
 	GLenum PixelFormatToGLInternalFormat(ePixelFormat aFormat);
+	GLenum PixelFormatToGLInternalFormatStandardRGB(ePixelFormat aFormat);
 	GLenum GetGLCompressionFormatFromPixelFormat(ePixelFormat aFormat);
+	GLenum GetGLCompressionFormatFromPixelFormatStandardRGB(ePixelFormat aFormat);
+	bool GetIsSRGBInternalFormat(GLenum aFormat);
 
 	GLenum TextureTypeToGLTarget(eTextureType aType);
     
@@ -105,7 +104,7 @@ namespace hpl {
 		/////////////// GENERAL SETUP ///////////////////////
 		/////////////////////////////////////////////////////
 
-		bool Init(	int alWidth, int alHeight, int alDisplay, int alBpp, int abFullscreen, int alMultisampling,
+		bool Init(	int alWidth, int alHeight, int alDisplay, int alBpp, eDisplayMode aDisplayMode, int alMultisampling,
 					eGpuProgramFormat aGpuProgramFormat,const tString& asWindowCaption,
 					const cVector2l &avWindowPos);
 
@@ -113,7 +112,9 @@ namespace hpl {
 
 		int GetCaps(eGraphicCaps aType);
 
+		bool GetCursorShown() { return mbCursorShown; }
 		void ShowCursor(bool abX);
+		void SetCursor(eSystemCursorType aType);
 
         void SetWindowGrab(bool abX);
 
@@ -127,16 +128,19 @@ namespace hpl {
         
         bool GetWindowIsVisible();
 
-		bool GetFullscreenModeActive() { return mbFullscreen; }
+		eDisplayMode GetDisplayMode() { return mDisplayMode; }
 
 		void SetVsyncActive(bool abX, bool abAdaptive);
 
 		void SetMultisamplingActive(bool abX);
 
-		void SetGammaCorrection(float afX);
-		float GetGammaCorrection();
+		void SetBrightness(float afBrightness);
+		float GetBrightness();
+		bool GetUseGammaCorrection() { return mbUseGammaCorrection; }
 
 		int GetMultisampling(){ return mlMultisampling;}
+
+		bool GetStandardRGBPipeline() { return mbStandardRGBPipeline;}
 
 		cVector2f GetScreenSizeFloat();
 		const cVector2l& GetScreenSizeInt();
@@ -184,7 +188,9 @@ namespace hpl {
 		iFrameBuffer* GetCurrentFrameBuffer() { return mpFrameBuffer; }
 
 		void SetFrameBufferDrawTargets(int *apTargets, int alNumOfTargets);
-		
+
+		void SetFrameBufferStandardRGB(bool abX);
+
 		/////////////////////////////////////////////////////
 		/////////// RENDER STATE ////////////////////////////
 		/////////////////////////////////////////////////////
@@ -271,16 +277,21 @@ namespace hpl {
 		void DrawQuad(const tVertexVec &avVtx,const float afZ,const cColor &aCol);
 		void DrawQuadMultiTex(const tVertexVec &avVtx,const tVector3fVec &avExtraUvs);
 
-		void DrawLine(const cVector3f& avBegin, const cVector3f& avEnd, cColor aCol);
-		void DrawLine(const cVector3f& avBegin, const cColor& aBeginCol, const cVector3f& avEnd, const cColor& aEndCol);
+		void DrawLine(const cVector3f& avBegin, const cVector3f& avEnd, cColor aCol, float afThickness = 1);
+		void DrawLine(const cVector3f& avBegin, const cColor& aBeginCol, const cVector3f& avEnd, const cColor& aEndCol, float afThickness = 1);
+		void DrawLines(const float* apXYZ, int aVertexCount, const cColor& aCol, float afThickness=1);
 
-		void DrawBoxMinMax(const cVector3f& avMin, const cVector3f& avMax, cColor aCol);
-		void DrawSphere(const cVector3f& avPos, float afRadius, cColor aCol);
-		void DrawSphere(const cVector3f& avPos, float afRadius, cColor aColX, cColor aColY, cColor aColZ);
+		void DrawBoxMinMax(const cVector3f& avMin, const cVector3f& avMax, cColor aCol, float afThickness=1);
+		void DrawSphere(const cVector3f& avPos, float afRadius, cColor aCol, float afThickness = 1);
+		void DrawSphere(const cVector3f& avPos, float afRadius, cColor aColX, cColor aColY, cColor aColZ, float afThickness = 1);
 
 		void DrawLineQuad(const cRect2f& aRect, float afZ, cColor aCol);
 		void DrawLineQuad(const cVector3f &avPos,const cVector2f &avSize, cColor aCol);
-				
+		
+		void DrawCircle(const cVector3f& avCenter, float afRadius, const cVector3f& avNormal, cColor aCol, int alSegments=32, float afThickness = 1.0f);
+		void DrawCircleBillboard(const cVector3f& avCenter, float afRadius, const cVector3f& avCamForward, cColor aCol, int alSegments = 32, float afThickness = 1.0f) {
+								DrawCircle(avCenter, afRadius, avCamForward * -1.0f, aCol, alSegments, afThickness); }
+
 		/////////////////////////////////////////////////////
 		/////////// VERTEX BATCHING /////////////////////////
 		/////////////////////////////////////////////////////
@@ -306,6 +317,12 @@ namespace hpl {
 		void ClearBatch();
 		
 		/////////////////////////////////////////////////////
+		/////////// VIEWPORT  ///////////////////////////////
+		/////////////////////////////////////////////////////
+
+		void GetViewport(cVector2l& avPosition,cVector2l& avSize);
+
+		/////////////////////////////////////////////////////
 		/////////// IMPLEMENTION SPECIFICS /////////////////
 		/////////////////////////////////////////////////////
 
@@ -315,22 +332,16 @@ namespace hpl {
 		void SetupGL();
 
 	private:
+
+		bool ResizeBatchCpacity(int alAddVerts, int alAddIndices, int alTexCoordUnit=-1, int alAdditionalTexCoords=0);
+
         cVector2l mvScreenSize;
         int mlDisplay;
 		int mlMultisampling;
 		int mlBpp;
-		bool mbFullscreen;
+		eDisplayMode mDisplayMode;
 		eGpuProgramFormat mGpuProgramFormat;
-
-		//////////////////////////////////////
-		//Windows stuff
-		#if defined(_WIN32) && !SDL_VERSION_ATLEAST(2,0,0)
-			HGLRC mGLContext;
-			HDC   mDeviceContext;
-			HINSTANCE mhKeyTrapper;
-		#endif
-
-		bool mbInitHasBeenRun;
+		bool mbStandardRGBPipeline;
 
 		//////////////////////////////////////
 		//Render state settings
@@ -353,30 +364,35 @@ namespace hpl {
 		
 		bool mbBlendActive;
 
+		bool mbFrameBufferStandardRGBCapable;
 		iFrameBuffer* mpFrameBuffer;
+		iFrameBuffer* mpBackBuffer;
 		cVector2l mvFrameBufferPos;
 		cVector2l mvFrameBufferSize;
 		cVector2l mvFrameBufferTotalSize;
-
+		
+		GLuint mLineDrawVertBuffer;
 		
 		//////////////////////////////////////
 		//Gamma
+		bool mbUseGammaCorrection;
 		Uint16 mvStartGammaArray[3][256];
-		float mfGammaCorrection;
+		float mfBrightness;
 
 		//////////////////////////////////////
 		//Clipping
 		cPlanef mvClipPlanes[kMaxClipPlanes];
 
+		//////////////////////////////////////
+		//Viewport
+		cVector2l mvViewportPos;
+		cVector2l mvViewportSize;
 
 		//////////////////////////////////////
 		//SDL Variables
-#if SDL_VERSION_ATLEAST(2, 0, 0)
         SDL_Window *mpScreen;
         SDL_GLContext mGLContext;
-#else
-		SDL_Surface *mpScreen;
-#endif
+
         bool mbGrab;
 		
 		//////////////////////////////////////

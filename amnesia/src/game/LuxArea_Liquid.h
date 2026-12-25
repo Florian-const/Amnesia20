@@ -46,6 +46,8 @@ public:
 	float mfMaxWaveDistanceSqr;
 
 	float mfTimeCount;
+
+	bool mbUseImpactParticles;
 };
 
 //----------------------------------------------
@@ -79,7 +81,8 @@ private:
 	void DoBuoyancyOnCharBody(iCharacterBody *apCharBody, float afSurfaceY, bool abInsideWater);
 	
 	void SplashEffect(iPhysicsBody *apBody, float afSurfaceY);
-	
+	void WadeEffect(iCharacterBody* apCharBody, float afWaterSurfaceY, float fTimerState);
+
 	/////////////////////////
 	// Data
 	float mfDensity;
@@ -95,9 +98,12 @@ private:
 	float mfPlayerSpeedMul;
 	float mfMaxWaveDistanceSqr;
 
+	bool mbUseImpactParticles;
+
 	/////////////////////////
 	// Variables
 	float mfTimeCount;
+	float mfTimerParticle;
 
 	cPlanef mSurfacePlane;
 };

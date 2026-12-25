@@ -591,7 +591,7 @@ bool cLuxEnemy_ManPig::StateEventImplement(int alState, eLuxEnemyStateEvent aEve
 
 			mfFOVMul = 4.0f; //When hearing a sound, enemy gets extra alert.
 
-			gpBase->mpDebugHandler->AddMessage(_W("Sound Heard! Vol: ")+cString::ToStringW(mfTempVal),false);
+			gpBase->mpDebugHandler->AddMessage(_W("Sound Heard! Vol: ")+cString::ToStringW(mfTempVal,2),false);
 
 			ForceTeslaSighting();
 
@@ -1815,7 +1815,7 @@ void cLuxEnemy_ManPig::OnRenderSolidImplemented(cRendererCallbackFunctions* apFu
 	if(mCurrentState == eLuxEnemyState_AttackMeleeShort)
 	{
 		pPhysicsWorld->RenderShapeDebugGeometry(GetAttackShape(0), GetDamageShapeMatrix(cVector3f(0,0,1)), apFunctions->GetLowLevelGfx(),
-												cColor(1,0,0,1));
+												cColor(1,0,0,1), 2);
 	}
 }
 
@@ -2541,7 +2541,7 @@ void cLuxEnemy_ManPig::UpdateTesla(float afTimeStep)
 				cSoundHandler *pSoundHandler = gpBase->mpEngine->GetSound()->GetSoundHandler();
 				if(mpMindFuckSound==NULL || pSoundHandler->IsValid(mpMindFuckSound, mlMindFuckSoundId)==false)
 				{
-					mpMindFuckSound = pSoundHandler->PlayGui(msTeslaMindFuckLoop, true, 1.0f);
+					mpMindFuckSound = pSoundHandler->PlayGui(msTeslaMindFuckLoop, false, true, 1.0f);
 					if(mpMindFuckSound)
 					{
 						mlMindFuckSoundId = mpMindFuckSound->GetId();

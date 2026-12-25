@@ -43,7 +43,7 @@ namespace hpl {
 		cPostEffectComposite(cGraphics *apGraphics);
 		~cPostEffectComposite();
 		
-		void Render(float afFrameTime, cFrustum *apFrustum, iTexture *apInputTexture, cRenderTarget *apRenderTarget);
+		iTexture* Render(float afFrameTime, cFrustum *apFrustum, iTexture *apInputTexture, cRenderTarget *apRenderTarget);
 
 		/**
 		 * Highest prio is first!
@@ -55,7 +55,10 @@ namespace hpl {
 		bool HasActiveEffects();
 
 		float GetCurrentFrameTime(){ return mfCurrentFrameTime;}
-	
+		
+		void MarkCompositeTonemapped(bool abTonemapped) { mbCompositeTonemapped = abTonemapped; }
+		bool GetCompositeTonemapped() { return mbCompositeTonemapped; }
+
 	private:
 		void BeginRendering(float afFrameTime, cFrustum *apFrustum, iTexture *apInputTexture, cRenderTarget *apRenderTarget);
 		void EndRendering();
@@ -67,6 +70,8 @@ namespace hpl {
 		iFrameBuffer *mpFinalTempBuffer[2];
 
 		float mfCurrentFrameTime;
+
+		bool mbCompositeTonemapped;
 	};
 
 	//------------------------------------------

@@ -119,8 +119,6 @@ public:
 
 	static cEditorWindowLoaderStatus* CreateLoaderStatusWindow(iEditorBase* apEditor);
 
-	static cEditorWindowMaterialEditor* CreateMaterialEditor(iEditorBase* apEditor, iFrameBuffer* apFB);
-
 	static void DestroyEditorWindow(iEditorWindow* apWindow);
 
 protected:

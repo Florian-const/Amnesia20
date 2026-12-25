@@ -400,9 +400,11 @@ namespace hpl {
 			//Log("Texture: '%s'\n",sFile.c_str());
 			//Log(" Loading!\n");
 
+			bool bStandardRGB = !IsMaterialTextureDataMap(pUsedTexture->mType) && mpGraphics->GetLowLevel()->GetStandardRGBPipeline();
+
 			if(animMode != eTextureAnimMode_None)
 			{
-				pTex = mpResources->GetTextureManager()->CreateAnim(sFile,bMipMaps,type,eTextureUsage_Normal,mlTextureSizeDownScaleLevel);
+				pTex = mpResources->GetTextureManager()->CreateAnim(sFile,bMipMaps,type,eTextureUsage_Normal,mlTextureSizeDownScaleLevel, bStandardRGB);
 			}
 			else
 			{
@@ -411,26 +413,30 @@ namespace hpl {
 				{
 					pTex = mpResources->GetTextureManager()->Create1D(sFile,bMipMaps,
 																			eTextureUsage_Normal,
-																			mlTextureSizeDownScaleLevel);
+																			mlTextureSizeDownScaleLevel, 
+																			bStandardRGB);
 				}
-				else if(type == eTextureType_2D)
+				else if (type == eTextureType_2D)
 				{
-					pTex = mpResources->GetTextureManager()->Create2D(sFile,bMipMaps, eTextureType_2D,
-																		eTextureUsage_Normal,
-																		mlTextureSizeDownScaleLevel);
+					pTex = mpResources->GetTextureManager()->Create2D(sFile, bMipMaps, eTextureType_2D,
+						eTextureUsage_Normal,
+						mlTextureSizeDownScaleLevel,
+																			bStandardRGB);
 				}
-				else if(type == eTextureType_3D)
+				else if (type == eTextureType_3D)
 				{
-					pTex = mpResources->GetTextureManager()->Create3D(sFile,bMipMaps,
-																		eTextureUsage_Normal,
-																		mlTextureSizeDownScaleLevel);
+					pTex = mpResources->GetTextureManager()->Create3D(sFile, bMipMaps,
+						eTextureUsage_Normal,
+						mlTextureSizeDownScaleLevel,
+																			bStandardRGB);
 				}
-				else if(type == eTextureType_CubeMap)
+				else if (type == eTextureType_CubeMap)
 				{
 					//Check for DDS ending and load cubemap as file.
-					pTex = mpResources->GetTextureManager()->CreateCubeMap(sFile,bMipMaps,
-																			eTextureUsage_Normal,
-																			mlTextureSizeDownScaleLevel);
+					pTex = mpResources->GetTextureManager()->CreateCubeMap(sFile, bMipMaps,
+						eTextureUsage_Normal,
+						mlTextureSizeDownScaleLevel,
+																			bStandardRGB);
 				}
 			}
 
@@ -445,7 +451,6 @@ namespace hpl {
 			pTex->SetAnimMode(animMode);
 
 			pTex->SetWrapSTR(wrap);
-			
 			pTex->SetFilter(mTextureFilter);
 			pTex->SetAnisotropyDegree(mfTextureAnisotropy);
 
@@ -495,10 +500,10 @@ namespace hpl {
 
 	eTextureType cMaterialManager::GetType(const tString& asType)
 	{
-		if(cString::ToLowerCase(asType) == "cube") return eTextureType_CubeMap;
-		else if(cString::ToLowerCase(asType) == "1d") return eTextureType_1D;
-		else if(cString::ToLowerCase(asType) == "2d") return eTextureType_2D;
-		else if(cString::ToLowerCase(asType) == "3d") return eTextureType_3D;
+		if(cString::ToLowerCase(asType)			== "cube")	return eTextureType_CubeMap;
+		else if(cString::ToLowerCase(asType)	== "1d")	return eTextureType_1D;
+		else if(cString::ToLowerCase(asType)	== "2d")	return eTextureType_2D;
+		else if(cString::ToLowerCase(asType)	== "3d")	return eTextureType_3D;
 
 		return eTextureType_2D;
 	}
@@ -592,6 +597,24 @@ namespace hpl {
 
 		Error("Invalid animation axis %s\n",apString);
 		return eMaterialAnimationAxis_LastEnum;
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cMaterialManager::IsMaterialTextureDataMap(eMaterialTexture aMaterialTexture)
+	{
+		switch (aMaterialTexture)
+		{
+			case eMaterialTexture_NMap:
+			case eMaterialTexture_Specular:
+			case eMaterialTexture_Alpha:
+			case eMaterialTexture_Height:
+			case eMaterialTexture_DissolveAlpha:
+			case eMaterialTexture_CubeMapAlpha:
+			return true;
+		}
+
+		return false;
 	}
 
 	//-----------------------------------------------------------------------

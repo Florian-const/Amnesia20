@@ -37,6 +37,9 @@ public:
 	tString msTextEntry;
 
 	tString msSound;
+
+	bool mbEmotionStoneSaved;
+	bool mbFadeIllum;
 };
 
 //----------------------------------------------
@@ -84,7 +87,8 @@ public:
 private:
 	//////////////////////
 	// Data
-		
+	bool mbEmotionStoneSaved;
+
 	//////////////////////
 	// Variables
 	tString msDescCat;
@@ -94,6 +98,11 @@ private:
 	tString msTextEntry;
 
 	tString msSound;
+
+	bool mbFadeIllum;
+	bool mbHardSetCheckPoint;
+
+	float mfInteractCooldown;
 };
 
 //----------------------------------------------

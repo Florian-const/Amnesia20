@@ -129,9 +129,8 @@ namespace hpl {
 		cGenerate* GetGenerate(){ return mpGenerate;}
 		
 		void ResetLogicTimer();
-		void SetUpdatesPerSec(int alUpdatesPerSec);
-		int GetUpdatesPerSec();
-		float GetStepSize();
+		float GetStepSize() const;
+		float GetMaxStepSize() const;
 
 		cLogicTimer* GetLogicTimer(){ return mpLogicTimer;}
 
@@ -148,9 +147,6 @@ namespace hpl {
 		float GetFrameTime(){ return mfFrameTime;}
 
 		double GetGameTime(){ return mfGameTime;}
-
-		void SetLimitFPS(bool abX){ mbLimitFPS = abX;}
-		bool GetLimitFPS(){ return mbLimitFPS;}
 
 		void SetWaitIfAppOutOfFocus(bool abX){ mbWaitIfAppOutOfFocus =abX;}
 		bool GetWaitIfAppOutOfFocus(){ return mbWaitIfAppOutOfFocus;}
@@ -207,8 +203,6 @@ namespace hpl {
 		cFPSCounter* mpFPSCounter;
 		
 		iTimer *mpFrameTimer;
-		
-		bool mbLimitFPS;
 
 		tScriptVarMap m_mapLocalVars;
 		tScriptVarMap m_mapGlobalVars;

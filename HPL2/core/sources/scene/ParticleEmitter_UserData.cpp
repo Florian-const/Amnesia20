@@ -21,6 +21,7 @@
 #include "graphics/Graphics.h"
 // ---
 #include "scene/ParticleEmitter_UserData.h"
+#include "scene/ParticleSystem.h"
 //#include "graphics/Mesh.h"
 //#include "graphics/SubMesh.h"
 
@@ -202,6 +203,7 @@ namespace hpl {
 		// ---
 
 		mlMaxParticleNum = cString::ToInt(apElement->GetAttribute("MaxParticleNum"),1);
+		mlMaxParticles = mlMaxParticleNum;
 
 		mbRespawn = cString::ToBool(apElement->GetAttribute("Respawn"),false);
 
@@ -334,7 +336,8 @@ namespace hpl {
 
 		mDeathType = GetDeathType(apElement->GetAttribute("DeathType"));
 
-		msDeathPS = cString::ToString(apElement->GetAttribute("DeathPS"),"");
+		tString s = cString::ToString(apElement->GetAttribute("DeathPS"),"");
+		msDeathPS = s == "" ? msDeathPS : s;
 
 		/////////// RENDERING ////////
 		mDrawType = GetDrawType(apElement->GetAttribute("DrawType"));
@@ -352,6 +355,7 @@ namespace hpl {
 		mfEndRelSize = cString::ToFloat(apElement->GetAttribute("EndRelSize"),0);
 
 		mbMultiplyRGBWithAlpha = cString::ToBool(apElement->GetAttribute("MultiplyRGBWithAlpha"),false);
+		mbAffectedByLightLevel = cString::ToBool(apElement->GetAttribute("AffectedByLightLevel"), true);
 
 		/////////// COLOR  ////////  
 
@@ -373,8 +377,8 @@ namespace hpl {
 		mlMinCollisionMax = cString::ToInt(apElement->GetAttribute("MinCollisionMax"),0);
 		mlMaxCollisionMax = cString::ToInt(apElement->GetAttribute("MaxCollisionMax"),0);
 
-		mlCollisionUpdateRate = cString::ToInt(apElement->GetAttribute("CollisionUpdateRate"),0);
-
+		mlCollisionUpdateRate = cString::ToInt(apElement->GetAttribute("CollisionUpdateRate"),1);
+		mlCollisionUpdateRate = mlCollisionUpdateRate < 1 ? 1 : mlCollisionUpdateRate ;
 
 		// NEW
 		////////// BEAM SPECIFIC //////////
@@ -419,6 +423,8 @@ namespace hpl {
 																cVector3f *apNormalVec,
 																cVector3f *apPosVec)
 	{
+		if (!apPhysicsWorld) return false;
+		
 		cVector3f vNormal;
 		mfShortestDist = 99999.0f;
 		mbIntersected = false;
@@ -460,9 +466,13 @@ namespace hpl {
 		
         mfCollideCount = 1.0f/(float)mpData->mlCollisionUpdateRate;
 
+		mfDeathPSSpawnInterval = 1.0f / 30.0f;
+		mfDeathPSBudget = mfDeathPSSpawnInterval;
+
 		mCoordSystem = apData->mCoordSystem;
 		
-		mbMultiplyRGBWithAlpha =  apData->mbMultiplyRGBWithAlpha;
+		mbMultiplyRGBWithAlpha = apData->mbMultiplyRGBWithAlpha;
+		mbAffectedByLightLevel = apData->mbAffectedByLightLevel;
 
 		mDrawType = apData->mDrawType;
 
@@ -478,7 +488,6 @@ namespace hpl {
 		mbUseRevolution = apData->mbUseRevolution;
 		
 		mPEType = apData->mPEType;
-
 
 		//Calculate max size of particles.
 		float fSizeMul = apData->mfStartRelSize;
@@ -657,6 +666,10 @@ namespace hpl {
 	void cParticleEmitter_UserData::SetParticleDefaults(cParticle *apParticle)
 	{
 		///////////////////////////////////
+		//Data
+		apParticle->mpParticleData = mpData;
+
+		///////////////////////////////////
 		//Start Color
 		apParticle->mStartColor = cMath::RandRectColor(mpData->mMinStartColor,mpData->mMaxStartColor);
 		apParticle->mColor = apParticle->mStartColor * mpData->mStartRelColor;
@@ -687,15 +700,18 @@ namespace hpl {
 		////////////////////////////////////
 		//Start collision
 		apParticle->mfBounceAmount = cMath::RandRectf(mpData->mfMinBounceAmount, mpData->mfMaxBounceAmount);
-		apParticle->mlBounceCount = cMath::RandRectl(mpData->mlMinCollisionMax, mpData->mlMaxCollisionMax);
+		apParticle->mlBounceCount = 
+			mpData->mlMinCollisionMax == -1 || mpData->mlMaxCollisionMax == -1 ?
+			-1 :
+			cMath::RandRectl(mpData->mlMinCollisionMax, mpData->mlMaxCollisionMax);
 
 		
 		////////////////////////////////////
 		//Start Position
-
 		//Matrix to start from
 		cMatrixf mtxStart;
-		if(mpData->mCoordSystem == eParticleEmitterCoordSystem_World){
+		bool bWorldCoord = mpData->mCoordSystem == eParticleEmitterCoordSystem_World;
+		if(bWorldCoord){
 			mtxStart = GetWorldMatrix();
 		}
 		else {
@@ -703,20 +719,52 @@ namespace hpl {
 			mtxStart = GetLocalMatrix();
 		}
 		
-		//Sphere or box start
+		//-------------
+		//Box Start
 		if(mpData->mStartPosType == ePEStartPosType_Box)
 		{
-			apParticle->mvPos = mtxStart.GetTranslation() + 
-								cMath::RandRectVector3f(mpData->mvMinStartPos,mpData->mvMaxStartPos);
-		}
-		else if(mpData->mStartPosType == ePEStartPosType_Sphere)
-		{
-			cVector2f vRot = cMath::RandRectVector2f(	mpData->mvMinStartAngles,
-														mpData->mvMaxStartAngles);
-			cMatrixf mtxRot = cMath::MatrixRotate(vRot,eEulerRotationOrder_XYZ);
-			cVector3f vPos = cVector3f(0,cMath::RandRectf(mpData->mfMinStartRadius,mpData->mfMaxStartRadius),0);
+			//Uses Direction
+			if (bWorldCoord && mpData->mbUsesDirection)
+			{
+				cVector3f vLocalOffset = cMath::RandRectVector3f(mpData->mvMinStartPos, mpData->mvMaxStartPos);
 
-			apParticle->mvPos = mtxStart.GetTranslation() + cMath::MatrixMul(mtxRot,vPos);
+				apParticle->mvPos = mtxStart.GetTranslation() + 
+					cMath::MatrixMul(mtxStart.GetRotation(), vLocalOffset);
+			}
+			//Does not use Direction
+			else
+			{
+				apParticle->mvPos = mtxStart.GetTranslation() + 
+					cMath::RandRectVector3f(mpData->mvMinStartPos,mpData->mvMaxStartPos);
+			}
+		}
+		//-------------
+		//Sphere Start
+		else if (mpData->mStartPosType == ePEStartPosType_Sphere)
+		{
+			cVector2f vRot = cMath::RandRectVector2f(mpData->mvMinStartAngles,
+				mpData->mvMaxStartAngles);
+			
+			cMatrixf mtxRot = cMath::MatrixRotate(vRot, eEulerRotationOrder_XYZ);
+
+			//Uses Direction
+			//TODO: test
+			if (bWorldCoord && mpData->mbUsesDirection)
+			{
+				cVector3f vLocalOffset(0, cMath::RandRectf(mpData->mfMinStartRadius, mpData->mfMaxStartRadius), 0);
+				cVector3f vRotatedOffset = cMath::MatrixMul(mtxRot, vLocalOffset);
+
+				apParticle->mvPos = mtxStart.GetTranslation() + 
+					cMath::MatrixMul(mtxStart.GetRotation(), vRotatedOffset);
+			}
+			//Does not use Direction
+			else
+			{
+				cVector3f vPos = cVector3f(0, cMath::RandRectf(mpData->mfMinStartRadius, mpData->mfMaxStartRadius), 0);
+
+				apParticle->mvPos = mtxStart.GetTranslation() +
+					cMath::MatrixMul(mtxRot, vPos);
+			}
 		}
 
 // NEW
@@ -743,7 +791,7 @@ namespace hpl {
 
 		apParticle->mvLastPos = apParticle->mvPos;
 		apParticle->mvLastCollidePos = apParticle->mvPos;
-
+		//apParticle->mvDeathPos = apParticle->mvPos;
 
 		////////////////////////////////////
 		//Start Velocity
@@ -797,12 +845,12 @@ namespace hpl {
 		
 		// ---
 
-
-
 		///////////////////////////////////
 		//Life Span
 		apParticle->mfStartLife = cMath::RandRectf(mpData->mfMinLifeSpan,mpData->mfMaxLifeSpan );
 		apParticle->mfLife = apParticle->mfStartLife;
+		apParticle->mbDied = false;
+		apParticle->mbDeathPSSpawned = false;
 
 		apParticle->mfLifeSize_MiddleStart = apParticle->mfLife * (1 - mpData->mfMiddleRelSizeTime);
 		apParticle->mfLifeSize_MiddleEnd  = apParticle->mfLife * (1 - (mpData->mfMiddleRelSizeTime + 
@@ -874,6 +922,16 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	void cParticleEmitter_UserData::Update(float afTimeStep)
+	{
+		mfDeathPSBudget += afTimeStep;
+
+		if (mfDeathPSBudget > mfDeathPSSpawnInterval)
+			mfDeathPSBudget = mfDeathPSSpawnInterval;
+	}
+
+	//-----------------------------------------------------------------------
+
 	void cParticleEmitter_UserData::UpdateMotion(float afTimeStep)
 	{
 		///////////////////////////////////////////
@@ -922,7 +980,7 @@ namespace hpl {
 		///////////////////////////////////////////
 		//Collision Update
 		bool bColliding=false;
-		if(mpData->mbCollides)
+		if(mpData->mbCollides && mpWorld->GetParticleCollisionsEnabled())
 		{
 			mfCollideCount -= afTimeStep;
 			if(mfCollideCount <= 0)
@@ -995,10 +1053,50 @@ namespace hpl {
 				pParticle->mvVel = pParticle->mvVel * pow(pParticle->mfSpeedMul,afTimeStep);
 			}
 
+			////////////
+			//Collison update
+			bool bCollided = false;
+
+			if (bColliding)
+			{
+				cVector3f vPos, vNormal;
+
+				if (mpData->CheckCollision(pParticle->mvLastCollidePos, pParticle->mvPos,
+					mpWorld->GetPhysicsWorld(),
+					&vNormal, &vPos))
+				{
+					//Log("Coll pos: %s\n",vPos.ToString().c_str());
+					//Log("Coll normal: %s\n",vNormal.ToString().c_str());
+
+					bCollided = true;
+
+					pParticle->mvPos = vPos;
+
+					float fSpeed = pParticle->mvVel.Length();
+
+					cVector3f vReflection = pParticle->mvVel -
+						(vNormal * 2 * cMath::Vector3Dot(pParticle->mvVel, vNormal));
+					vReflection.Normalize();
+
+					pParticle->mvVel = vReflection * (fSpeed * pParticle->mfBounceAmount);
+
+					if (pParticle->mlBounceCount != -1)
+					{
+						pParticle->mlBounceCount--;
+						if (pParticle->mlBounceCount <= 0)
+						{
+							pParticle->mfLife = 0;
+						}
+					}
+				}
+
+				pParticle->mvLastCollidePos = pParticle->mvPos;
+			}
+
 			// NEW
             ///////////
 			//Spin Update
-			if (mpData->mbUsePartSpin)
+			if (mpData->mbUsePartSpin && !bCollided)
 			{
 				pParticle->mfSpin += pParticle->mfSpinVel * afTimeStep;
 				
@@ -1009,7 +1107,6 @@ namespace hpl {
 					pParticle->mfSpin -= k2Pif;
 				else if (pParticle->mfSpin <= -k2Pif)
 					pParticle->mfSpin += k2Pif;
-
 			}
 		
 			// ---
@@ -1026,68 +1123,83 @@ namespace hpl {
 
 			// ---
 			
-
-			////////////
-			//Collison update
-			if(bColliding)
-			{
-				cVector3f vPos, vNormal;
-
-				if(mpData->CheckCollision(pParticle->mvLastCollidePos, pParticle->mvPos,
-											mpWorld->GetPhysicsWorld(),
-											&vNormal, &vPos))
-				{
-					//Log("Coll pos: %s\n",vPos.ToString().c_str());
-					//Log("Coll normal: %s\n",vNormal.ToString().c_str());
-					
-					pParticle->mvPos = vPos;
-					
-					float fSpeed = pParticle->mvVel.Length();
-					
-					cVector3f vReflection = pParticle->mvVel - 
-											(vNormal * 2* cMath::Vector3Dot(pParticle->mvVel,vNormal));
-					vReflection.Normalize();
-					
-					pParticle->mvVel = vReflection * (fSpeed * pParticle->mfBounceAmount);
-
-					pParticle->mlBounceCount--;
-					if(pParticle->mlBounceCount<=0)
-					{
-						pParticle->mfLife =0;
-					}
-				}
-				
-				pParticle->mvLastCollidePos = pParticle->mvPos;
-			}
-			
 			////////////
 			//Life Update
 			pParticle->mfLife -= afTimeStep;
+			pParticle->mbDied = (pParticle->mbDied || pParticle->mfLife <= 0);
 
-			if(pParticle->mfLife <=0)
+			if(pParticle->mbDied)
 			{
-				if(mbRespawn)
+				pParticle->mvDeathPos = pParticle->mvPos;
+
+				//////////////////////////
+				//Spawn Death Particle System
+				cParticleSystem* pParent = static_cast<cParticleSystem*>(GetEntityParent());
+				tString sNewParticle = mpData->GetDeathPS();
+
+				if (sNewParticle != "" && pParent &&!pParent->GotKilled() && pParent->GetDeathParticleEnabled())
 				{
-					if(mbPaused)
+					if (mfDeathPSBudget >= mfDeathPSSpawnInterval && 
+						mfGlobalDeathPSBudget >= mfGlobalDeathPSSpawnInterval &&
+						pParticle->mfStartLife > 0.0f && !pParticle->mbDeathPSSpawned)
+					{
+						if (cParticleSystem* pPS = GetWorld()->CreateParticleSystem("PSDeath", sNewParticle, 1.0f))
+						{
+							mfDeathPSBudget -= mfDeathPSSpawnInterval;
+							mfGlobalDeathPSBudget -= mfGlobalDeathPSSpawnInterval;
+							pParticle->mbDeathPSSpawned = true;
+
+							pPS->SetColor(			pParent->GetColor());
+							pPS->SetIsSaved(		pParent->IsSaved());
+							pPS->SetWorldPosition(	pParticle->mvDeathPos);
+							bool bFadeDist =		pParent->GetFadeAtDistance();
+							pPS->SetFadeAtDistance(	bFadeDist);
+
+							if (bFadeDist) 
+							{
+								pPS->SetMaxFadeDistanceEnd(		pParent->GetMaxFadeDistanceEnd());
+								pPS->SetMinFadeDistanceEnd(		pParent->GetMinFadeDistanceEnd());
+								pPS->SetMaxFadeDistanceStart(	pParent->GetMaxFadeDistanceStart());
+								pPS->SetMinFadeDistanceStart(	pParent->GetMinFadeDistanceStart());
+							}
+						}
+						
+					}
+				}
+				
+
+				if (mbRespawn)
+				{
+					pParticle->mbDeathPSSpawned = false;
+
+					if (mbPaused)
+					{
 						SwapRemove(i);
+						--i;
+					}
 					else
+					{
 						SetParticleDefaults(pParticle);
+					}
 				}
 				else
 				{
 					SwapRemove(i);
+					--i;
+
 					mlMaxParticles--;
 
-					if(mlMaxParticles <=0)
+					if (mlMaxParticles <= 0)
 					{
 						mbDying = true;
 					}
 				}
+
+				continue;
 			}
 
 			////////////
 			//Subdiv Update
-
 			if(mpData->mSubDivType == ePESubDivType_Animation)
 			{
 				float fLifePercent = (1.0f - (pParticle->mfLife / pParticle->mfStartLife));

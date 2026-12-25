@@ -38,6 +38,7 @@
 #include "LuxLoadScreenHandler.h"
 
 #include "LuxDebugHandler.h"
+#include "LuxHelpFuncs.h"
 
 //////////////////////////////////////////////////////////////////////////
 // ACTION LISTS
@@ -74,11 +75,12 @@ static cLuxAction gvLuxActions[] =
 	cLuxAction("UIDelete", eLuxAction_UIDelete,		false, eLuxActionCategory_System),
 	cLuxAction("UIClear", eLuxAction_UIClear,		false, eLuxActionCategory_System),
 
-	cLuxAction("OpenDebug",eLuxAction_OpenDebug,	false, eLuxActionCategory_System),
-	cLuxAction("ReloadMap",eLuxAction_ReloadMap,	false, eLuxActionCategory_System),
-	cLuxAction("QuickSave",eLuxAction_QuickSave,	false, eLuxActionCategory_System),
-	cLuxAction("QuickLoad",eLuxAction_QuickLoad,	false, eLuxActionCategory_System),
-	cLuxAction("FastForward",eLuxAction_FastForward,	false, eLuxActionCategory_System),
+	cLuxAction("OpenDebug",		eLuxAction_OpenDebug,		false, eLuxActionCategory_System),
+	cLuxAction("ReloadMap",		eLuxAction_ReloadMap,		false, eLuxActionCategory_System),
+	cLuxAction("QuickSave",		eLuxAction_QuickSave,		false, eLuxActionCategory_System),
+	cLuxAction("QuickLoad",		eLuxAction_QuickLoad,		false, eLuxActionCategory_System),
+	cLuxAction("CycleSpeedMul",	eLuxAction_CycleSpeedMul,	false, eLuxActionCategory_System),
+	cLuxAction("FlyCam",		eLuxAction_FlyCam,			false, eLuxActionCategory_System),
 
 	cLuxAction("Inventory",eLuxAction_Inventory,	true, eLuxActionCategory_Misc),
 	cLuxAction("Journal",eLuxAction_Journal,		true, eLuxActionCategory_Misc),
@@ -94,11 +96,8 @@ static cLuxAction gvLuxActions[] =
 	cLuxAction("LeanRight",eLuxAction_LeanRight,true, eLuxActionCategory_Movement),
 	cLuxAction("LeanLeft",eLuxAction_LeanLeft,	true, eLuxActionCategory_Movement),
 
-#ifdef USE_GAMEPAD
-	cLuxAction("Lean",eLuxAction_Lean,	true, eLuxActionCategory_Movement),
 	cLuxAction("ZoomOut", eLuxAction_ZoomOut, false, eLuxActionCategory_Action),
 	cLuxAction("ZoomIn", eLuxAction_ZoomIn, false, eLuxActionCategory_Action),
-#endif
 
 	cLuxAction("Attack",eLuxAction_Attack,		true, eLuxActionCategory_Action),
 	cLuxAction("Interact",eLuxAction_Interact,	true, eLuxActionCategory_Action),
@@ -137,8 +136,6 @@ static cLuxInput gvLuxInputs[] =
 	cLuxInput("MouseButton", eMouseButton_Button8, eLuxAction_MouseButton8Click),
 	cLuxInput("MouseButton", eMouseButton_Button9, eLuxAction_MouseButton9Click),
 
-#ifdef USE_GAMEPAD
-#if USE_SDL2
 	cLuxInput("GamepadButton", eGamepadButton_DpadUp, eLuxAction_UIArrowUp),
 	cLuxInput("GamepadButton", eGamepadButton_DpadDown, eLuxAction_UIArrowDown),
 	cLuxInput("GamepadButton", eGamepadButton_DpadLeft, eLuxAction_UIArrowLeft),
@@ -158,28 +155,6 @@ static cLuxInput gvLuxInputs[] =
 
 	cLuxInput("GamepadButton", eGamepadButton_X, eLuxAction_UIDelete),
 	cLuxInput("GamepadButton", eGamepadButton_Y, eLuxAction_UIClear),
-#else
-	cLuxInput("GamepadHat.Hat 0", eGamepadHatState_Up, eLuxAction_UIArrowUp),
-	cLuxInput("GamepadHat.Hat 0", eGamepadHatState_Down, eLuxAction_UIArrowDown),
-	cLuxInput("GamepadHat.Hat 0", eGamepadHatState_Left, eLuxAction_UIArrowLeft),
-	cLuxInput("GamepadHat.Hat 0", eGamepadHatState_Right, eLuxAction_UIArrowRight),
-
-	cLuxInput("GamepadAxis.Axis 1", eGamepadAxisRange_Negative, eLuxAction_UIArrowUp),
-	cLuxInput("GamepadAxis.Axis 0", eGamepadAxisRange_Positive, eLuxAction_UIArrowRight),
-	cLuxInput("GamepadAxis.Axis 1", eGamepadAxisRange_Positive, eLuxAction_UIArrowDown),
-	cLuxInput("GamepadAxis.Axis 0", eGamepadAxisRange_Negative, eLuxAction_UIArrowLeft),
-
-	cLuxInput("GamepadButton", eGamepadButton_0, eLuxAction_UIPrimary),
-	cLuxInput("GamepadButton", eGamepadButton_1, eLuxAction_UISecondary),
-	cLuxInput("GamepadButton", eGamepadButton_4, eLuxAction_UIPrevPage),
-	cLuxInput("GamepadButton", eGamepadButton_5, eLuxAction_UINextPage),
-	cLuxInput("GamepadAxis.Axis 2", eGamepadAxisRange_Positive, eLuxAction_UIPrevPage),
-	cLuxInput("GamepadAxis.Axis 2", eGamepadAxisRange_Negative, eLuxAction_UINextPage),
-
-	cLuxInput("GamepadButton", eGamepadButton_2, eLuxAction_UIDelete),
-	cLuxInput("GamepadButton", eGamepadButton_3, eLuxAction_UIClear),
-#endif
-#endif
 	
 	cLuxInput("Keyboard", eKey_Return, eLuxAction_UIPrimary),
 
@@ -187,8 +162,9 @@ static cLuxInput gvLuxInputs[] =
 	cLuxInput("Keyboard", eKey_F2, eLuxAction_ReloadMap),
 	cLuxInput("Keyboard", eKey_F4, eLuxAction_QuickSave),
 	cLuxInput("Keyboard", eKey_F5, eLuxAction_QuickLoad),
-	cLuxInput("Keyboard", eKey_F3, eLuxAction_FastForward),
-	
+	cLuxInput("Keyboard", eKey_F3, eLuxAction_CycleSpeedMul),
+	cLuxInput("Keyboard", eKey_V,  eLuxAction_FlyCam),
+
 	cLuxInput("Keyboard", eKey_Tab, eLuxAction_Inventory),
 	cLuxInput("Keyboard", eKey_J, eLuxAction_Journal),
 	cLuxInput("Keyboard", eKey_M, eLuxAction_QuestLog),
@@ -202,8 +178,6 @@ static cLuxInput gvLuxInputs[] =
 
 	cLuxInput("Keyboard", eKey_E, eLuxAction_LeanRight),
 	cLuxInput("Keyboard", eKey_Q, eLuxAction_LeanLeft),
-
-	cLuxInput("Keyboard", eKey_LeftAlt, eLuxAction_Lean),
 
 	cLuxInput("MouseButton", eMouseButton_Right, eLuxAction_Attack),
 	cLuxInput("MouseButton", eMouseButton_Left, eLuxAction_Interact),
@@ -241,8 +215,6 @@ static cLuxInput gvLuxInputs[] =
 	// 3 --> (-) Look-Left, (+) Look-Right
 	// 4 --> (-) LTrigger, (+) RTrigger
 
-#ifdef USE_GAMEPAD
-#if USE_SDL2
 	cLuxInput("GamepadAxis.Axis LeftY", eGamepadAxisRange_Negative, eLuxAction_Forward),
 	cLuxInput("GamepadAxis.Axis LeftX", eGamepadAxisRange_Positive, eLuxAction_Right),
 	cLuxInput("GamepadAxis.Axis LeftY", eGamepadAxisRange_Positive, eLuxAction_Backward),
@@ -258,38 +230,12 @@ static cLuxInput gvLuxInputs[] =
 	cLuxInput("GamepadButton", eGamepadButton_LeftShoulder, eLuxAction_Attack),
 	cLuxInput("GamepadButton", eGamepadButton_RightShoulder, eLuxAction_Interact),
 	cLuxInput("GamepadButton", eGamepadButton_Start, eLuxAction_Exit),
-	cLuxInput("GamepadButton", eGamepadButton_LeftStick, eLuxAction_CrosshairToggle),
 	cLuxInput("GamepadButton", eGamepadButton_RightStick, eLuxAction_Rotate),
+	cLuxInput("GamepadButton", eGamepadButton_LeftStick, eLuxAction_CrosshairToggle),
 	cLuxInput("GamepadAxis.Axis LeftTrigger", eGamepadAxisRange_Positive, eLuxAction_Run),
-	cLuxInput("GamepadAxis.Axis RightTrigger", eGamepadAxisRange_Positive, eLuxAction_Lean),
 
 	cLuxInput("GamepadButton", eGamepadButton_DpadUp, eLuxAction_ZoomOut),
 	cLuxInput("GamepadButton", eGamepadButton_DpadDown, eLuxAction_ZoomIn),
-#else
-	cLuxInput("GamepadAxis.Axis 1", eGamepadAxisRange_Negative, eLuxAction_Forward),
-	cLuxInput("GamepadAxis.Axis 0", eGamepadAxisRange_Positive, eLuxAction_Right),
-	cLuxInput("GamepadAxis.Axis 1", eGamepadAxisRange_Positive, eLuxAction_Backward),
-	cLuxInput("GamepadAxis.Axis 0", eGamepadAxisRange_Negative, eLuxAction_Left),
-
-	cLuxInput("GamepadButton", eGamepadButton_0, eLuxAction_Jump),
-	cLuxInput("GamepadButton", eGamepadButton_1, eLuxAction_Crouch),
-	cLuxInput("GamepadButton", eGamepadButton_2, eLuxAction_Lantern),
-	cLuxInput("GamepadButton", eGamepadButton_3, eLuxAction_Journal),
-	cLuxInput("GamepadHat.Hat 0", eGamepadHatState_Right, eLuxAction_QuestLog),
-	cLuxInput("GamepadHat.Hat 0", eGamepadHatState_Left, eLuxAction_RecentText),
-	cLuxInput("GamepadButton", eGamepadButton_6, eLuxAction_Inventory),
-	cLuxInput("GamepadButton", eGamepadButton_4, eLuxAction_Attack),
-	cLuxInput("GamepadButton", eGamepadButton_5, eLuxAction_Interact),
-	cLuxInput("GamepadButton", eGamepadButton_7, eLuxAction_Exit),
-	cLuxInput("GamepadButton", eGamepadButton_8, eLuxAction_CrosshairToggle),
-	cLuxInput("GamepadButton", eGamepadButton_9, eLuxAction_Rotate),
-	cLuxInput("GamepadAxis.Axis 2", eGamepadAxisRange_Positive, eLuxAction_Run),
-	cLuxInput("GamepadAxis.Axis 2", eGamepadAxisRange_Negative, eLuxAction_Lean),
-	
-	cLuxInput("GamepadHat.Hat 0", eGamepadHatState_Up, eLuxAction_ZoomOut),
-	cLuxInput("GamepadHat.Hat 0", eGamepadHatState_Down, eLuxAction_ZoomIn),
-#endif
-#endif
 
 	cLuxInput()
 };
@@ -325,18 +271,29 @@ cLuxInputHandler::cLuxInputHandler() : iLuxUpdateable("LuxInputHandler")
 
 	////////////////////////////////////
 	// Game settings init
-	mlMaxSmoothMousePos = gpBase->mpGameCfg->GetInt("Input","MaxSmoothMousePos",0);
-	mfPrevSmoothMousePosMul = gpBase->mpGameCfg->GetFloat("Input","PrevSmoothMousePosMul",0);
+	mfBaseMouseSmoothStrength	= gpBase->mpGameCfg->GetFloat("Input", "BaseMouseSmoothStrength",	0.5f);
+	mfBaseGamepadSmoothStrength = gpBase->mpGameCfg->GetFloat("Input", "BaseGamepadSmoothStrength", 0.5f);
 
-#ifdef USE_GAMEPAD
 	////////////////////////////////////
 	// Set up gamepad
 	SetUpGamepad();
-#endif
 
 	////////////////////////////////////
 	// Create the actions
 	CreateActions();
+
+	////////////////////////////////////
+	// Create icons
+	std::fill(std::begin(mpGamepadButtonIcon),		std::end(mpGamepadButtonIcon),		(cGuiGfxElement*)NULL);
+	std::fill(std::begin(mpGamepadAltButtonIcon),	std::end(mpGamepadAltButtonIcon),	(cGuiGfxElement*)NULL);
+	std::fill(std::begin(mpGamepadHatIcon),			std::end(mpGamepadHatIcon),			(cGuiGfxElement*)NULL);
+	std::fill(std::begin(mpGamepadAltHatIcon),		std::end(mpGamepadAltHatIcon),		(cGuiGfxElement*)NULL);
+	std::fill(std::begin(mpGamepadAxisIcon),		std::end(mpGamepadAxisIcon),		(cGuiGfxElement*)NULL);
+	std::fill(std::begin(mpGamepadAltAxisIcon),		std::end(mpGamepadAltAxisIcon),		(cGuiGfxElement*)NULL);
+	std::fill(std::begin(mpMouseButtonIcon),		std::end(mpMouseButtonIcon),		(cGuiGfxElement*)NULL);
+	std::fill(std::begin(mpKeyboardButtonIcon),		std::end(mpKeyboardButtonIcon),		(cGuiGfxElement*)NULL);
+
+	CreateIcons();
 
 	////////////////////////////////////
 	// Variable init
@@ -348,7 +305,7 @@ cLuxInputHandler::cLuxInputHandler() : iLuxUpdateable("LuxInputHandler")
 
 cLuxInputHandler::~cLuxInputHandler()
 {
-
+	ResetAllButtonIcons();
 }
 
 //-----------------------------------------------------------------------
@@ -361,20 +318,23 @@ cLuxInputHandler::~cLuxInputHandler()
 
 void cLuxInputHandler::LoadUserConfig()
 {
+	mbToggleRun = gpBase->mpUserConfig->GetBool("Input", "ToggleRun", false);
+
 	mbInvertMouse = gpBase->mpUserConfig->GetBool("Input", "InvertMouse", false);
 	mbSmoothMouse = gpBase->mpUserConfig->GetBool("Input", "SmoothMouse", true);
+	mfSmoothMouseAmount = gpBase->mpUserConfig->GetFloat("Input", "SmoothMouseStrength", 0.5f);
 
 	mfMouseSensitivity = gpBase->mpUserConfig->GetFloat("Input", "MouseSensitivity", 1.0f);
 
-#ifdef USE_GAMEPAD
-	mfGamepadWalkSensitivity = gpBase->mpUserConfig->GetFloat("Input", "GamepadWalkSensitivity", 1.0f);
+	mbSmoothGamepadLook = gpBase->mpUserConfig->GetBool("Input", "SmoothGamepadLook", true);
+	mfSmoothGamepadLookAmount = gpBase->mpUserConfig->GetFloat("Input", "SmoothGamepadLookStrength", 0.5f);
 	mfGamepadLookSensitivity = gpBase->mpUserConfig->GetFloat("Input", "GamepadLookSensitivity", 1.5f);
-
 	mbGamepadLookInvert = gpBase->mpUserConfig->GetBool("Input", "InvertGamepadLook", false);
-#endif
-
+	SetGamepadDeadzone(gpBase->mpUserConfig->GetFloat("Input", "GamepadDeadZone", 0.5f));
+	mGamepadIconStyle = (eLuxInputGamepadIconStyle)gpBase->mpUserConfig->GetInt("Input", "GamepadIconStyle", 0);
 
 	tString sSep = ".";
+
 	///////////////////////////////////////////////////////////
 	// Load user key config, clear configurable keys first
 	for(int i=0;gvLuxActions[i].msName!="";++i)
@@ -388,26 +348,32 @@ void cLuxInputHandler::LoadUserConfig()
 		
 		////////////////////////////////////////////////////////////////
 		// Get user key for primary and secondary
-		bool bHasUserDefinedInputs = false;
+		bool bHasUserDefinedConfig = false;
 
 		for(size_t j=0; gvLuxInputPos[j]!=""; ++j)
 		{
-			tString sInput = gpBase->mpUserKeyConfig->GetString(pAction->GetName(), gvLuxInputPos[j], "");
-			if(sInput.empty())
-				continue;
+			tString sInput = gpBase->mpUserKeyConfig->GetString(pAction->GetName(), gvLuxInputPos[j], "NULL");
 
-			bHasUserDefinedInputs = CreateSubActionFromInputString(pAction, sInput) || 
-									bHasUserDefinedInputs;
+			// Entry does not exist
+			if (sInput == "NULL") continue;
+
+			bHasUserDefinedConfig = true;
+
+			// The entry exist, intentionally unbound
+			if (sInput.empty()) continue;
+
+			CreateSubActionFromInputString(pAction, sInput);
 		}
 
-		// If no valid inputs were loaded, load default
-		if(bHasUserDefinedInputs==false)
+		// Only load defaults when the action has no saved config entries.
+		if (bHasUserDefinedConfig == false)
 		{
 			tLuxInputVec vDefaultInputs = GetDefaultInputsByActionId(pLuxAction->mlId);
 
-			for(size_t i=0; i<vDefaultInputs.size(); ++i)
+			for(size_t j = 0;  j < vDefaultInputs.size(); ++j)
 			{
-				cLuxInput* pDefaultInput = vDefaultInputs[i];
+				cLuxInput* pDefaultInput = vDefaultInputs[j];
+
 				tStringVec vInputParts;
 				cString::GetStringVec(pDefaultInput->msInputType, vInputParts, &sSep);
 				CreateSubAction(pAction, vInputParts, pDefaultInput->mlValue);
@@ -427,17 +393,22 @@ void cLuxInputHandler::LoadUserConfig()
 
 void cLuxInputHandler::SaveUserConfig()
 {
+	gpBase->mpUserConfig->SetBool("Input", "ToggleRun", mbToggleRun);
+
 	gpBase->mpUserConfig->SetBool("Input", "InvertMouse", mbInvertMouse);
 	gpBase->mpUserConfig->SetBool("Input", "SmoothMouse", mbSmoothMouse);
 
 	gpBase->mpUserConfig->SetFloat("Input", "MouseSensitivity", mfMouseSensitivity);
 
-#ifdef USE_GAMEPAD
+	gpBase->mpUserConfig->SetFloat("Input", "SmoothMouseStrength", mfSmoothMouseAmount);
+	gpBase->mpUserConfig->SetFloat("Input", "SmoothGamepadLookStrength", mfSmoothGamepadLookAmount);
+
+	gpBase->mpUserConfig->SetBool("Input", "SmoothGamepadLook", mbSmoothGamepadLook);
 	gpBase->mpUserConfig->SetBool("Input", "InvertGamepadLook", mbGamepadLookInvert);
 	
-	gpBase->mpUserConfig->SetFloat("Input", "GamepadWalkSensitivity", mfGamepadWalkSensitivity);
 	gpBase->mpUserConfig->SetFloat("Input", "GamepadLookSensitivity", mfGamepadLookSensitivity);
-#endif
+	gpBase->mpUserConfig->SetFloat("Input", "GamepadDeadZone", mfGamepadDeadzone);
+	gpBase->mpUserConfig->SetInt("Input", "GamepadIconStyle", (int)mGamepadIconStyle);
 
 	//////////////////////////////////////////////////
 	// Save key config
@@ -490,7 +461,7 @@ void cLuxInputHandler::Update(float afTimeStep)
 	switch(mState)
 	{
 	//Game
-	case eLuxInputState_Game: UpdateGameInput(); break;
+	case eLuxInputState_Game: UpdateGameInput(afTimeStep); break;
 	//Main Menu
 	case eLuxInputState_MainMenu: UpdateMainMenuInput(); break;
 	//Pre Menu
@@ -531,11 +502,29 @@ tWString gsInvalidActionString = _W("InvalidAction");
 
 tWString cLuxInputHandler::GetInputName(const tString& asActionName)
 {
-	cAction *pAction = mpInput->GetAction(asActionName);
-	if(pAction == NULL) return gsInvalidActionString;
+	cAction* pAction = mpInput->GetAction(asActionName);
+	if (pAction == NULL) return gsInvalidActionString;
+	if (pAction->GetSubActionNum() <= 0) return gsInvalidActionString;
 
-    iSubAction *pSubAction = pAction->GetSubAction(0);
+	iSubAction* pSubAction = pAction->GetSubAction(0);
 
+	if (GetLastUserInputType() == eUserInputType_Gamepad && IsGamepadPresent())
+	{
+		for (int i = 0; i < pAction->GetSubActionNum(); ++i)
+		{
+			iSubAction* pGamepadSubAction = pAction->GetSubAction(i);
+			if (pGamepadSubAction == NULL) continue;
+
+			if (cString::GetFirstStringPos(
+				pGamepadSubAction->GetInputType(), "Gamepad") == -1) 
+					continue;
+
+			pSubAction = pGamepadSubAction;
+			break;
+		}
+	}
+
+	//Log("RETURNING INPUT: %s\n", pSubAction->GetInputName().c_str());
 	return cString::To16Char(pSubAction->GetInputName());
 }
 
@@ -543,16 +532,35 @@ tWString cLuxInputHandler::GetInputName(const tString& asActionName)
 
 void cLuxInputHandler::ChangeState(eLuxInputState aState)
 {
+	if (mState == aState)
+		return;
+
+	cLuxInputStateChangeData inpData;
+	inpData.mNewState = aState;
+	inpData.mOldState = mState;
+
 	mState = aState;
-	
+
+	gpBase->RunModuleMessage(eLuxUpdateableMessage_OnInputStateChange, &inpData);
 
 	//This rests all actions so changing states does not give unwanted clicks!
 	mpInput->ResetActionsToCurrentState();
 
 	//Reset some stuff
-	mlstSmoothMousePos.clear();	//Every state needs new smoothing!
+	ResetSmoothInput();
 
 	mvLastAbsMousePos = mpInput->GetMouse()->GetAbsPosition();
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxInputHandler::SetToggleRun(bool abX)
+{
+	if (mbToggleRun == abX)
+		return;
+
+	mbToggleRun = abX;
+	mpPlayer->ResetRun();
 }
 
 //-----------------------------------------------------------------------
@@ -567,15 +575,38 @@ void cLuxInputHandler::SetMouseSensitivity(float afX)
 
 //-----------------------------------------------------------------------
 
-#ifdef USE_GAMEPAD
+void cLuxInputHandler::SetSmoothMouse(bool abX)
+{
+	mbSmoothMouse = abX;
+	
+	if (!abX)
+		ResetSmoothInput();
+}
+
+void cLuxInputHandler::SetSmoothGamepadLook(bool abX)
+{
+	mbSmoothGamepadLook = abX;
+	
+	if(!abX)
+		ResetSmoothInput();
+}
+
+//-----------------------------------------------------------------------
+
 void cLuxInputHandler::SetGamepadLookSensitivity(float afX)
 {
-	if(mfGamepadLookSensitivity==afX)
-		return;
-
+	if(mfGamepadLookSensitivity==afX) return;
 	mfGamepadLookSensitivity = afX;
 }
-#endif
+
+//-----------------------------------------------------------------------
+
+void cLuxInputHandler::SetGamepadDeadzone(float afX)
+{
+	if (mfGamepadDeadzone == afX) return;
+	mfGamepadDeadzone = afX;
+	mpPad->SetAxisDeadZoneRadiusValue(afX);
+}
 
 //-----------------------------------------------------------------------
 
@@ -644,59 +675,108 @@ tLuxInputVec cLuxInputHandler::GetDefaultInputsByActionId(int alId)
 
 void cLuxInputHandler::ResetSmoothMousePos()
 {
-	mlstSmoothMousePos.clear();
+	mvSmoothMousePos = 0;
 }
 
-//-----------------------------------------------------------------------
-
-cVector2f cLuxInputHandler::GetSmoothMousePos(const cVector2f& avRelPosMouse)
+void cLuxInputHandler::ResetSmoothGamepadLook()
 {
-	mlstSmoothMousePos.push_front(avRelPosMouse);
-	if((int)mlstSmoothMousePos.size() > mlMaxSmoothMousePos) mlstSmoothMousePos.pop_back();
-
-	float fWeight = 1.0f;
-	float fWeightSum =0;
-	cVector2f vPosSum=0;
-	for(tVector2fListIt it = mlstSmoothMousePos.begin(); it != mlstSmoothMousePos.end(); ++it)
-	{
-		vPosSum += *it * fWeight;
-		fWeightSum += fWeight;
-		fWeight *= mfPrevSmoothMousePosMul;	//decrease influence of next pos.
-	}
-
-	return vPosSum / fWeightSum;
+	mvSmoothGamepadLook = 0;
 }
 
 //-----------------------------------------------------------------------
 
-#ifdef USE_GAMEPAD
+void cLuxInputHandler::ResetSmoothInput()
+{
+	if (GetSmoothMouse() == false)
+		ResetSmoothMousePos();
+
+	if (GetSmoothGamepadLook() == false)
+		ResetSmoothGamepadLook();
+}
+
+//-----------------------------------------------------------------------
+
+cVector2f cLuxInputHandler::GetSmoothMousePos(const cVector2f& avRelPosMouse, float afTimeStep)
+{
+	if (afTimeStep <= 0) return avRelPosMouse;
+
+	cVector2f vMouseVelocity = avRelPosMouse / afTimeStep;
+	
+	vMouseVelocity = GetSmoothInputPos(vMouseVelocity, mvSmoothMousePos, mfBaseMouseSmoothStrength * mfSmoothMouseAmount, afTimeStep);
+
+	return vMouseVelocity * afTimeStep;
+}
+
+//-----------------------------------------------------------------------
+cGuiGfxElement* cLuxInputHandler::GetGamepadButtonIcon(eGamepadButton aButton)
+{
+	return (mGamepadIconStyle == eLuxInputGamepadIconStyle_Alternate) ? 
+		mpGamepadAltButtonIcon[aButton] : mpGamepadButtonIcon[aButton];
+}
+
+cGuiGfxElement* cLuxInputHandler::GetGamepadHatIcon(eGamepadHatState aHatState)
+{
+	return (mGamepadIconStyle == eLuxInputGamepadIconStyle_Alternate) ? 
+		mpGamepadAltHatIcon[cMath::Log2ToInt(aHatState)] : mpGamepadHatIcon[cMath::Log2ToInt(aHatState)];
+}
+cGuiGfxElement* cLuxInputHandler::GetGamepadAxisIcon(eGamepadAxis aAxis, eGamepadAxisRange aRange)
+{
+	return (mGamepadIconStyle == eLuxInputGamepadIconStyle_Alternate) ? 
+		mpGamepadAltAxisIcon[aAxis * 2 + aRange - 1] : mpGamepadAxisIcon[aAxis * 2 + aRange - 1];
+}
+
+cGuiGfxElement* cLuxInputHandler::GetKeyboardButtonIcon(eKey aKey)
+{
+	cGuiGfxElement* pKeyGfx = mpKeyboardButtonIcon[aKey];
+
+	if (!pKeyGfx)
+		return mpKeyboardButtonIcon[eKey_None];
+	else
+		return pKeyGfx;
+}
+
+//-----------------------------------------------------------------------
+
+eUserInputType cLuxInputHandler::GetLastUserInputType()
+{
+	return mpInput->GetLastUserInputType();
+}
+
+//-----------------------------------------------------------------------
+
 bool cLuxInputHandler::IsGamepadPresent()
 {
 	return mpPad!=NULL;
 }
-#endif
 
 //-----------------------------------------------------------------------
 
-#ifdef USE_GAMEPAD
 void cLuxInputHandler::AppDeviceWasPlugged()
 {
 	SetUpGamepad();
 }
-#endif
 
-#ifdef USE_GAMEPAD
 void cLuxInputHandler::AppDeviceWasRemoved()
 {
 	SetUpGamepad();
 }
-#endif
 
 //-----------------------------------------------------------------------
 
 //////////////////////////////////////////////////////////////////////////
 // PRIVATE METHODS
 //////////////////////////////////////////////////////////////////////////
+
+//-----------------------------------------------------------------------
+
+cVector2f cLuxInputHandler::GetSmoothInputPos(const cVector2f& avPos, cVector2f& avPrevPos, float afPrevPosMul, float afTimeStep)
+{
+	float fRetention = powf(afPrevPosMul, afTimeStep / 0.03f);
+
+	avPrevPos = avPos * (1.0f - fRetention) + avPrevPos * fRetention;
+
+	return avPrevPos;
+}
 
 //-----------------------------------------------------------------------
 
@@ -772,9 +852,32 @@ void cLuxInputHandler::UpdateGlobalInput()
 		if(mpInput->WasTriggerd(eLuxAction_MiddleClick))			pGui->SendMouseClickUp(eGuiMouseButton_Middle);
 		if(mpInput->DoubleTriggerd(eLuxAction_MiddleClick, 0.3f))	pGui->SendMouseDoubleClick(eGuiMouseButton_Middle);
 
-		if(mpInput->BecameTriggerd(eLuxAction_RightClick))		pGui->SendMouseClickDown(eGuiMouseButton_Right);
-		if(mpInput->WasTriggerd(eLuxAction_RightClick))			pGui->SendMouseClickUp(eGuiMouseButton_Right);
-		if(mpInput->DoubleTriggerd(eLuxAction_RightClick, 0.3f))	pGui->SendMouseDoubleClick(eGuiMouseButton_Right);
+		if (mpInput->BecameTriggerd(eLuxAction_RightClick))
+		{
+			if (mState == eLuxInputState_Inventory)
+			{
+				if (gpBase->mpInventory->GetMessageActive())
+					gpBase->mpInventory->ExitPressed();
+				else
+					gpBase->mpInventory->CancelPickedItem();
+			}
+			else
+			{
+				pGui->SendMouseClickDown(eGuiMouseButton_Right);
+			}
+		}
+
+		if (mpInput->WasTriggerd(eLuxAction_RightClick) &&
+			mState != eLuxInputState_Inventory)
+		{
+			pGui->SendMouseClickUp(eGuiMouseButton_Right);
+		}
+
+		if (mpInput->DoubleTriggerd(eLuxAction_RightClick, 0.3f) &&
+			mState != eLuxInputState_Inventory)
+		{
+			pGui->SendMouseDoubleClick(eGuiMouseButton_Right);
+		}
 
 		if(mpInput->BecameTriggerd(eLuxAction_ScrollUp))		pGui->SendMouseClickDown(eGuiMouseButton_WheelUp);
 		if(mpInput->WasTriggerd(eLuxAction_ScrollUp))		pGui->SendMouseClickUp(eGuiMouseButton_WheelUp);
@@ -798,16 +901,29 @@ void cLuxInputHandler::UpdateGlobalInput()
 		if(mpInput->WasTriggerd(eLuxAction_MouseButton9Click))		pGui->SendMouseClickUp(eGuiMouseButton_Button9);
 		if(mpInput->DoubleTriggerd(eLuxAction_MouseButton9Click, 0.3f))	pGui->SendMouseDoubleClick(eGuiMouseButton_Button9);
 
-#ifdef USE_GAMEPAD
 		mbGamepadUIInput = false;
 		mbGamepadUIInput = UpdateGamepadUIInput();
-#endif
 	}
 }
 
-#ifdef USE_GAMEPAD
 bool cLuxInputHandler::UpdateGamepadUIInput()
 {
+	////////////////////
+	// Gamepad Inventory UI Exit
+	if (mState == eLuxInputState_Inventory && mpInput->BecameTriggerd(eLuxAction_UISecondary))
+	{
+		if (gpBase->mpInventory->GetMessageActive())
+		{
+			gpBase->mpInventory->ExitPressed();
+		}
+		else if (!gpBase->mpInventory->CancelPickedItem())
+		{
+			gpBase->mpInventory->ExitPressed();
+		}
+
+		return true;
+	}
+
 	bool bRet = false;
 	cGui* pGui = gpBase->mpEngine->GetGui();
 
@@ -904,11 +1020,10 @@ bool cLuxInputHandler::UpdateGamepadUIInput()
 
 	return bRet;
 }
-#endif
 
 //-----------------------------------------------------------------------
 
-void cLuxInputHandler::UpdateGameInput()
+void cLuxInputHandler::UpdateGameInput(float afTimeStep)
 {
 	/////////////////
 	// Debug
@@ -920,18 +1035,37 @@ void cLuxInputHandler::UpdateGameInput()
 	{
 		gpBase->mpDebugHandler->QuickReloadMap();
 	}
-	if(mpInput->BecameTriggerd(eLuxAction_FastForward) && gpBase->mpConfigHandler->mbLoadDebugMenu)
+	if(mpInput->BecameTriggerd(eLuxAction_CycleSpeedMul) && gpBase->mpConfigHandler->mbLoadDebugMenu)
 	{
-		bool bActivate = !gpBase->mpDebugHandler->GetFastForward();
+		cLuxDebugHandler* pDebug = gpBase->mpDebugHandler;
 
-		gpBase->mpDebugHandler->SetFastForward(bActivate);
+		if (pDebug->GetFastForward())
+		{
+			// Fast forward to slow motion
+			pDebug->SetFastForward(false);
+			pDebug->SetSlowMotion(true);
+		}
+		else if (pDebug->GetSlowMotion())
+		{
+			// Slow motion to fast forward
+			pDebug->SetSlowMotion(false);
+		}
+		else
+		{
+			// Normal to fast forward
+			pDebug->SetFastForward(true);
+		}
+	}
+	if(mpInput->BecameTriggerd(eLuxAction_FlyCam) && gpBase->mpConfigHandler->mbLoadDebugMenu)
+	{
+		gpBase->mpDebugHandler->ToggleFlyCam();
 	}
 
-	if(mpPlayer->IsDead()==false && gpBase->mpDebugHandler->GetAllowQuickSave() && gpBase->mbPTestActivated==false)
+	if(mpPlayer->IsDead()==false &&	gpBase->mpDebugHandler->GetAllowQuickSave() && (gpBase->GetDifficulty() != eLuxDifficultyLevel_Hard || gpBase->mpConfigHandler->mbLoadDebugMenu))
 	{
 		if(mpInput->BecameTriggerd(eLuxAction_QuickSave))
 		{
-			gpBase->mpSaveHandler->AutoSave();
+			gpBase->mpSaveHandler->AutoSave(_W("QUICK"));
 		}
 		if(mpInput->BecameTriggerd(eLuxAction_QuickLoad))
 		{
@@ -940,22 +1074,22 @@ void cLuxInputHandler::UpdateGameInput()
 	}
 
 	////////////////////
-	//Exit
+	// Exit
 	if(mpInput->BecameTriggerd(eLuxAction_Exit))
 	{
-		gpBase->mpEngine->GetUpdater()->SetContainer("MainMenu");
+		gpBase->SetContainer("MainMenu");
 	}
 
 	////////////////////
 	//Toggle Crosshair
 	if(mpInput->BecameTriggerd(eLuxAction_CrosshairToggle))
 	{
-		gpBase->mpPlayer->SetShowCrosshair(!gpBase->mpPlayer->GetShowCrosshair());
+		mpPlayer->SetShowCrosshair(!mpPlayer->GetShowCrosshair());
 	}
 
 	////////////////////
 	// Player or other
-	if(gpBase->mpMessageHandler->IsPauseMessageActive())
+	if(gpBase->mpMessageHandler->IsChestMessageActive())
 	{
 		UpdateGameMessageInput();
 	}
@@ -965,56 +1099,59 @@ void cLuxInputHandler::UpdateGameInput()
 	}
 	else
 	{
-		UpdateGamePlayerInput();
+		UpdateGamePlayerInput(afTimeStep);
 	}
 	
 }
+
 //-----------------------------------------------------------------------
 
-void cLuxInputHandler::UpdateGamePlayerInput()
+void cLuxInputHandler::UpdateGamePlayerInput(float afTimeStep)
 {
 	/////////////////
 	// Check if player is dead
-	if(mpPlayer->IsDead())
+	if (mpPlayer->IsDead())
 	{
-		if(	mpInput->BecameTriggerd(eLuxAction_Attack) ||
-			mpInput->BecameTriggerd(eLuxAction_Interact) ||
-			mpInput->BecameTriggerd(eLuxAction_Ignite) ||
-			mpInput->BecameTriggerd(eLuxAction_Jump) ||
-			mpInput->BecameTriggerd(eLuxAction_Crouch) )
+		if (PlayerActionBecameTriggered(eLuxAction_Attack) ||
+			PlayerActionBecameTriggered(eLuxAction_Interact) ||
+			PlayerActionBecameTriggered(eLuxAction_Ignite) ||
+			PlayerActionBecameTriggered(eLuxAction_Jump) ||
+			PlayerActionBecameTriggered(eLuxAction_Crouch))
 		{
 			mpPlayer->GetHelperDeath()->OnPressButton();
 		}
 		return;
 	}
-	if(mpPlayer->IsActive()==false) return;
+	if (mpPlayer->IsActive() == false) return;
 
 	////////////////////
 	// High level
-	if(mpPlayer->GetCurrentStateData()->AllowPlayerMenus())
+	if (mpPlayer->GetCurrentStateData()->AllowPlayerMenus())
 	{
-		if(mpInput->BecameTriggerd(eLuxAction_Inventory))
+		if (PlayerActionBecameTriggered(eLuxAction_Inventory))
 		{
-			if(gpBase->mpInventory->GetDisabled()==false)
-				gpBase->mpEngine->GetUpdater()->SetContainer("Inventory");
+			if (gpBase->mpInventory->GetDisabled() == false)
+			{
+				gpBase->SetContainer("Inventory");
+			}
 		}
-		if(mpInput->BecameTriggerd(eLuxAction_Journal))
+		if (PlayerActionBecameTriggered(eLuxAction_Journal))
 		{
-			if(gpBase->mpInventory->GetDisabled()==false)
-				gpBase->mpEngine->GetUpdater()->SetContainer("Journal");
+			if (gpBase->mpInventory->GetDisabled() == false)
+				gpBase->SetContainer("Journal");
 		}
-		if(mpInput->BecameTriggerd(eLuxAction_QuestLog))
+		if (PlayerActionBecameTriggered(eLuxAction_QuestLog))
 		{
-			if(gpBase->mpInventory->GetDisabled()==false)
+			if (!gpBase->mpInventory->GetDisabled() && gpBase->mpJournal->CanShowQuestLog())
 			{
 				gpBase->mpJournal->SetForceInstantExit(true);
-				gpBase->mpEngine->GetUpdater()->SetContainer("Journal");
+				gpBase->SetContainer("Journal");
 				gpBase->mpJournal->ChangeState(eLuxJournalState_QuestLog);
 			}
 		}
-		if(mpInput->BecameTriggerd(eLuxAction_RecentText))
+		if (PlayerActionBecameTriggered(eLuxAction_RecentText))
 		{
-			if(gpBase->mpInventory->GetDisabled()==false)
+			if (gpBase->mpInventory->GetDisabled() == false)
 			{
 				gpBase->mpJournal->OpenLastReadText();
 			}
@@ -1022,31 +1159,37 @@ void cLuxInputHandler::UpdateGamePlayerInput()
 	}
 
 	/////////////////
-	// Movement Direction
-	if(mpInput->IsTriggerd(eLuxAction_Forward))
+	// Walk
+	bool bMoveInput = false;
+
+	if (PlayerActionIsTriggered(eLuxAction_Forward))
 	{
+		bMoveInput = true;
 		mpPlayer->Move(eCharDir_Forward, 1);
 	}
-	if(mpInput->IsTriggerd(eLuxAction_Backward))
+	if (PlayerActionIsTriggered(eLuxAction_Backward))
 	{
+		bMoveInput = true;
 		mpPlayer->Move(eCharDir_Forward, -1);
 	}
-	if(mpInput->IsTriggerd(eLuxAction_Right))
+	if (PlayerActionIsTriggered(eLuxAction_Right))
 	{
+		bMoveInput = true;
 		mpPlayer->Move(eCharDir_Right, 1);
 	}
-	if(mpInput->IsTriggerd(eLuxAction_Left))
+	if (PlayerActionIsTriggered(eLuxAction_Left))
 	{
+		bMoveInput = true;
 		mpPlayer->Move(eCharDir_Right, -1);
 	}
 
 	/////////////////
 	// Lean
-	if(mpInput->IsTriggerd(eLuxAction_LeanRight))
+	if (PlayerActionIsTriggered(eLuxAction_LeanRight))
 	{
 		mpPlayer->SetLean(1);
 	}
-	if(mpInput->IsTriggerd(eLuxAction_LeanLeft))
+	if (PlayerActionIsTriggered(eLuxAction_LeanLeft))
 	{
 		mpPlayer->SetLean(-1);
 	}
@@ -1055,196 +1198,211 @@ void cLuxInputHandler::UpdateGamePlayerInput()
 	// Actions
 
 	//Attack
-	if(mpInput->BecameTriggerd(eLuxAction_Attack))	mpPlayer->DoAction(eLuxPlayerAction_Attack, true);
-	if(mpInput->WasTriggerd(eLuxAction_Attack))		mpPlayer->DoAction(eLuxPlayerAction_Attack, false);
+	if (PlayerActionBecameTriggered(eLuxAction_Attack))	mpPlayer->DoAction(eLuxPlayerAction_Attack, true);
+	if (mpInput->WasTriggerd(eLuxAction_Attack))		mpPlayer->DoAction(eLuxPlayerAction_Attack, false);
 
 	//Interact
-	if(mpInput->BecameTriggerd(eLuxAction_Interact))
+	if (PlayerActionBecameTriggered(eLuxAction_Interact))
 	{
-		mpInput->BecameTriggerd(eLuxAction_LeftClick); 
-		mpPlayer->DoAction(eLuxPlayerAction_Interact ,true);
+		PlayerActionBecameTriggered(eLuxAction_LeftClick);
+		mpPlayer->DoAction(eLuxPlayerAction_Interact, true);
 	}
-	if(mpInput->WasTriggerd(eLuxAction_Interact))
+	if (mpInput->WasTriggerd(eLuxAction_Interact))
 	{
-		mpInput->WasTriggerd(eLuxAction_LeftClick); 
+		mpInput->WasTriggerd(eLuxAction_LeftClick);
 		mpPlayer->DoAction(eLuxPlayerAction_Interact, false);
 	}
 
 	//Ignite
-	if(mpInput->BecameTriggerd(eLuxAction_Ignite))	mpPlayer->DoAction(eLuxPlayerAction_Ignite ,true);
-	if(mpInput->WasTriggerd(eLuxAction_Ignite))		mpPlayer->DoAction(eLuxPlayerAction_Ignite, false);
+	if (PlayerActionBecameTriggered(eLuxAction_Ignite))	mpPlayer->DoAction(eLuxPlayerAction_Ignite, true);
+	if (mpInput->WasTriggerd(eLuxAction_Ignite))		mpPlayer->DoAction(eLuxPlayerAction_Ignite, false);
 
 	//Holster
-	if(mpInput->BecameTriggerd(eLuxAction_Holster))	
+	if (PlayerActionBecameTriggered(eLuxAction_Holster))
 	{
-		if(gpBase->mpConfigHandler->mbLoadDebugMenu)
+		if (gpBase->mpConfigHandler->mbLoadDebugMenu)
 		{
 			mpPlayer->GiveSanityDamage(10);
 			mpPlayer->LowerSanity(3, true);//1.0f / 60.0f);
 			mpPlayer->GiveDamage(10, 10, eLuxDamageType_BloodSplat, true, true);
-		}	
+		}
 	}
-		//mpPlayer->DoAction(eLuxPlayerAction_Holster ,true);
-	//if(mpInput->WasTriggerd(eLuxAction_Holster))	mpPlayer->DoAction(eLuxPlayerAction_Holster, false);
-	
-	//Lantern
-	if(mpInput->BecameTriggerd(eLuxAction_Lantern))	mpPlayer->DoAction(eLuxPlayerAction_Lantern ,true);
-	if(mpInput->WasTriggerd(eLuxAction_Lantern))	mpPlayer->DoAction(eLuxPlayerAction_Lantern, false);
+	//mpPlayer->DoAction(eLuxPlayerAction_Holster ,true);
+//if(mpInput->WasTriggerd(eLuxAction_Holster))	mpPlayer->DoAction(eLuxPlayerAction_Holster, false);
+
+//Lantern
+	if (PlayerActionBecameTriggered(eLuxAction_Lantern))	mpPlayer->DoAction(eLuxPlayerAction_Lantern, true);
+	if (mpInput->WasTriggerd(eLuxAction_Lantern))	mpPlayer->DoAction(eLuxPlayerAction_Lantern, false);
 
 
 	//Scroll
-	if(mpInput->BecameTriggerd(eLuxAction_ScrollUp))	mpPlayer->Scroll(1.0f);
-	if(mpInput->BecameTriggerd(eLuxAction_ScrollDown))	mpPlayer->Scroll(-1.0f);
+	if (PlayerActionBecameTriggered(eLuxAction_ScrollUp))	mpPlayer->Scroll(1.0f);
+	if (PlayerActionBecameTriggered(eLuxAction_ScrollDown))	mpPlayer->Scroll(-1.0f);
 
 
 	/////////////////
 	// Movements
 
 	//Run
-	if(mpInput->BecameTriggerd(eLuxAction_Run))	mpPlayer->Run(true);
-	if(mpInput->WasTriggerd(eLuxAction_Run))	mpPlayer->Run(false);
+	if (mbToggleRun)
+	{
+		if (PlayerActionBecameTriggered(eLuxAction_Run)) mpPlayer->Run(!mpPlayer->IsPressingRun());
+	}
+	else
+	{
+		if (PlayerActionBecameTriggered(eLuxAction_Run))	mpPlayer->Run(true);
+		if (mpInput->WasTriggerd(eLuxAction_Run))			mpPlayer->ResetRun();
+	}
 
 	//Jump
-	if(mpInput->BecameTriggerd(eLuxAction_Jump))mpPlayer->Jump(true);
-	if(mpInput->WasTriggerd(eLuxAction_Jump))	mpPlayer->Jump(false);
+	if (PlayerActionBecameTriggered(eLuxAction_Jump))mpPlayer->Jump(true);
+	if (mpInput->WasTriggerd(eLuxAction_Jump))	mpPlayer->Jump(false);
 
 	//Crouch
-	if(mpInput->BecameTriggerd(eLuxAction_Crouch))mpPlayer->Crouch(true);
-	if(mpInput->WasTriggerd(eLuxAction_Crouch))	mpPlayer->Crouch(false);
+	if (PlayerActionBecameTriggered(eLuxAction_Crouch))mpPlayer->Crouch(true);
+	if (mpInput->WasTriggerd(eLuxAction_Crouch))	mpPlayer->Crouch(false);
 
 	/////////////////
 	// Head
 
 	// Mouse
-	cVector2l vMouseRelPos = mpInput->GetMouse()->GetRelPosition();
-	cVector2f vMouseRelPosFloat = cVector2f((float)vMouseRelPos.x, (float)vMouseRelPos.y)*mfMouseSensitivity;
-	cVector2l vAbsRel = cMath::RoundToInt(vMouseRelPosFloat);
-	cVector2f vRelPos = cVector2f((float)vAbsRel.x,(float)vAbsRel.y) / (1.7f * mpGraphics->GetLowLevel()->GetScreenSizeFloat().y);
+	cVector2f vMouseRelPos = mpInput->GetMouse()->GetRelPosition();
+
+	cVector2f vRelPos =
+		(vMouseRelPos * mfMouseSensitivity) /
+		(1.7f * mpGraphics->GetLowLevel()->GetScreenSizeFloat().y);
+
 	cVector2f vFinalPos;
 
 	//Check if position should be smoothed.
-	if(mbSmoothMouse)	vFinalPos = GetSmoothMousePos(vRelPos);
+	if (mbSmoothMouse)	vFinalPos = GetSmoothMousePos(vRelPos, afTimeStep);
 	else				vFinalPos = vRelPos;
 
 	//Invert the Y-axis
-	if(mbInvertMouse)
+	if (mbInvertMouse)
 	{
 		vFinalPos.y = -vFinalPos.y;
 	}
 
-	if(mpInput->IsTriggerd(eLuxAction_Lean))
-	{
-		mpPlayer->AddLean(vRelPos.x);
-	}
-
-#ifdef USE_GAMEPAD
 	//////////////////////////////////////////
 	// Gamepad movement and look
-	if(IsGamepadPresent())
+	if (IsGamepadPresent())
 	{
-#if USE_SDL2
-		if(mpPad->ButtonIsDown(eGamepadButton_DpadUp) || mpPad->ButtonIsDown(eGamepadButton_DpadDown))
-#else
-		if(mpPad->HatIsInState(eGamepadHat_0, eGamepadHatState_Up) || mpPad->HatIsInState(eGamepadHat_0, eGamepadHatState_Down))
-#endif
+		//////////////////////////////////////////
+		// Walk
+		cVector2f vAnalogWalkAxis = cVector2f(mpPad->GetAxisValue(eGamepadAxis_0), mpPad->GetAxisValue(eGamepadAxis_1));
+
+		float fAxisSnapFactor = PlayerActionIsTriggered(eLuxAction_Run) ? 1.25f : 1.5f;
+
+		float fDeadZone = mpPad->GetAxisDeadZoneRadiusValue();
+
+		cVector2f vAxialDeadzone = cMath::Vector2Abs(vAnalogWalkAxis) * fAxisSnapFactor;
+		if (vAnalogWalkAxis.Length() > fDeadZone)
 		{
-			if(mpInput->IsTriggerd(eLuxAction_ZoomOut))	mpPlayer->Scroll( gpBase->mpEngine->GetFrameTime() * 8.0f);
-			if(mpInput->IsTriggerd(eLuxAction_ZoomIn))	mpPlayer->Scroll(-gpBase->mpEngine->GetFrameTime() * 8.0f);
+			bMoveInput = true;
+
+			if (cMath::Abs(vAnalogWalkAxis.x) > vAxialDeadzone.y)
+			{
+				mpPlayer->Move(eCharDir_Right, vAnalogWalkAxis.x);
+			}
+			else if (cMath::Abs(vAnalogWalkAxis.y) > vAxialDeadzone.x)
+			{
+				mpPlayer->Move(eCharDir_Forward, -vAnalogWalkAxis.y);
+			}
+			else
+			{
+				mpPlayer->Move(eCharDir_Right, vAnalogWalkAxis.x);
+				mpPlayer->Move(eCharDir_Forward, -vAnalogWalkAxis.y);
+			}
 		}
 
 		//////////////////////////////////////////
-		// Walk
-		//cVector2f vAnalogWalkAxis = cVector2f(mpPad->GetAxisValue(eGamepadAxis_0), mpPad->GetAxisValue(eGamepadAxis_1));
-		
-		//if(cMath::Abs(vAnalogWalkAxis.x) > 0.05f)
-		//	mpPlayer->Move(eCharDir_Right, vAnalogWalkAxis.x);
-		//if(cMath::Abs(vAnalogWalkAxis.y) > 0.05f)
-		//	mpPlayer->Move(eCharDir_Forward, -vAnalogWalkAxis.y);
-		
-
-		//////////////////////////////////////////
 		// Look / Lean
-#if USE_SDL2
 		cVector2f vAnalogLookAxis = cVector2f(mpPad->GetAxisValue(eGamepadAxis_RightX), mpPad->GetAxisValue(eGamepadAxis_RightY));
-#else
-		cVector2f vAnalogLookAxis = cVector2f(mpPad->GetAxisValue(eGamepadAxis_4), mpPad->GetAxisValue(eGamepadAxis_3));
-#endif
-
-		
 		{
-			if(mpInput->IsTriggerd(eLuxAction_Rotate))
+			float fDeadZone = mpPad->GetAxisDeadZoneRadiusValue();
+			float fAxisLength = vAnalogLookAxis.Length();
+
+			cVector2f vGamepadAxis = 0;
+
+			if (fAxisLength > fDeadZone)
 			{
-				mpPlayer->Scroll(-gpBase->mpEngine->GetFrameTime() * 6.0f * vAnalogLookAxis.y);
+				cVector2f vAxisDir = vAnalogLookAxis / fAxisLength;
 
-#if USE_SDL2
-				vAnalogLookAxis = cVector2f(mpPad->GetAxisValue(eGamepadAxis_LeftX), mpPad->GetAxisValue(eGamepadAxis_LeftY));
-#else
-				vAnalogLookAxis = cVector2f(mpPad->GetAxisValue(eGamepadAxis_0), mpPad->GetAxisValue(eGamepadAxis_1));
-#endif
-				cVector2f vE = cMath::Vector2Abs(vAnalogLookAxis);	vE.x = sqrtf(vE.x); vE.y = sqrtf(vE.y);
-				vAnalogLookAxis = vE * vAnalogLookAxis * mfGamepadLookSensitivity / 1.25f;
+				float fAxisT = (fAxisLength - fDeadZone) / (1.0f - fDeadZone);
+				fAxisT = powf(fAxisT, 2.0f);
 
-				if(vAnalogLookAxis.Length() > 0)
-				{
-					mpPlayer->GetCharacterBody()->StopMovement();
-				}
+				vGamepadAxis = vAxisDir * fAxisT;
 			}
 
-			///////////////
-			// Make up for the dead zone
-			vAnalogLookAxis -= cVector2f(cMath::Sign(vAnalogLookAxis.x), cMath::Sign(vAnalogLookAxis.y)) * mpPad->GetAxisDeadZoneRadiusValue();
-			vAnalogLookAxis *= 1.0f / (1.0f - mpPad->GetAxisDeadZoneRadiusValue());
+			if (mbSmoothGamepadLook)
+			{
+				vGamepadAxis = GetSmoothInputPos(vGamepadAxis, mvSmoothGamepadLook, mfBaseGamepadSmoothStrength * mfSmoothGamepadLookAmount, afTimeStep);
+			}
 
-			cVector2f vExponent = cMath::Vector2Abs(vAnalogLookAxis);	vExponent.x = sqrtf(vExponent.x); vExponent.y = sqrtf(vExponent.y);
-			cVector2f vGamepadPos = (vAnalogLookAxis * vExponent) * mfGamepadLookSensitivity*gpBase->mpEngine->GetStepSize();
+			cVector2f vGamepadPos = vGamepadAxis * mfGamepadLookSensitivity * afTimeStep;
 
 			//Invert the Y-axis
-			if(mbGamepadLookInvert)
+			if (mbGamepadLookInvert)
 			{
 				vGamepadPos.y = -vGamepadPos.y;
 			}
 
-			vFinalPos += vGamepadPos;
-		}		
+			//////////////////////////////////////////
+			// Rotate object
+			//if (PlayerActionIsTriggered(eLuxAction_Rotate))
+			
+			const bool bDpadUp		= mpPad->ButtonIsDown(eGamepadButton_DpadUp);
+			const bool bDpadDown	= mpPad->ButtonIsDown(eGamepadButton_DpadDown);
+			const bool bDpadRight	= mpPad->ButtonIsDown(eGamepadButton_DpadRight);
+			const bool bDpadLeft	= mpPad->ButtonIsDown(eGamepadButton_DpadLeft);
+			const bool bDpadRotate  = (bDpadUp || bDpadDown || bDpadRight || bDpadLeft) && mpPlayer->GetCurrentState() == eLuxPlayerState_InteractGrab;
 
-		if(mpInput->IsTriggerd(eLuxAction_Lean))
-		{
-			if(cMath::Abs(vAnalogLookAxis.x) > 0.05f) mpPlayer->SetLean(vAnalogLookAxis.x);
-			else									  mpPlayer->SetLean(0);
+			mbGamepadDpadObjectRotateActive = bDpadRotate;
+
+			if (!bDpadRotate)
+			{
+				// TODO: allow looking around when object is being rotated?
+				vFinalPos += vGamepadPos;
+			}
+
+			if(bDpadRotate)
+			{
+				const float fDpadRotateSpeed = 1.0f * afTimeStep;
+
+				cVector2f vDpadLookInput = 0;
+
+				if (bDpadLeft)	vDpadLookInput.x -= fDpadRotateSpeed;
+				if (bDpadRight) vDpadLookInput.x += fDpadRotateSpeed;
+				if (bDpadUp)	vDpadLookInput.y += fDpadRotateSpeed;
+				if (bDpadDown)	vDpadLookInput.y -= fDpadRotateSpeed;
+
+				if (!mbGamepadLookInvert) vDpadLookInput.y = -vDpadLookInput.y;
+
+				vFinalPos += vDpadLookInput;
+
+				mpPlayer->GetCharacterBody()->StopMovement();
+			}
+
 		}
-	}
-#endif
-	if(mpInput->IsTriggerd(eLuxAction_Lean))
-	{
-		vFinalPos = 0;
+
+		mpPlayer->AddYaw(-vFinalPos.x);
+		mpPlayer->AddPitch(-vFinalPos.y);
 	}
 
-	mpPlayer->AddYaw(-vFinalPos.x);
-	mpPlayer->AddPitch(-vFinalPos.y);
+	/////////////////////////////
+	// Reset run if not moving and toggle run is true
+	if (mbToggleRun && !bMoveInput && mpPlayer->IsPressingRun())
+	{
+		mpPlayer->ResetRun();
+	}
 }
 
 //-----------------------------------------------------------------------
 
 void cLuxInputHandler::UpdateGameMessageInput()
 {
-	//Attack
-	if(mpInput->BecameTriggerd(eLuxAction_Attack))	gpBase->mpMessageHandler->DoAction(eLuxPlayerAction_Attack, true);
-	if(mpInput->WasTriggerd(eLuxAction_Attack))		gpBase->mpMessageHandler->DoAction(eLuxPlayerAction_Attack, false);
 
-	//Interact
-	if(mpInput->BecameTriggerd(eLuxAction_Interact))gpBase->mpMessageHandler->DoAction(eLuxPlayerAction_Interact ,true);
-	if(mpInput->WasTriggerd(eLuxAction_Interact))	gpBase->mpMessageHandler->DoAction(eLuxPlayerAction_Interact, false);
-
-#ifdef USE_GAMEPAD
-	////////////
-	// Use the UI input from the gamepad to do the same thing
-	if(mpInput->BecameTriggerd(eLuxAction_UIPrimary))	gpBase->mpMessageHandler->DoAction(eLuxPlayerAction_Interact, true);
-	if(mpInput->WasTriggerd(eLuxAction_UIPrimary))		gpBase->mpMessageHandler->DoAction(eLuxPlayerAction_Interact, false);
-
-	if(mpInput->BecameTriggerd(eLuxAction_UISecondary))	gpBase->mpMessageHandler->DoAction(eLuxPlayerAction_Attack, true);
-	if(mpInput->WasTriggerd(eLuxAction_UISecondary))	gpBase->mpMessageHandler->DoAction(eLuxPlayerAction_Attack, false);
-#endif
-	
 }
 
 //-----------------------------------------------------------------------
@@ -1259,26 +1417,29 @@ void cLuxInputHandler:: UpdateGameEffectInput()
 	if(mpInput->BecameTriggerd(eLuxAction_Interact))gpBase->mpEffectHandler->DoAction(eLuxPlayerAction_Interact ,true);
 	if(mpInput->WasTriggerd(eLuxAction_Interact))	gpBase->mpEffectHandler->DoAction(eLuxPlayerAction_Interact, false);
 
-#ifdef USE_GAMEPAD
 	////////////
 	// Use the UI input from the gamepad to do the same thing
 	if(mpInput->BecameTriggerd(eLuxAction_UIPrimary))	gpBase->mpEffectHandler->DoAction(eLuxPlayerAction_Interact, true);
 	if(mpInput->WasTriggerd(eLuxAction_UIPrimary))		gpBase->mpEffectHandler->DoAction(eLuxPlayerAction_Interact, false);
 
-	if(mpInput->BecameTriggerd(eLuxAction_UISecondary))	gpBase->mpMessageHandler->DoAction(eLuxPlayerAction_Attack, true);
+	if(mpInput->BecameTriggerd(eLuxAction_UISecondary))	gpBase->mpEffectHandler->DoAction(eLuxPlayerAction_Attack, true);
 	if(mpInput->WasTriggerd(eLuxAction_UISecondary))	gpBase->mpEffectHandler->DoAction(eLuxPlayerAction_Attack, false);
-#endif
 }
 
 //-----------------------------------------------------------------------
 
 void cLuxInputHandler::UpdateInventoryInput()
 {
-	if(ShowMouseOnMouseInput())
+	////////////////////
+	//Cancel
+	if (mpInput->BecameTriggerd(eLuxAction_RightClick))
 	{
-		gpBase->mpInventory->GetSet()->SetMouseMovementEnabled(true);
-		gpBase->mpInventory->GetSet()->SetDrawMouse(true);
-		gpBase->mpInventory->GetSet()->SetDrawFocus(false);
+		if (gpBase->mpInventory->GetMessageActive())
+			gpBase->mpInventory->ExitPressed();
+		else
+			gpBase->mpInventory->CancelPickedItem();
+
+		return;
 	}
 
 	////////////////////
@@ -1310,7 +1471,6 @@ void cLuxInputHandler::UpdateInventoryInput()
 			gpBase->mpInventory->ExitPressed(); //This just exits message!		
 		}
 	}
-
 }
 
 //-----------------------------------------------------------------------
@@ -1321,13 +1481,6 @@ void cLuxInputHandler::UpdatePreMenuInput()
 	{
 		gpBase->mpPreMenu->GetSet()->SetMouseMovementEnabled(true);
 		gpBase->mpPreMenu->GetSet()->SetDrawMouse(true);
-	}
-	
-	////////////////////
-	//Key press
-	if(mpInput->BecameTriggerd(eLuxAction_Exit) || mpInput->BecameTriggerd(eLuxAction_UIPrimary))
-	{
-		gpBase->mpPreMenu->ButtonPressed();
 	}
 }
 
@@ -1370,11 +1523,7 @@ void cLuxInputHandler::UpdateJournalInput()
 			mpInput->BecameTriggerd(eLuxAction_Inventory) ||
 			mpInput->BecameTriggerd(eLuxAction_RecentText))
 	{
-#ifdef USE_GAMEPAD
 		if(mbGamepadUIInput==false) gpBase->mpJournal->ExitPressed(true);
-#else
-		gpBase->mpJournal->ExitPressed(true);
-#endif
 	}
 }
 
@@ -1443,6 +1592,7 @@ bool cLuxInputHandler::CurrentStateSendsInputToGui()
 		}
 	case eLuxInputState_Debug: 
 	case eLuxInputState_Journal:
+	case eLuxInputState_Chest:
 	case eLuxInputState_MainMenu: 
 	case eLuxInputState_PreMenu:
 	case eLuxInputState_DemoEnd:
@@ -1504,7 +1654,6 @@ void cLuxInputHandler::CreateSubAction(cAction *apAction, const tStringVec& avTy
 	{
 		apAction->AddMouseButton((eMouseButton)alValue);
 	}
-#ifdef USE_GAMEPAD
 	//Gamepad
 	else if(cString::GetFirstStringPos(sType, "gamepad")==0)
 	{
@@ -1527,7 +1676,6 @@ void cLuxInputHandler::CreateSubAction(cAction *apAction, const tStringVec& avTy
 			}
 		}
 	}
-#endif
 }
 
 //-----------------------------------------------------------------------
@@ -1565,7 +1713,6 @@ bool cLuxInputHandler::CreateSubActionFromInputString(cAction* apAction, const t
 			lInputValue = mpInput->GetMouse()->StringToButton(vInputParts[1]);
 			if(lInputValue==eMouseButton_LastEnum) lInputValue=-1;
 		}
-#ifdef USE_GAMEPAD
 		else if(cString::GetFirstStringPos(sInputType,"gamepad")!=-1)
 		{
 
@@ -1591,10 +1738,6 @@ bool cLuxInputHandler::CreateSubActionFromInputString(cAction* apAction, const t
 				}
 			}
 		}
-#else
-		else
-			vInputParts.clear();
-#endif
 		
 		////////////////////////////////////////
 		// If input is valid, create sub action
@@ -1644,7 +1787,7 @@ bool cLuxInputHandler::ShowMouseOnMouseInput()
 		}
 		mfMouseActiveAt = gpBase->mpEngine->GetGameTime();
 	}
-#ifdef USE_GAMEPAD
+
 	else if(IsGamepadPresent())
 	{
 		bool bDirPressed = mpInput->IsTriggerd(eLuxAction_UIArrowUp) || 
@@ -1668,22 +1811,275 @@ bool cLuxInputHandler::ShowMouseOnMouseInput()
 			mfMouseActiveAt = -1;
 		}
 	}
-#endif
 
 	return bMouseActive;
 }
 
 //-----------------------------------------------------------------------
 
-#ifdef USE_GAMEPAD
 void cLuxInputHandler::SetUpGamepad()
 {
 	mpPad = mpInput->GetGamepad(0);
 	if(IsGamepadPresent())
 	{
-		mpPad->SetAxisDeadZoneRadiusValue(0.15f);
+		mpPad->SetAxisDeadZoneRadiusValue(mfGamepadDeadzone);
 	}
 }
-#endif
+
+//-----------------------------------------------------------------------
+
+void cLuxInputHandler::ResetAllButtonIcons()
+{
+	cGuiSet* pGuiSet = gpBase->mpGameHudSet;
+	if (pGuiSet == NULL) return;
+
+	cGui* pGui = pGuiSet->GetGui();
+	if (pGui == NULL) return;
+
+	//////////////////////////////////////////
+	// GAMEPAD BUTTONS
+	for (int i = 0; i < eGamepadButton_LastEnum; ++i)
+	{
+		if (mpGamepadButtonIcon[i])
+		{
+			pGui->DestroyGfx(mpGamepadButtonIcon[i]);
+			mpGamepadButtonIcon[i] = NULL;
+		}
+
+		if (mpGamepadAltButtonIcon[i])
+		{
+			pGui->DestroyGfx(mpGamepadAltButtonIcon[i]);
+			mpGamepadAltButtonIcon[i] = NULL;
+		}
+	}
+
+	for (int i = 0; i < eGamepadHatState_LastEnum; ++i)
+	{
+		if (mpGamepadHatIcon[i])
+		{
+			pGui->DestroyGfx(mpGamepadHatIcon[i]);
+			mpGamepadHatIcon[i] = NULL;
+		}
+
+		if (mpGamepadAltHatIcon[i])
+		{
+			pGui->DestroyGfx(mpGamepadAltHatIcon[i]);
+			mpGamepadAltHatIcon[i] = NULL;
+		}
+	}
+
+	for (int i = 0; i < eGamepadAxis_LastEnum * 2; ++i)
+	{
+		if (mpGamepadAxisIcon[i])
+		{
+			pGui->DestroyGfx(mpGamepadAxisIcon[i]);
+			mpGamepadAxisIcon[i] = NULL;
+		}
+
+		if (mpGamepadAltAxisIcon[i])
+		{
+			pGui->DestroyGfx(mpGamepadAltAxisIcon[i]);
+			mpGamepadAltAxisIcon[i] = NULL;
+		}
+	}
+
+	//////////////////////////////////////////
+	// MOUSE
+	for (int i = 0; i < eMouseButton_LastEnum; ++i)
+	{
+		if (mpMouseButtonIcon[i])
+		{
+			pGui->DestroyGfx(mpMouseButtonIcon[i]);
+			mpMouseButtonIcon[i] = NULL;
+		}
+	}
+
+	//////////////////////////////////////////
+	// KEYBOARD
+	for (int i = 0; i < eKey_LastEnum; ++i)
+	{
+		cGuiGfxElement* pIcon = mpKeyboardButtonIcon[i];
+		if (pIcon == NULL) continue;
+
+		bool bDeleted = false;
+		for (int j = 0; j < i; ++j)
+		{
+			if (mpKeyboardButtonIcon[j] == pIcon)
+			{
+				bDeleted = true;
+				break;
+			}
+		}
+
+		if (bDeleted == false)
+			pGui->DestroyGfx(pIcon);
+
+		mpKeyboardButtonIcon[i] = NULL;
+	}
+}
+
+void cLuxInputHandler::CreateButtonIcon(cGuiGfxElement*& apGfx, tString asFile)
+{
+	cGuiSet* pGuiSet = gpBase->mpGameHudSet;
+	cGui* pGui = pGuiSet->GetGui();
+	apGfx = pGui->CreateGfxTexture(asFile, eGuiMaterial_Alpha, eTextureType_2D, cColor(1, 1), false);
+}
+
+void cLuxInputHandler::CreateIcons()
+{
+	ResetAllButtonIcons();
+
+	//////////////////////////////////////////
+	// GAMEPAD
+	tString sFld = "";
+	cGuiGfxElement** pButIcons  = mpGamepadButtonIcon;
+	cGuiGfxElement** pHatIcons  = mpGamepadHatIcon;
+	cGuiGfxElement** pAxisIcons = mpGamepadAxisIcon;
+
+	for(int i=0; i <2; i++)
+	{
+		if (i > 0) 
+		{
+			pButIcons = mpGamepadAltButtonIcon;
+			pHatIcons = mpGamepadAltHatIcon;
+			pAxisIcons = mpGamepadAltAxisIcon;
+			sFld = "alt/";
+		}
+		
+		//////////////
+		// Buttons
+		CreateButtonIcon(pButIcons[eGamepadButton_A],							sFld + "gamepad_a.tga");
+		CreateButtonIcon(pButIcons[eGamepadButton_B],							sFld + "gamepad_b.tga");
+		CreateButtonIcon(pButIcons[eGamepadButton_X],							sFld + "gamepad_x.tga");
+		CreateButtonIcon(pButIcons[eGamepadButton_Y],							sFld + "gamepad_y.tga");
+		CreateButtonIcon(pButIcons[eGamepadButton_LeftShoulder],				sFld + "gamepad_lb.tga");
+		CreateButtonIcon(pButIcons[eGamepadButton_RightShoulder],				sFld + "gamepad_rb.tga");
+		CreateButtonIcon(pButIcons[eGamepadButton_Back],						sFld + "gamepad_select.tga");
+		CreateButtonIcon(pButIcons[eGamepadButton_Start],						sFld + "gamepad_start.tga");
+		CreateButtonIcon(pButIcons[eGamepadButton_LeftStick],					sFld + "gamepad_ls.tga");
+		CreateButtonIcon(pButIcons[eGamepadButton_RightStick],					sFld + "gamepad_rs.tga");
+		CreateButtonIcon(pButIcons[eGamepadButton_DpadUp],						sFld + "gamepad_dpad_u.tga");
+		CreateButtonIcon(pButIcons[eGamepadButton_DpadRight],					sFld + "gamepad_dpad_r.tga");
+		CreateButtonIcon(pButIcons[eGamepadButton_DpadLeft],					sFld + "gamepad_dpad_l.tga");
+		CreateButtonIcon(pButIcons[eGamepadButton_DpadDown],					sFld + "gamepad_dpad_d.tga");
+
+		//////////
+		// Dpad
+		CreateButtonIcon(pHatIcons[cMath::Log2ToInt(eGamepadHatState_Up)],		sFld + "gamepad_dpad_u.tga");
+		CreateButtonIcon(pHatIcons[cMath::Log2ToInt(eGamepadHatState_Right)],	sFld + "gamepad_dpad_r.tga");
+		CreateButtonIcon(pHatIcons[cMath::Log2ToInt(eGamepadHatState_Left)],	sFld + "gamepad_dpad_l.tga");
+		CreateButtonIcon(pHatIcons[cMath::Log2ToInt(eGamepadHatState_Down)],	sFld + "gamepad_dpad_d.tga");
+
+		//////////////
+		// Triggers
+		CreateButtonIcon(pAxisIcons[eGamepadAxis_LeftTrigger * 2 + eGamepadAxisRange_Positive - 1],		sFld + "gamepad_lt.tga");
+		CreateButtonIcon(pAxisIcons[eGamepadAxis_RightTrigger * 2 + eGamepadAxisRange_Positive - 1],	sFld + "gamepad_rt.tga");
+	}
+
+	//////////////////////////////////////////
+	// MOUSE
+	CreateButtonIcon(mpMouseButtonIcon[eMouseButton_None],		"mouse_move.tga");
+	CreateButtonIcon(mpMouseButtonIcon[eMouseButton_Left],		"mouse_left.tga");
+	CreateButtonIcon(mpMouseButtonIcon[eMouseButton_Right],		"mouse_right.tga");
+	CreateButtonIcon(mpMouseButtonIcon[eMouseButton_Middle],	"mouse_middle.tga");
+	CreateButtonIcon(mpMouseButtonIcon[eMouseButton_WheelUp],	"mouse_wheelup.tga");
+	CreateButtonIcon(mpMouseButtonIcon[eMouseButton_WheelDown],	"mouse_wheeldown.tga");
+
+	//////////////////////////////////////////
+	// KEYBOARD
+	CreateButtonIcon(mpKeyboardButtonIcon[eKey_None],		"keyboard_blank.tga");
+	
+	CreateButtonIcon(mpKeyboardButtonIcon[eKey_LeftCtrl],	"keyboard_ctrl.tga");
+	mpKeyboardButtonIcon[eKey_RightCtrl] = mpKeyboardButtonIcon[eKey_LeftCtrl];
+	
+	CreateButtonIcon(mpKeyboardButtonIcon[eKey_LeftSuper],	"keyboard_win.tga");
+	mpKeyboardButtonIcon[eKey_RightSuper] = mpKeyboardButtonIcon[eKey_LeftSuper];
+	mpKeyboardButtonIcon[eKey_LeftMeta]   = mpKeyboardButtonIcon[eKey_LeftSuper];
+	mpKeyboardButtonIcon[eKey_RightMeta]  = mpKeyboardButtonIcon[eKey_LeftSuper];
+
+	CreateButtonIcon(mpKeyboardButtonIcon[eKey_RightAlt],	"keyboard_alt.tga");
+	mpKeyboardButtonIcon[eKey_LeftAlt] = mpKeyboardButtonIcon[eKey_RightAlt];
+
+	CreateButtonIcon(mpKeyboardButtonIcon[eKey_RightShift],	"keyboard_shift.tga");
+	mpKeyboardButtonIcon[eKey_LeftShift] = mpKeyboardButtonIcon[eKey_RightShift];
+
+	CreateButtonIcon(mpKeyboardButtonIcon[eKey_Left],		"keyboard_arrow_l.tga");
+	CreateButtonIcon(mpKeyboardButtonIcon[eKey_Right],		"keyboard_arrow_r.tga");
+	CreateButtonIcon(mpKeyboardButtonIcon[eKey_Up],			"keyboard_arrow_u.tga");
+	CreateButtonIcon(mpKeyboardButtonIcon[eKey_Down],		"keyboard_arrow_d.tga");
+
+	CreateButtonIcon(mpKeyboardButtonIcon[eKey_Space],		"keyboard_space.tga");
+	CreateButtonIcon(mpKeyboardButtonIcon[eKey_Tab],		"keyboard_tab.tga");
+	CreateButtonIcon(mpKeyboardButtonIcon[eKey_Return],		"keyboard_return.tga");
+	CreateButtonIcon(mpKeyboardButtonIcon[eKey_KP_Enter],	"keyboard_enter.tga");
+	CreateButtonIcon(mpKeyboardButtonIcon[eKey_Escape],		"keyboard_escape.tga");
+	CreateButtonIcon(mpKeyboardButtonIcon[eKey_CapsLock],	"keyboard_capslock.tga");
+	CreateButtonIcon(mpKeyboardButtonIcon[eKey_NumLock],	"keyboard_numlock.tga");
+	CreateButtonIcon(mpKeyboardButtonIcon[eKey_BackSpace],	"keyboard_backspace.tga");
+	CreateButtonIcon(mpKeyboardButtonIcon[eKey_Delete],		"keyboard_delete.tga");
+	CreateButtonIcon(mpKeyboardButtonIcon[eKey_Print],		"keyboard_printscreen.tga");
+	CreateButtonIcon(mpKeyboardButtonIcon[eKey_Insert],		"keyboard_insert.tga");
+	CreateButtonIcon(mpKeyboardButtonIcon[eKey_Home],		"keyboard_home.tga");
+	CreateButtonIcon(mpKeyboardButtonIcon[eKey_PageUp],		"keyboard_page_u.tga");
+	CreateButtonIcon(mpKeyboardButtonIcon[eKey_PageDown],	"keyboard_page_d.tga");
+	CreateButtonIcon(mpKeyboardButtonIcon[eKey_End],		"keyboard_end.tga");
+}
+
+//-----------------------------------------------------------------------
+
+bool cLuxInputHandler::IsActionBlockedByGrabDpad(eLuxAction aAction)
+{
+	if (!IsGamepadPresent())
+		return false;
+
+	if (mpPlayer->GetCurrentState() != eLuxPlayerState_InteractGrab)
+		return false;
+
+	cAction* pAction = gpBase->mpEngine->GetInput()->GetAction(aAction);
+
+	if (pAction == NULL)
+		return false;
+
+	for (size_t i = 0; i < pAction->GetSubActionNum(); ++i)
+	{
+		iSubAction* pSubAction = pAction->GetSubAction(i);
+
+		if (pSubAction->GetInputType() != "GamepadButton")
+			continue;
+
+		const eGamepadButton button = iGamepad::StringToButton(pSubAction->GetInputName());
+
+		switch (button)
+		{
+		case eGamepadButton_DpadUp:
+		case eGamepadButton_DpadDown:
+		case eGamepadButton_DpadLeft:
+		case eGamepadButton_DpadRight:
+			if (mpPad->ButtonIsDown(button))
+				return true;
+			break;
+
+		default:
+			break;
+		}
+	}
+	return false;
+}
+
+bool cLuxInputHandler::PlayerActionIsTriggered(eLuxAction aAction)
+{
+	if (IsActionBlockedByGrabDpad(aAction))
+		return false;
+
+	return mpInput->IsTriggerd(aAction);
+}
+
+bool cLuxInputHandler::PlayerActionBecameTriggered(eLuxAction aAction)
+{
+	if (IsActionBlockedByGrabDpad(aAction))
+		return false;
+
+	return mpInput->BecameTriggerd(aAction);
+}
 
 //-----------------------------------------------------------------------

@@ -64,17 +64,19 @@ namespace hpl {
 		double GetTotalTime();
 		void SetElapsedTime(double afTime);
 
-		void SetAffectedByEnv(bool abAffected);
+		void SetAuxSlot(int alSlot);
+		void SetDirectChannels(bool abX);
 		void SetFiltering ( bool abEnabled, int alFlags);
 		void SetFilterGain(float afGain);
 		void SetFilterGainHF(float afGainHF);
-	
+
 	private:
 		int mlChannel;
 		int mlDefaultFreq;
 
 		float mfPosition[3];
 		float mfVelocity[3];
+
 	};
 };
 #endif // HPL_OPENAL_CHANNEL_H

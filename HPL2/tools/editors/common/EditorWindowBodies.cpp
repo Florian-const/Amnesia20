@@ -80,21 +80,43 @@ eEditorBodyShape cEditorWindowBodies::GetBodyShapeType()
 
 void cEditorWindowBodies::OnInitLayout()
 {
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+
+	/////////////////////
+	// Frame
+	cVector2f vScreenSize = mpEditor->GetEngine()->GetGraphics()->GetLowLevel()->GetScreenSizeFloat();
+	cVector2f vFrameSize;
+	vFrameSize.x = vScreenSize.x - (mpEditor->GetLayoutVec3f(eLayoutVec3_ViewportAreaPos).x + mpEditor->GetLayoutVec2f(eLayoutVec2_ViewportAreaSize).x);
+	vFrameSize.y = 100;
+
+	mpBGFrame->SetSize(vFrameSize);
+	mpBGFrame->SetClipActive(false);
+
+	/////////////////////
+	// Group
+	cVector2f vGroupSize;
+	vGroupSize.x = vFrameSize.x - (fPadding * 2);
+	vGroupSize.y = vFrameSize.y - (fPadding * 2);
+	mpBGGroup = mpSet->CreateWidgetGroup(cVector3f(fPadding, fPadding, 0.1f), vGroupSize, _W("Shapes"), mpBGFrame);
+
 	//////////////////////
-	// Set up layout
-    mpBGFrame->SetSize(cVector2f(200,600));
-
-	cVector3f vPos = cVector3f(5,5,1);
-	cVector2f vSize;
-
-	///////////////////////////////////////////////////
 	// Shape Selection
-	mpShapeSelection = mpSet->CreateWidgetComboBox(vPos,cVector2f(190,13),_W(""), mpBGFrame);
+	cVector3f vPos = cVector3f(fPadding, fPadding, 1);
+	const float fCbWidth = vGroupSize.x - (fPadding*2);
+	
+	mpShapeSelection = mpSet->CreateWidgetComboBox(vPos,cVector2f(fCbWidth,-1),_W(""), mpBGGroup);
 	for(int i=0; i< eEditorBodyShape_LastEnum; ++i)
 	{
 		mpShapeSelection->AddItem(gsEditorShapeName[i]);
 	}
 	mpShapeSelection->SetSelectedItem(0);
+
+	vPos.y += mpShapeSelection->GetSize().y + fPadding;
+
+	/////////////////////
+	// Expand bg
+	mpBGGroup->SetSize(cVector2f(mpBGGroup->GetSize().x, vPos.y));
+	mpBGFrame->SetSize(cVector2f(mpBGFrame->GetSize().x, mpBGGroup->GetSize().y + mpBGGroup->GetLocalPosition().y + fPadding));
 	
 }
 

@@ -85,6 +85,9 @@ public:
 
 	tString GetMeshFilename();
 	tIntList GetSubMeshIDs();
+
+	void PurgeStaleUnreferencedSubMeshes();
+
 protected:
 	void AddSubMesh(cEntityWrapperSubMesh*);
 	void RemoveSubMesh(cEntityWrapperSubMesh*);

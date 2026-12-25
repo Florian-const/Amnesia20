@@ -123,6 +123,52 @@ namespace hpl {
 		m_setLoadedDirs.clear();
 	}
 
+	void cFileSearcher::ClearDirectories(const tString& asFolder)
+	{
+		tString sFolder = cString::ToLowerCase(asFolder);
+		sFolder = cString::ReplaceCharTo(sFolder, "\\", "/");
+
+		if (sFolder.empty()) return;
+
+		// "/folder/"
+		if (sFolder[0] != '/' && !(sFolder.size() >= 2 && sFolder[1] == ':'))
+			sFolder = "/" + sFolder;
+
+		sFolder = cString::AddSlashAtEnd(sFolder);
+
+		for (tFilePathMapIt it = m_mapFiles.begin(); it != m_mapFiles.end(); )
+		{
+			tString sPath = cString::ToLowerCase(
+				cString::To8Char(cString::ReplaceCharToW(it->second.msPath, _W("\\"), _W("/"))));
+
+			if (sPath.compare(0, sFolder.size(), sFolder) == 0)
+			{
+				tFilePathMapIt itToErase = it++;
+				m_mapFiles.erase(itToErase);
+			}
+			else
+			{
+				++it;
+			}
+		}
+
+		for (tWStringSetIt it = m_setLoadedDirs.begin(); it != m_setLoadedDirs.end(); )
+		{
+			tString sDir = cString::ToLowerCase(
+				cString::To8Char(cString::ReplaceCharToW(*it, _W("\\"), _W("/"))));
+
+			if (sDir.compare(0, sFolder.size(), sFolder) == 0)
+			{
+				tWStringSetIt itToErase = it++;
+				m_setLoadedDirs.erase(itToErase);
+			}
+			else
+			{
+				++it;
+			}
+		}
+	}
+
 	//-----------------------------------------------------------------------
 
 	const tWString& cFileSearcher::GetFilePath(const tString& asFileNameAndPath, int *apEqualCount)

@@ -223,7 +223,7 @@ public:
 
 	//void SaveToElement(cXmlElement* apElement);
 	
-	void Draw(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode, bool abIsSelected, const cColor& aHighlightCol, const cColor& aDisabledCol);
+	void DrawImpl(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode, bool abIsSelected, const cColor& aHighlightCol, const cColor& aDisabledCol);
 protected:
 	cEntityIcon* CreateIcon();
 	////////////////////////////////////////////

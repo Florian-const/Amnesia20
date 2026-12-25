@@ -87,6 +87,9 @@ private:
 
 	bool LockLoadList(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(LockLoadList);
+
+	bool SelectItem(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(SelectItem);
 };
 
 //----------------------------------------------

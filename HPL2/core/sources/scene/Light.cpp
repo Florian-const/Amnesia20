@@ -69,8 +69,8 @@ namespace hpl {
 		//Render properties
 		mbApplyTransformToBV = false;
 
-		mShadowMapResolution = eShadowMapResolution_High;
-		mfShadowMapBlurAmount = 6.0f;
+		mShadowMapResolution	= eShadowMapResolution_High;
+		mShadowSoftness			= eShadowMapBlurAmount_None;
 		mbOcclusionCullShadowCasters = false;
 
 		mfShadowMapBiasMul = 1;
@@ -83,23 +83,31 @@ namespace hpl {
 		mSpecularColor = 0;
 		mbCastShadows = false;
 		mlShadowCastersAffected = eObjectVariabilityFlag_All;
-		mfRadius =0;
 		mfSourceRadius = 0;
 		mfFadeTime=0;
+
+		mfRadius = 0;
+		mfRadiusSq = 0;
+		mfInvRadiusSq = 0;
+
 		mbFlickering = false;
-	
 		mfFlickerStateLength = 0;
 
-		mfFadeTime =0;
+		msFlickerSyncLightName.clear();
+		mlFlickerSyncLightId = -1;
+		mbFlickerSyncUseOnColor = false;
+		mbFlickerSyncUseOnRadius = false;
+		mbFlickerSyncLastOn = false;
+		mbFlickerSyncHasLastState = false;
+		mbFlickerSyncSavedColor = false;
+		mbFlickerSyncSavedRadius = false;
+		mFlickerSyncSavedColor = 0;
+		mfFlickerSyncSavedRadius = 0;
 
 		///////////////////////////////
 		//Data init
-		mpFalloffMap = mpTextureManager->Create1D("core_falloff_linear",false);
-		mpFalloffMap->SetWrapS(eTextureWrap_ClampToEdge);
-		mpFalloffMap->SetWrapT(eTextureWrap_ClampToEdge);
-
-		mpGoboTexture = NULL;
-
+		mpFalloffMap =NULL;
+		mpGoboTexture=NULL;
 
         mpVisibleNodeTracker = hplNew( cVisibleRCNodeTracker, () );
 	}
@@ -162,108 +170,112 @@ namespace hpl {
 
 	void iLight::UpdateLight(float afTimeStep)
 	{	
+		UpdateFade(afTimeStep);
+		UpdateFlicker(afTimeStep);
+	}
+
+	//-----------------------------------------------------------------------
+
+	void iLight::UpdateFade(float afTimeStep)
+	{
 		/////////////////////////////////////////////
 		// Fade
-		if(mfFadeTime>0)
+		if (mfFadeTime <= 0) return;
+
+		float fNewRadius = mfRadius + mfRadiusAdd * afTimeStep;
+		SetRadius(fNewRadius);
+
+		mDiffuseColor.r += mColAdd.r * afTimeStep;
+		mDiffuseColor.g += mColAdd.g * afTimeStep;
+		mDiffuseColor.b += mColAdd.b * afTimeStep;
+		mDiffuseColor.a += mColAdd.a * afTimeStep;
+		SetDiffuseColor(mDiffuseColor);
+
+		mfFadeTime -= afTimeStep;
+
+		//Set the dest values.
+		if (mfFadeTime <= 0)
 		{
-			//Log("Fading: %f / %f\n",afTimeStep,mfFadeTime);
-
-			float fNewRadius = mfRadius + mfRadiusAdd*afTimeStep;
-			SetRadius(fNewRadius);
-			
-			mDiffuseColor.r += mColAdd.r*afTimeStep;
-			mDiffuseColor.g += mColAdd.g*afTimeStep;
-			mDiffuseColor.b += mColAdd.b*afTimeStep;
-			mDiffuseColor.a += mColAdd.a*afTimeStep;
-			SetDiffuseColor(mDiffuseColor);
-
-			mfFadeTime-=afTimeStep;
-
-			//Set the dest values.
-			if(mfFadeTime<=0)
-			{
-				mfFadeTime =0;
-				SetDiffuseColor(mDestCol);
-				mfRadius = mfDestRadius;
-			}
+			mfFadeTime = 0;
+			SetDiffuseColor(mDestCol);
+			SetRadius(mfDestRadius);
 		}
+	}
 
+	//-----------------------------------------------------------------------
+
+	void iLight::UpdateFlicker(float afTimeStep)
+	{
 		/////////////////////////////////////////////
 		// Flickering
-		if(mbFlickering && mfFadeTime<=0)
-		{	
-			//////////////////////
-			//On
-			if(mbFlickerOn)
+		if (!mbFlickering || mfFadeTime > 0) return;
+		
+		//////////////////////
+		//On
+		if (mbFlickerOn)
+		{
+			if (mfFlickerTime >= mfFlickerStateLength)
 			{
-				if(mfFlickerTime >= mfFlickerStateLength)
+				mbFlickerOn = false;
+				if (!mbFlickerFade)
 				{
-					mbFlickerOn = false;
-					if(!mbFlickerFade)
-					{
-						SetDiffuseColor(mFlickerOffColor);
-						SetRadius(mfFlickerOffRadius);
-					}
-					else
-					{
-						FadeTo(mFlickerOffColor,mfFlickerOffRadius, cMath::RandRectf(mfFlickerOffFadeMinLength, mfFlickerOffFadeMaxLength));
-					}
-					//Sound
-					if(msFlickerOffSound!=""){
-						cSoundEntity *pSound = mpWorld->CreateSoundEntity("FlickerOff",
-																			msFlickerOffSound,true);
-						if(pSound)
-						{
-							pSound->SetIsSaved(false);
-							pSound->SetPosition(GetWorldPosition());
-						}
-					}
-
-					OnFlickerOff();
-
-					mfFlickerTime =0;
-					mfFlickerStateLength = cMath::RandRectf(mfFlickerOffMinLength,mfFlickerOffMaxLength);
+					SetDiffuseColor(mFlickerOffColor);
+					SetRadius(mfFlickerOffRadius);
 				}
+				else
+				{
+					FadeTo(mFlickerOffColor, mfFlickerOffRadius, cMath::RandRectf(mfFlickerOffFadeMinLength, mfFlickerOffFadeMaxLength));
+				}
+				//Sound
+				if (msFlickerOffSound != "") {
+					cSoundEntity* pSound = mpWorld->CreateSoundEntity("FlickerOff",
+						msFlickerOffSound, true);
+					if (pSound)
+					{
+						pSound->SetIsSaved(false);
+						pSound->SetPosition(GetWorldPosition());
+					}
+				}
+
+				OnFlickerOff();
+
+				mfFlickerTime = 0;
+				mfFlickerStateLength = cMath::RandRectf(mfFlickerOffMinLength, mfFlickerOffMaxLength);
 			}
-			//////////////////////
-			//Off
-			else 
+		}
+		//////////////////////
+		//Off
+		else
+		{
+			if (mfFlickerTime >= mfFlickerStateLength)
 			{
-				if(mfFlickerTime >= mfFlickerStateLength)
+				mbFlickerOn = true;
+				if (!mbFlickerFade)
 				{
-					mbFlickerOn = true;
-					if(!mbFlickerFade)
-					{
-						SetDiffuseColor(mFlickerOnColor);
-						SetRadius(mfFlickerOnRadius);
-					}
-					else
-					{
-						FadeTo(mFlickerOnColor,mfFlickerOnRadius,cMath::RandRectf(mfFlickerOnFadeMinLength, mfFlickerOnFadeMaxLength));
-					}
-					if(msFlickerOnSound!=""){
-						cSoundEntity *pSound = mpWorld->CreateSoundEntity("FlickerOn", msFlickerOnSound,true);
-						if(pSound)
-						{
-							pSound->SetIsSaved(false);
-							pSound->SetPosition(GetWorldPosition());
-						}
-					}
-
-					OnFlickerOn();
-
-					mfFlickerTime =0;
-					mfFlickerStateLength = cMath::RandRectf(mfFlickerOnMinLength,mfFlickerOnMaxLength);
+					SetDiffuseColor(mFlickerOnColor);
+					SetRadius(mfFlickerOnRadius);
 				}
-			}
+				else
+				{
+					FadeTo(mFlickerOnColor, mfFlickerOnRadius, cMath::RandRectf(mfFlickerOnFadeMinLength, mfFlickerOnFadeMaxLength));
+				}
+				if (msFlickerOnSound != "") {
+					cSoundEntity* pSound = mpWorld->CreateSoundEntity("FlickerOn", msFlickerOnSound, true);
+					if (pSound)
+					{
+						pSound->SetIsSaved(false);
+						pSound->SetPosition(GetWorldPosition());
+					}
+				}
 
-			mfFlickerTime += afTimeStep;
+				OnFlickerOn();
+
+				mfFlickerTime = 0;
+				mfFlickerStateLength = cMath::RandRectf(mfFlickerOnMinLength, mfFlickerOnMaxLength);
+			}
 		}
 
-		/*Log("Time: %f Length: %f FadeTime: %f Color: (%f %f %f %f)\n",mfFlickerTime, mfFlickerStateLength,
-		mfFadeTime,
-		mDiffuseColor.r,mDiffuseColor.g,
-		mDiffuseColor.b,mDiffuseColor.a);*/
+		mfFlickerTime += afTimeStep;
 	}
 
 	//-----------------------------------------------------------------------
@@ -301,6 +313,108 @@ namespace hpl {
 	{
 		mbFlickering = abX;
 	}
+
+	//-----------------------------------------------------------------------
+
+	void iLight::SetFlickerSyncLight(const tString& asLightName, const int alId)
+	{
+		if (msFlickerSyncLightName == asLightName && mlFlickerSyncLightId == alId)
+			return;
+
+		msFlickerSyncLightName = asLightName;
+		mlFlickerSyncLightId = alId;
+
+		mbFlickerSyncHasLastState = false;
+		StopFading();
+	}
+
+	void iLight::SetFlickerSyncUseOnColor(bool abX)
+	{
+		mbFlickerSyncUseOnColor = abX;
+	}
+
+	void iLight::SetFlickerSyncUseOnRadius(bool abX)
+	{
+		mbFlickerSyncUseOnRadius = abX;
+	}
+
+	//-----------------------------------------------------------------------
+
+	void iLight::SynchronizeFlicker(iLight* apSourceLight, float afTimeStep)
+	{
+		if (apSourceLight == NULL) return;
+		if (apSourceLight == this) return;
+
+		const bool bHadLastState = mbFlickerSyncHasLastState;
+		const bool bLastOn = mbFlickerSyncLastOn;
+
+		mbFlickering = apSourceLight->mbFlickering;
+		mbFlickerOn = apSourceLight->mbFlickerOn;
+		mfFlickerTime = apSourceLight->mfFlickerTime;
+		mfFlickerStateLength = apSourceLight->mfFlickerStateLength;
+
+		const bool bStateChanged = !bHadLastState || bLastOn != mbFlickerOn;
+
+		mbFlickerSyncHasLastState = true;
+		mbFlickerSyncLastOn = mbFlickerOn;
+
+		const cColor targetColor =
+			mbFlickerSyncUseOnColor
+			? apSourceLight->GetDiffuseColor()
+			: (mbFlickerOn ? mFlickerOnColor : mFlickerOffColor);
+
+		const float fTargetRadius =
+			mbFlickerSyncUseOnRadius
+			? apSourceLight->GetRadius()
+			: (mbFlickerOn ? mfFlickerOnRadius : mfFlickerOffRadius);
+
+		// Master has no active flicker
+		if (!mbFlickering)
+		{
+			// An entity may have explicitly set this light black or started a fade
+			UpdateLogic(afTimeStep);
+
+			if (mbFlickerSyncUseOnColor)
+				SetDiffuseColor(apSourceLight->GetDiffuseColor());
+
+			if (mbFlickerSyncUseOnRadius)
+				SetRadius(apSourceLight->GetRadius());
+
+			return;
+		}
+
+		if (!bStateChanged)
+		{
+			UpdateFade(afTimeStep);
+
+			if (mbFlickerSyncUseOnColor)
+				SetDiffuseColor(apSourceLight->GetDiffuseColor());
+
+			if (mbFlickerSyncUseOnRadius)
+				SetRadius(apSourceLight->GetRadius());
+
+			return;
+		}
+
+		if (apSourceLight->mfFadeTime > 0.0f && (!mbFlickerSyncUseOnColor || !mbFlickerSyncUseOnRadius))
+		{
+			FadeTo(targetColor, fTargetRadius, apSourceLight->mfFadeTime);
+
+			if (mbFlickerSyncUseOnColor)
+				SetDiffuseColor(apSourceLight->GetDiffuseColor());
+
+			if (mbFlickerSyncUseOnRadius)
+				SetRadius(apSourceLight->GetRadius());
+		}
+		else
+		{
+			StopFading();
+			SetDiffuseColor(targetColor);
+			SetRadius(fTargetRadius);
+		}
+	}
+
+	//-----------------------------------------------------------------------
 
 	void iLight::SetFlicker(const cColor& aOffCol, float afOffRadius,
 		float afOnMinLength, float afOnMaxLength,const tString &asOnSound,const tString &asOnPS,
@@ -340,6 +454,50 @@ namespace hpl {
 	}
 
 	//-----------------------------------------------------------------------
+
+	void iLight::SetFlickerOnColor(const cColor& aOnColor)
+	{
+		mFlickerOnColor = aOnColor;
+
+		if (mbFlickering && mbFlickerOn)
+		{
+			if (mfFadeTime > 0)
+			{
+				mDestCol = aOnColor;
+
+				mColAdd.r = (mDestCol.r - mDiffuseColor.r) / mfFadeTime;
+				mColAdd.g = (mDestCol.g - mDiffuseColor.g) / mfFadeTime;
+				mColAdd.b = (mDestCol.b - mDiffuseColor.b) / mfFadeTime;
+				mColAdd.a = (mDestCol.a - mDiffuseColor.a) / mfFadeTime;
+			}
+			else
+			{
+				SetDiffuseColor(aOnColor);
+			}
+		}
+	}
+
+	//-----------------------------------------------------------------------
+
+	void iLight::SetFlickerOnRadius(float afOnRadius)
+	{
+		mfFlickerOnRadius = afOnRadius;
+
+		if (mbFlickering && mbFlickerOn)
+		{
+			if (mfFadeTime > 0)
+			{
+				mfDestRadius = afOnRadius;
+				mfRadiusAdd = (mfDestRadius - mfRadius) / mfFadeTime;
+			}
+			else
+			{
+				SetRadius(afOnRadius);
+			}
+		}
+	}
+
+	//-----------------------------------------------------------------------
 	
 	bool iLight::CheckObjectIntersection(iRenderable *apObject)
 	{
@@ -360,8 +518,6 @@ namespace hpl {
 			//Log("No shadow, using BV\n");
 			return CollidesWithBV(apObject->GetBoundingVolume());
 		}
-
-				
 	}
 
 	//-----------------------------------------------------------------------
@@ -371,6 +527,9 @@ namespace hpl {
 		if(mfRadius == afX) return;
 
 		mfRadius = afX;
+
+		mfRadiusSq = mfRadius * mfRadius;
+		mfInvRadiusSq = mfRadiusSq > 0.0f ? 1.0f / mfRadiusSq : 0.0f;
 
 		mbUpdateBoundingVolume = true;
 		
@@ -382,10 +541,10 @@ namespace hpl {
 	void iLight::UpdateLogic(float afTimeStep)
 	{
 		UpdateLight(afTimeStep);
-		if(mfFadeTime>0 || mbFlickering)
+		if (mfFadeTime > 0 || mbFlickering)
 		{
 			mbUpdateBoundingVolume = true;
-			
+
 			//This is so that the render container is updated.
 			//SetTransformUpdated();
 		}
@@ -420,12 +579,22 @@ namespace hpl {
 
 	void iLight::SetFalloffMap(iTexture* apTexture)
 	{
-		if(mpFalloffMap) mpTextureManager->Destroy(mpFalloffMap);
+		if (mpFalloffMap)
+		{
+			mpTextureManager->Destroy(mpFalloffMap);
+			mpFalloffMap = NULL;
+		}
 
+		mvFalloffCache.clear();
 		mpFalloffMap = apTexture;
-		mpFalloffMap->SetWrapS(eTextureWrap_ClampToEdge);
-		mpFalloffMap->SetWrapT(eTextureWrap_ClampToEdge);
-		
+
+		if (mpFalloffMap)
+		{
+			mpFalloffMap->SetWrapS(eTextureWrap_ClampToEdge);
+			mpFalloffMap->SetWrapT(eTextureWrap_ClampToEdge);
+
+			BuildFalloffCache(mpFalloffMap, mvFalloffCache);
+		}
 	}
 
 	//-----------------------------------------------------------------------
@@ -495,6 +664,23 @@ namespace hpl {
 	void iLight::ClearShadowCasterCache()
 	{
 		m_mapShadowCasterCache.clear();
+	}
+
+	//-----------------------------------------------------------------------
+
+	void iLight::AddShadowCasterExclusion(iRenderable* apObject)
+	{
+		if (apObject == NULL) return;
+
+		m_setShadowCasterExclusions.insert(apObject);
+
+		ClearShadowCasterCache();
+		SetTransformUpdated();
+	}
+
+	bool iLight::HasShadowCasterExclusion(iRenderable* apObject) const
+	{
+		return m_setShadowCasterExclusions.find(apObject) != m_setShadowCasterExclusions.end();
 	}
 
 	//-----------------------------------------------------------------------
@@ -591,7 +777,6 @@ namespace hpl {
 		
 	}
 
-
 	//-----------------------------------------------------------------------
 	
 	void iLight::OnFlickerOff()
@@ -625,7 +810,70 @@ namespace hpl {
 		}
 	}
 
-	
 	//-----------------------------------------------------------------------
 
+	float iLight::GetRadialFalloff(float afDistSq01) const
+	{
+		if (!mvFalloffCache.empty()) return SampleFalloffCache(mvFalloffCache, afDistSq01);
+
+		return cMath::Clamp(1.0f - afDistSq01, 0.0f, 1.0f); // This must match the light shader: clamp(1.0 - fDistSq01, 0.0, 1.0);
+	}
+	
+	float iLight::SampleFalloffCache(const tFloatVec& avCache, float afT) const
+	{
+		if (avCache.empty()) return 1.0f;
+
+		if (avCache.size() == 1) return avCache[0];
+
+		// ClampToEdge
+		if (afT < 0.0f) afT = 0.0f;
+		if (afT > 1.0f) afT = 1.0f;
+
+		const int lSize = (int)avCache.size();
+		
+		const float fPos = afT * (float)lSize - 0.5f;
+
+		const float fFloor = floorf(fPos);
+
+		int lIndex0 = (int)fFloor;
+		int lIndex1 = lIndex0 + 1;
+
+		const float fFrac = fPos - fFloor;
+
+		// Clamp texel indices to edges
+		if (lIndex0 < 0) lIndex0 = 0;
+		if (lIndex0 >= lSize) lIndex0 = lSize - 1;
+
+		if (lIndex1 < 0) lIndex1 = 0;
+		if (lIndex1 >= lSize) lIndex1 = lSize - 1;
+
+		return	avCache[lIndex0] * (1.0f - fFrac) + avCache[lIndex1] * fFrac;
+	}
+
+	void iLight::BuildFalloffCache(iTexture* apTexture, tFloatVec& avCache)
+	{
+		avCache.clear();
+
+		if (apTexture == NULL)
+			return;
+
+		const unsigned char* pData = apTexture->GetCpuData();
+
+		if (pData == NULL)
+			return;
+
+		const int lWidth = apTexture->GetSize().x;
+
+		if (lWidth <= 0)
+			return;
+
+		avCache.resize(lWidth);
+
+		for (int i = 0; i < lWidth; ++i)
+		{
+			// Shader uses red,
+			// thanks to cBitMap conversion this is always RGBA
+			avCache[i] = (float)pData[i * 4] / 255.0f;
+		}
+	}
 }

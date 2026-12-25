@@ -35,7 +35,7 @@
 
 cLuxPlayerState_InteractSwingDoor::cLuxPlayerState_InteractSwingDoor(cLuxPlayer *apPlayer) : iLuxPlayerState_InteractRotateBase(apPlayer, eLuxPlayerState_InteractSwingDoor)
 {
-	
+	mfCharBodyMoveToMouseMul = gpBase->mpGameCfg->GetFloat("Player_Interaction", "SwingDoor_CharBodyMoveToMouseMul", 1.0f);
 }
 
 //-----------------------------------------------------------------------
@@ -91,6 +91,8 @@ void cLuxPlayerState_InteractSwingDoor::OnThrow()
 	if(fForwardDot < 0) vImpulse = vImpulse * -1;
 
 	mpCurrentBody->AddImpulse(vImpulse);
+
+	mpPlayer->AddActionRoll(mfThrowActionRollAmount, mfThrowActionRollSpeed);
 }
 
 //-----------------------------------------------------------------------

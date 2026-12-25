@@ -77,6 +77,8 @@ public:
 	void OnJump(bool abActive);
 	
 	void Jump();
+	void Jump(cVector3f& avDirection);
+	void UpdateJumpCooldown(float afTimeStep);
 
 	void OnDraw(float afFrameTime);
 
@@ -84,6 +86,7 @@ public:
 
 	bool IsRunning(){ return mbRunning;}
 	bool IsCrouching(){ return mbCrouching;}
+	bool IsJumping() { return mbJumping; }
 
 	void SetCrouch(bool abActive);
 	void ResetJumping();
@@ -91,6 +94,10 @@ public:
 	float GetMoveSpeedMul();
 	float GetRunSpeedMul();
 	
+	const float GetMaxFwMoveSpeed() { return mfMaxForwardSpeed; }
+	const float GetMaxBwMoveSpeed() { return mfMaxBackwardSpeed; }
+	const float GetMaxSwMoveSpeed() { return mfMaxSidwaySpeed; }
+
 private:
 	bool UpdateLedgeCheck(float afTimeStep);
 	void UpdateMovement(float afTimeStep);
@@ -99,8 +106,6 @@ private:
 	void UpdateHeadBob(float afTimeStep);
 
 	void FootSound(eLuxFootSound aType);
-
-	void FallDamage(float afYSpeed);
 
 	cLuxMoveState_Normal_Callback *mpCallback;
 
@@ -126,14 +131,31 @@ private:
 
 	float mfMinHitGroundBounceSpeed;
 
+	float mfSwayAngleX;
+	float mfSwayAngleY;
+	float mfSwayDirectionX;
+	float mfSwayDirectionY;
+
+	float fSwayCount;
+
 	bool mbRunning;
 	bool mbCrouching;
 
 	bool mbJumping;
 	float mfJumpStartForce;
+	float mfJumpOffStartForce;
 	float mfJumpCrouchStartForce;
 	float mfMaxJumpCount;
 	float mfJumpCount;
+	float mfJumpCooldownLimit;
+	float mfCurrentJumpCooldown;
+	bool mbBufferedJump;
+
+	float mfJumpActionRollAmount;
+	float mfJumpActionRollSpeed;
+
+	float mfCrouchActionRollAmount;
+	float mfCrouchActionRollSpeed;
 
 	cVector3f mvHeadBob;
 	float mfPrevHeadBobCount;
@@ -141,6 +163,8 @@ private:
 	bool mbBobbing;
 
 	bool mbWasOnGround;
+
+	bool mbPauseFOVChange;
 
 	bool mbHeadGroundBounceActive;
 	float mfHeadGroundBounce;
@@ -163,9 +187,6 @@ private:
 
 	float mfGroundBounceSize;
 	float mfGroundBounceSpeed;
-	
-	float mfBounceSizeMul;
-	float mfBounceSpeedMul;
 
 	float mfClimbLedgeCount;
 	float mfMaxClimbLedgeCount;
@@ -174,21 +195,6 @@ private:
 	float mfClimbLedgeCheckDistFromTop;
 	float mfClimbLedgeCheckDistTopToEnd;
 	float mfClimbLedgeMaxPushDist;
-
-	float mfFallDamageBounceSizeMul;
-	float mfFallDamageBounceSpeedMul;
-
-	float mfFallDamageSpeed_Min;
-	float mfFallDamage_Min;
-	tString msFallDamageSound_Min;
-
-	float mfFallDamageSpeed_Med;
-	float mfFallDamage_Med;
-	tString msFallDamageSound_Med;
-
-	float mfFallDamageSpeed_Max;
-	float mfFallDamage_Max;
-	tString msFallDamageSound_Max;
 };
 
 //----------------------------------------------

@@ -26,7 +26,6 @@
 
 //----------------------------------------------
 
-
 class iLuxEffect
 {
 public:
@@ -90,7 +89,7 @@ public:
 	void ClearFonts();
 	void LoadFonts();
 
-	void Start(const tString &asTextCat, const tString &asTextEntry, const tString &asSound);
+	void Start(const tString &asTextCat, const tString &asTextEntry, const tString &asSound, bool abSaved = false, bool abCheckPoint = false);
 	void Reset();
 	
 	void Update(float afTimeStep);
@@ -100,17 +99,33 @@ public:
 
 private:
 	cGuiGfxElement *mpWhiteGfx;
+
 	iFontData *mpFont;
+	iFontData *mpSavedFont;
 	cVector2f mvFontSize;
+	cVector2f mvSavedFontSize;
+	cColor mFontColor;
+	cColor mFontColorSaved;
 
 	float mfAlpha;
 
 	int mlStep;
 	float mfCount;
 	
+	float mfTextMaxWidth;
+	float mfTextStartY;
+	float mfTextSavedStartY;
+	float mfTextPadY;
 	float mfTextAlpha;
 	float mfTextTime;
 	tWStringVec mvTextRows;
+	bool mbSaved;
+	bool mbCheckPoint;
+
+	float mfSaveTextAlpha;
+	float mfSaveTextT;
+	tWString msSavedText;
+	tWString msCheckPointText;
 };
 
 //----------------------------------------------
@@ -123,6 +138,7 @@ public:
 
 	void SetBlurStartDist(float afDist);
 	void FadeTo(float afSize, float afSpeed);
+	void FadeToIn(float afSize, float afTime);
 
 	float GetCurrentSize(){ return mfSize;}
 
@@ -245,16 +261,17 @@ public:
 	cLuxEffect_SanityGainFlash();
 	~cLuxEffect_SanityGainFlash();
 
-	void Start();
+	void Start(float afLenghtMul = 1.0f);
 
 	void Update(float afTimeStep);
 	void OnDraw(float afFrameTime);
 	void Reset();
 
 	void DrawFlash(cGuiSet *apSet ,float afTimeStep);
-
+	void SetColor(cColor aCol) { mColor = aCol;}
 private:
 	cGuiGfxElement *mpWhiteGfx;
+	cGuiGfxElement *mpVignetteGfx;
 
 	float mfAlpha;
 
@@ -282,11 +299,21 @@ public:
 	void Start(float afFadeIn, float afWhite, float afFadeOut);
 	void Reset();
 
+	void SetColor(cColor aColor) { mColorCustom = aColor; }
+	void DrawVignette(bool abX) { mbDrawVignette = abX; }
+
 	void Update(float afTimeStep);
 	void OnDraw(float afFrameTime);
 
+	void DrawFlash(cGuiSet* apSet, float afTimeStep);
+
 private:
 	cGuiGfxElement *mpWhiteGfx;
+	cGuiGfxElement *mpVignetteGfx;
+	cColor mColorDefault;
+	cColor mColorCustom;
+
+	bool mbDrawVignette;
 
 	float mfAlpha;
 
@@ -310,7 +337,7 @@ public:
 	cLuxEffect_PlayVoice();
 	~cLuxEffect_PlayVoice();
 
-	void StopVoices(float afFadeOutSpeed);
+	void StopVoices(float afFadeOutSpeed=0);
 	void AddVoice(	const tString& asVoiceFile, const tString& asEffectFile,
 					const tString& asTextCat, const tString& asTextEntry, bool abUsePostion, 
 					const cVector3f& avPosition, float afMinDistance, float afMaxDistance);
@@ -338,9 +365,13 @@ private:
 	cSoundHandler *mpSoundHandler;
 	cVector2f mvFontSize;
 	float mfRowWidth;
+	float mfTextY;
+	float mfTextPadY;
+	iFontData* mpFont;
+	cColor mSubtitleColor;
 
 	//////////////////////
-	//Variables
+	//Variables 
 	bool mbPaused;
 	tString msOverCallback;
 	tLuxVoiceDataList mlstVoices;
@@ -350,7 +381,59 @@ private:
 	int mlEffectEntryID;
 	std::vector<tWString> mvCurrentTextRows;
 
+	float mfTextDisplayTime;  
+	float mfCharDisplaySpeed; 
+	size_t mlTotalChars;
+	size_t mlCharsToDisplay;      
 	float mfVolumeMul;
+
+	bool mbEffectFadeStarted;
+	bool mbCurrentVoiceStarted;
+};
+
+//----------------------------------------------
+
+enum eLuxEffectScreenImagePhase
+{
+	eLuxEffectScreenImagePhase_FadeIn,
+	eLuxEffectScreenImagePhase_Show,
+	eLuxEffectScreenImagePhase_FadeOut,
+
+	eLuxEffectScreenImagePhase_LastEnum
+};
+
+class cLuxEffect_ScreenImage : public iLuxEffect
+{
+friend class cLuxEffectHandler_SaveData;
+public:
+	cLuxEffect_ScreenImage();
+	~cLuxEffect_ScreenImage();
+
+	void Start(const tString& asImageName, float afX, float afY, float afScale, 
+		bool abUseRelativeCoordinates, float afDuration, float afFadeIn, float afFadeOut);
+
+	void Reset();
+
+	void Update(float afTimeStep);
+	void OnDraw(float afFrameTime);
+
+private:
+	cGuiGfxElement* mpImage;
+	tString msImageName;
+
+	float mfAlpha;
+
+	eLuxEffectScreenImagePhase mPhase;
+
+	float mfDuration;
+	float mfFadeIn;
+	float mfFadeOut;
+
+	bool mbDraw;
+
+	cVector2f mvImagePos;
+	float mfImageSize;
+
 };
 
 //----------------------------------------------
@@ -393,6 +476,7 @@ public:
 	cLuxEffect_RadialBlur *GetRadialBlur(){ return mpRadialBlur;}
 	cLuxEffect_EmotionFlash *GetEmotionFlash(){ return mpEmotionFlash;}
 	cLuxEffect_PlayCommentary *GetPlayCommentary(){ return  mpPlayCommentary;}
+	cLuxEffect_ScreenImage* GetScreenImage() { return mpScreenImage; }
 
 private:
 	cLuxEffect_Fade *mpFade;
@@ -405,6 +489,7 @@ private:
 	cLuxEffect_RadialBlur *mpRadialBlur;
 	cLuxEffect_EmotionFlash *mpEmotionFlash;
 	cLuxEffect_PlayCommentary *mpPlayCommentary;
+	cLuxEffect_ScreenImage *mpScreenImage;
 
 	std::vector<iLuxEffect*> mvEffects;	
 

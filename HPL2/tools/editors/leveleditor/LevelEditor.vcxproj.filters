@@ -369,6 +369,12 @@
     <ClCompile Include="..\common\EdWorld.cpp">
       <Filter>NewStuff</Filter>
     </ClCompile>
+    <ClCompile Include="LevelEditorWindowModCreator.cpp">
+      <Filter>LevelEditor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\common\EditorActionsBodies.cpp">
+      <Filter>Common\Actions</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\common\EditorBaseClasses.h">
@@ -717,5 +723,18 @@
       <Filter>NewStuff</Filter>
     </ClInclude>
     <ClInclude Include="..\..\LuxBasePersonal.h" />
+    <ClInclude Include="resource.h" />
+    <ClInclude Include="LevelEditorWindowModCreator.h">
+      <Filter>LevelEditor</Filter>
+    </ClInclude>
+    <ClInclude Include="..\common\EditorActionsBodies.h">
+      <Filter>Common\Actions</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="LevelEditor.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="LevelEditor.ico" />
   </ItemGroup>
 </Project>

@@ -35,6 +35,7 @@
 #include "EditorHelper.h"
 
 #include "EntityWrapperCompoundObject.h"
+#include "EntityWrapperEntity.h"
 
 #include "EntityIcon.h"
 #include "EngineEntity.h"
@@ -357,9 +358,9 @@ void cPropValCol::SaveSpecific(cXmlElement* apElement)
 
 //------------------------------------------------------------------
 
-iEntityWrapperType::iEntityWrapperType(int alID, const tWString& asName, const tString& asXmlElementName)
+iEntityWrapperType::iEntityWrapperType(eEditorEntityType aType, const tWString& asName, const tString& asXmlElementName)
 {
-	mlID = alID;
+	mID = aType;
 	msName = asName;
 	msXmlElementName = asXmlElementName;
 
@@ -1356,29 +1357,41 @@ void iEntityWrapper::SetWorldMatrix(const cMatrixf& amtxX)
 
 void iEntityWrapper::Draw(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode, bool abIsSelected, const cColor& aHighlightCol, const cColor& aDisabledCol)
 {
-	if(mpIcon)
-		mpIcon->DrawIcon(apViewport, apFunctions, apEditMode, mbSelected, mvPosition, mbActive && mpType->IsActive(), aDisabledCol);
-	if(mpEngineEntity)
+	const uint16_t lViewportMask	= apViewport->GetViewportWrapperDrawBitMask();
+	const uint16_t lMask			= EntityTypeToWrapperMask((eEditorEntityType)mpType->GetID());
+	if (lMask != 0 && (lViewportMask & lMask) == 0) return;
+
+	// Draw specific entity wrappers
+	DrawImpl(apViewport, apFunctions, apEditMode, abIsSelected, aHighlightCol, aDisabledCol);
+}
+
+//------------------------------------------------------------------
+
+void iEntityWrapper::DrawImpl(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode, bool abIsSelected, const cColor& aHighlightCol, const cColor& aDisabledCol)
+{
+	//////////////////
+	//Draw Icon
+	if (mpIcon)
+		mpIcon->DrawIcon(apViewport, apFunctions, apEditMode, abIsSelected, mvPosition, mbActive && mpType->IsActive(), aDisabledCol);
+
+	//////////////////
+	//Draw Entity
+	if (mpEngineEntity)
 		mpEngineEntity->Draw(apViewport, apFunctions, abIsSelected, mbActive && mpType->IsActive(), aHighlightCol);
 
-	if(mbSelected==false)
+	if (mbSelected == false)
 		return;
 
-	if(mpParent)
+	if (mpParent)
 	{
-		//cBoundingVolume* pBV = mpParent->GetRenderBV();
-		//const cVector3f& vPos = mpParent->GetPosition();
-		//cVector3f vHalfSize = pBV->GetSize()*0.5f;
-
-		//apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vPos-vHalfSize, vPos+vHalfSize, cColor(1,0,0,1));
-		apFunctions->GetLowLevelGfx()->DrawLine(mvPosition, mpParent->GetPosition(), cColor(1,0,0,1));
+		apFunctions->GetLowLevelGfx()->DrawLine(mvPosition, mpParent->GetPosition(), cColor(1, 1, 1, 1), 3*apViewport->GetEditor()->GetUserInterfaceScale());
 	}
 
 	tEntityWrapperListIt itChildren = mlstChildren.begin();
-	for(;itChildren!=mlstChildren.end();++itChildren)
+	for (; itChildren != mlstChildren.end(); ++itChildren)
 	{
 		iEntityWrapper* pEnt = *itChildren;
-		apFunctions->GetLowLevelGfx()->DrawLine(mvPosition, pEnt->GetPosition(), cColor(0,1,0,1));
+		apFunctions->GetLowLevelGfx()->DrawLine(mvPosition, pEnt->GetPosition(), cColor(0.5f, 0.5f, 0.5f, 1), 3*apViewport->GetEditor()->GetUserInterfaceScale());
 	}
 }
 
@@ -1450,12 +1463,12 @@ void iEntityWrapper::UpdateEntity()
 
 bool iEntityWrapper::IsVisible()
 {
-	return mpType->IsVisible() && mbCulledByPlane==false && mbVisible;
+	return mpType->IsVisible() && mbCulledByPlane==false && mbVisible && (GetShowMesh() || GetEditorWorld()->GetShowInvisibleMeshes());
 }
 
 void iEntityWrapper::UpdateVisibility()
 {
-	if(mpEngineEntity) mpEngineEntity->UpdateVisibility();
+	if(mpEngineEntity)mpEngineEntity->UpdateVisibility();
 }
 
 //------------------------------------------------------------------
@@ -2047,7 +2060,7 @@ void iEntityWrapper::DrawArrow(cEditorWindowViewport* apViewport, cRendererCallb
 		}
 	}
 
-	float fY = avHeadSizeRatio.y * afLength;
+	float fY  = avHeadSizeRatio.y * afLength;
 	float fXZ = avHeadSizeRatio.x * afLength;
 
 	mvArrowQuads[0][0].pos = cVector3f(fXZ,-fY,fXZ);
@@ -2073,10 +2086,15 @@ void iEntityWrapper::DrawArrow(cEditorWindowViewport* apViewport, cRendererCallb
 	cMatrixf mtxWorld = cMath::MatrixMul(amtxTransform, cMath::MatrixTranslate(cVector3f(0,afLength,0)));;
 	apFunctions->SetMatrix(&mtxWorld);
 	
-	apFunctions->GetLowLevelGfx()->DrawLine(cVector3f(0,-afLength,0), 0, aCol);
-	for(int i=0; i<4;++i)
-		apFunctions->GetLowLevelGfx()->DrawQuad(mvArrowQuads[i],aCol);
+	apFunctions->SetCullActive(false);
+	apFunctions->GetLowLevelGfx()->DrawLine(cVector3f(0,-afLength,0), 0, aCol, 2 * apViewport->GetEditor()->GetUserInterfaceScale());
 
+	for (int i = 0; i < 4; ++i) 
+	{
+		apFunctions->GetLowLevelGfx()->DrawQuad(mvArrowQuads[i], aCol);          
+		apFunctions->GetLowLevelGfx()->DrawQuad(mvArrowQuads[i], aCol);
+	}
+	apFunctions->SetCullActive(true);
 	apFunctions->SetMatrix(NULL);
 }
 
@@ -2095,7 +2113,7 @@ void iEntityWrapper::DrawArrow(cEditorWindowViewport* apViewport, cRendererCallb
 
 //-------------------------------------------------------------------
 
-iEntityWrapperTypeUserDefinedEntity::iEntityWrapperTypeUserDefinedEntity(int alID, const tWString& asName, const tString& asElementName, cEditorUserClassSubType* apUserType, const tString& asVarElementName) : iEntityWrapperType(alID, asName, asElementName)
+iEntityWrapperTypeUserDefinedEntity::iEntityWrapperTypeUserDefinedEntity(eEditorEntityType aType, const tWString& asName, const tString& asElementName, cEditorUserClassSubType* apUserType, const tString& asVarElementName) : iEntityWrapperType(aType, asName, asElementName)
 {
 	mpUserType = apUserType;
 	msVarElementName = asVarElementName;
@@ -2138,22 +2156,47 @@ void iEntityWrapperDataUserDefinedEntity::CopyFromEntity(iEntityWrapper* apEnt)
 
 //-------------------------------------------------------------------
 
+static void SetBoolFromSetupLink(iEntityWrapperUserDefinedEntity* pEnt, cEditorUserClassSubType* pUserType, const tWString& asSetupName, bool abValue)
+{
+	iEditorVar* pSetup = pUserType->GetVariable(eEditorVarCategory_EditorSetup, asSetupName);
+	if (!pSetup) return;
+
+	iEditorVar* pInst = pUserType->GetVariable(eEditorVarCategory_Instance, pSetup->GetDefaultValue());
+	if (!pInst) return;
+
+	if (pInst->GetType() != eVariableType_Bool) return;
+
+	pEnt->SetVar(pInst->GetName(), abValue ? _W("true") : _W("false"));
+}
+
 void iEntityWrapperDataUserDefinedEntity::CopyToEntity(iEntityWrapper* apEntity, int alX)
 {
 	iEntityWrapperData::CopyToEntity(apEntity, alX);
 
-	if(alX==ePropCopyStep_PostEnt)
-	{
-		iEntityWrapperUserDefinedEntity* pEnt = (iEntityWrapperUserDefinedEntity*)apEntity;
-		if(mpClass)
-			pEnt->SetClass(mpClass->CreateCopy());
-	}
+	if (alX != ePropCopyStep_PostEnt) return;
+
+	auto* pEnt = static_cast<iEntityWrapperUserDefinedEntity*>(apEntity);
+
+	if (mpClass)
+		pEnt->SetClass(mpClass->CreateCopy());
+
+	///////////////////////////////////////////
+	// Override creation variables
+	iEditorBase* pEdtr = mpType->GetWorld()->GetEditor();
+	if (pEdtr->GetCurrentEditMode() != pEdtr->GetEditMode("Entities")) return;
+
+	pEnt->SetVar(_W("CastShadows"),
+		pEdtr->GetEditModePreCreationVar(ePreCreationVariable_CastsShadows) ? _W("true") : _W("false"));
+
+	pEnt->SetVar(_W("StaticPhysics"),
+		pEdtr->GetEditModePreCreationVar(ePreCreationVariable_StaticPhysics) ? _W("true") : _W("false"));
 }
 
 //-------------------------------------------------------------------
 
 bool iEntityWrapperDataUserDefinedEntity::Load(cXmlElement* apElement)
 {
+
 	iEntityWrapperData::Load(apElement);
 	iEntityWrapperTypeUserDefinedEntity* pType = (iEntityWrapperTypeUserDefinedEntity*)mpType;
 
@@ -2167,7 +2210,9 @@ bool iEntityWrapperDataUserDefinedEntity::Load(cXmlElement* apElement)
 	if(pVars)
 	{
 		if(mpClass)
+		{
 			mpClass->Load(pVars);
+		}
 		else
 		{
 			bSuccess = false;
@@ -2280,9 +2325,9 @@ iEditorAction* iEntityWrapperUserDefinedEntity::CreateActionSetUserVariable(cons
 //-------------------------------------------------------------------
 //-------------------------------------------------------------------
 
-iEntityWrapperTypeAggregate::iEntityWrapperTypeAggregate(int alType, const tWString& asName, 
+iEntityWrapperTypeAggregate::iEntityWrapperTypeAggregate(eEditorEntityType aType, const tWString& asName,
 														 const tString& asElementName, const tString& asComponentElementName,
-														 bool abDestroyComponentsOnDeletion) : iEntityWrapperType(alType, asName, asElementName)
+														 bool abDestroyComponentsOnDeletion) : iEntityWrapperType(aType, asName, asElementName)
 														 
 {
 	msComponentElementName = asComponentElementName;

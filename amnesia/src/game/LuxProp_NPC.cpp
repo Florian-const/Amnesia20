@@ -65,7 +65,7 @@ void cLuxPropLoader_NPC::LoadVariables(iLuxProp *apProp, cXmlElement *apRootElem
 	// Check so input is correct
     else if(vBoneNameVec.size()==0 || vBoneNameVec.size() != vBoneMulVec.size())
 	{
-		Error("MoveHeadBones array is emtpy or do not match size of MoveHeadBoneMuls for NPC '%s'\n", msFileName.c_str());
+		Error("MoveHeadBones array is empty or do not match size of MoveHeadBoneMuls for NPC '%s'\n", msFileName.c_str());
 	}
 	//Add arrays!
 	else

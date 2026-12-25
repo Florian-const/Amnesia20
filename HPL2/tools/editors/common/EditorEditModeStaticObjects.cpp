@@ -61,51 +61,72 @@ cEditorEditModeStaticObjects::cEditorEditModeStaticObjects(iEditorBase* apEditor
 
 void cEditorEditModeStaticObjects::DrawObjectPreview(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, const cMatrixf& amtxTransform, bool abPreCreationActive)
 {
+	cEditorWindowStaticObjects* pWin = (cEditorWindowStaticObjects*)mpWindow;
+
 	apFunctions->SetMatrix(NULL);
 	apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
-	apFunctions->SetTextureRange(NULL,0);
+	apFunctions->SetTextureRange(NULL, 0);
 	apFunctions->SetProgram(NULL);
-	
+
 	apFunctions->SetDepthTest(true);
 	apFunctions->SetDepthWrite(false);
 
-	apFunctions->GetLowLevelGfx()->DrawSphere(mpEditor->GetPosOnGridFromMousePos(),0.1f,cColor(1,0,0,1));
-
-	cEditorWindowStaticObjects* pWin = (cEditorWindowStaticObjects*)mpWindow;
 	iEditorObjectIndexEntryMeshObject* pObj = pWin->GetSelectedObject();
+	SetDrawEditModeRings(!pObj);
 
-	if(pObj)
+	if (pObj)
 	{
+		apFunctions->SetMatrix((cMatrixf*)&amtxTransform);
+		cMeshEntity* pEnt = pWin->GetPreviewEntity();
+		if (pEnt)
+		{
+			pEnt->SetMatrix(amtxTransform);
+			pEnt->SetVisible(abPreCreationActive);
+		}
+		//////////////////////
+		//Draw an outline
+		if(!abPreCreationActive && pEnt)
+		{
+			for (int i = 0; i < pEnt->GetSubMeshEntityNum(); ++i)
+			{
+				cSubMeshEntity* pSubMeshEnt = pEnt->GetSubMeshEntity(i);
+				if (!pSubMeshEnt) continue;
+
+				cMatrixf& m = pSubMeshEnt->GetWorldMatrix();
+				apFunctions->SetMatrix(&m);
+
+				///////////
+				//In Front
+				float fA = 0.038f;
+				apFunctions->SetDepthTest(true);
+				apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+				apFunctions->DrawWireFrame(pSubMeshEnt->GetSubMesh()->GetVertexBuffer(), cColor(1, 1, 1, fA));
+
+				apFunctions->SetMatrix(NULL);
+			}
+		}
+		//////////////////////
+		//Draw Bounding Volume
 		const cVector3f& vBVMin = pObj->GetBVMin();
 		const cVector3f& vBVMax = pObj->GetBVMax();
 
-		apFunctions->SetMatrix((cMatrixf*)&amtxTransform);
-		cMeshEntity* pEnt = pWin->GetPreviewEntity();
-		if(pEnt)
-			pEnt->SetVisible(abPreCreationActive);
+		cColor colFront = abPreCreationActive ? cColor(1, 1, 1, 0.35f) : cColor(1, 1, 1, 0.8f);
+		cColor colBack = abPreCreationActive ? cColor(1, 0.5f, 0.5f, 0.5f) : cColor(1, 0.9f, 0.9f, 0.3f);
 
-		if(abPreCreationActive)
-		{
-			apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
-			apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vBVMin,vBVMax, cColor(1,0,0,0.6f));
-			apFunctions->SetDepthTestFunc(eDepthTestFunc_Less);
-			apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vBVMin,vBVMax, cColor(0,1,0,0.6f));
-			
-			/////////////////////////////////////////
-			// Draw Textured Mesh
-			if(pEnt)
-			{
-				pEnt->SetMatrix(amtxTransform);
-			}
-		}
-		else
-		{
-			apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vBVMin,vBVMax, cColor(1,0.5f));
-		}
+		apFunctions->SetMatrix((cMatrixf*)&amtxTransform);
+		apFunctions->SetDepthTest(true);
+		apFunctions->SetDepthWrite(false);
+
+		apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+		apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vBVMin, vBVMax, colBack);
+
+		apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+		apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vBVMin, vBVMax, colFront, 2);
+
 	}
 
 	apFunctions->SetBlendMode(eMaterialBlendMode_None);
-	apFunctions->SetMatrix(NULL);	
+	apFunctions->SetMatrix(NULL);
 }
 
 //-----------------------------------------------------------------
@@ -151,6 +172,11 @@ bool cEditorEditModeStaticObjects::SetUpCreationData(iEntityWrapperData* apData)
 	// Set up file index
 	int lFileIndex = mpEditorWorld->AddFilenameToIndex("StaticObjects", sFilename);
 	pData->SetInt(eStaticObjectInt_FileIndex, lFileIndex);
+
+	///////////////////////////////////////
+	// Pre-creation vars
+	pData->SetBool(eStaticObjectBool_CastShadows,	pWin->GetEditor()->GetEditModePreCreationVar(ePreCreationVariable_CastsShadows));
+	pData->SetBool(eStaticObjectBool_Collides,		pWin->GetEditor()->GetEditModePreCreationVar(ePreCreationVariable_Collides));
 
 	return true;
 }

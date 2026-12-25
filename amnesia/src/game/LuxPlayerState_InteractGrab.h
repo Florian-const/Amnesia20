@@ -87,9 +87,11 @@ public:
 	void OnSaveBody(iPhysicsBody *apBody, float &afMass, bool &abCollideCharacter);
 	bool AllowBuoyancy(iPhysicsBody *apBody);
 
-	float DrawDebug(cGuiSet *apSet,iFontData *apFont, float afStartY);
+	float DrawDebug(cGuiSet* apSet, iFontData* apFont, cVector2f& avFontSize, cColor& aFontColor, float afStartY);
 	
 	void RenderSolid(cRendererCallbackFunctions* apFunctions);
+
+	iLuxProp* GetCurrentProp() { return mpCurrentProp; }
 
 	/////////////////////////////////
 	//Save data stuff
@@ -103,6 +105,8 @@ public:
 protected:
 	void SaveBodyProperties(iPhysicsBody *apBody);
 	bool BodyIsAdded(iPhysicsBody *apBody);
+
+	void ApplyReleaseSpeed();
 
 	cLuxInteractData_Grab *mpGrabData;
 

@@ -32,7 +32,6 @@
 #include "LuxMainMenu.h"
 
 #include "LuxEnemy.h"
-#include "LuxAchievementHandler.h"
 
 //////////////////////////////////////////////////////////////////////////
 // SOUND ENTITY CALLBACK
@@ -40,67 +39,106 @@
 
 //-----------------------------------------------------------------------
 
-cMapHandlerSoundCallback::cMapHandlerSoundCallback()
+cMapHandlerEnemySoundCallback::cMapHandlerEnemySoundCallback()
+{
+	Load();
+}
+
+//-----------------------------------------------------------------------
+
+void cMapHandlerEnemySoundCallback::Load()
 {
 	///////////////////////
-	//Load document
+	//Load document 
 	tString sFile = "sounds/EnemySounds.dat";
 	iXmlDocument* pXmlDoc = gpBase->mpEngine->GetResources()->LoadXmlDocument(sFile);
-	if(pXmlDoc ==NULL)
+	if (pXmlDoc == NULL)
 	{
-		Error("Couldn't load XML file '%s'!\n",sFile.c_str());
+		Error("Couldn't load XML file '%s'!\n", sFile.c_str());
 		return;
 	}
 
 	//////////////////////
 	// Load data
 	cXmlNodeListIterator it = pXmlDoc->GetChildIterator();
-	while(it.HasNext())
+	while (it.HasNext())
 	{
-		cXmlElement *pChildElem = it.Next()->ToElement();
-
+		cXmlElement* pChildElem = it.Next()->ToElement();
 		tString sName = pChildElem->GetAttributeString("name");
-		mvEnemyHearableSounds.push_back(sName);
+		tString sDiff = pChildElem->GetAttributeString("minDifficulty");
+		eLuxDifficultyLevel eDiff = gpBase->GetDifficulty();
+
+		bool bAdd = false;
+
+		if (sDiff == "")
+			bAdd = true;
+		else if (sDiff == "easy" && eDiff >= eLuxDifficultyLevel_Easy)
+			bAdd = true;
+		else if (sDiff == "normal" && eDiff >= eLuxDifficultyLevel_Normal)
+			bAdd = true;
+		else if (sDiff == "hard" && eDiff >= eLuxDifficultyLevel_Hard)
+			bAdd = true;
+
+		if (bAdd)
+		{
+			mvEnemyHearableSounds.push_back(sName);
+			//Log("Adding Enemy-Hearable Sounds: %s\n", sName.c_str());
+		}
 	}
 
-	gpBase->mpEngine->GetResources()->DestroyXmlDocument( pXmlDoc );
+	gpBase->mpEngine->GetResources()->DestroyXmlDocument(pXmlDoc);
 }
 
 //-----------------------------------------------------------------------
 
-void cMapHandlerSoundCallback::OnStart(cSoundEntity *apSoundEntity)
+void cMapHandlerEnemySoundCallback::OnSoundStart(cSoundEntry* apEntry)
 {
 	cLuxMap *pMap = gpBase->mpMapHandler->GetCurrentMap();
 	if(pMap==NULL) return;
 	
 	///////////////////////////
 	//Check if the sound is something to worry bout
-	tString sTypeName = apSoundEntity->GetData()->GetName();
+	tString sSoundPath = cString::To8Char(apEntry->GetChannel()->GetData()->GetFullPath());
 
-	bool bUsed=false;
-	for(size_t i=0; i< mvEnemyHearableSounds.size(); ++i)
+	int lSoundIndex = -1;
+
+	for (size_t i = 0; i < mvEnemyHearableSounds.size(); ++i)
 	{
-		tString &sName = mvEnemyHearableSounds[i];
-		if(sTypeName.size() >= sName.size() && sName == sTypeName.substr(0,sName.size()))
+		const tString& sName = mvEnemyHearableSounds[i];
+
+		if (sSoundPath.find(sName) != tString::npos)
 		{
-			bUsed = true;
+			lSoundIndex = static_cast<int>(i);
 			break;
 		}
 	}
-	if(bUsed == false) return;
+
+	if (lSoundIndex < 0)
+	{
+		return;
+	}
 	
 	///////////////////////////
 	//Iterate enemies and send sound message to those close enough
-	float fMaxDist = apSoundEntity->GetMaxDistance();
-	float fMinDist = apSoundEntity->GetMaxDistance();
-	float fVolume = apSoundEntity->GetVolume();
-	cVector3f vPos = apSoundEntity->GetWorldPosition();
-	
-	pMap->BroadcastEnemySoundMessage(vPos, fVolume, fMinDist, fMaxDist);
-}	
+	float fMaxDist	= apEntry->GetDefaultMaxDistance();
+	float fMinDist	= apEntry->GetDefaultMinDistance();
+	float fVolume	= apEntry->GetDefaultVolume();
+	cVector3f vPos	= apEntry->GetChannel()->GetPositionIsRelative()
+		? gpBase->mpPlayer->GetCharacterBody()->GetFeetPosition()
+		: apEntry->GetChannel()->GetPosition();
+
+	pMap->BroadcastEnemySoundMessage(vPos, fVolume, fMinDist, fMaxDist, lSoundIndex);
+}
 
 //-----------------------------------------------------------------------
 
+void cMapHandlerEnemySoundCallback::Reload()
+{
+	mvEnemyHearableSounds.clear();
+	Load();
+}
+
+//-----------------------------------------------------------------------
 
 //////////////////////////////////////////////////////////////////////////
 // RENDER CALLBACK
@@ -164,44 +202,94 @@ cLuxMapHandler::cLuxMapHandler() : iLuxUpdateable("LuxMapHandler")
 	cGraphics *pGraphics = gpBase->mpEngine->GetGraphics();
 	cPostEffectComposite *pPostEffectComp = pGraphics->CreatePostEffectComposite();
 	mpViewport->SetPostEffectComposite(pPostEffectComp);
+	int lPrio = 100;
 	
 	//Bloom
-	cPostEffectParams_Bloom bloomParams;
-	bloomParams.mfBlurSize = 1.0f;
-	bloomParams.mvRgbToIntensity = bloomParams.mvRgbToIntensity * 1.0f;
-	mpPostEffect_Bloom = pGraphics->CreatePostEffect(&bloomParams);
-	pPostEffectComp->AddPostEffect(mpPostEffect_Bloom, 100);
-	
+	cPostEffectParams_HDRBloom postBloomParams;
+	mpPostEffect_Bloom = pGraphics->CreatePostEffect(&postBloomParams);
+	pPostEffectComp->AddPostEffect(mpPostEffect_Bloom, lPrio--);
+
+	//Tonemapping & exposure
+	cPostEffectParams_Tonemap toneMapParams;
+	mpPostEffect_Tonemap = pGraphics->CreatePostEffect(&toneMapParams);
+	pPostEffectComp->AddPostEffect(mpPostEffect_Tonemap, lPrio--);
+
+	//Motion blur
+	cPostEffectParams_ImageTrail motionBlurParams;
+	motionBlurParams.mfAmount			= 1.0f/2.0f;
+	motionBlurParams.mfCenterAmount		= 0.35f;
+	motionBlurParams.mfCenterFeather	= 0.45f;
+	motionBlurParams.mfCenterRadius		= 0.05f;
+	mpPostEffect_MotionBlur = pGraphics->CreatePostEffect(&motionBlurParams);
+	pPostEffectComp->AddPostEffect(mpPostEffect_MotionBlur, lPrio--);
+
 	//Image trail
 	cPostEffectParams_ImageTrail imageTrailParams;
 	mpPostEffect_ImageTrail = pGraphics->CreatePostEffect(&imageTrailParams);
-	pPostEffectComp->AddPostEffect(mpPostEffect_ImageTrail, 10);
+	pPostEffectComp->AddPostEffect(mpPostEffect_ImageTrail, lPrio--);
 	mpPostEffect_ImageTrail->SetActive(false);
 
 	//Radial
 	cPostEffectParams_RadialBlur radialBlurParams;
 	radialBlurParams.mfSize = 0.0f;
 	mpPostEffect_RadialBlur = pGraphics->CreatePostEffect(&radialBlurParams);
-	pPostEffectComp->AddPostEffect(mpPostEffect_RadialBlur, 9);
+	pPostEffectComp->AddPostEffect(mpPostEffect_RadialBlur, lPrio--);
 	mpPostEffect_RadialBlur->SetActive(false);
+
+	//Color grade
+	cPostEffectParams_ColorGrade colorGradeParams;
+	mpPostEffect_ColorGrade = pGraphics->CreatePostEffect(&colorGradeParams);
+	pPostEffectComp->AddPostEffect(mpPostEffect_ColorGrade, lPrio--);
+
+	cPostEffectParams_ColorConvTex colorBalanceParams;
+	colorBalanceParams.msTextureFile = "";
+	colorBalanceParams.mfFadeAlpha = 0.0f;
+	colorBalanceParams.mMode = ePostEffectColorConvMode_PreserveLuma;
+	mpPostEffect_ColorBalance = pGraphics->CreatePostEffect(&colorBalanceParams);
+	pPostEffectComp->AddPostEffect(mpPostEffect_ColorBalance, lPrio--);
+	mpPostEffect_ColorBalance->SetActive(false);
 
 	//Sepia
 	cPostEffectParams_ColorConvTex sepiaParams;
 	sepiaParams.msTextureFile = "colorconv_sepia.tga";
 	sepiaParams.mfFadeAlpha = 0.0f;
+	sepiaParams.mMode = ePostEffectColorConvMode_Monochromatic;
 	mpPostEffect_Sepia = pGraphics->CreatePostEffect(&sepiaParams);
-	pPostEffectComp->AddPostEffect(mpPostEffect_Sepia, 4);
+	pPostEffectComp->AddPostEffect(mpPostEffect_Sepia, lPrio--);
 	mpPostEffect_Sepia->SetActive(false);
-	
+
+	//Lens Distortion
+	cPostEffectParams_LensDistortion lensDistParams;
+	mpPostEffect_LensDistortion = pGraphics->CreatePostEffect(&lensDistParams);
+	pPostEffectComp->AddPostEffect(mpPostEffect_LensDistortion, lPrio--);
+
+	//FXAA
+	cPostEffectParams_FXAA fxaaParams;
+	mpPostEffect_FXAA = pGraphics->CreatePostEffect(&fxaaParams);
+	pPostEffectComp->AddPostEffect(mpPostEffect_FXAA, lPrio--);
+
+	//Sharpen
+	cPostEffectParams_Sharpen sharpenParams;
+	mpPostEffect_Sharpen = pGraphics->CreatePostEffect(&sharpenParams);
+	pPostEffectComp->AddPostEffect(mpPostEffect_Sharpen, lPrio--);
+
+	//sRGB Encode
+	cPostEffectParams_sRGBEncode encodeParams;
+	mpPostEffect_sRGBEncode = pGraphics->CreatePostEffect(&encodeParams);
+	pPostEffectComp->AddPostEffect(mpPostEffect_sRGBEncode, INT_MIN);
+	mpPostEffect_sRGBEncode->SetDisabled(!gpBase->mpEngine->GetGraphics()->GetLowLevel()->GetStandardRGBPipeline());
+
 	//////////////////////////
 	//Saving
 	mpSavedGame = hplNew( cLuxSavedGameMapCollection, () );
-
 	
 	//////////////////////////
 	//Callbacks
-	mpSoundCallback = hplNew( cMapHandlerSoundCallback, () );
-	cSoundEntity::AddGlobalCallback(mpSoundCallback);
+	/*mpSoundCallback = hplNew( cMapHandlerSoundCallback, () );
+	cSoundEntity::AddGlobalCallback(mpSoundCallback);*/
+
+	mpEnemySoundCallback = hplNew(cMapHandlerEnemySoundCallback,());
+	gpBase->mpEngine->GetSound()->GetSoundHandler()->SetSoundStartListener(mpEnemySoundCallback);
 
 	//////////////////////////
 	//Threading
@@ -219,10 +307,24 @@ cLuxMapHandler::cLuxMapHandler() : iLuxUpdateable("LuxMapHandler")
 
 cLuxMapHandler::~cLuxMapHandler()
 {
+	cSoundHandler* pSoundHdl = gpBase->mpEngine->GetSound()->GetSoundHandler();
+
+	if (pSoundHdl)
+	{
+		pSoundHdl->SetSoundStartListener(NULL);
+
+		tSoundEntryList* pEntries = pSoundHdl->GetEntryList();
+		for (tSoundEntryListIt it = pEntries->begin(); it != pEntries->end(); ++it)
+		{
+			(*it)->RemoveCallback(mpEnemySoundCallback);
+		}
+	}
+
+	STLDeleteAll(mlstMaps);
+
 	hplDelete(mpSavedGame);
 	hplDelete(mpSavedGameMutex);
-	hplDelete(mpSoundCallback);
-	STLDeleteAll(mlstMaps);
+	hplDelete(mpEnemySoundCallback);
 }
 
 //-----------------------------------------------------------------------
@@ -241,7 +343,6 @@ void cLuxMapHandler::OnStart()
 
 	mpViewport->AddGuiSet(gpBase->mpGameDebugSet);
 	mpViewport->AddGuiSet(gpBase->mpGameHudSet);
-
     
 	mpViewport->AddRendererCallback(&mRenderCallback);
 	UpdateViewportRenderProperties();
@@ -252,8 +353,14 @@ void cLuxMapHandler::OnStart()
 void cLuxMapHandler::UpdateViewportRenderProperties()
 {
 	cRenderSettings *pRenderSettings = mpViewport->GetRenderSettings();
-	pRenderSettings->mbRenderWorldReflection = gpBase->mpConfigHandler->mbWorldReflection;
-	pRenderSettings->mbRenderShadows = gpBase->mpConfigHandler->mbShadowsActive;
+
+	pRenderSettings->mbLightsAffectTranslucent  = gpBase->mpConfigHandler->mbLightsAffectTranslucent;
+	pRenderSettings->mbRenderWorldReflection	= gpBase->mpConfigHandler->mbWaterRelfection;
+	pRenderSettings->mbRenderShadows			= gpBase->mpConfigHandler->mbShadowsActive;
+
+	bool bFogAntiBand = gpBase->mpConfigHandler->mbFogAntiBand;
+	pRenderSettings->mbFogQuantization	= bFogAntiBand;
+	pRenderSettings->mbFogModulation	= bFogAntiBand;
 }
 
 //-----------------------------------------------------------------------
@@ -299,10 +406,10 @@ void cLuxMapHandler::Reset()
 
 void cLuxMapHandler::OnQuit()
 {
-    gpBase->mpEngine->GetUpdater()->SetContainer("MainMenu");
+    gpBase->SetContainer("MainMenu");
 
     gpBase->mpLoadScreenHandler->DrawMenuScreen();
-    
+
     //Destroy map
     cLuxMapHandler *mpMapHandler = gpBase->mpMapHandler;
     if(mpMapHandler->GetCurrentMap())
@@ -399,9 +506,13 @@ void cLuxMapHandler::ChangeMap(const tString& asMapName, const tString& asStartP
 	mMapChangeData.msStartPos = asStartPos;
     mMapChangeData.msSound = asEndSound;
 
-    gpBase->mpHelpFuncs->PlayGuiSoundData(asStartSound, eSoundEntryType_Gui);
+	gpBase->mpHelpFuncs->PlayGuiSoundData(asStartSound, eSoundEntryType_Gui);
 
-	gpBase->mpEffectHandler->GetFade()->FadeOut(1.5f);
+	const float fTime = gpBase->mpPlayer->GetTerror() < 1.0 ? 1.5f : 0.9f;
+	gpBase->mpEffectHandler->GetFade()->FadeOut(fTime);
+	gpBase->mpPlayer->FadeMapTransitionFOVMulTo(0.75f, fTime);
+	gpBase->mpEffectHandler->GetRadialBlur()->FadeToIn(0.05f, fTime);
+	gpBase->mpEffectHandler->GetRadialBlur()->SetBlurStartDist(0.6f);
 
 	gpBase->mpPlayer->SetActive(false);
 }
@@ -410,9 +521,20 @@ void cLuxMapHandler::ChangeMap(const tString& asMapName, const tString& asStartP
 
 cLuxMap* cLuxMapHandler::LoadMap(const tString& asFileName, bool abLoadEntities)
 {
-	cLuxMap *pMap = hplNew( cLuxMap, ( FileToMapName(asFileName)) );
 	
-	pMap->LoadFromFile(msMapFolder+asFileName, abLoadEntities);
+	cLuxMap *pMap = hplNew( cLuxMap, ( FileToMapName(asFileName)) );
+	tString sMapFile = "";
+
+	if (asFileName.find_first_of("/\\") != std::string::npos)
+	{
+		sMapFile = asFileName;
+	}
+	else
+	{
+		sMapFile = msMapFolder + asFileName;
+	}
+
+	pMap->LoadFromFile(sMapFile, abLoadEntities);
 
 	mlstMaps.push_back(pMap);
 
@@ -470,6 +592,8 @@ void cLuxMapHandler::SetCurrentMap(cLuxMap* apMap, bool abRunScript, bool abFirs
 
 		mRenderCallback.mpPhysicsWorld = mpCurrentMap->GetPhysicsWorld();
 		mRenderCallback.mpLowLevelGfx = gpBase->mpEngine->GetGraphics()->GetLowLevel();
+		
+		UpdatePostEffectColorBalance();
 	}
 	else
 	{
@@ -498,6 +622,42 @@ void cLuxMapHandler::ResumeSoundsAndMusic()
 		pSound->GetSoundHandler()->ResumeAll(eSoundEntryType_All);
 		pSound->GetMusicHandler()->Resume();
 		mbPausedSoundsAndMusic = false;
+	}
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxMapHandler::UpdatePostEffectColorBalance()
+{
+	cPostEffect_ColorConvTex* pColorBalance = static_cast<cPostEffect_ColorConvTex*>(mpPostEffect_ColorBalance);
+
+	if (mpCurrentMap == NULL || mpCurrentMap->GetWorld() == NULL)
+	{
+		pColorBalance->FadeOut(0.0f);
+		pColorBalance->SetActive(false);
+		return;
+	}
+
+	cWorld* pWorld = mpCurrentMap->GetWorld();
+
+	const tString& sTexture = pWorld->GetColorBalanceTexture();
+	const float fStrength	= pWorld->GetColorBalanceStrength();
+	float fDuration			= pWorld->GetColorBalanceFadeDuration();
+
+	pColorBalance->SetActive(true);
+	
+	if (pColorBalance->IsDisabled())
+	{
+		fDuration = 0.0f;
+	}
+
+	if (sTexture.empty() || fStrength <= kEpsilonf)
+	{
+		pColorBalance->FadeOut(fDuration);
+	}
+	else
+	{
+		pColorBalance->FadeTo(sTexture, fDuration, fStrength);
 	}
 }
 
@@ -539,6 +699,14 @@ void cLuxMapHandler::AppGotInputFocus()
 
 //-----------------------------------------------------------------------
 
+void cLuxMapHandler::ReloadEnemyHearableSounds()
+{
+	if (mpEnemySoundCallback)
+		mpEnemySoundCallback->Reload();
+}
+
+//-----------------------------------------------------------------------
+
 //////////////////////////////////////////////////////////////////////////
 // PRIVATE METHODS
 //////////////////////////////////////////////////////////////////////////
@@ -547,21 +715,81 @@ void cLuxMapHandler::AppGotInputFocus()
 
 void cLuxMapHandler::LoadMainConfig()
 {
-	mpPostEffect_Bloom->SetDisabled(gpBase->mpMainConfig->GetBool("Graphics", "PostEffectBloom", true)==false);
-	mpPostEffect_ImageTrail->SetDisabled(gpBase->mpMainConfig->GetBool("Graphics", "PostEffectImageTrail", true)==false);
-	mpPostEffect_Sepia->SetDisabled(gpBase->mpMainConfig->GetBool("Graphics", "PostEffectSepia", true)==false);
-	mpPostEffect_RadialBlur->SetDisabled(gpBase->mpMainConfig->GetBool("Graphics", "PostEffectRadialBlur", true)==false);
+	//FXAA
+	mpPostEffect_FXAA->SetDisabled(gpBase->mpMainConfig->GetBool("Graphics", "PostEffectFXAA", true) == false);
 
-	cRenderSettings *pRenderSettings = mpViewport->GetRenderSettings();
-	pRenderSettings->mbUseEdgeSmooth = gpBase->mpConfigHandler->mbEdgeSmooth; //This is saved in config handler!
+	//Sharpen
+	float fLoadedSharpness = gpBase->mpMainConfig->GetFloat("Graphics", "PostEffectSharpness", 2.0f);
+	mpPostEffect_Sharpen->SetDisabled(false);
+	if (cPostEffect_Sharpen* pSharpenPostfx = static_cast<cPostEffect_Sharpen*>(mpPostEffect_Sharpen))
+		pSharpenPostfx->SetSharpness(fLoadedSharpness);
+
+	//Image trail & Motion Blur
+	mpPostEffect_ImageTrail->SetDisabled(		gpBase->mpMainConfig->GetBool("Graphics", "PostEffectImageTrail",			true)==false);
+	mpPostEffect_MotionBlur->SetDisabled(		gpBase->mpMainConfig->GetBool("Graphics", "PostEffectMotionBlur",			true)==false);
+	if (cPostEffect_ImageTrail* pMotBlur = static_cast<cPostEffect_ImageTrail*>(mpPostEffect_MotionBlur))
+	{
+		pMotBlur->SetAmount(					gpBase->mpMainConfig->GetFloat("Graphics", "PostEffectMotionBlurStrength",	0.15f));
+	}
+
+	//Sepia & Vibrance & Darkness Desaturation
+	mpPostEffect_Sepia->SetDisabled(				gpBase->mpMainConfig->GetBool("Graphics", "PostEffectSepia",				true)==false);
+	mpPostEffect_ColorBalance->SetDisabled(			gpBase->mpMainConfig->GetBool("Graphics", "PostEffectColorBalance",			true)==false);
+
+	if(cPostEffect_ColorGrade* pColGrade = static_cast<cPostEffect_ColorGrade*>(mpPostEffect_ColorGrade))
+	{
+		pColGrade->SetVibranceActive(				gpBase->mpMainConfig->GetBool("Graphics", "PostEffectVibrance",				true));
+		pColGrade->SetDarknessDesaturationActive(	gpBase->mpMainConfig->GetBool("Graphics", "PostEffectDarknessDesaturation", true));
+	}
+
+	//Vignette & Chr. Aberration & Barrel Distortion
+	if (cPostEffect_LensDistortion* pLensDist = static_cast<cPostEffect_LensDistortion*>(mpPostEffect_LensDistortion))
+	{
+		pLensDist->SetVignetteActive(				gpBase->mpMainConfig->GetBool("Graphics", "PostEffectVignette",				true));
+		pLensDist->SetChromaticAberrationActive(	gpBase->mpMainConfig->GetBool("Graphics", "PostEffectChromaticAberration",	true));
+		pLensDist->SetBarrelDistortionActive(		gpBase->mpMainConfig->GetBool("Graphics", "PostEffectBarrelDistortion",		true));
+	}
+
+	mpPostEffect_Bloom->SetDisabled(		gpBase->mpMainConfig->GetBool(	"Graphics", "PostEffectBloom",		true)==false);
+	mpPostEffect_RadialBlur->SetDisabled(	gpBase->mpMainConfig->GetBool(	"Graphics", "PostEffectRadialBlur", true)==false);
 }
 
 void cLuxMapHandler::SaveMainConfig()
 {
-	gpBase->mpMainConfig->SetBool("Graphics", "PostEffectBloom", mpPostEffect_Bloom->IsDisabled()==false);
+	// FXAA
+	gpBase->mpMainConfig->SetBool("Graphics", "PostEffectFXAA", mpPostEffect_FXAA->IsDisabled() == false);
+
+	// Sharpen
+	if (cPostEffect_Sharpen* pSharpenPostfx = static_cast<cPostEffect_Sharpen*>(mpPostEffect_Sharpen))
+		gpBase->mpMainConfig->SetFloat("Graphics", "PostEffectSharpness", pSharpenPostfx->GetSharpness());
+
+	//Image trail & Motion Blur
 	gpBase->mpMainConfig->SetBool("Graphics", "PostEffectImageTrail", mpPostEffect_ImageTrail->IsDisabled()==false);
-	gpBase->mpMainConfig->SetBool("Graphics", "PostEffectSepia", mpPostEffect_Sepia->IsDisabled()==false);
-	gpBase->mpMainConfig->SetBool("Graphics", "PostEffectRadialBlur", mpPostEffect_RadialBlur->IsDisabled()==false);
+	gpBase->mpMainConfig->SetBool("Graphics", "PostEffectMotionBlur", mpPostEffect_MotionBlur->IsDisabled()==false);
+	
+	if (cPostEffect_ImageTrail* pMotBlur = static_cast<cPostEffect_ImageTrail*>(mpPostEffect_MotionBlur))
+		gpBase->mpMainConfig->SetFloat("Graphics", "PostEffectMotionBlurStrength", pMotBlur->GetAmount());
+
+	//Sepia & Vibrance & Darkness Desaturation
+	gpBase->mpMainConfig->SetBool("Graphics", "PostEffectSepia",		mpPostEffect_Sepia->IsDisabled()		== false);
+	gpBase->mpMainConfig->SetBool("Graphics", "PostEffectColorBalance", mpPostEffect_ColorBalance->IsDisabled() == false);
+
+	if(cPostEffect_ColorGrade* pColGrade = static_cast<cPostEffect_ColorGrade*>(mpPostEffect_ColorGrade))
+	{
+		gpBase->mpMainConfig->SetBool("Graphics", "PostEffectVibrance",				pColGrade->GetVibranceActive());
+		gpBase->mpMainConfig->SetBool("Graphics", "PostEffectDarknessDesaturation", pColGrade->GetDarknessDesaturationActive());
+	}
+	
+	//Vignette & Chr. Aberration & Barrel Distortion
+	if (cPostEffect_LensDistortion* pLensDist = static_cast<cPostEffect_LensDistortion*>(mpPostEffect_LensDistortion))
+	{
+		gpBase->mpMainConfig->SetBool("Graphics", "PostEffectVignette",				pLensDist->GetVignetteActive());
+		gpBase->mpMainConfig->SetBool("Graphics", "PostEffectChromaticAberration",	pLensDist->GetChromaticAberrationActive());
+		gpBase->mpMainConfig->SetBool("Graphics", "PostEffectBarrelDistortion",		pLensDist->GetBarrelDistortionActive());
+	}
+
+	gpBase->mpMainConfig->SetBool("Graphics", "PostEffectBloom",		mpPostEffect_Bloom->IsDisabled()==false);
+	gpBase->mpMainConfig->SetBool("Graphics", "PostEffectRadialBlur",	mpPostEffect_RadialBlur->IsDisabled()==false);
 }
 
 //-----------------------------------------------------------------------
@@ -592,12 +820,17 @@ void cLuxMapHandler::CheckMapChange(float afTimeStep)
 
 	///////////////////////////////////////
 	// Setup variables
-    float fTimeTaken =0;
+	bool bMapLoaded = false;
 
 	///////////////////////////////////////
 	// Fade out and disable player
 	mMapChangeData.mbActive = false;
-	gpBase->mpEffectHandler->GetFade()->FadeIn(2.0f);
+	
+	float fTime = gpBase->mpPlayer->GetTerror() < 1.0 ? 2.0f : 1.5f;
+	gpBase->mpEffectHandler->GetFade()->FadeIn(fTime);
+	gpBase->mpPlayer->FadeMapTransitionFOVMulTo(1.0f, fTime);
+	gpBase->mpEffectHandler->GetRadialBlur()->FadeToIn(0.0f, fTime);
+	
 	gpBase->mpPlayer->SetActive(true);
 
 	///////////////////////////////////////
@@ -618,13 +851,18 @@ void cLuxMapHandler::CheckMapChange(float afTimeStep)
 	{
 		mpSavedGameMutex->Lock();
 
+		///////////////
+		//On leave world for all entities
+		cLuxEntityIterator it = mpCurrentMap->GetEntityIterator();
+		while (it.HasNext())
+			it.Next()->OnMapLeave();
+
 		//////////////////////
 		// Run onleave before saving!
 		mpCurrentMap->RunScript("OnLeave()");//since script is not run in SetCurrenMap
 
 		///////////////////////////////////////
 		// Draw loading screen
-		unsigned long lLoadStartTime = cPlatform::GetApplicationTime();
 		gpBase->mpLoadScreenHandler->DrawGameScreen();
 
 		//////////////////////
@@ -642,28 +880,9 @@ void cLuxMapHandler::CheckMapChange(float afTimeStep)
 		if(pMap == NULL)
 		{
 			Error("Could not load map '%s'!\n", mMapChangeData.msMapFile.c_str());
+
+			mpSavedGameMutex->Unlock();
 			return;
-		}
-		
-		if(pLastMap)
-		{
-			if (pLastMap->GetName() == "08_cellar_maze" && pMap->GetName() == "09_back_hall")
-			{
-				gpBase->mpAchievementHandler->UnlockAchievement(eLuxAchievement_EscapeArtist);
-			}
-
-			if (pLastMap->GetName() == "14_elevator" && pMap->GetName() == "15_prison_south")
-			{
-				gpBase->mpAchievementHandler->UnlockAchievement(eLuxAchievement_Descendant);
-			}
-
-			//////////////
-			// HARDMODE
-			if (gpBase->mbHardMode &&
-				pLastMap->GetName() == "27_torture_chancel_redux" && pMap->GetName() == "28_inner_sanctum")
-			{
-				gpBase->mpPlayer->AddSanity(100.f, true);
-			}
 		}
 
 		//////////////////////
@@ -676,18 +895,19 @@ void cLuxMapHandler::CheckMapChange(float afTimeStep)
 		//////////////////////
 		// Load new map data
 		mpSavedGame->LoadMap(mpCurrentMap);
+		
+		UpdatePostEffectColorBalance();
 
 		//////////////////////
 		// Run enter script! (otherwise a save in oneter will not be correct!)
 		if(bFirstTime) mpCurrentMap->RunScript("OnStart()");
 		mpCurrentMap->RunScript("OnEnter()");
 
-
 		mpSavedGameMutex->Unlock();
 
 		//////////////////////////////////
 		//Check if any more load time needed
-		fTimeTaken = (float)(cPlatform::GetApplicationTime() - lLoadStartTime)/1000.0f;
+		bMapLoaded = true;
 		
 		ProgLog(eLuxProgressLogLevel_High, "Entering map "+ mpCurrentMap->GetName());
 	}
@@ -700,15 +920,13 @@ void cLuxMapHandler::CheckMapChange(float afTimeStep)
 
 	//////////////////////////////////
 	// Check if text should be left on a bit longer
-	if(fTimeTaken>0)
+	if (bMapLoaded)
 	{
-		gpBase->mpLoadScreenHandler->GameScreenLoadDone(mMapChangeData.msSound, fTimeTaken);
+		gpBase->mpLoadScreenHandler->GameScreenLoadDone(mMapChangeData.msSound);
 	}
 	else
 	{
-		//Play finished sound
 		gpBase->mpHelpFuncs->PlayGuiSoundData(mMapChangeData.msSound, eSoundEntryType_Gui);
-
 	}
 }
 

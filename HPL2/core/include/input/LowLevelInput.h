@@ -20,6 +20,8 @@
 #ifndef HPL_LOWLEVELINPUT_H
 #define HPL_LOWLEVELINPUT_H
 
+#include "InputTypes.h"
+
 namespace hpl {
 
 	class iMouse;
@@ -55,17 +57,17 @@ namespace hpl {
 		virtual bool isQuitMessagePosted()=0;
         virtual void resetQuitMessagePosted()=0;
 
-		/**
-		 * 
-		 */
-		virtual void InitGamepadSupport()=0;
-		virtual void DropGamepadSupport()=0;
-
 		virtual int GetPluggedGamepadNum()=0;
 
 		virtual iMouse* CreateMouse()=0;
 		virtual iKeyboard* CreateKeyboard()=0;
 		virtual iGamepad* CreateGamepad(int alIndex)=0;
+
+		/**
+		* Returns last input type,
+		* can be Keyboard, Mouse, Gamepad.
+		*/
+		virtual eUserInputType GetLastUserInputType() const = 0;
 	};
 };
 #endif // HPL_LOWLEVELINPUT_H

@@ -88,6 +88,7 @@ namespace hpl {
 
 		bool IsTranslucent(){ return mbIsTranslucent; }
 		bool IsDecal(){ return mbIsDecal;}
+		bool IsWater() { return mbIsWater; }
 
 		virtual bool SupportsHWSkinning()=0;
 
@@ -143,6 +144,7 @@ namespace hpl {
 
 		bool mbIsTranslucent;
 		bool mbIsDecal;
+		bool mbIsWater;
 		
 		bool mbHasTypeSpecifics[eMaterialRenderMode_LastEnum];
 		

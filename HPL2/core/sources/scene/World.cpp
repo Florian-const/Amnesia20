@@ -99,7 +99,7 @@ namespace hpl {
 
 	cWorld::cWorld(tString asName,cGraphics *apGraphics,cResources *apResources,cSound* apSound,
 						cPhysics *apPhysics, cScene *apScene,cSystem *apSystem, cAI *apAI,
-						cHaptic *apHaptic)
+						cHaptic *apHaptic, float afMaxTimeStep)
 	{
 		mpGraphics = apGraphics;
 		mpResources = apResources;
@@ -109,6 +109,8 @@ namespace hpl {
 		mpSystem =apSystem;
 		mpAI = apAI;
 		mpHaptic = apHaptic;
+
+		mfMaxTimeStep = afMaxTimeStep;
 
 		mpRootNode = hplNew( cNode3D, () );
 
@@ -137,6 +139,13 @@ namespace hpl {
 		mbSkyBoxActive = false;
 		mSkyBoxColor = cColor(1,1);
 
+		//Color fade
+		mfSkyBoxFadeProgress =0;
+		mfSkyBoxFadeDuration =0;
+		mbFadeSkyBoxColor = false;
+		mSkyBoxFadeToColor = mSkyBoxColor;
+		mSkyBoxFadeFromColor = mSkyBoxColor;
+
 		//////////////////////////////
 		//Fog
 		mbFogActive = false;
@@ -146,6 +155,26 @@ namespace hpl {
 		mFogColor = cColor(1,1);
 		mbFogCulling = true;
 
+		//Color fade
+		mFogFadeFromColor = mFogColor;
+		mFogFadeToColor = mFogColor;
+		mfFogFadeDuration =0;
+		mfFogFadeProgress =0;
+		mbFadeFogColor =false;
+
+		//Properties fade
+		mfFogFadeFromFogStart = mfFogStart;
+		mfFogFadeToFogStart =mfFogStart;
+		mfFogFadeFromFogEnd = mfFogEnd;
+		mfFogFadeToFogEnd= mfFogEnd;
+		mfFogFadeFromFogExp = mfFogFalloffExp;
+		mfFogFadeToFogExp= mfFogFalloffExp;
+		mfFogFadePropertiesProgress =0;
+		mfFogFadePropertiesDuration=0;
+		mbFadeFogProperties = false;
+
+		//Particles
+		mbParticleCollisionsEnabled = true;
 
 		msFilePath = _W("");
 	}
@@ -239,6 +268,10 @@ namespace hpl {
 		START_TIMING(SoundEntities);
 		UpdateSoundEntities(afTimeStep);
 		STOP_TIMING(SoundEntities);
+
+		FadeSkyBoxColorUpdate(afTimeStep);
+		FadeFogColorUpdate(afTimeStep);
+		FadeFogPropertiesUpdate(afTimeStep);
 	}
 
 	//-----------------------------------------------------------------------
@@ -271,8 +304,12 @@ namespace hpl {
 	{
 		mpPhysicsWorld = apWorld;
 		mbAutoDeletePhysicsWorld = abAutoDelete;
+
 		if(mpPhysicsWorld)
 			mpPhysicsWorld->SetWorld(this);
+
+		if (mpSound && mpSound->GetSoundHandler())
+			mpSound->GetSoundHandler()->SetWorld(this);
 	}
 
 	iPhysicsWorld* cWorld::GetPhysicsWorld()
@@ -329,6 +366,7 @@ namespace hpl {
 		{
 			mpSkyBoxTexture->SetWrapS(eTextureWrap_ClampToEdge);
 			mpSkyBoxTexture->SetWrapT(eTextureWrap_ClampToEdge);
+			mpSkyBoxTexture->SetWrapR(eTextureWrap_ClampToEdge);
 		}
 	}
 
@@ -339,23 +377,149 @@ namespace hpl {
 
 	void cWorld::SetSkyBoxColor(const cColor& aColor)
 	{
-		if(mSkyBoxColor == aColor) return;
-
+		if (mSkyBoxColor == aColor) return;
 		mSkyBoxColor = aColor;
+	}
 
-		float *pColors = mpSkyBoxVtxBuffer->GetFloatArray(eVertexBufferElement_Color0);
-		int lNum = mpSkyBoxVtxBuffer->GetVertexNum();
-		for(int i=0; i<lNum;++i)
+	//-----------------------------------------------------------------------
+
+	void cWorld::FadeSkyBoxColor(const cColor& aColor, float afDuration)
+	{
+		if (mSkyBoxColor == aColor) return;
+
+		mSkyBoxFadeFromColor = mSkyBoxColor; 
+		mSkyBoxFadeToColor = aColor;
+		mfSkyBoxFadeDuration = (afDuration > 0.0f) ? afDuration : 1e-6f;
+		mfSkyBoxFadeProgress = 0.0f;
+		mbFadeSkyBoxColor = true;
+	}
+
+	void cWorld::FadeSkyBoxColorUpdate(float afTimeStep)
+	{
+		if (!mbFadeSkyBoxColor) return;
+
+		mfSkyBoxFadeProgress += afTimeStep / mfSkyBoxFadeDuration;
+		if (mfSkyBoxFadeProgress >= 1.0f)
 		{
-			pColors[0] = mSkyBoxColor.r;
-			pColors[1] = mSkyBoxColor.g;
-			pColors[2] = mSkyBoxColor.b;
-			pColors[3] = mSkyBoxColor.a;
-			pColors+=4;
+			mfSkyBoxFadeProgress = 1.0f;
+			mbFadeSkyBoxColor = false;
 		}
 
-		mpSkyBoxVtxBuffer->UpdateData(eVertexElementFlag_Color0,false);
+		const float t = mfSkyBoxFadeProgress;
+
+		cColor newColor;
+		newColor.r = mSkyBoxFadeFromColor.r + (mSkyBoxFadeToColor.r - mSkyBoxFadeFromColor.r) * t;
+		newColor.g = mSkyBoxFadeFromColor.g + (mSkyBoxFadeToColor.g - mSkyBoxFadeFromColor.g) * t;
+		newColor.b = mSkyBoxFadeFromColor.b + (mSkyBoxFadeToColor.b - mSkyBoxFadeFromColor.b) * t;
+		newColor.a = mSkyBoxFadeFromColor.a + (mSkyBoxFadeToColor.a - mSkyBoxFadeFromColor.a) * t;
+
+		SetSkyBoxColor(newColor);
 	}
+	
+	//-----------------------------------------------------------------------
+
+	void cWorld::FadeFogColor(const cColor& aColor, float afDuration)
+	{
+		if (mFogColor == aColor) return;
+
+		mFogFadeFromColor = mFogColor;
+		mFogFadeToColor = aColor;
+		mfFogFadeDuration = (afDuration > 0.0f) ? afDuration : 1e-6f;
+		mfFogFadeProgress = 0.0f;
+		mbFadeFogColor = true;
+	}
+
+	void cWorld::FadeFogColorUpdate(float afTimeStep)
+	{
+		if (!mbFadeFogColor) return;
+
+		mfFogFadeProgress += afTimeStep / mfFogFadeDuration;
+		if (mfFogFadeProgress >= 1.0f)
+		{
+			mfFogFadeProgress = 1.0f;
+			mbFadeFogColor = false;
+		}
+
+		const float t = mfFogFadeProgress;
+
+		cColor newColor;
+		newColor.r = mFogFadeFromColor.r + (mFogFadeToColor.r - mFogFadeFromColor.r) * t;
+		newColor.g = mFogFadeFromColor.g + (mFogFadeToColor.g - mFogFadeFromColor.g) * t;
+		newColor.b = mFogFadeFromColor.b + (mFogFadeToColor.b - mFogFadeFromColor.b) * t;
+		newColor.a = mFogFadeFromColor.a + (mFogFadeToColor.a - mFogFadeFromColor.a) * t;
+
+		SetFogColor(newColor);
+	}
+
+	void cWorld::FadeFogProperties(float afFogStart, float afFogEnd, float afFogFalloffExp, float afDuration)
+	{
+		mbFadeFogProperties = false;
+		mfFogFadePropertiesDuration = (afDuration > 0.0f) ? afDuration : 1e-6f;
+		mfFogFadePropertiesProgress = 0.0f;
+
+		mfFogFadeFromFogStart = mfFogStart;
+		mfFogFadeToFogStart = mfFogStart;
+		mfFogFadeFromFogEnd = mfFogEnd;
+		mfFogFadeToFogEnd = mfFogEnd;
+		mfFogFadeFromFogExp = mfFogFalloffExp;
+		mfFogFadeToFogExp = mfFogFalloffExp;
+
+		if (cMath::Abs(afFogStart - mfFogStart) > 0.0f)
+		{
+			mfFogFadeToFogStart = afFogStart;
+			mbFadeFogProperties = true;
+		}
+		if (cMath::Abs(afFogEnd - mfFogEnd) > 0.0f)
+		{
+			mfFogFadeToFogEnd = afFogEnd;
+			mbFadeFogProperties = true;
+		}
+		if (cMath::Abs(afFogFalloffExp - mfFogFalloffExp) > 0.0f)
+		{
+			mfFogFadeToFogExp = afFogFalloffExp;
+			mbFadeFogProperties = true;
+		}
+	}
+
+	void cWorld::FadeFogPropertiesUpdate(float afTimeStep)
+	{
+		if (!mbFadeFogProperties) return;
+
+		mfFogFadePropertiesProgress += afTimeStep / mfFogFadePropertiesDuration;
+		if (mfFogFadePropertiesProgress >= 1.0f)
+		{
+			mfFogFadePropertiesProgress = 1.0f;
+			mbFadeFogProperties = false;
+		}
+
+		const float fT = mfFogFadePropertiesProgress;
+
+		float fNewStart, fNewEnd, fNewExp;
+
+		fNewStart	= mfFogFadeFromFogStart + (mfFogFadeToFogStart - mfFogFadeFromFogStart) * fT;
+		fNewEnd		= mfFogFadeFromFogEnd + (mfFogFadeToFogEnd - mfFogFadeFromFogEnd) * fT;
+		fNewExp		= mfFogFadeFromFogExp + (mfFogFadeToFogExp - mfFogFadeFromFogExp) * fT;
+
+		SetFogStart(		fNewStart);
+		SetFogEnd(			fNewEnd);
+		SetFogFalloffExp(	fNewExp);
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cWorld::FadeColorBalanceTo(const tString& asTextureFile, float afStrength, float afDuration)
+	{
+		mColorBalance.msTexture = asTextureFile;
+		mColorBalance.mfStrength = cMath::Clamp(afStrength, 0.0f, 1.0f);
+		mColorBalance.mfFadeDuration = cMath::Max(afDuration, 0.0f);
+
+		if (mColorBalance.msTexture.empty() || mColorBalance.mfStrength <= kEpsilonf)
+		{
+			mColorBalance.msTexture = "";
+			mColorBalance.mfStrength = 0.0f;
+		}
+	}
+
 	//-----------------------------------------------------------------------
 
 	cAreaEntity* cWorld::CreateAreaEntity(const tString &asName)
@@ -507,6 +671,60 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	void cWorld::OnMeshEntityStaticChange(cMeshEntity* apMesh, bool abOldStatic, bool abNewStatic)
+	{
+		if (apMesh == NULL) return;
+		if (abOldStatic == abNewStatic) return;
+
+		//////////////////
+		// Remove from old container
+		for (int i = 0; i < apMesh->GetSubMeshEntityNum(); ++i)
+		{
+			cSubMeshEntity* pSub = apMesh->GetSubMeshEntity(i);
+			if (pSub->GetSubMesh()->IsCollideShape()) continue;
+
+			if (abOldStatic)
+				mpRenderableContainer[eWorldContainerType_Static]->Remove(pSub);
+			else
+				mpRenderableContainer[eWorldContainerType_Dynamic]->Remove(pSub);
+		}
+
+		//////////////////
+		// Remove from old entity list
+		if (abOldStatic)
+			STLFindAndRemove(mlstStaticMeshEntities, apMesh);
+		else
+			STLFindAndRemove(mlstDynamicMeshEntities, apMesh);
+
+		//////////////////
+		// Flip static flag
+		apMesh->SetStatic(abNewStatic);
+		for (int i = 0; i < (int)apMesh->GetSubMeshEntityNum(); ++i)
+		{
+			apMesh->GetSubMeshEntity(i)->SetStatic(abNewStatic);
+		}
+
+		if (abNewStatic)
+			mlstStaticMeshEntities.push_back(apMesh);
+		else
+			mlstDynamicMeshEntities.push_back(apMesh);
+
+		//////////////////
+		// Add to new render container
+		for (int i = 0; i < apMesh->GetSubMeshEntityNum(); ++i)
+		{
+			cSubMeshEntity* pSub = apMesh->GetSubMeshEntity(i);
+			if (pSub->GetSubMesh()->IsCollideShape()) continue;
+
+			if (abNewStatic)
+				mpRenderableContainer[eWorldContainerType_Static]->Add(pSub);
+			else
+				mpRenderableContainer[eWorldContainerType_Dynamic]->Add(pSub);
+		}
+	}
+
+	//-----------------------------------------------------------------------
+
 
 	cLightPoint* cWorld::CreateLightPoint(const tString &asName,const tString &asGobo,bool abStatic)
 	{
@@ -603,6 +821,115 @@ namespace hpl {
 			}
 		}
 		return NULL;
+	}
+	
+	//-----------------------------------------------------------------------
+
+	void cWorld::GetLightsAtNode(iRenderableContainerNode* apNode, tLightList& alstLights, const cVector3f& avPoint)
+	{
+		apNode->UpdateBeforeUse();
+
+		if (apNode->HasChildNodes())
+		{
+			tRenderableContainerNodeListIt it = apNode->GetChildNodeList()->begin();
+
+			for (; it != apNode->GetChildNodeList()->end(); ++it)
+			{
+				iRenderableContainerNode* pChild = *it;
+
+				pChild->UpdateBeforeUse();
+
+				if (cMath::CheckPointInAABBIntersection(avPoint, pChild->GetMin(), pChild->GetMax()))
+				{
+					GetLightsAtNode(pChild, alstLights, avPoint);
+				}
+			}
+		}
+
+		if (apNode->HasObjects())
+		{
+			tRenderableListIt it = apNode->GetObjectList()->begin();
+
+			for (; it != apNode->GetObjectList()->end(); ++it)
+			{
+				iRenderable* pObject = *it;
+
+				if (!pObject->IsVisible() || pObject->GetRenderType() != eRenderableType_Light)
+					continue;
+
+				iLight* pLight = static_cast<iLight*>(pObject);
+
+				bool bAffectsPoint = false;
+
+				// TODO: virtual "affects point?" func
+				switch (pLight->GetLightType())
+				{
+				case eLightType_Point:
+					bAffectsPoint = cMath::CheckPointInSphereIntersection(avPoint, pLight->GetWorldPosition(), pLight->GetRadius());
+					break;
+
+				case eLightType_Spot:
+					bAffectsPoint = static_cast<cLightSpot*>(pLight)->GetFrustum()->CollidePoint(avPoint);
+					break;
+
+				case eLightType_Box:
+					bAffectsPoint = cMath::CheckPointInBVIntersection(avPoint, *pLight->GetBoundingVolume());
+					break;
+				}
+
+				if (bAffectsPoint) alstLights.push_back(pLight);
+			}
+		}
+	}
+
+	void cWorld::GetLightsAtPoint(const cVector3f& avPoint, tLightList& alstLights)
+	{
+		alstLights.clear();
+
+		GetLightsAtNode(GetRenderableContainer(eWorldContainerType_Static)->GetRoot(), alstLights, avPoint);
+		GetLightsAtNode(GetRenderableContainer(eWorldContainerType_Dynamic)->GetRoot(), alstLights, avPoint);
+	}
+
+	//-----------------------------------------------------------------------
+
+	cColor cWorld::GetLightContributionAtPoint(const cVector3f& avPoint)
+	{
+		tLightList lstLights;
+		GetLightsAtPoint(avPoint, lstLights);
+
+		cColor color = cColor(0);
+
+		for (tLightListIt it = lstLights.begin(); it != lstLights.end(); ++it)
+			color += (*it)->GetContributionAtPoint(avPoint);
+
+		return color;
+	}
+
+	float cWorld::GetLightLevelAtPoint(const cVector3f& avPoint, float afMaxLightLevel)
+	{
+		tLightList lstLights;
+		GetLightsAtPoint(avPoint, lstLights);
+
+		float fLightLevel = 0.0f;
+
+		for (tLightListIt it = lstLights.begin(); it != lstLights.end(); ++it)
+		{
+			iLight* pLight = *it;
+			
+			if (pLight == NULL) continue;
+
+			const cColor contribution = pLight->GetContributionAtPoint(avPoint);
+
+			fLightLevel +=
+				contribution.r * kLumWeightR +
+				contribution.g * kLumWeightG +
+				contribution.b * kLumWeightB ;
+
+			if (afMaxLightLevel > 0.0f && fLightLevel >= afMaxLightLevel)
+				return afMaxLightLevel;
+		}
+
+		return fLightLevel;
 	}
 
 	//-----------------------------------------------------------------------
@@ -716,15 +1043,12 @@ namespace hpl {
 			return NULL;
 		}
 
-		//Log("Created particle system '%s' of type '%s'\n",asName.c_str(), asType.c_str());
-		if(false)//asName== "candlestick02_1_ParticleSystem_1")
+		for(int i=0; i< pPS->GetEmitterNum();++i)
 		{
-			for(int i=0; i< pPS->GetEmitterNum();++i)
-			{
-				iParticleEmitter *pPE = pPS->GetEmitter(i);
-				pPE->SetRenderFlagBit(eRenderableFlag_ContainerDebug, true);
-			}
+			iParticleEmitter *pPE = pPS->GetEmitter(i);
+			pPE->SetRenderFlagBit(eRenderableFlag_VisibleInReflection, false);
 		}
+
 
 		pPS->SetRemoveWhenDead(abRemoveWhenDead);
 
@@ -1067,6 +1391,8 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	
+
 	cStartPosEntity* cWorld::CreateStartPos(const tString &asName)
 	{
 		cStartPosEntity *pStartPos = hplNew( cStartPosEntity, (asName) );
@@ -1102,7 +1428,7 @@ namespace hpl {
 								const tString &asNodeName,
 								const cVector3f &avSize,
 								bool abNodeIsAtCenter,
-								int alMinEdges, int alMaxEdges, float afMaxEdgeDistance,float afMaxHeight)
+								int alMinEdges, int alMaxEdges, float afMaxEdgeDistance,float afMaxHeight, float afMaxEdgeHeight, float afMaxSlopeAngle)
 	{
 		cAINodeContainer* pContainer=NULL;
 
@@ -1149,6 +1475,8 @@ namespace hpl {
 			pContainer->SetMaxEdges(alMaxEdges);
 			pContainer->SetMaxEdgeDistance(afMaxEdgeDistance);
 			pContainer->SetMaxHeight(afMaxHeight);
+			pContainer->SetMaxEdgeHeight(afMaxEdgeHeight);
+			pContainer->SetMaxSlopeAngle(afMaxSlopeAngle);
 			pContainer->SetNodeIsAtCenter(abNodeIsAtCenter);
 
 			//Reserve space for the incoming nodes.
@@ -1170,8 +1498,7 @@ namespace hpl {
 
 				if(dateAIFile > dateMapFile || cResources::GetForceCacheLoadingAndSkipSaving())
 				{
-					bLoadedFromFile = true;
-					pContainer->LoadFromFile(sAiFileName);
+					bLoadedFromFile = pContainer->LoadFromFile(sAiFileName);
 				}
 			}
 			
@@ -1293,6 +1620,19 @@ namespace hpl {
 	cDummyRenderableIterator cWorld::GetDummyRenderableIterator()
 	{
 		return cDummyRenderableIterator(&mlstDummyRenderables);
+	
+	}
+	
+	//-----------------------------------------------------------------------
+	
+	void cWorld::SetRenderableStatic(iRenderable* apRenderable, bool abStatic)
+	{
+		if (apRenderable == NULL) return;
+		if (apRenderable->IsStatic() == abStatic) return;
+
+		RemoveRenderableFromContainer(apRenderable);
+		apRenderable->SetStatic(abStatic);
+		AddRenderableToContainer(apRenderable);
 	}
 
 	//-----------------------------------------------------------------------
@@ -1323,13 +1663,18 @@ namespace hpl {
 
 	void cWorld::UpdateParticles(float afTimeStep)
 	{
-		tParticleSystemListIt it = mlstParticleSystems.begin();
+		iParticleEmitter::UpdateGlobalDeathPSBudget(afTimeStep);
 
+		tParticleSystemListIt it = mlstParticleSystems.begin();
+		
 		while(it != mlstParticleSystems.end())
 		{
 			cParticleSystem *pPS = *it;
 
 			pPS->UpdateLogic(afTimeStep);
+
+			//Fade into the fog
+			pPS->SetInFog(GetFogActive(), cVector3f(GetFogStart(), GetFogEnd(), GetFogColor().a));
 
 			//Check if the system is alive, else destroy
 			if(pPS->GetRemoveWhenDead() && pPS->IsDead())
@@ -1349,44 +1694,66 @@ namespace hpl {
 	}
 	//-----------------------------------------------------------------------
 
-
 	void cWorld::UpdateEntities(float afTimeStep)
 	{
-		//static size_t lLastSize = 0;
-		//bool bRenderDebug = lLastSize != mlstDynamicMeshEntities.size() && mlstDynamicMeshEntities.size()>=2;
-		//if(mlstDynamicMeshEntities.size()>=2) lLastSize = mlstDynamicMeshEntities.size();
-        	
-		tMeshEntityListIt MeshIt = mlstDynamicMeshEntities.begin();
-		tMeshEntityListIt endIt =mlstDynamicMeshEntities.end();
-		//if(bRenderDebug)Log("----\n");
-		for(;MeshIt != endIt;MeshIt++)
+		for (tMeshEntityListIt it = mlstDynamicMeshEntities.begin();
+			it != mlstDynamicMeshEntities.end(); )
 		{
-			cMeshEntity *pEntity = *MeshIt;
+			cMeshEntity* pEntity = *it;
+			++it;
 
-			if(pEntity->IsActive()){
-				//if(pEntity->IsStatic()==false) START_TIMING_EX(pEntity->GetName().c_str(),entity);
+			if (pEntity == NULL) continue;
+
+			if (pEntity->IsActive())
+			{
 				pEntity->UpdateLogic(afTimeStep);
-				//if(bRenderDebug) Log("Enitity '%s'. Pos: (%s), Matrix: (%s)\n", pEntity->GetName().c_str(), pEntity->GetWorldPosition().ToString().c_str(),
-																			//pEntity->GetWorldMatrix().ToString().c_str());
-				//if(pEntity->IsStatic()==false) STOP_TIMING(entity);
 			}
 		}
-		//if(bRenderDebug)Log("----\n");
 	}
 
 	//-----------------------------------------------------------------------
 
 	void cWorld::UpdateLights(float afTimeStep)
 	{
-		tLightListIt it = mlstLights.begin();
+		cLightListIterator it = GetLightIterator();
 
-		while(it != mlstLights.end())
+		// Update lights
+		while (it.HasNext())
 		{
-			iLight *pLight = *it;
+			iLight* pLight = it.Next();
 
-			if(pLight->IsActive()) pLight->UpdateLogic(afTimeStep);
+			if (pLight->GetFlickerSyncLightName() != "")
+				continue;
 
-			++it;
+			pLight->UpdateLogic(afTimeStep);
+		}
+
+		it = GetLightIterator();
+
+		// Sync lights
+		while (it.HasNext())
+		{
+			iLight* pLight = it.Next();
+
+			if (pLight->GetFlickerSyncLightName() == "")
+				continue;
+
+			iLight* pSource = GetLight(pLight->GetFlickerSyncLightName());
+
+			if (pSource == NULL && pLight->GetFlickerSyncLightID() >= 0)
+			{
+				tString sSourceEngineName = cString::ToString(pLight->GetFlickerSyncLightID());
+				pSource = GetLight(sSourceEngineName);
+			}
+
+			if (pSource && pSource != pLight && pSource->GetFlickerSyncLightName() == "")
+			{
+				pLight->SynchronizeFlicker(pSource, afTimeStep);
+			}
+			else
+			{
+				pLight->UpdateLogic(afTimeStep);
+			}
 		}
 	}
 
@@ -1441,5 +1808,6 @@ namespace hpl {
 	
 	//-----------------------------------------------------------------------
 
-
 }
+
+

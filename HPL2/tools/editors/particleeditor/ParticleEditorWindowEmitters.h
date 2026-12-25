@@ -47,6 +47,7 @@ protected:
 	bool Button_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(Button_OnPressed);
 
+	cVector2f mvScreenSize;
 
 	cParticleEditorWindowEmitterParams* mpWEmitterParams;
 

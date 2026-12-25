@@ -35,11 +35,13 @@
 #include "gui/GuiSkin.h"
 #include "gui/GuiSet.h"
 
+#include "gui/GuiGfxElement.h"
 #include "gui/WidgetTextBox.h"
 #include "gui/WidgetMultiPropertyListBox.h"
 #include "gui/WidgetWindow.h"
 #include "gui/WidgetButton.h"
 #include "gui/WidgetComboBox.h"
+#include "gui/WidgetGroup.h"
 
 namespace hpl {
 
@@ -70,19 +72,24 @@ namespace hpl {
 		if(msStartFilename==asStartPath)
 			msStartFilename.clear();
 
-		mpSaveFileDest = NULL;
-		mpLoadFileListDest = NULL;
+		mpSaveFileDest			= NULL;
+		mpLoadFileListDest		= NULL;
+
+		mpGfxNewFolderButton	= NULL;
+		mpTBNewFolderField		= NULL;
+		mpBrowserGroup			= NULL;
 	}
 
     //-------------------------------------------------------------------------------
 
 	cGuiPopUpFilePicker::~cGuiPopUpFilePicker()
 	{
-		for(int i=0;i<3;++i) if(mvButtons[i]) mpSet->DestroyWidget(mvButtons[i]);
+		for(int i=0;i<4;++i) if(mvButtons[i]) mpSet->DestroyWidget(mvButtons[i]);
 		if(mpCurrentDirectory) mpSet->DestroyWidget(mpCurrentDirectory);
 		if(mpCurrentFileName) mpSet->DestroyWidget(mpCurrentFileName);
 		if(mpFileList) mpSet->DestroyWidget(mpFileList);
 		if(mpFilterList) mpSet->DestroyWidget(mpFilterList);
+		if (mpTBNewFolderField) mpSet->DestroyWidget(mpTBNewFolderField);
 	}
 
 	//-------------------------------------------------------------------------------
@@ -124,8 +131,14 @@ namespace hpl {
 			NavigateUp();			
 		}
 		/////////////////////////////
+		// Create new folder
+		else if (apWidget == mvButtons[1])
+		{
+			ShowNewFolderTextBox();
+		}
+		/////////////////////////////
 		// Save/Load button
-		else if(apWidget == mvButtons[1] ||
+		else if(apWidget == mvButtons[2] ||
 				apWidget == mpCurrentFileName)
 		{
 			if(mpCurrentFileName->GetText() == _W(""))
@@ -187,7 +200,7 @@ namespace hpl {
 		}
 		/////////////////////////////
 		// Cancel button
-		else if(apWidget == mvButtons[2])
+		else if(apWidget == mvButtons[3])
 		{
 			ClosePopUp(false);
 		}
@@ -262,7 +275,7 @@ namespace hpl {
 		if(NavigateTo(sPath)==false)
 		{
 			// Simulate Load/Save Button press
-			Button_Pressed(mvButtons[1], cGuiMessageData());
+			Button_Pressed(mvButtons[2], cGuiMessageData());
 		}
 
 		return true;
@@ -311,6 +324,24 @@ namespace hpl {
 		return true;
 	}
 	kGuiCallbackDeclaredFuncEnd(cGuiPopUpFilePicker, FilterList_OnSelectionChange);
+
+	//-------------------------------------------------------------------------
+
+	bool cGuiPopUpFilePicker::FileList_OnButtonPressed(iWidget* apWidget, const cGuiMessageData& aData)
+	{
+		/////////////////////////////////////
+		// Get path item which got the double click
+		tWString sPath = mpFileList->GetItem(mpFileList->GetSelectedItem())->GetProperty(1)->GetText();
+
+		// Try to navigate to path (if folder)
+		if (NavigateTo(sPath) == false)
+		{
+			// Simulate Load/Save Button press
+			Button_Pressed(mvButtons[2], cGuiMessageData());
+		}
+		return false;
+	}
+	kGuiCallbackDeclaredFuncEnd(cGuiPopUpFilePicker, FileList_OnButtonPressed);
 
 	//-------------------------------------------------------------------------
 
@@ -471,55 +502,157 @@ namespace hpl {
 		////////////////////////////////
 		// Set up graphics
 		mpGfxUpButton = mpSkin->GetGfx(eGuiSkinGfx_FilePickerUpButton);
+		mpGfxNewFolderButton = mpSkin->GetGfx(eGuiSkinGfx_FilePickerNewFolderButton);
 
 		for(int i=0; i<6; ++i)
-		{
 			mvGfxFileTypeIcons[i] = mpSkin->GetGfx((eGuiSkinGfx) (i + eGuiSkinGfx_FilePickerUpButton+1));
-		}
-
 
 		/////////////////////////////////
 		// Init widgets
 		
+		/////////////////////////////////
 		// Main window
-		mpWindow->SetText(sCaption);
+		cVector2f vWinSize = cVector2f(600, 500);
+		vWinSize.x *= mfUIScale;
+		vWinSize.y *= mfUIScale;
 		
+		mpWindow->SetSize(vWinSize);
+		mpWindow->SetText(sCaption);
+
+		cVector2f vVirtSize = mpSet->GetVirtualSize();
+		cVector3f vPos = cVector3f(vVirtSize.x / 2 - vWinSize.x / 2, vVirtSize.y / 2 - vWinSize.y / 2, 100);
+		mpWindow->SetPosition(vPos);
+
+		/////////////////////////////////
+		// Browser Group
+		const float fStartY = 35.0f * mfUIScale;
+		vPos = cVector3f(mfUIPadding, fStartY, 0.1f);
+		cVector2f vGroupSize = vWinSize;
+		vGroupSize.x -= mfUIPadding * 2;
+		vGroupSize.y -= fStartY + mfUIPadding;
+
+		mpBrowserGroup = mpSet->CreateWidgetGroup(vPos, vGroupSize, _W(""), mpWindow);
+
+		/////////////////////////////////
 		// Current directory TextBox
-		mpCurrentDirectory = mpSet->CreateWidgetComboBox(cVector3f(30,60,0.1f),
-														cVector2f(400, mpWindow->GetDefaultFontSize().y+2),
-														_W(""), 
-														mpWindow);
+		vPos.x = mfUIPadding;
+		vPos.y = mfUIPadding;
+		
+		mpCurrentDirectory = mpSet->CreateWidgetComboBox(vPos, -1, _W(""), mpBrowserGroup);
+		const float fInputH = mpCurrentDirectory->GetSize().y;
+		float fInputWidth = mpBrowserGroup->GetSize().x - ((fInputH *2) + (mfUIPadding * 2.5f));
+		
+		mpCurrentDirectory->SetSize(fInputWidth);
 		mpCurrentDirectory->SetCanEdit(false);
 		mpCurrentDirectory->AddCallback(eGuiMessage_SelectionChange,this, kGuiCallback(Directory_OnSelectionChange));
+		vPos.x += mpCurrentDirectory->GetSize().x + (mfUIPadding * 0.25f);
 
-		// Buttons
-		for(int i=0; i<3; ++i)
-		{
-			mvButtons[i] = mpSet->CreateWidgetButton(	0,
-														0,
-														_W(""), 
-														mpWindow);
+		/////////////////////////////////
+		// Up
+		mvButtons[0] = mpSet->CreateWidgetButton(vPos, fInputH,_W(""),mpBrowserGroup);
+		mvButtons[0]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_Pressed));
+		
+		if (mpGfxUpButton) {
+			mpGfxUpButton->SetActiveSize(fInputH * (2.0f/3.0f));
+			mvButtons[0]->SetImage(mpGfxUpButton, false);
+		}
+		
+		mvButtons[0]->SetToolTip(_W("Up"));
+		vPos.x += mvButtons[0]->GetSize().x + (mfUIPadding*0.25f);
 
-			mvButtons[i]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_Pressed));
+		/////////////////////////////////
+		// New Folder
+		mvButtons[1] = mpSet->CreateWidgetButton(vPos, fInputH, _W(""), mpBrowserGroup);
+		mvButtons[1]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_Pressed));
+		
+		if (mpGfxNewFolderButton) {
+			mpGfxNewFolderButton->SetActiveSize(fInputH * (2.0f / 3.0f));
+			mvButtons[1]->SetImage(mpGfxNewFolderButton, false);
 		}
 
-        if(mpGfxUpButton) mvButtons[0]->SetImage( mpGfxUpButton, false);
-		mvButtons[0]->SetPosition(cVector3f(435,60,0.1f));
-		mvButtons[0]->SetSize(23);
+		mvButtons[1]->SetPosition(vPos);
+		mvButtons[1]->SetSize(mpCurrentDirectory->GetSize().y);
+		mvButtons[1]->SetVisible(mPickerType == eFilePickerType_Save);
+		mvButtons[1]->SetEnabled(mPickerType == eFilePickerType_Save);
+		mvButtons[1]->SetToolTip(_W("New Folder"));
+		vPos.y = mpCurrentDirectory->GetLocalPosition().y + fInputH + mfUIPadding;
+		vPos.x = mfUIPadding;
+		vPos.z = 4.0f;
+
+		/////////////////////////////////
+		// File ListBox        
+		mpFileList = mpSet->CreateWidgetMultiPropertyListBox(vPos, cVector2f(mpBrowserGroup->GetSize().x - (mfUIPadding * 2), 300 * mfUIScale), mpBrowserGroup);
+		float fButtonSizeY = fInputH;
+		float fListWidth = mpFileList->GetSize().x - fButtonSizeY;
+
+		tFloatVec vColumnsWidths = {
+			fButtonSizeY,
+			fListWidth * (4.0f / 7.0f),
+			fListWidth * (1.0f / 7.0f),
+			fListWidth * (2.0f / 7.0f)
+		};
 		
-		mvButtons[1]->SetText(sCaption);
-		mvButtons[1]->SetPosition(cVector3f(500,425, 0.5f));
-		mvButtons[1]->SetSize(cVector2f(70,20));
+		mpFileList->AddColumn("", 0);
+		mpFileList->SetColumnWidth(0, vColumnsWidths[0]);
+		mpFileList->AddColumn("Name", 1);
+		mpFileList->SetColumnWidth(1, vColumnsWidths[1]);
+		mpFileList->AddColumn("Size", 2, eFontAlign_Right);
+		mpFileList->SetColumnWidth(2, vColumnsWidths[2]);
+		mpFileList->AddColumn("Date modified", 3);
+		mpFileList->SetColumnWidth(3, vColumnsWidths[3]);
+
+		mpFileList->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(FileList_OnSelectionChange));
+		mpFileList->AddCallback(eGuiMessage_SelectionDoubleClick, this, kGuiCallback(FileList_OnSelectionDblClick));
+		mpFileList->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(FileList_OnButtonPressed));
+
+		/////////////////////////////////
+		// Browser Group
 		
-		mvButtons[2]->SetText(_W("Cancel"));
-		mvButtons[2]->SetPosition(cVector3f(500,450, 0.5f));
-		mvButtons[2]->SetSize(cVector2f(70,20));
+		vGroupSize.y = (fInputH * 2) + (mfUIPadding * 2) + (mfUIPadding*0.25f);
+		vGroupSize.x = mpWindow->GetSize().x - (mfUIPadding * 2);
+
+		vPos.y = mpWindow->GetSize().y;
+		vPos.y -= mfUIPadding;
+		vPos.y -= vGroupSize.y;
+
+		cVector2f vListSize = mpFileList->GetSize();
+		vListSize.y = (vPos.y - (mfUIPadding*2)) - (mpFileList->GetLocalPosition().y + mpBrowserGroup->GetLocalPosition().y);
+		mpFileList->SetSize(vListSize);
+		
+		cVector2f vBrowserGroupSize = mpBrowserGroup->GetSize();
+		vBrowserGroupSize.y = mpFileList->GetLocalPosition().y + mpFileList->GetSize().y + mfUIPadding;
+		mpBrowserGroup->SetSize(vBrowserGroupSize);
+
+		cWidgetGroup* pInputGroup = mpSet->CreateWidgetGroup(vPos, vGroupSize, _W(""), mpWindow);
+
+		/////////////////////////////////
+		// Save/Load
+		fInputWidth = 100.0f * mfUIScale;
+		
+		vPos.x = pInputGroup->GetSize().x - (mfUIPadding + fInputWidth);
+		vPos.y = mfUIPadding;
+
+		mvButtons[2] = mpSet->CreateWidgetButton(vPos, cVector2f(fInputWidth, fInputH), _W(""), pInputGroup);
+		mvButtons[2]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_Pressed));
+		mvButtons[2]->SetText(sCaption);
+		vPos.y += mvButtons[2]->GetSize().y + (mfUIPadding * 0.25f);
+
+		/////////////////////////////////
+		// Cancel
+		mvButtons[3] = mpSet->CreateWidgetButton(vPos, cVector2f(fInputWidth, fInputH), _W(""), pInputGroup);
+		mvButtons[3]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_Pressed));
+		mvButtons[3]->SetText(_W("Cancel"));
+		vPos.x = mfUIPadding;
+		vPos.y = mfUIPadding;
 
 		// Current file name TextBox
-		mpCurrentFileName = mpSet->CreateWidgetTextBox(	cVector3f(30,425,0.5f),
-														cVector2f(400,mpWindow->GetDefaultFontSize().y+2),
+		fInputWidth = pInputGroup->GetSize().x - fInputWidth;
+		fInputWidth -= mfUIPadding * 3;
+
+		mpCurrentFileName = mpSet->CreateWidgetTextBox(	vPos,
+														fInputWidth,
 														msStartFilename, 
-														mpWindow);
+														pInputGroup);
 		mpCurrentFileName->SetForceCallBackOnEnter(true);
 		mpCurrentFileName->SetCallbackOnLostFocus(false);
 		mpCurrentFileName->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(Button_Pressed));
@@ -527,29 +660,14 @@ namespace hpl {
 		mpSet->SetFocusedWidget(mpCurrentFileName);
 		mpCurrentFileName->SetSelectedText();
 		
+		vPos.y += mpCurrentFileName->GetSize().y + (mfUIPadding*0.25f);
+
 		// Filters ComboBox
-		mpFilterList = mpSet->CreateWidgetComboBox(	cVector3f(30, 450, 0.5f), 
-													cVector2f(300, mpWindow->GetDefaultFontSize().y+2),
+		mpFilterList = mpSet->CreateWidgetComboBox(	vPos,
+													(pInputGroup->GetSize().x - (mfUIPadding*2))/2,
 													_W(""), 
-													mpWindow);
+													pInputGroup);
 		mpFilterList->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(FilterList_OnSelectionChange));
-
-		// File ListBox        
-		mpFileList = mpSet->CreateWidgetMultiPropertyListBox(cVector3f(30,90,1),
-															 cVector2f(540,300),
-															 mpWindow);
-		mpFileList->AddColumn("",0);
-		mpFileList->SetColumnWidth(0,24);
-		mpFileList->AddColumn("Name",1);
-		mpFileList->SetColumnWidth(1,300);
-		mpFileList->AddColumn("Size",2, eFontAlign_Right);
-		mpFileList->SetColumnWidth(2,75);
-		mpFileList->AddColumn("Date modified",3);
-		mpFileList->SetColumnWidth(3,125);
-
-		mpFileList->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(FileList_OnSelectionChange));
-		mpFileList->AddCallback(eGuiMessage_SelectionDoubleClick, this, kGuiCallback(FileList_OnSelectionDblClick));
-
 		InitBrowser();
 	}
 
@@ -565,8 +683,145 @@ namespace hpl {
 
 		SelfDestruct();
 	}
+	
 	//-------------------------------------------------------------------------
 
+	void cGuiPopUpFilePicker::ShowNewFolderTextBox()
+	{
+		if (GetCurrentFullPath().empty())
+			return;
+
+		tWString sFolderName = GetDefaultNewFolderName();
+
+		const float fInputWidth = 150.0f * mfUIScale;
+
+		if (mpTBNewFolderField == NULL)
+		{
+			mpTBNewFolderField = mpSet->CreateWidgetTextBox(0, fInputWidth,sFolderName, mpBrowserGroup);
+
+			mpTBNewFolderField->SetIllegalChars(_W("\\/:*?\"<>|"));
+			mpTBNewFolderField->SetForceCallBackOnEnter(true);
+			mpTBNewFolderField->SetCallbackOnLostFocus(false);
+			mpTBNewFolderField->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(NewFolder_OnEnter));
+			mpTBNewFolderField->AddCallback(eGuiMessage_LostFocus, this, kGuiCallback(NewFolder_LostFocus));
+		}
+		else
+		{
+			mpTBNewFolderField->SetText(sFolderName);
+		}
+
+		cVector3f vPos = mvButtons[1]->GetLocalPosition();
+		vPos.x = mpBrowserGroup->GetSize().x - (mfUIPadding + mpTBNewFolderField->GetSize().x);
+		vPos.y -= mvButtons[1]->GetSize().y + (mfUIPadding*0.25f);
+		vPos.z += 1;
+
+		mpTBNewFolderField->SetPosition(vPos);
+		mpTBNewFolderField->SetVisible(true);
+		mpTBNewFolderField->SetEnabled(true);
+
+		mpSet->SetFocusedWidget(mpTBNewFolderField);
+		mpTBNewFolderField->SetSelectedText();
+	}
+
+	//-------------------------------------------------------------------------
+
+	tWString cGuiPopUpFilePicker::GetDefaultNewFolderName()
+	{
+		tWString sCurrentPath = GetCurrentFullPath();
+
+		tWString sFolderName = _W("New Folder");
+		tWString sFolderPath = sCurrentPath + sFolderName;
+
+		int lCount = 2;
+
+		while (cPlatform::FolderExists(sFolderPath) || cPlatform::FileExists(sFolderPath))
+		{
+			wchar_t sTemp[64];
+			swprintf(sTemp, 64, _W("New Folder %d"), lCount++);
+
+			sFolderName = sTemp;
+			sFolderPath = sCurrentPath + sFolderName;
+		}
+
+		return sFolderName;
+	}
+	
+	//-------------------------------------------------------------------------
+
+	bool cGuiPopUpFilePicker::NewFolder_OnEnter(iWidget* apWidget, const cGuiMessageData& aData)
+	{
+		if (apWidget != mpTBNewFolderField)
+			return true;
+
+		tWString sFolderName = mpTBNewFolderField->GetText();
+
+		if (sFolderName.empty())
+		{
+			HideNewFolderTextBox();
+			return true;
+		}
+
+		if (CreateNewFolder(sFolderName) == false)
+		{
+			mpSet->CreatePopUpMessageBox(
+				_W("Error"),
+				_W("Could not create folder. The name may already exist or be invalid."),
+				_W("OK"),
+				_W(""),
+				NULL,
+				NULL);
+
+			mpSet->SetFocusedWidget(mpTBNewFolderField);
+			mpTBNewFolderField->SetSelectedText();
+			return true;
+		}
+
+		HideNewFolderTextBox();
+		OnNavigate();
+
+		//////////////////////////
+		// Select the item for the user :*
+		for (int i = 0; i < mpFileList->GetItemNum(); ++i)
+		{
+			cWidgetItem* pItem = mpFileList->GetItem(i);
+			if (pItem == NULL) continue;
+
+			cWidgetItemProperty* pProp = pItem->GetProperty(1);
+			if (pProp == NULL) continue;
+
+			if (pProp->GetText() == sFolderName)
+			{
+				mpFileList->SetSelectedItem(i, true);
+				break;
+			}
+		}
+
+		return true;
+	}
+	kGuiCallbackDeclaredFuncEnd(cGuiPopUpFilePicker, NewFolder_OnEnter);
+	
+	//-------------------------------------------------------------------------
+
+	bool cGuiPopUpFilePicker::NewFolder_LostFocus(iWidget* apWidget, const cGuiMessageData& aData)
+	{
+		if (apWidget != mpTBNewFolderField)
+			return true;
+
+		HideNewFolderTextBox();
+
+		return true;
+	}
+	kGuiCallbackDeclaredFuncEnd(cGuiPopUpFilePicker, NewFolder_LostFocus);
+	
+	//-------------------------------------------------------------------------
+
+	void cGuiPopUpFilePicker::HideNewFolderTextBox()
+	{
+		if (mpTBNewFolderField == NULL)	return;
+
+		mpTBNewFolderField->SetVisible(false);
+		mpTBNewFolderField->SetEnabled(false);
+	}
 };
 
 

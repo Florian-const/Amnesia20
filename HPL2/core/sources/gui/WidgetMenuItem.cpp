@@ -50,6 +50,9 @@ namespace hpl {
 		mfTimer = 0;
 		mfOpenMenuTime = 0.5f;
 
+		mvMenuItemArrowHoverSetColor	= mpSkin->GetAttribute(eGuiSkinAttribute_MenuItemArrowHoverSetColor);
+		mvMenuMenuCheckedHoverSetColor	= mpSkin->GetAttribute(eGuiSkinAttribute_MenuCheckedHoverSetColor);
+
 		LoadGraphics();
 	}
 
@@ -69,7 +72,7 @@ namespace hpl {
 
 	//----------------------------------------------------------------
 
-	cWidgetMenuItem*	cWidgetMenuItem::AddMenuItem( const tWString &asText, const tWString &asIconFilename )
+	cWidgetMenuItem* cWidgetMenuItem::AddMenuItem( const tWString &asText, const tWString &asIconFilename )
 	{
 		//////////////////////////////////////////
 		// Add a menu item. Create submenu if needed.
@@ -81,6 +84,7 @@ namespace hpl {
 			mpChildMenu->SetParentItem(this);
 		}
 		cWidgetMenuItem* pMenuItem = mpChildMenu->AddMenuItem(asText);
+		pMenuItem->SetDefaultFontSize(mvDefaultFontSize);
 
 		return pMenuItem;
 	}
@@ -223,7 +227,7 @@ namespace hpl {
 	{
 		if(IsSeparator())
 		{
-			mpSet->DrawGfx(mpGfxLine, GetGlobalPosition() + cVector3f(mfSeparatorPadding,mvSize.y*0.5f-1,0.2f), 
+			mpSet->DrawGfx(mpGfxLine, GetGlobalPosition() + cVector3f(mfSeparatorPadding,mvSize.y*0.5f - 1,0.2f), 
 								cVector2f(mvSize.x-2*mfSeparatorPadding, mfSeparatorHeight));
 			return;
 		}
@@ -235,7 +239,11 @@ namespace hpl {
 						mpSkin->GetFont(eGuiSkinFont_Disabled)->mColor;
 
 		const cVector3f& vArrowOffset = GetParentMenu()->GetArrowOffset();
+		const cVector2f& vArrowSize = GetParentMenu()->GetArrowSize();
+		
 		const cVector3f& vCheckOffset = GetParentMenu()->GetCheckOffset();
+		const cVector2f& vCheckSize = GetParentMenu()->GetCheckSize();
+
 		const cVector3f& vTextOffset = GetParentMenu()->GetTextOffset();
 		
 		//////////////////////////////////////////////
@@ -247,13 +255,25 @@ namespace hpl {
 
 			// Draw arrow icon if has submenu
 			if(IsParent())
-				mpSet->DrawGfx(mpGfxSubMenuArrow,GetGlobalPosition()+vArrowOffset);
+			{
+				cColor cCol = bHighlight ?
+					cColor(mvMenuItemArrowHoverSetColor.x, mvMenuItemArrowHoverSetColor.y, mvMenuItemArrowHoverSetColor.z, 1.0f) : col;
+
+				mpSet->DrawGfx(mpGfxSubMenuArrow,GetGlobalPosition()+vArrowOffset, vArrowSize, cCol);
+			}
 			else
-				DrawDefaultText(msShortcutText, GetGlobalPosition()+cVector3f(vArrowOffset.x,vTextOffset.y,vTextOffset.z), eFontAlign_Right, col);
+				DrawDefaultText(msShortcutText, GetGlobalPosition()+cVector3f(vArrowOffset.x,vTextOffset.y,vTextOffset.z), eFontAlign_Right, 
+					cColor(col.r*0.75f, col.g * 0.75f, col.b * 0.75f, col.a));
 
 			// Draw check icon if checked
 			if(mbChecked)
-				mpSet->DrawGfx(mpGfxChecked[mbEnabled], GetGlobalPosition() + vCheckOffset);
+			{
+				cColor cCol = bHighlight ?
+					cColor(mvMenuMenuCheckedHoverSetColor.x, mvMenuMenuCheckedHoverSetColor.y, mvMenuMenuCheckedHoverSetColor.z, 1.0f) :
+					cColor(1.0f, 1.0f);
+				
+				mpSet->DrawGfx(mpGfxChecked[mbEnabled], GetGlobalPosition() + vCheckOffset, vCheckSize, cCol);
+			}
 
 			break;
 		// If this Item belongs to a MainMenu
@@ -315,8 +335,13 @@ namespace hpl {
 
 		//////////////////////////////////////
 		// If is "leaf" item, hide menu (completely if Context, all but topmost if Main)
-		if(IsParent()==false)
-			GetParentMenu()->GetTopMostMenu()->Hide();
+		if(!IsParent())
+		{
+			if (!GetParentMenu()->GetAutoHide())
+				mpSet->SetAttentionWidget(NULL);
+			else
+				GetParentMenu()->GetTopMostMenu()->Hide();
+		}
 
 		ProcessMessage(eGuiMessage_ButtonPressed, aData, true, true);
 
@@ -377,6 +402,10 @@ namespace hpl {
 
 	void cWidgetMenuItem::OnLoadGraphics()
 	{
+		const cVector2f vDefaultFontSize = mpSkin->GetFont(eGuiSkinFont_Default)->mvSize;
+
+		SetDefaultFontSize(vDefaultFontSize);
+		
 		mpGfxSelection = mpSkin->GetGfx(eGuiSkinGfx_TextBoxSelectedTextBack);
 		mpGfxSubMenuArrow = mpSkin->GetGfx(eGuiSkinGfx_MenuItemArrow);
 
@@ -390,12 +419,10 @@ namespace hpl {
 		mfItemHPadding = mpSkin->GetAttribute(eGuiSkinAttribute_ContextMenuItemHPadding).x;
 		mfItemVPadding = mpSkin->GetAttribute(eGuiSkinAttribute_ContextMenuItemVPadding).x;
 		mfItemSeparation = mpSkin->GetAttribute(eGuiSkinAttribute_ContextMenuItemSeparation).x;
-		mfItemArrowIconSize = mpSkin->GetAttribute(eGuiSkinAttribute_ContextMenuItemArrowSize).x;
-		mfItemCheckIconSize = mpSkin->GetAttribute(eGuiSkinAttribute_ContextMenuItemCheckSize).x;
-		mfItemTextLeftPadding = mpSkin->GetAttribute(eGuiSkinAttribute_ContextMenuItemTextLeftPadding).x;
+		mfItemArrowIconSize = vDefaultFontSize.y;
+		mfItemCheckIconSize = vDefaultFontSize.y;
+		mfItemTextLeftPadding =  mpSkin->GetAttribute(eGuiSkinAttribute_ContextMenuItemTextLeftPadding).x;
 		mfItemTextRightPadding = mpSkin->GetAttribute(eGuiSkinAttribute_ContextMenuItemTextRightPadding).x;
-
-		SetDefaultFontSize(12.5f);
 	}
 
 	//----------------------------------------------------------------

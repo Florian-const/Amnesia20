@@ -37,30 +37,63 @@
 
 namespace hpl {
 
+	#define BLOCK_SOUND_FILTER_FLAG_DRY_ONLY 0x1
+	#define BLOCK_SOUND_FILTER_FLAG_WET_ONLY 0x2
+	#define BLOCK_SOUND_FILTER_FLAG_DRY_WET	 0x3
+
 	//////////////////////////////////////////////////////////////////////////
 	// RAY CALLBACK
 	//////////////////////////////////////////////////////////////////////////
 
 	//-----------------------------------------------------------------------
 	
-	void cSoundRayCallback::Reset()
+	void cSoundRayCallback::Reset(const cVector3f& avListenerPosition,const cVector3f& avSoundPosition,float afSourceIgnoreDistance,iPhysicsBody* apEmitterBody)
 	{
 		mbHasCollided = false;
-	}
 
-	//-----------------------------------------------------------------------
+		mvSoundPosition = avSoundPosition;
+		mfRayLength = cMath::Vector3Dist(avListenerPosition, avSoundPosition);
 
-	bool cSoundRayCallback::BeforeIntersect(iPhysicsBody *pBody)
-	{
-		if(pBody->GetBlocksSound()) return true;
+		mfSourceIgnoreDistance = cMath::Max(0.0f, afSourceIgnoreDistance);
 
-		return false;
+		mpEmitterBody = apEmitterBody;
 	}
 	
 	//-----------------------------------------------------------------------
-
-	bool cSoundRayCallback::OnIntersect(iPhysicsBody *pBody,cPhysicsRayParams *apParams)
+	
+	bool cSoundRayCallback::BeforeIntersect(iPhysicsBody* apBody)
 	{
+		if (!apBody || !apBody->GetBlocksSound()) return false;
+
+		// Not occluded if the body is the one that emits the sound
+		if (mpEmitterBody && apBody == mpEmitterBody) return false;
+
+		cBoundingVolume* pBV = apBody->GetBoundingVolume();
+
+		if (pBV)
+		{
+			// The sound was created inside this body's bv
+			if (cMath::CheckPointInBVIntersection(mvSoundPosition, *pBV))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cSoundRayCallback::OnIntersect(iPhysicsBody *pBody, cPhysicsRayParams *apParams)
+	{
+		// Geometry at around the listener
+		if (apParams->mfT < kEpsilonf)
+			return true;
+		
+		const float fDistanceFromSound = (1.0f - apParams->mfT) * mfRayLength;
+
+		if (fDistanceFromSound <= mfSourceIgnoreDistance) return true;
+
 		mbHasCollided = true;
 		return false;
 	}
@@ -75,7 +108,8 @@ namespace hpl {
 	const bool gbLogEntry = false;
 	//-----------------------------------------------------------------------
 
-	cSoundEntry::cSoundEntry(	const tString& asName, iSoundChannel* apSound, float afVolume, 
+	cSoundEntry::cSoundEntry(	const tString& asName, iSoundChannel* apSound, 
+								float afVolume, float afMinDist, float afMaxDist,
 								eSoundEntryType aType, bool ab3D, 
 								bool abStream, int alId,
 								cSoundHandler *apSoundHandler)
@@ -83,12 +117,16 @@ namespace hpl {
 		msName = cString::ToLowerCase(asName);
 		mpSound = apSound;
 		mfNormalVolume = afVolume;
+		mfDefaultMinDistance = afMinDist;
+		mfDefaultMaxDistance = afMaxDist;
 		mType = aType;
 		mbStream = abStream;
 		mlId = alId;
 		mpSoundHandler = apSoundHandler;
 		mb3D = ab3D;
 		
+		mbVoice = false;
+
 		////////////////////////
 		// Set up defaults
 		mfVolumeMul = 1;
@@ -106,11 +144,15 @@ namespace hpl {
 
 		mbFirstTime = true;
 
-		mfBlockMul = 1;
-		mfBlockFadeDest = 1;
-		mfBlockFadeSpeed = 0;
+		mbBlockVolumeEvaluated = false;
+		mbBlockOccludedPrev = false;
+		mfBlockVolumeMul = 1.0f;
+		mfBlockVolumeMulPrev = 1.0f;
+		mfBlockVolumeMulGoal = 1.0f;
 
-		mpCallback = NULL;
+		mbReverberated = false;
+
+		mpCallbacks.clear();
 
 		if(gbLogEntry)Log("Creating sound entry %d id: %d\n", this, mlId);
 	}
@@ -171,6 +213,7 @@ namespace hpl {
 		// Update Fading
 		UpdateVolumeMulFade(afTimeStep);
 		UpdateSpeedMulFade(afTimeStep);
+		UpdateBlockVolumeMulFade(afTimeStep);
 
 		////////////////////////////////////////////
 		// Set final speed 
@@ -178,21 +221,6 @@ namespace hpl {
 		if(mpSound->GetSpeed() != fFinalSpeed)
 		{
 			mpSound->SetSpeed(fFinalSpeed);
-		}
-	
-		//////////////////////////////
-		// Update block volume mul fade
-		if(mfBlockMul != mfBlockFadeDest)
-		{
-			mfBlockMul += mfBlockFadeSpeed*afTimeStep;
-			if(mfBlockFadeSpeed<0)
-			{
-				if(mfBlockMul < mfBlockFadeDest)	mfBlockMul = mfBlockFadeDest;
-			}
-			else
-			{
-				if(mfBlockMul > mfBlockFadeDest)	mfBlockMul = mfBlockFadeDest;
-			}
 		}
 
 		//////////////////////////////
@@ -208,13 +236,16 @@ namespace hpl {
 		if(mb3D)
 		{
 			Update3DSpecifics(afTimeStep);
-
 		}
 		/////////////////////////////
 		// Update Non-3D Specifics
 		else
 		{
 			float fFinalVolume = mfNormalVolume * mfVolumeMul * mpSoundHandler->GetGlobalVolume(mType);
+			
+			if (mbVoice)
+				fFinalVolume *= mpSoundHandler->GetVoiceVolume();
+
 			if(mpSound->GetVolume() != fFinalVolume)
 			{
 				mpSound->SetVolume(fFinalVolume);
@@ -227,6 +258,13 @@ namespace hpl {
 		{
 			mpSound->Play();
 			mbFirstTime = false;
+
+			for (iSoundEntryCallback* pCallback : mpCallbacks)
+			{
+				if (pCallback)
+					pCallback->OnSoundStart(this);
+			}
+
 		}
 
 		////////////////////////////////////////////
@@ -235,13 +273,18 @@ namespace hpl {
 		if(mpSound->IsPlaying()==false && mpSound->GetPaused()==false)
 		{
 			//Check if sound has been stopped because of priority override
-			if(	mpCallback &&
-				mpSound->GetStopUsed()==false && 
+			if (mpSound->GetStopUsed() == false &&
 				mpSound->GetLooping() &&
-				mfVolumeFadeDest !=0)
+				mfVolumeFadeDest != 0)
 			{
-				if(gbLogEntry)Log("PriorityRelease sound entry %d id: %d\n", this, mlId);
-				mpCallback->OnPriorityRelease();
+				if (gbLogEntry)
+					Log("PriorityRelease sound entry %d id: %d\n", this, mlId);
+
+				for (iSoundEntryCallback* pCallback : mpCallbacks)
+				{
+					if (pCallback)
+						pCallback->OnPriorityRelease(this);
+				}
 			}
 
 			mpSound->Stop();
@@ -251,6 +294,34 @@ namespace hpl {
 		
 
 		return true;
+	}
+
+	//----------------------------------------------------------------------
+
+	void cSoundEntry::UpdateBlockVolume(bool abInstant)
+	{
+		const float fBlock =
+			mpSoundHandler->CheckSoundIsBlocked(mpSound->GetPosition(), NULL) ? //Would be nice to get the actual emitter body here
+			mpSound->GetBlockVolumeMul() :
+			1.0f;
+
+		mfBlockVolumeMulGoal = fBlock;
+		mbBlockVolumeEvaluated = true;
+
+		if (abInstant)
+			mfBlockVolumeMul = fBlock;
+	}
+
+	//----------------------------------------------------------------------
+
+	void cSoundEntry::SetReverberated(bool abX)
+	{
+		mbReverberated = abX;
+
+		if (mpSound)
+		{
+			mpSound->SetAuxSlot(mbReverberated ? mpSoundHandler->GetAuxSlot() : -1);
+		}
 	}
 
 	//----------------------------------------------------------------------
@@ -300,46 +371,42 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	void cSoundEntry::UpdateBlockVolumeMulFade(float afTimeStep)
+	{
+		if (!mpSound->GetBlockable()) return;
+
+		static const float fSpeed = 3.0f;
+
+		if (mfBlockVolumeMul < mfBlockVolumeMulGoal)
+		{
+			mfBlockVolumeMul = cMath::Min(mfBlockVolumeMul + fSpeed*afTimeStep, mfBlockVolumeMulGoal);
+		}
+		else if (mfBlockVolumeMul > mfBlockVolumeMulGoal)
+		{
+			mfBlockVolumeMul = cMath::Max(mfBlockVolumeMul - fSpeed*afTimeStep, mfBlockVolumeMulGoal);
+		}
+	}
+
+	//-----------------------------------------------------------------------
+
 	void cSoundEntry::Update3DSpecifics(float afTimeStep)
 	{
-		cVector3f vListnerPos = mpSoundHandler->mpLowLevelSound->GetListenerPosition();
-		bool bBlocked = false;
-		float fDistVolumeMul = 1.0f;
-	
+		cVector3f vListenerPos = mpSoundHandler->mpLowLevelSound->GetListenerPosition();
+
 		////////////////////////////////////////
 		// If outside of max distance just set volume and priority to 0
-		float fSqrDist = cMath::Vector3DistSqr(mpSound->GetPosition(),vListnerPos);
-		if(fSqrDist >= mpSound->GetMaxDistance() * mpSound->GetMaxDistance())
+		float fSqrDist = cMath::Vector3DistSqr(mpSound->GetPosition(), vListenerPos);
+		float fDist = sqrtf(fSqrDist);
+		if (fSqrDist >= mpSound->GetMaxDistance() * mpSound->GetMaxDistance())
 		{
 			mpSound->SetVolume(0);
 			mpSound->SetPriority(0);
 			return;
 		}
-
-		////////////////////////////////////////
-		// Check if sound is blocked
-		if(mpSoundHandler->CheckSoundIsBlocked(mpSound->GetPosition()))
-		{
-			mfBlockFadeDest = 0.0f;
-			mfBlockFadeSpeed = -1.0f / 0.55f;
-
-			if(mbFirstTime)	mfBlockMul = 0.0f;
 		
-			//pSound->SetFiltering(true, 0xF); TODO
-			bBlocked = true;
-		}
-		else
-		{
-			mfBlockFadeDest = 1;
-			mfBlockFadeSpeed = 1.0f / 0.2f;
-
-			if(mbFirstTime) mfBlockMul = 1.0f;
-
-			//pSound->SetFiltering(false, 0xF); TODO
-		}
-
 		///////////////////////////////////////
 		// Update volume based on listener distance
+		float fDistVolumeMul = 1.0f;
 		if(fSqrDist< mpSound->GetMinDistance() * mpSound->GetMinDistance())
 		{
 			//Set high priority
@@ -351,27 +418,45 @@ namespace hpl {
 			//Set medium priority
 			mpSound->SetPriority(10);
 
-			float fDist = cMath::Vector3Dist(mpSound->GetPosition(),vListnerPos);
 			float fDelta = fDist - mpSound->GetMinDistance();
 			float fMaxDelta = mpSound->GetMaxDistance() - mpSound->GetMinDistance();
 
 			fDistVolumeMul = 1 - (fDelta/fMaxDelta);
-			
-			//TODO: What is this code needed for?
-			//fade between normal and square
-			//float fSqr = fVolume * fVolume;
-			//fVolume *= mfBlockMul + (1.0f - mfBlockMul)*fSqr;
 		}
 		
 		///////////////////////////////////////
 		// Set final volume
-		
-		// Calculate the amount of block.
-		float fBlock = mpSound->GetBlockVolumeMul() + mfBlockMul * (1 - mpSound->GetBlockVolumeMul());
-		
-		//Multiply all factors to get the final volume.
-		mpSound->SetVolume(	mfNormalVolume * mfVolumeMul * fBlock * fDistVolumeMul  * 
-							mpSoundHandler->GetGlobalVolume(mType));
+		float fFinalVolume = mfNormalVolume * mfVolumeMul * fDistVolumeMul * mpSoundHandler->GetGlobalVolume(mType);
+
+		if (mbVoice)
+			fFinalVolume *= mpSoundHandler->GetVoiceVolume();
+
+		mpSound->SetVolume(fFinalVolume);
+
+		///////////////////////////////////////
+		// Set block volume 
+		if (mpSound->GetBlockable())
+		{
+			const float fBlockAmount = cMath::Clamp(mfBlockVolumeMul, 0.0f, 1.0f);
+			const bool  bOccluded = (fBlockAmount < 1.0f - kEpsilonf);
+
+			const bool  bGainChanged = (cMath::Abs(fBlockAmount - mfBlockVolumeMulPrev) > 0.1f);
+			const bool  bStateChanged = (bOccluded != mbBlockOccludedPrev);
+
+			if (bGainChanged || bStateChanged)
+			{
+				mpSound->SetFiltering(bOccluded, BLOCK_SOUND_FILTER_FLAG_DRY_ONLY);
+
+				if (bOccluded)
+				{
+					mpSound->SetFilterGainHF(fBlockAmount);
+					//Log("Setting Filter Gain for: %s, %ff\n\n", mpSound->GetData()->GetName().c_str(), mfBlockVolumeMul);
+				}
+
+				mfBlockVolumeMulPrev = fBlockAmount;
+				mbBlockOccludedPrev = bOccluded;
+			}
+		}
 	}
 
 	//-----------------------------------------------------------------------
@@ -458,6 +543,49 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	iSoundEntryCallback* cSoundEntry::GetCallback(size_t alIdx)
+	{
+		if (alIdx >= mpCallbacks.size()) return NULL;
+		return mpCallbacks[alIdx];
+	}
+
+	void cSoundEntry::SetCallback(iSoundEntryCallback* apCallBack, size_t alIdx)
+	{
+		if (apCallBack == NULL) return;
+
+		if (alIdx >= mpCallbacks.size())
+			mpCallbacks.resize(alIdx + 1, NULL);
+
+		mpCallbacks[alIdx] = apCallBack;
+	}
+
+	void cSoundEntry::AddCallback(iSoundEntryCallback* apCallBack)
+	{
+		if (apCallBack == NULL) return;
+
+		for (size_t i = 0; i < mpCallbacks.size(); ++i)
+		{
+			if (mpCallbacks[i] == apCallBack)
+				return;
+		}
+
+		mpCallbacks.push_back(apCallBack);
+	}
+
+	void cSoundEntry::RemoveCallback(iSoundEntryCallback* apCallBack)
+	{
+		for (auto it = mpCallbacks.begin(); it != mpCallbacks.end(); ++it)
+		{
+			if (*it == apCallBack)
+			{
+				mpCallbacks.erase(it);
+				return;
+			}
+		}
+	}
+
+	//-----------------------------------------------------------------------
+
 	
 	//////////////////////////////////////////////////////////////////////////
 	// CONSTRUCTORS
@@ -481,6 +609,14 @@ namespace hpl {
 		mfGlobalVolume[1] = 1;
 		mfGlobalSpeed[0] = 1;
 		mfGlobalSpeed[1] = 1;
+
+		mfVoiceVolume = 1.0f;
+
+		mlAuxSlot = -1;
+
+		mbCheckSoundOcclusion = true;
+		mfBlockSoundInterval = 1.0f / cMath::Max(1, mpLowLevelSound->GetMaxChannels());
+		m_lstBlockSoundIt = m_lstSoundEntries.begin();
 	}
 	
 	//-----------------------------------------------------------------------
@@ -513,6 +649,10 @@ namespace hpl {
 		mGlobalSpeedHandler.Update(afTimeStep);
 
 		///////////////////////////////////////////////
+		// Short one-shot occlusion BEFORE Play
+		UpdateOneShotBlockScheduling();
+
+		///////////////////////////////////////////////
 		// Update entries
 		tSoundEntryListIt it = m_lstSoundEntries.begin();
 		for(; it != m_lstSoundEntries.end();)
@@ -521,9 +661,14 @@ namespace hpl {
 
 			if(pEntry->Update(afTimeStep) == false)
 			{
-				hplDelete( pEntry );
-				//m_lstSoundEntriesPool.push_back(pEntry);
+				if (m_lstBlockSoundIt == it)
+					++m_lstBlockSoundIt;
+
+				hplDelete(pEntry);
 				it = m_lstSoundEntries.erase(it);
+
+				if (m_lstBlockSoundIt == m_lstSoundEntries.end())
+					m_lstBlockSoundIt = m_lstSoundEntries.begin();
 			}
 			else
 			{
@@ -531,46 +676,49 @@ namespace hpl {
 			}
 		}
 
+		UpdateBlockSoundScheduling(afTimeStep);
+
 		mlCount++;
+
 	}
 	
 	//-----------------------------------------------------------------------
 
-	cSoundEntry* cSoundHandler::Play(	const tString& asName,bool abLoop,float afVolume,const cVector3f& avPos,  
-										float afMinDist,float afMaxDist, 
-										eSoundEntryType aEntryType,bool abRelative, 
-										bool ab3D,int alPriorityModifier, bool abStream, bool *apNotEnoughChannels)
+	cSoundEntry* cSoundHandler::Play(const tString& asName, bool abReverberate, bool abLoop, float afVolume, const cVector3f& avPos,
+		float afMinDist, float afMaxDist, float afDefaultMinDist, float afDefaultMaxDist,
+		eSoundEntryType aEntryType, bool abRelative,
+		bool ab3D, int alPriorityModifier, bool abStream, bool* apNotEnoughChannels)
 	{
-		if(asName == "") return NULL;
+		if (asName == "") return NULL;
 
 		/////////////////////////////////
 		//Calculate priority
 		int lDistPrio = 0;
-		if(ab3D && abRelative==false)
+		if (ab3D && abRelative == false)
 		{
 			float fDist = cMath::Vector3Dist(avPos, mpLowLevelSound->GetListenerPosition());
-			if(fDist >= afMaxDist)
+			if (fDist >= afMaxDist)
 				lDistPrio = 0;
-			else if(fDist >= afMinDist)
+			else if (fDist >= afMinDist)
 				lDistPrio = 10;
 			else
 				lDistPrio = 100;
 		}
-			
+
 		///////////////////////////////
 		//Create sound channel
-		if(apNotEnoughChannels) *apNotEnoughChannels = false;
+		if (apNotEnoughChannels) *apNotEnoughChannels = false;
 		bool bNotEnoughChannels;
-		iSoundChannel *pSound = CreateChannel(asName,lDistPrio + alPriorityModifier, abStream,&bNotEnoughChannels);
-		if(pSound == NULL)
+		iSoundChannel* pSound = CreateChannel(asName, lDistPrio + alPriorityModifier, abStream, &bNotEnoughChannels);
+		if (pSound == NULL)
 		{
-			if(apNotEnoughChannels) *apNotEnoughChannels = bNotEnoughChannels;
+			if (apNotEnoughChannels) *apNotEnoughChannels = bNotEnoughChannels;
 
-			if(bNotEnoughChannels==false)
-				Error("Can't find sound '%s'!\n",asName.c_str());
+			if (bNotEnoughChannels == false)
+				Error("Can't find sound '%s'!\n", asName.c_str());
 			else
-				Warning("Could not start sound '%s', too many sounds playing!\n",asName.c_str());
-			
+				Warning("Could not start sound '%s', too many sounds playing!\n", asName.c_str());
+
 			return NULL;
 		}
 
@@ -580,23 +728,20 @@ namespace hpl {
 		pSound->SetMinDistance(afMinDist);
 		pSound->SetMaxDistance(afMaxDist);
 		pSound->Set3D(ab3D);
-		if(ab3D && abRelative==false)
+		if (ab3D && abRelative == false)
 		{
 			pSound->SetPriority(lDistPrio);
 			pSound->SetPriorityModifier(alPriorityModifier);
 		}
 		else
 		{
-			pSound->SetPriority(alPriorityModifier);
+			if (!abStream)
+				pSound->SetPriority(alPriorityModifier);
 		}
-		
 
 		///////////////////////////////////
-		//Set sound to use Environment if its a world sound
-		if (aEntryType == eSoundEntryType_World)
-		{
-			pSound->SetAffectedByEnv(true);
-		}
+		//Set sound to use Environment
+		pSound->SetDirectChannels(ab3D==false);
 
 		//////////////////////////////////////////////////////////////////
 		// Setup Position
@@ -635,19 +780,12 @@ namespace hpl {
 
 		////////////////////////
 		// Create entry
-		cSoundEntry *pEntry = hplNew( cSoundEntry, (asName,pSound,afVolume,aEntryType, ab3D, false,mlIdCount,this) );
-		/*cSoundEntry *pEntry = NULL;
-		if(m_lstSoundEntriesPool.empty())
-		{
-			pEntry = hplNew( cSoundEntry, (asName,pSound,afVolume,aEntryType, ab3D, false,mlIdCount,this) );
-		}
-		else
-		{
-			pEntry = m_lstSoundEntriesPool.back();
-			m_lstSoundEntriesPool.pop_back();
+		cSoundEntry *pEntry = hplNew( cSoundEntry, (asName,pSound,afVolume,afMinDist,afMaxDist,aEntryType,ab3D,abStream,mlIdCount,this) );
 
-			pEntry->Setup(asName,pSound,afVolume,aEntryType, ab3D, false,mlIdCount);
-		}*/
+		pEntry->AddCallback(mpSoundStartListener);
+		pEntry->SetDefaultMinDistance(afDefaultMinDist);
+		pEntry->SetDefaultMaxDistance(afDefaultMaxDist);
+		pEntry->SetReverberated(abReverberate);
 
 		m_lstSoundEntries.push_back(pEntry);
 
@@ -658,33 +796,33 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	cSoundEntry* cSoundHandler::Play3D(	const tString& asName,bool abLoop,float afVolume,const cVector3f& avPos,  
+	cSoundEntry* cSoundHandler::Play3D(	const tString& asName,bool abReverberate, bool abLoop,float afVolume,const cVector3f& avPos,  
 										float afMinDist,float afMaxDist, 
 										eSoundEntryType aEntryType, bool abRelative,
 										int alPriorityModifier, bool abStream, bool *apNotEnoughChannels)
 	{
-		return Play(asName,abLoop,afVolume,avPos,afMinDist,afMaxDist,aEntryType,abRelative,true,
+		return Play(asName,abReverberate, abLoop,afVolume,avPos,afMinDist,afMaxDist,afMinDist, afMaxDist, aEntryType,abRelative,true,
 					alPriorityModifier, abStream,apNotEnoughChannels);
 	}
 
 	//-----------------------------------------------------------------------
 
-	cSoundEntry* cSoundHandler::PlayGui(const tString& asName,bool abLoop,float afVolume,const cVector3f& avPos,eSoundEntryType aEntryType, bool *apNotEnoughChannels)
+	cSoundEntry* cSoundHandler::PlayGui(const tString& asName,bool abReverberate, bool abLoop,float afVolume, float afMinDist, float afMaxDist, const cVector3f& avPos,eSoundEntryType aEntryType, bool *apNotEnoughChannels)
 	{
-		return Play(asName,abLoop,afVolume,avPos,1.0f,1000.0f,aEntryType,true,false,0,false,apNotEnoughChannels);
+		return Play(asName,abReverberate, abLoop,afVolume,avPos,1.0f,1000.0f, afMinDist, afMaxDist, aEntryType,true,false,0,false,apNotEnoughChannels);
 	}
 
 	//-----------------------------------------------------------------------
 
-	cSoundEntry* cSoundHandler::PlayGuiStream(const tString& asFileName,bool abLoop,float afVolume,const cVector3f& avPos,eSoundEntryType aEntryType, bool *apNotEnoughChannels)
+	cSoundEntry* cSoundHandler::PlayGuiStream(const tString& asFileName,bool abReverberate, bool abLoop,float afVolume, float afMinDist, float afMaxDist,const cVector3f& avPos,eSoundEntryType aEntryType, bool *apNotEnoughChannels)
 	{
-		return Play(asFileName,abLoop,afVolume,avPos,1.0f,1000.0f,aEntryType,true,false,0,true,apNotEnoughChannels);
+		return Play(asFileName, abReverberate, abLoop, afVolume, avPos, 1.0f, 1000.0f, afMinDist, afMaxDist, aEntryType, true, false, 0, true, apNotEnoughChannels);
 	}
 
 
 	//-----------------------------------------------------------------------
 
-	cSoundEntry* cSoundHandler::PlaySoundEntityGui(	const tString& asName,bool abLoop,float afVolume,
+	cSoundEntry* cSoundHandler::PlaySoundEntityGui(	const tString& asName,bool abReverberate, bool abLoop,float afVolume,
 													eSoundEntryType aEntryType,
 													const cVector3f& avPos, bool *apNotEnoughChannels)
 	{
@@ -696,14 +834,14 @@ namespace hpl {
 		
 		if(pData->GetStream())
 		{
-			return PlayGuiStream(sSoundName,abLoop,afVolume * pData->GetVolume(),avPos,aEntryType,apNotEnoughChannels);
+			return PlayGuiStream(sSoundName,abReverberate, abLoop,afVolume * pData->GetVolume(), pData->GetMinDistance(), pData->GetMaxDistance(), avPos,aEntryType,apNotEnoughChannels);
 		}
 		else
 		{
-			return PlayGui(sSoundName,abLoop,pData->GetVolume() * pData->GetVolume(),avPos,aEntryType,apNotEnoughChannels);
+			return PlayGui(sSoundName,abReverberate, abLoop, afVolume * pData->GetVolume(), pData->GetMinDistance(), pData->GetMaxDistance(), avPos,aEntryType,apNotEnoughChannels);
 		}
 	}
-	
+
 	//-----------------------------------------------------------------------
 
 	bool cSoundHandler::Stop(const tString& asName)
@@ -783,11 +921,46 @@ namespace hpl {
 		for(; it != m_lstSoundEntries.end(); ++it)
 		{
 			cSoundEntry *pEntry = *it;
-
+			if (!pEntry) continue;
 			if(pEntry->GetType() & mTypes)
 			{
 				pEntry->FadeOut(afFadeSpeed);
 				if(abDisableStop) pEntry->SetStopDisabled(true);
+			}
+		}
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cSoundHandler::FadeOutAllLooping(tFlag mTypes, float afFadeSpeed, bool abDisableStop)
+	{
+		tSoundEntryListIt it = m_lstSoundEntries.begin();
+		for (; it != m_lstSoundEntries.end(); ++it)
+		{
+			cSoundEntry* pEntry = *it;
+			if (!pEntry) continue;
+			if (!pEntry->GetChannel()->GetLooping()) continue;
+
+			if (pEntry->GetType() & mTypes)
+			{
+				pEntry->FadeOut(afFadeSpeed);
+				if (abDisableStop) pEntry->SetStopDisabled(true);
+			}
+		}
+	}
+
+	void cSoundHandler::FadeInLooping(tFlag mTypes, float afFadeSpeed)
+	{
+		tSoundEntryListIt it = m_lstSoundEntries.begin();
+		for (; it != m_lstSoundEntries.end(); ++it)
+		{
+			cSoundEntry* pEntry = *it;
+			if (!pEntry) continue;
+			if (!pEntry->GetChannel()->GetLooping()) continue;
+
+			if (pEntry->GetType() & mTypes)
+			{
+				pEntry->FadeIn(1.0f, afFadeSpeed);
 			}
 		}
 	}
@@ -905,19 +1078,48 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	bool cSoundHandler::CheckSoundIsBlocked(const cVector3f& avSoundPosition)
+	bool cSoundHandler::CheckSoundIsBlocked(const cVector3f& avSoundPosition, iPhysicsBody* apEmitterBody)
 	{
-		if(mpWorld==NULL || mpWorld->GetPhysicsWorld()==NULL) return false;
+		if (mpWorld == NULL || mpWorld->GetPhysicsWorld() == NULL || !mbCheckSoundOcclusion)
+		{
+			return false;
+		}
 
-		iPhysicsWorld *pPhysicsWorld = mpWorld->GetPhysicsWorld();
+		iPhysicsWorld* pPhysicsWorld = mpWorld->GetPhysicsWorld();
 
-		mSoundRayCallback.Reset();
+		const cVector3f vListenerPosition = mpLowLevelSound->GetListenerPosition();
 
-		pPhysicsWorld->CastRay(	&mSoundRayCallback,avSoundPosition,
-								mpLowLevelSound->GetListenerPosition(),
-								false,false,false,true);
-		
+		if (cMath::Vector3DistSqr(vListenerPosition, avSoundPosition) < kEpsilonf)
+		{
+			return false;
+		}
+
+		mSoundRayCallback.Reset(vListenerPosition, avSoundPosition, 0.1f, apEmitterBody);
+
+		pPhysicsWorld->CastRay(&mSoundRayCallback, vListenerPosition, avSoundPosition, false, false, false, true);
+
 		return mSoundRayCallback.HasCollided();
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cSoundHandler::SetAuxSlot(int alSlot)
+	{
+		mlAuxSlot = alSlot;
+
+		for (cSoundEntry* pEntry : m_lstSoundEntries)
+		{
+			if (!pEntry || !pEntry->GetReverberated())
+			{
+				continue;
+			}
+
+			if (iSoundChannel* pChannel = pEntry->GetChannel())
+			{
+				if(pChannel->GetLooping())
+					pChannel->SetAuxSlot(mlAuxSlot);
+			}
+		}
 	}
 
 	//-----------------------------------------------------------------------
@@ -954,8 +1156,27 @@ namespace hpl {
 
 		////////////////////////
 		//Load the data
-		iSoundData* pData = mpResources->GetSoundManager()->CreateSoundData(asName,abStream);
-		if(pData == NULL)
+		iSoundData* pData = NULL;
+
+		if (abStream)
+			pData = mpResources->GetSoundManager()->GetPreloadedStream(asName);
+
+		/*if (pData)
+		{
+			Log("Using preloaded stream '%s' [%p]\n", asName.c_str(), pData);
+		}*/
+
+		if (pData == NULL)
+		{
+			/*if (abStream)
+			{
+				Log("No preloaded stream for '%s', loading normally\n", asName.c_str());
+			}*/
+
+			pData = mpResources->GetSoundManager()->CreateSoundData(asName, abStream);
+		}
+
+		if (pData == NULL)
 		{
 			Error("Could not load sound '%s'\n", asName.c_str());
 			return NULL;
@@ -975,6 +1196,94 @@ namespace hpl {
 		return pSound;
 	}
 	
+	//-----------------------------------------------------------------------
+
+	void cSoundHandler::UpdateBlockSoundScheduling(float afTimeStep)
+	{
+		if (!mbCheckSoundOcclusion)		return;
+		if (m_lstSoundEntries.empty())	return;
+
+		const int lMaxChannels = mpLowLevelSound ? mpLowLevelSound->GetMaxChannels() : 64;
+
+		mfBlockSoundAccum += afTimeStep;
+
+		int lBudget = (int)(mfBlockSoundAccum / mfBlockSoundInterval);
+		if (lBudget <= 0) return;
+
+		mfBlockSoundAccum -= (float)lBudget * mfBlockSoundInterval;
+
+		if (lBudget > lMaxChannels) lBudget = lMaxChannels;
+
+		while (lBudget-- > 0 && !m_lstSoundEntries.empty())
+		{
+			// Wrap end -> beginning
+			if (m_lstBlockSoundIt == m_lstSoundEntries.end())
+				m_lstBlockSoundIt = m_lstSoundEntries.begin();
+
+			const int lMaxScan = (int)m_lstSoundEntries.size();
+			for (int lScannedEntries = 0; lScannedEntries < lMaxScan; ++lScannedEntries)
+			{
+				if (m_lstBlockSoundIt == m_lstSoundEntries.end())
+					m_lstBlockSoundIt = m_lstSoundEntries.begin();
+
+				cSoundEntry* pEntry = *m_lstBlockSoundIt;
+				++m_lstBlockSoundIt;
+
+				iSoundChannel* pSound = pEntry->GetChannel();
+				if (!pSound) continue;
+				if (!pSound->GetBlockable()) continue;
+				if (!pSound->IsPlaying() || pSound->GetPaused()) continue;
+				if (!pSound->Get3D() || pSound->GetPositionIsRelative()) continue;
+				if (pSound->GetTotalTime() < 10.0 && !pSound->GetLooping()) continue;
+
+				pEntry->UpdateBlockVolume();
+				break;
+			}
+		}
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cSoundHandler::UpdateOneShotBlockScheduling()
+	{
+		if (!mbCheckSoundOcclusion)      return;
+		if (m_lstSoundEntries.empty())   return;
+
+		const double fOneShotMaxLenght = 10.0;
+
+		const int lMaxChannels = mpLowLevelSound ? mpLowLevelSound->GetMaxChannels() : 64;
+
+		int lOneShotBudget = cMath::Min(16, cMath::Max(0, lMaxChannels / 4));
+
+		if (lOneShotBudget <= 0) return;
+
+		const int lMaxScan = (int)m_lstSoundEntries.size();
+
+		for (int lScanned = 0; lScanned < lMaxScan && lOneShotBudget > 0; ++lScanned)
+		{
+			if (m_lstBlockSoundIt == m_lstSoundEntries.end())
+				m_lstBlockSoundIt = m_lstSoundEntries.begin();
+
+			cSoundEntry* pEntry = *m_lstBlockSoundIt;
+			++m_lstBlockSoundIt;
+
+			if (pEntry->GetBlockVolumeEvaluated()) continue;
+
+			iSoundChannel* pSound = pEntry->GetChannel();
+
+			if (!pSound) continue;
+			if (!pSound->GetBlockable()) continue;
+			if (pSound->GetPaused()) continue;
+			if (!pSound->Get3D()) continue;
+			if (pSound->GetPositionIsRelative()) continue;
+			if (pSound->GetLooping()) continue;
+			if (pSound->GetTotalTime() >= fOneShotMaxLenght) continue;
+
+			pEntry->UpdateBlockVolume(true);
+			--lOneShotBudget;
+		}
+	}
+
 	//-----------------------------------------------------------------------
 
 }

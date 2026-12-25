@@ -43,14 +43,14 @@ namespace hpl {
 		cTextureManager(cGraphics* apGraphics,cResources *apResources);
 		~cTextureManager();
 
-		iTexture* Create1D(	const tString& asName,bool abUseMipMaps, eTextureUsage aUsage=eTextureUsage_Normal,
-							unsigned int alTextureSizeLevel=0);
+		iTexture* Create1D(const tString& asName, bool abUseMipMaps, eTextureUsage aUsage = eTextureUsage_Normal,
+			unsigned int alTextureSizeLevel = 0, bool abStandardRGB=false);
 		
 		iTexture* Create2D(	const tString& asName,bool abUseMipMaps,eTextureType aType= eTextureType_2D,
-							eTextureUsage aUsage=eTextureUsage_Normal,unsigned int alTextureSizeLevel=0);
+							eTextureUsage aUsage=eTextureUsage_Normal,unsigned int alTextureSizeLevel=0, bool abStandardRGB=false);
 
 		iTexture* Create3D(	const tString& asName,bool abUseMipMaps, eTextureUsage aUsage=eTextureUsage_Normal,
-							unsigned int alTextureSizeLevel=0);
+							unsigned int alTextureSizeLevel=0, bool abStandardRGB=false);
 		
 		/**
 		 * Creates an animated texture. The name must be [name]01.[ext]. And then the textures in the animation must
@@ -58,10 +58,10 @@ namespace hpl {
 		 */
 		iTexture* CreateAnim(	const tString& asFirstFrameName,bool abUseMipMaps, eTextureType aType,
 								eTextureUsage aUsage=eTextureUsage_Normal,
-								unsigned int alTextureSizeLevel=0);
+								unsigned int alTextureSizeLevel=0, bool abStandardRGB=false);
 
 		iTexture* CreateCubeMap(const tString& asName,bool abUseMipMaps, eTextureUsage aUsage=eTextureUsage_Normal,
-								unsigned int alTextureSizeLevel=0);
+								unsigned int alTextureSizeLevel=0, bool abStandardRGB=false);
 
 
 		void Destroy(iResourceBase* apResource);
@@ -74,7 +74,7 @@ namespace hpl {
 	private:
 		iTexture* CreateSimpleTexture(const tString& asName,bool abUseMipMaps, 
 									eTextureUsage aUsage, eTextureType aType, 
-									unsigned int alTextureSizeLevel);
+									unsigned int alTextureSizeLeve, bool abStandardRGB=false);
 
 		iTexture* FindTexture2D(const tString &asName, tWString &asFilePath);
 

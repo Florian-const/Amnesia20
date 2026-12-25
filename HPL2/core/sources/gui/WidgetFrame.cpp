@@ -36,6 +36,9 @@ namespace hpl {
 	//////////////////////////////////////////////////////////////////////////
 
 	//-----------------------------------------------------------------------
+	
+
+	//-----------------------------------------------------------------------
 
 	cWidgetFrame::cWidgetFrame(cGuiSet *apSet, cGuiSkin *apSkin, bool abHScrollBar, bool abVScrollBar) : iWidget(eWidgetType_Frame,apSet, apSkin)
 	{
@@ -54,9 +57,12 @@ namespace hpl {
 		mpVSlider = NULL;
 		mvMinWidgetCoord = 999999.9f;
 		mvMaxWidgetCoord = -999999.9f;
+
+		mfScrollbarSize = mpSkin->GetAttribute(eGuiSkinAttribute_FrameSliderWidth).x; // does this do anything?
+
 		if(abHScrollBar)
 		{
-			mpHSlider = mpSet->CreateWidgetSlider(eWidgetSliderOrientation_Horizontal,0,cVector2f(0,18),0, this);
+			mpHSlider = mpSet->CreateWidgetSlider(eWidgetSliderOrientation_Horizontal,0,cVector2f(0, mfScrollbarSize),0, this);
 			mpHSlider->SetAffectedByScroll(false);
 			mpHSlider->AddCallback(eGuiMessage_SliderMove, this, kGuiCallback(OnSliderMove));
 			mpHSlider->SetVisible(false);
@@ -64,7 +70,7 @@ namespace hpl {
 		}
 		if(abVScrollBar)
 		{
-			mpVSlider = mpSet->CreateWidgetSlider(eWidgetSliderOrientation_Vertical,0,cVector2f(18,0),0, this);
+			mpVSlider = mpSet->CreateWidgetSlider(eWidgetSliderOrientation_Vertical,0,cVector2f(mfScrollbarSize,0),0, this);
 			mpVSlider->SetAffectedByScroll(false);
 			mpVSlider->AddCallback(eGuiMessage_SliderMove, this, kGuiCallback(OnSliderMove));
 			mpVSlider->SetVisible(false);
@@ -96,6 +102,13 @@ namespace hpl {
 	// PUBLIC METHODS
 	//////////////////////////////////////////////////////////////////////////
 
+	//-----------------------------------------------------------------------
+
+	void cWidgetFrame::SetBackGroundGfx(cGuiGfxElement* apGfx)
+	{
+		mpGfxBackground = apGfx;
+	}
+	
 	//-----------------------------------------------------------------------
 
 	void cWidgetFrame::OnAttachChild(iWidget* apChild)
@@ -164,24 +177,35 @@ namespace hpl {
 
 	void cWidgetFrame::OnChangeSize()
 	{
-		if(mpHSlider)
+		UpdateScrollBarLayout(mpHSlider && mpHSlider->IsVisible(), mpVSlider && mpVSlider->IsVisible());
+		mbScrollBarsNeedUpdate = true;
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cWidgetFrame::UpdateScrollBarLayout(bool abHori, bool abVert)
+	{
+		if (mpHSlider)
 		{
 			float fSliderSize = mvSize.x;
-			if(mpVSlider&&mpVSlider->IsVisible())
-				fSliderSize-=18;
-			mpHSlider->SetSize(cVector2f(fSliderSize,18));
-			mpHSlider->SetPosition(cVector3f(0,mvSize.y-18,0.7f));
-		}
-		if(mpVSlider)
-		{
-			float fSliderSize = mvSize.y;
-			if(mpHSlider&&mpHSlider->IsVisible())
-				fSliderSize-=18;
-			mpVSlider->SetSize(cVector2f(18,fSliderSize));
-			mpVSlider->SetPosition(cVector3f(mvSize.x-18,0,0.7f));
+
+			if (abVert && mpVSlider)
+				fSliderSize -= mfScrollbarSize;
+
+			mpHSlider->SetSize(cVector2f(fSliderSize, mfScrollbarSize));
+			mpHSlider->SetPosition(cVector3f(0, mvSize.y - mfScrollbarSize, 0.7f));
 		}
 
-		mbScrollBarsNeedUpdate = true;
+		if (mpVSlider)
+		{
+			float fSliderSize = mvSize.y;
+
+			if (abHori && mpHSlider)
+				fSliderSize -= mfScrollbarSize;
+
+			mpVSlider->SetSize(cVector2f(mfScrollbarSize, fSliderSize));
+			mpVSlider->SetPosition(cVector3f(mvSize.x - mfScrollbarSize, 0, 0.7f));
+		}
 	}
 
 	//-----------------------------------------------------------------------
@@ -208,6 +232,8 @@ namespace hpl {
 
 			cVector3f vMaxCoord = -999999;
 
+			float fBottomMostWidgetHeight = 0.0f;
+
 			//////////////////////////////////////////////////////
 			// Iterate children
 			for(;it!=mlstChildren.end();++it)
@@ -233,6 +259,7 @@ namespace hpl {
 					if(vMaxCoord.y<vLowerRightCorner.y)
 					{
 						vMaxCoord.y = vLowerRightCorner.y;
+						fBottomMostWidgetHeight = pChild->GetSize().y;
 					}
 				}
 			}
@@ -274,10 +301,15 @@ namespace hpl {
 			}
 			if(mpVSlider)
 			{
-				float fEndCoord = mvMaxWidgetCoord.y-mvSize.y;
-				float fBarSize = mvSize.y*fEndCoord/mvMaxWidgetCoord.y;
-				if(bHoriActive && mpHSlider)
+				float fEndCoord = mvMaxWidgetCoord.y - mvSize.y;
+				
+				if (bHoriActive && mpHSlider)
 					fEndCoord += mpHSlider->GetSize().y;
+
+				if (bVertActive)
+					fEndCoord += fBottomMostWidgetHeight;
+				
+				float fBarSize = mvSize.y * fEndCoord / mvMaxWidgetCoord.y;
 
 				mpVSlider->SetMaxValue(cMath::RoundToInt(fEndCoord)+1);
 				mpVSlider->SetBarValueSize(cMath::RoundToInt(fBarSize));
@@ -308,7 +340,7 @@ namespace hpl {
 				mpVSlider->SetVisible(bVertActive);
 			}
 
-			//OnChangeSize();
+			UpdateScrollBarLayout(bHoriActive, bVertActive);
 		}
 
 		if(mbScrollUpdated)

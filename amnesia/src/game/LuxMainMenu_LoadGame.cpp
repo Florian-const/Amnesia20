@@ -22,6 +22,7 @@
 #include "LuxSaveHandler.h"
 #include "LuxInputHandler.h"
 #include "LuxProgressLogHandler.h"
+#include "LuxSoundHandler.h"
 
 //////////////////////////////////////////////
 // TODO - add a snapshot view?
@@ -37,6 +38,8 @@
 cLuxMainMenu_LoadGame::cLuxMainMenu_LoadGame(cGuiSet *apGuiSet, cGuiSkin *apGuiSkin) : iLuxMainMenuWindow(apGuiSet, apGuiSkin)
 {
 	mvWindowSize = cVector2f(600,440);
+	mvWindowSize.x *= apGuiSkin->GetScale();
+	mvWindowSize.y *= apGuiSkin->GetScale();
 }
 
 //-----------------------------------------------------------------------
@@ -55,18 +58,22 @@ cLuxMainMenu_LoadGame::~cLuxMainMenu_LoadGame()
 
 void cLuxMainMenu_LoadGame::CreateGui()
 {
+	const float fScale = mpGuiSkin->GetScale();
+
 	//////////////////////////
 	//Window
 	mpWindow = mpGuiSet->CreateWidgetWindow(eWidgetWindowButtonFlag_None,cVector3f(0,0,5),mvWindowSize,kTranslate("LoadGame","LoadGameTitle"));
+	mpWindow->SetLabelTextOffset(cVector2f(0, mpWindow->GetDefaultFontSize().y*0.75f));
 	mpWindow->AddCallback(eGuiMessage_OnUpdate, this, kGuiCallback(WindowOnUpdate));
 
-	float fBorderSize = 15;
-	cVector3f vPos = cVector3f(fBorderSize, 60+fBorderSize, 0.1f);
+	float fBorderSize = 15 * fScale;
+	cVector3f vPos = cVector3f(fBorderSize, 60 * fScale +fBorderSize, 0.1f);
 
 	//////////////////////////
 	//Saved game list
-	mpLBSavedGames = mpGuiSet->CreateWidgetListBox(vPos+cVector3f(0,0,1), cVector2f(mvWindowSize.x-fBorderSize*2,300), mpWindow);
+	mpLBSavedGames = mpGuiSet->CreateWidgetListBox(vPos+cVector3f(0,0,1), cVector2f(mvWindowSize.x-fBorderSize*2,300 * fScale), mpWindow);
 	mpLBSavedGames->AddCallback(eGuiMessage_SelectionDoubleClick, this, kGuiCallback(PressOK));
+	mpLBSavedGames->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(SelectItem));
 	mpLBSavedGames->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(LoadSelectionClickChange));
 	mpLBSavedGames->AddCallback(eGuiMessage_GetUINavFocus, this, kGuiCallback(LockLoadList));
 	mpLBSavedGames->AddCallback(eGuiMessage_UIButtonPress, this, kGuiCallback(UIPressList));
@@ -74,20 +81,20 @@ void cLuxMainMenu_LoadGame::CreateGui()
 
 	////////////////////////////////
 	//Saved game snapshot container
-	mpISavedGameSnapShot = mpGuiSet->CreateWidgetImage("", mpLBSavedGames->GetSize().x+10, cVector2f(200), eGuiMaterial_Alpha, false, mpLBSavedGames);
+	mpISavedGameSnapShot = mpGuiSet->CreateWidgetImage("", mpLBSavedGames->GetSize().x+10 * fScale, cVector2f(200) * fScale, eGuiMaterial_Alpha, false, mpLBSavedGames);
 
 	//////////////////////////
 	//Buttons
-	float fButtonWidth = 80;
-	float fButtonSepp = 3;
+	float fButtonWidth = 80 * fScale;
+	float fButtonSepp = 3 * fScale;
 
-	vPos.x = mpWindow->GetSize().x - fButtonWidth*2-fButtonSepp-5;
-	vPos.y = mpWindow->GetSize().y - 25 - 10;
+	vPos.x = mpWindow->GetSize().x - fButtonWidth*2-fButtonSepp-5 * fScale;
+	vPos.y = mpWindow->GetSize().y - ((25 + 10) * fScale);
 
 	std::vector<iWidget*> vButtons;
 
 	// Load Game
-	cWidgetButton* pButton  = mpGuiSet->CreateWidgetButton(vPos,cVector2f(fButtonWidth,30),kTranslate("Global","OK"),mpWindow);
+	cWidgetButton* pButton  = mpGuiSet->CreateWidgetButton(vPos,cVector2f(fButtonWidth,30 * fScale),kTranslate("Global","OK"),mpWindow);
 	pButton->AddCallback(eGuiMessage_ButtonPressed,this, kGuiCallback(PressOK));
 	pButton->AddCallback(eGuiMessage_UIButtonPress,this, kGuiCallback(UIPress));
 	mpLoadButton = pButton;
@@ -95,7 +102,7 @@ void cLuxMainMenu_LoadGame::CreateGui()
 
 	//Cancel
 	vPos.x += fButtonWidth + fButtonSepp;
-	pButton = mpGuiSet->CreateWidgetButton(vPos,cVector2f(fButtonWidth,30),kTranslate("Global","Cancel"),mpWindow);
+	pButton = mpGuiSet->CreateWidgetButton(vPos,cVector2f(fButtonWidth,30 * fScale),kTranslate("Global","Cancel"),mpWindow);
 	pButton->AddCallback(eGuiMessage_ButtonPressed,this, kGuiCallback(PressCancel));
 	pButton->AddCallback(eGuiMessage_UIButtonPress,this, kGuiCallback(UIPressCancel));
 	vButtons.push_back(pButton);
@@ -191,7 +198,7 @@ void cLuxMainMenu_LoadGame::LoadGame(int alIdx)
 
 	gpBase->mpInputHandler->ChangeState(eLuxInputState_Game);
 
-	gpBase->mpEngine->GetUpdater()->SetContainer("Default");
+	gpBase->SetContainer("Default");
 	gpBase->mpEngine->GetUpdater()->BroadcastMessageToAll(eUpdateableMessage_Reset);
 
 	gpBase->mpProgressLogHandler->CreateAndResetLogFile();
@@ -213,16 +220,29 @@ bool cLuxMainMenu_LoadGame::PressOK(iWidget* apWidget, const cGuiMessageData& aD
 {
 	/////////////////////////////////////////////////////////////
 	// Check if the list has a valid selection, and warn if not
-	if(mpLBSavedGames->GetSelectedItem()<0)
-		mpGuiSet->CreatePopUpMessageBox(kTranslate("Global", "Warning"), 
-										kTranslate("LoadGame", "NoGame"), 
-										kTranslate("Global","OK"), _W(""), 
-										NULL, NULL);
+	cGuiPopUpMessageBox* pPopUp = NULL;
+
+	if (mpLBSavedGames->GetSelectedItem() < 0)
+	{
+		pPopUp = mpGuiSet->CreatePopUpMessageBox(	kTranslate("Global", "Warning"),
+													kTranslate("LoadGame", "NoGame"), 
+													kTranslate("Global","OK"), _W(""), 
+													NULL, NULL);
+	}
 	else
-		mpGuiSet->CreatePopUpMessageBox(kTranslate("Global", "Warning"), 
-										kTranslate("LoadGame", "LoadGameMessage"), 
-										kTranslate("Global","OK"), kTranslate("Global","Cancel"), 
-										this, kGuiCallback(LoadGameCallback));
+	{
+		pPopUp = mpGuiSet->CreatePopUpMessageBox(	kTranslate("Global", "Warning"),
+													kTranslate("LoadGame", "LoadGameMessage"), 
+													kTranslate("Global","OK"), kTranslate("Global","Cancel"), 
+													this, kGuiCallback(LoadGameCallback));
+	}
+
+	if (pPopUp)
+	{
+		pPopUp->GetWindow()->SetLabelTextOffset(cVector2f(-23.0f * mpGuiSkin->GetScale(), -12.0f * mpGuiSkin->GetScale()));
+	}
+
+	gpBase->mpSoundHandler->PlayUI(eLuxUISound_MenuPositive);
 
 	return true; 
 }
@@ -232,6 +252,7 @@ kGuiCallbackDeclaredFuncEnd(cLuxMainMenu_LoadGame, PressOK);
 
 bool cLuxMainMenu_LoadGame::PressCancel(iWidget* apWidget, const cGuiMessageData& aData)
 {
+	gpBase->mpSoundHandler->PlayUI(eLuxUISound_MenuNegative);
 	ExitCallback(NULL, cGuiMessageData(0));
 	return true; 
 }
@@ -280,6 +301,9 @@ kGuiCallbackDeclaredFuncEnd(cLuxMainMenu_LoadGame, UIPressCancel);
 bool cLuxMainMenu_LoadGame::LoadGameCallback(iWidget* apWidget, const cGuiMessageData& aData)
 {
 	bool bOkPressed = aData.mlVal==0? true : false;
+	
+	gpBase->mpSoundHandler->PlayUI(bOkPressed ? eLuxUISound_MenuPositive : eLuxUISound_MenuNegative);
+
 	if(bOkPressed==false)
 		return true;
 
@@ -325,5 +349,16 @@ bool cLuxMainMenu_LoadGame::LockLoadList(iWidget* apWidget, const cGuiMessageDat
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cLuxMainMenu_LoadGame, LockLoadList);
+
+//----------------------------------------------------------------------
+
+bool cLuxMainMenu_LoadGame::SelectItem(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if (aData.mlVal >=0)
+		gpBase->mpSoundHandler->PlayUI(eLuxUISound_MenuPositive);
+
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cLuxMainMenu_LoadGame, SelectItem);
 
 //----------------------------------------------------------------------

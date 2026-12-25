@@ -43,7 +43,9 @@ namespace hpl {
 		}
 
 		OAL_Source_SetAttributes ( mlChannel, mfPosition, mfVelocity );
-		OAL_Source_SetFilterType(mlChannel, eOALFilterType_LowPass);
+		OAL_Source_SetFilterType( mlChannel, eOALFilterType_LowPass );
+		OAL_Source_SetFilterGain( mlChannel, 1.0f );
+		OAL_Source_SetFilterGainHF( mlChannel, 1.0f );
 //		SetAffectedByEnv(true);
 //		SetFilterGainHF(0.01f);
 		
@@ -146,7 +148,9 @@ namespace hpl {
 
 	void cOpenALSoundChannel::Set3D(bool ab3D)
 	{
-		mb3D = ab3D;		
+		mb3D = ab3D;
+
+		OAL_Source_SetSpatialize(mlChannel, ab3D);
 	}
 	
 	//-----------------------------------------------------------------------
@@ -194,7 +198,6 @@ namespace hpl {
 	{
 		return OAL_Source_IsPlaying( mlChannel );
 	}
-	
 
 	//-----------------------------------------------------------------------
 
@@ -237,41 +240,33 @@ namespace hpl {
 	
 	//-----------------------------------------------------------------------
 
-	void cOpenALSoundChannel::SetAffectedByEnv(bool abAffected)
+	void cOpenALSoundChannel::SetAuxSlot(int alSlot)
 	{
-//		if (!(gpGame->GetSound()->GetLowLevel()->IsEnvAudioAvailable()))
-//			return;
-        
-		iSoundChannel::SetAffectedByEnv(abAffected);
-
-		if (mbAffectedByEnv)
-			OAL_Source_SetAuxSendSlot(mlChannel,0,0);
-		else
-			OAL_Source_SetAuxSendSlot(mlChannel,0,-1);
+		OAL_Source_SetAuxSendSlot(mlChannel, 0, alSlot);
 	}
 
-	void cOpenALSoundChannel::SetFiltering(bool abEnabled, int alFlags)
+	
+	//-----------------------------------------------------------------------
+
+	void cOpenALSoundChannel::SetDirectChannels(bool abX)
 	{
-//		if (!(gpGame->GetSound()->GetLowLevel()->IsEnvAudioAvailable()))
-//			return;
-        
+		OAL_Source_SetDirectChannels(mlChannel, abX);
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cOpenALSoundChannel::SetFiltering(bool abEnabled, int alFlags)
+	{        
 		OAL_Source_SetFiltering(mlChannel,abEnabled, alFlags);
 	}
 
 	void cOpenALSoundChannel::SetFilterGain(float afGain)
 	{
-//		if (!(gpGame->GetSound()->GetLowLevel()->IsEnvAudioAvailable()))
-//			return;
-        
 		OAL_Source_SetFilterGain(mlChannel, afGain);
 	}
 	
 	void cOpenALSoundChannel::SetFilterGainHF( float afGainHF)
-	{
-//		if (!(gpGame->GetSound()->GetLowLevel()->IsEnvAudioAvailable()))
-//			return;
-        
+	{        
 		OAL_Source_SetFilterGainHF(mlChannel, afGainHF);
 	}
-
 }

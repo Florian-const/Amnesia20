@@ -23,6 +23,7 @@
 
 #include "EditorWorld.h"
 #include "EditorInput.h"
+#include "EditorHelper.h"
 
 //----------------------------------------------------------------------------
 
@@ -53,30 +54,38 @@ cEditorWindowEntityEditBoxParticleSystem::~cEditorWindowEntityEditBoxParticleSys
 
 void cEditorWindowEntityEditBoxParticleSystem::Create()
 {
-	mpTabGeneral = mpTabs->AddTab(_W("General"));
-	mpTabPS = mpTabs->AddTab(_W("Particle System"));
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fTabLabelWidth = (mpTabs->GetSize().x - (fPadding * 2)) / 2;
+
 
 	////////////////////////////////////////
 	// Properties in Tab 'General'
+	mpTabGeneral = mpTabs->AddTab(_W("General"));
+	mpTabGeneral->GetTabLabel()->SetSize(cVector2f(fTabLabelWidth, mpTabGeneral->GetTabLabel()->GetSize().y));
+
 	AddPropertyName(mpTabGeneral);
 	AddPropertyActive(mpTabGeneral);
+	mpInpActive->SetLabel(_W("Visible"));
+	mpInpActive->GetInputWidget()->SetToolTip(_W("Only affects visibility in the editor."));
 	AddPropertyPosition(mpTabGeneral);
 	AddPropertyRotation(mpTabGeneral);
 	AddPropertyScale(mpTabGeneral);
 
-	cVector3f vPos = cVector3f(10,10,0.1f);
+	cVector3f vPos = cVector3f(fPadding, fPadding, 0.1f);
 	mpInpName->SetPosition(vPos);
-	vPos.y += mpInpName->GetSize().y+5;
+	vPos.y += mpInpName->GetSize().y + fPadding;
 	mpInpActive->SetPosition(vPos);
-	vPos.y += mpInpActive->GetSize().y+5;
+	vPos.y += mpInpActive->GetSize().y + fPadding;
 	mpInpPosition->SetPosition(vPos);
-	vPos.y += mpInpPosition->GetSize().y+5;
+	vPos.y += mpInpPosition->GetSize().y + fPadding;
 	mpInpRotation->SetPosition(vPos);
-	vPos.y += mpInpRotation->GetSize().y+5;
+	vPos.y += mpInpRotation->GetSize().y + fPadding;
 	mpInpScale->SetPosition(vPos);
 
     ////////////////////////////////////////
 	// Properties in Tab 'Specific'
+	mpTabPS = mpTabs->AddTab(_W("Particle System"));
+	mpTabPS->GetTabLabel()->SetSize(cVector2f(fTabLabelWidth, mpTabPS->GetTabLabel()->GetSize().y));
 	AddPropertySetPS(mpTabPS);
 }
 
@@ -90,33 +99,54 @@ void cEditorWindowEntityEditBoxParticleSystem::Create()
 
 void cEditorWindowEntityEditBoxParticleSystem::AddPropertySetPS(cWidgetTab* apParentTab)
 {
-	cVector3f vPos = cVector3f(15,35,0.1f);
-	float fAddNear = 18;
-	float fAddFar = 35;
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fTextInputWidthReserve = (mpEditor->GetUserInterfacePadding() * 2) + mpSkin->GetAttribute(eGuiSkinAttribute_SliderButtonSize).x;
+	const float fInputWidth = apParentTab->GetSize().x - fTextInputWidthReserve;
+	cVector3f vPos = cVector3f(fPadding, fPadding,0.1f);
 
 	mpLabelFile = mpSet->CreateWidgetLabel(vPos, 0, _W("Particle System file"), apParentTab);
-	vPos.y += fAddNear;
-
-	mpInputFile = mpSet->CreateWidgetTextBox(vPos, cVector2f(120,25), _W(""), apParentTab);
+	vPos.y += mpSkin->GetFont(eGuiSkinFont_Default)->mvSize.y;
+	
+	mpInputFile = mpSet->CreateWidgetTextBox(vPos, cVector2f(fInputWidth,25), _W(""), apParentTab);
+	const float fTbSize = fInputWidth - ((mpInputFile->GetSize().y * 2) + ((fPadding * 0.5f) * 2));
+	mpInputFile->SetSize(cVector2f(fTbSize, -1));
 	mpInputFile->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
+	vPos.x += fTbSize + fPadding * 0.5f;
 
-	mpButtonPSBrowse = mpSet->CreateWidgetButton(vPos + cVector3f(125,0,0), cVector2f(20), _W("..."), apParentTab);
+	mpButtonPSBrowse = mpSet->CreateWidgetButton(vPos, mpInputFile->GetSize().y, _W("..."), apParentTab);
 	mpButtonPSBrowse->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BrowseButton_OnPressed));
+	vPos.x += mpInputFile->GetSize().y + fPadding * 0.5f;
 
-	vPos.y += fAddFar;
+	mpButtonPSNew = mpSet->CreateWidgetButton(vPos, mpInputFile->GetSize().y, _W("+"), apParentTab);
+	mpButtonPSNew->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(NewButton_OnPressed));
+	vPos.x = fPadding;
+	vPos.y += mpInputFile->GetSize().y + fPadding;
 
 	mpInpColor = CreateInputColorFrame(vPos, _W("Color"), "", apParentTab);
-	vPos.y += fAddFar;
+	vPos.y += mpInpColor->GetSize().y + fPadding * 2;
 
-	mpInpFadeAtDistance = CreateInputBool(vPos, _W("Fade at distance"), "", apParentTab);
-	vPos.y += mpInpFadeAtDistance->GetSize().y;
-	mpInpMinFadeDistanceEnd = CreateInputNumber(vPos, _W("Min End"), "", apParentTab);
+	mpInpFadeAtDistance = CreateInputBool(vPos, _W("Fade at Distance"), "", apParentTab);
+	vPos.y += mpInpFadeAtDistance->GetSize().y+fPadding*0.5f;
+	
+	mpInpMinFadeDistanceEnd = CreateInputNumber(vPos, _W("Min. End"), "", apParentTab, fInputWidth, 1);
+	mpInpMinFadeDistanceEnd->GetInputWidget()->SetToolTip(_W("Below this distance, the particle system is no longer visible."));
 	vPos.y += mpInpMinFadeDistanceEnd->GetSize().y;
-	mpInpMinFadeDistanceStart = CreateInputNumber(vPos, _W("Min Start"), "", apParentTab);
-	vPos.y += mpInpMinFadeDistanceStart->GetSize().y;
-	mpInpMaxFadeDistanceStart = CreateInputNumber(vPos, _W("Max Start"), "", apParentTab);
+	
+	mpInpMinFadeDistanceStart = CreateInputNumber(vPos, _W("Min. Start"), "", apParentTab, fInputWidth, 1);
+	mpInpMinFadeDistanceStart->GetInputWidget()->SetToolTip(_W("Below this distance, the particle system is fading."));
+	vPos.y += mpInpMinFadeDistanceStart->GetSize().y + fPadding;
+
+	mpInpMaxFadeDistanceStart = CreateInputNumber(vPos, _W("Max. Start"), "", apParentTab, fInputWidth, 1);
+	mpInpMaxFadeDistanceStart->GetInputWidget()->SetToolTip(_W("Above this distance, the particle system is fading."));
 	vPos.y += mpInpMaxFadeDistanceStart->GetSize().y;
-	mpInpMaxFadeDistanceEnd = CreateInputNumber(vPos, _W("Max End"), "", apParentTab);
+
+	mpInpMaxFadeDistanceEnd = CreateInputNumber(vPos, _W("Max. End"), "", apParentTab, fInputWidth, 1);
+	mpInpMaxFadeDistanceEnd->GetInputWidget()->SetToolTip(_W("Above this distance, the particle system is no longer visible."));
+
+	vPos.y += mpInpMaxFadeDistanceStart->GetSize().y + fPadding;
+
+	mpInpDisableAffectedByLights = CreateInputBool(vPos, _W("Disable Affected by Lights"), "", apParentTab);
+	mpInpDisableAffectedByLights->GetInputWidget(0)->SetToolTip(_W("If enabled by the renderer and the material, this toggle overrides it."));
 }
 
 
@@ -126,14 +156,44 @@ void cEditorWindowEntityEditBoxParticleSystem::OnUpdate(float afTimeStep)
 {
 	cEditorWindowEntityEditBox::OnUpdate(afTimeStep);
 
-	if(mpInputFile) mpInputFile->SetText(cString::To16Char(mpEntity->GetFile()));
+	tWString sDisplayText = cString::To16Char(mpEntity->GetFile());
+	sDisplayText = cString::GetPathLevelsW(sDisplayText, 1);
+	sDisplayText = cString::RemoveSlashAtEndW(sDisplayText);
 
-	if(mpInpFadeAtDistance) mpInpFadeAtDistance->SetValue(mpEntity->GetFadeAtDistance(), false);
-	if(mpInpColor) mpInpColor->SetValue(mpEntity->GetColor(), false);
-	if(mpInpMinFadeDistanceStart) mpInpMinFadeDistanceStart->SetValue(mpEntity->GetMinFadeDistanceStart(), false);
-	if(mpInpMinFadeDistanceEnd) mpInpMinFadeDistanceEnd->SetValue(mpEntity->GetMinFadeDistanceEnd(), false);
-	if(mpInpMaxFadeDistanceStart) mpInpMaxFadeDistanceStart->SetValue(mpEntity->GetMaxFadeDistanceStart(), false);
-	if(mpInpMaxFadeDistanceEnd) mpInpMaxFadeDistanceEnd->SetValue(mpEntity->GetMaxFadeDistanceEnd(), false);
+	if(mpInputFile) mpInputFile->SetText(sDisplayText);
+	if (mpInpColor) mpInpColor->SetValue(mpEntity->GetColor(), false);
+	
+	bool bFade = false;
+	if (mpInpFadeAtDistance)
+	{
+		bFade = mpEntity->GetFadeAtDistance();
+		mpInpFadeAtDistance->SetValue(bFade, false);
+	}
+	
+	if (mpInpMinFadeDistanceStart)
+	{
+		mpInpMinFadeDistanceStart->SetValue(mpEntity->GetMinFadeDistanceStart(), false);
+		mpInpMinFadeDistanceStart->SetEnabled(bFade);
+	}
+	if (mpInpMinFadeDistanceEnd) 
+	{
+		mpInpMinFadeDistanceEnd->SetValue(mpEntity->GetMinFadeDistanceEnd(), false);
+		mpInpMinFadeDistanceEnd->SetEnabled(bFade);
+	}
+	if (mpInpMaxFadeDistanceStart)
+	{
+		mpInpMaxFadeDistanceStart->SetValue(mpEntity->GetMaxFadeDistanceStart(), false);
+		mpInpMaxFadeDistanceStart->SetEnabled(bFade);
+	}
+	if (mpInpMaxFadeDistanceEnd)
+	{
+		mpInpMaxFadeDistanceEnd->SetValue(mpEntity->GetMaxFadeDistanceEnd(), false);
+		mpInpMaxFadeDistanceEnd->SetEnabled(bFade);
+	} 
+	if (mpInpDisableAffectedByLights)
+	{
+		mpInpDisableAffectedByLights->SetValue(!mpEntity->GetAffectedByLights(), false);
+	}
 }
 
 //----------------------------------------------------------------------------
@@ -203,6 +263,10 @@ bool cEditorWindowEntityEditBoxParticleSystem::WindowSpecificInputCallback(iEdit
 	{
 		pAction = mpEntity->CreateSetPropertyActionColor(eParticleSystemCol_Color, mpInpColor->GetValue());
 	}
+	else if (apInput == mpInpDisableAffectedByLights)
+	{
+		pAction = mpEntity->CreateSetPropertyActionBool(eParticleSystemBool_AffectedByLights, !mpInpDisableAffectedByLights->GetValue());
+	}
 
 	mpEditor->AddAction(pAction);
 
@@ -215,11 +279,25 @@ bool cEditorWindowEntityEditBoxParticleSystem::BrowseButton_OnPressed(iWidget* a
 {
 	if(apWidget == mpButtonPSBrowse)
 	{
-		mpEditor->ShowLoadFilePicker(mvLoadedFiles, msLastPath,this,kGuiCallback(FilePSCallback), _W("Particle Systems"), tWStringList(1,_W("*.ps")));
+		tWString sLookUp = msLastPath;
+
+		if(sLookUp.empty())
+			sLookUp = mpEditor->GetMainLookUpDir(eDir_Particles);
+
+		mpEditor->ShowLoadFilePicker(mvLoadedFiles, sLookUp,this,kGuiCallback(FilePSCallback), _W("Particle Systems"), tWStringList(1,_W("*.ps")));
 	}
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cEditorWindowEntityEditBoxParticleSystem, BrowseButton_OnPressed);
+
+bool cEditorWindowEntityEditBoxParticleSystem::NewButton_OnPressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if (apWidget == mpButtonPSNew)
+		cEditorHelper::OpenEditor(eEditor_Particle, cString::To16Char(mpEntity->GetFile()));
+
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cEditorWindowEntityEditBoxParticleSystem, NewButton_OnPressed);
 
 //----------------------------------------------------------------------------
 

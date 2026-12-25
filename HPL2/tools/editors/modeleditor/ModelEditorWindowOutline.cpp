@@ -47,7 +47,7 @@
 cModelEditorWindowOutlineHelper::cModelEditorWindowOutlineHelper(cModelEditorWindowOutline* apWindow, tIntList& alstIDs) : iEditorWindowPopUp(apWindow->GetEditor(), 
 																																			  "Attach helper window", 
 																																			  true, true, true,
-																																			  cVector2f(230,400)), 
+																																			  cVector2f(-1)), 
 																																			  mlstTempIDs(alstIDs)
 {
 	mpCallbackObject = NULL;
@@ -90,22 +90,44 @@ void cModelEditorWindowOutlineHelper::SetCallback(void *apCallbackObject, tGuiCa
 
 void cModelEditorWindowOutlineHelper::OnInitLayout()
 {
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fScale = mpEditor->GetUserInterfaceScale();
+	
 	iEditorWindowPopUp::OnInitLayout();
+
+	cVector2f vWinSize = cVector2f(230, 500);
+	vWinSize.x *= fScale;
+	vWinSize.y *= fScale;
+
 	mpWindow->SetText(_W("Attach"));
+	mpWindow->SetSize(vWinSize);
 
-	cVector3f vPos = cVector3f(10,30, 0.1f);
+	cVector3f vGroupPos = cVector3f(fPadding, mpWindow->GetDefaultLabelFontSize().y + mpWindow->GetLabelOffset().y + fPadding, 0.1f);
+	cVector2f vGroupSize = vWinSize;
+	vGroupSize.x -= fPadding * 2;
+	vGroupSize.y -= vGroupPos.y + fPadding;
 
-	mpListObjects = mpSet->CreateWidgetListBox(vPos+cVector3f(0,0,1), cVector2f(210, 340), mpWindow);
+	mpBGGroup = mpSet->CreateWidgetGroup(vGroupPos, vGroupSize, L"", mpWindow);
 
+	cVector2f vButtonSize;
+	vButtonSize.x = (vGroupSize.x - (fPadding * 2))-fPadding;
+	vButtonSize.x /= 2;
+	vButtonSize.y = 25 * fScale;
+
+	cVector3f vPos = cVector3f(fPadding, fPadding, 1.0f);
+	cVector2f vSize = cVector2f(vGroupSize);
+	vSize.x -= fPadding * 2;
+	vSize.y -= (fPadding * 3) + vButtonSize.y;
+
+	mpListObjects = mpSet->CreateWidgetListBox(vPos, vSize, mpBGGroup);
 	mpListObjects->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(List_OnSelectionChange));
 	mpListObjects->SetAllowMultiSelection(true);
-
-	vPos.y += mpListObjects->GetSize().y+5;
+	vPos.y += mpListObjects->GetSize().y+ fPadding;
 
 	for(int i=0;i<2;i++)
 	{
-		mvButtons[i] = mpSet->CreateWidgetButton(vPos + cVector3f(10.05f+i*45,0,0), cVector2f(40,25), _W(""), mpWindow);
-
+		vPos.x += ((fPadding * 0.5f) + vButtonSize.x) * i;
+		mvButtons[i] = mpSet->CreateWidgetButton(vPos, vButtonSize, _W(""), mpBGGroup);
 		mvButtons[i]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_OnPressed));
 	}
 	mvButtons[0]->SetText(_W("OK"));
@@ -221,62 +243,71 @@ cModelEditorWindowOutline::cModelEditorWindowOutline(iEditorBase* apEditor) : iE
 
 //------------------------------------------------------------------------------------
 
-void cModelEditorWindowOutline::AddButtonDetach()
+cWidgetButton* cModelEditorWindowOutline::AddButtonDetach()
 {
-	mpButtonDetach = mpSet->CreateWidgetButton(0, cVector2f(75,25), _W("Detach"), mpGroupPanel);
+	mpButtonDetach = mpSet->CreateWidgetButton(-1, -1, _W("Detach"), mpBGGroup);
 	mpButtonDetach->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
 
 	iEntityWrapper* pEnt = GetSelectedEntity();
-	if(pEnt->GetParent()==NULL)
+	if (pEnt->GetParent() == NULL)
 		mpButtonDetach->SetEnabled(false);
+
+	return mpButtonDetach;
 }
 
 //------------------------------------------------------------------------------------
 
-void cModelEditorWindowOutline::AddButtonAttachParent()
+cWidgetButton* cModelEditorWindowOutline::AddButtonAttachParent()
 {
-	mpButtonAttachParent = mpSet->CreateWidgetButton(0, cVector2f(100,25), _W("Attach Parent"), mpGroupPanel);
+	mpButtonAttachParent = mpSet->CreateWidgetButton(-1, -1, _W("Attach Parent"), mpBGGroup);
 	mpButtonAttachParent->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
+	return mpButtonAttachParent;
 }
 
 //------------------------------------------------------------------------------------
 
-void cModelEditorWindowOutline::AddButtonAttachChild()
+cWidgetButton* cModelEditorWindowOutline::AddButtonAttachChild()
 {
-	mpButtonAttachChild = mpSet->CreateWidgetButton(cVector3f(0, 60, 0),cVector2f(100,25) , _W("Attach Child"), mpGroupPanel);
+	mpButtonAttachChild = mpSet->CreateWidgetButton(-1,-1, _W("Attach Child"), mpBGGroup);
 	mpButtonAttachChild->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
+	return mpButtonAttachChild;
 }
 
 //------------------------------------------------------------------------------------
 
-void cModelEditorWindowOutline::AddButtonEditAttachments()
+cWidgetButton* cModelEditorWindowOutline::AddButtonEditAttachments()
 {
-	mpButtonEditAttachments = mpSet->CreateWidgetButton(0, cVector2f(100,25), _W("Edit attachments"), mpGroupPanel);
+	mpButtonEditAttachments = mpSet->CreateWidgetButton(-1, -1, _W("Edit Attachments"), mpBGGroup);
 	mpButtonEditAttachments->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
+	return mpButtonEditAttachments;
 }
 
 //------------------------------------------------------------------------------------
 
-void cModelEditorWindowOutline::AddButtonDetachParent()
+cWidgetButton* cModelEditorWindowOutline::AddButtonDetachParent()
 {
-	mpButtonDetachParent = mpSet->CreateWidgetButton(cVector3f(0,30,0), cVector2f(100,25),  _W("Detach Parent"), mpGroupPanel);
+	mpButtonDetachParent = mpSet->CreateWidgetButton(-1, -1, _W("Detach Parent"), mpBGGroup);
 	mpButtonDetachParent->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
 
 	iEntityWrapperJoint* pJoint = (iEntityWrapperJoint*)GetSelectedEntity();
-	if(pJoint->GetParentBody()==NULL)
+	if (pJoint->GetParentBody() == NULL)
 		mpButtonDetachParent->SetEnabled(false);
+
+	return mpButtonDetachParent;
 }
 
 //------------------------------------------------------------------------------------
 
-void cModelEditorWindowOutline::AddButtonDetachChild()
+cWidgetButton* cModelEditorWindowOutline::AddButtonDetachChild()
 {
-	mpButtonDetachChild = mpSet->CreateWidgetButton(cVector3f(0,90,0), cVector2f(100,25), _W("Detach Child"), mpGroupPanel);
+	mpButtonDetachChild = mpSet->CreateWidgetButton(-1, -1, _W("Detach Child"), mpBGGroup);
 	mpButtonDetachChild->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
 
 	iEntityWrapperJoint* pJoint = (iEntityWrapperJoint*)GetSelectedEntity();
 	if(pJoint->GetChildBody()==NULL)
 		mpButtonDetachChild->SetEnabled(false);
+
+	return mpButtonDetachChild;
 }
 
 //------------------------------------------------------------------------------------
@@ -380,26 +411,58 @@ void cModelEditorWindowOutline::UpdateEditPanel()
 	iEntityWrapper* pEnt = GetSelectedEntity();
 	if(pEnt==NULL) return;
 
+	tWidgetButtonVec vButtons;
+
 	switch(pEnt->GetTypeID())
 	{
 	case eEditorEntityType_Joint:
-		AddButtonAttachChild();
-		AddButtonAttachParent();
-		AddButtonDetachChild();
-		AddButtonDetachParent();
+		vButtons.push_back(AddButtonAttachChild());
+		vButtons.push_back(AddButtonAttachParent());
+		vButtons.push_back(AddButtonDetachChild());
+		vButtons.push_back(AddButtonDetachParent());
 		break;
 	case eEditorEntityType_Body:
 	case eEditorEntityType_Bone:
-		AddButtonEditAttachments();
+		vButtons.push_back(AddButtonEditAttachments());
 		break;
 	case eEditorEntityType_Light:
 	case eEditorEntityType_SubMesh:
 	case eEditorEntityType_ParticleSystem:
 	case eEditorEntityType_Sound:
 	case eEditorEntityType_Billboard:
-		AddButtonDetach();
+		vButtons.push_back(AddButtonDetach());
 		break;
 	}
+
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fScale = mpEditor->GetUserInterfaceScale();
+	const cVector2f vButtonSize = cVector2f(mpBGGroup->GetSize().x - (fPadding * 2), 25.0f * fScale);
+
+	cVector3f vPos = mpCheckBoxHideShapes->GetLocalPosition();
+	vPos.y += mpCheckBoxHideShapes->GetSize().y + fPadding;
+
+	for (size_t i = 0; i < vButtons.size(); ++i)
+	{
+		cWidgetButton* pButton = vButtons[i];
+		if (!pButton) continue;
+
+		///////////////
+		// Scale
+		pButton->SetSize(vButtonSize);
+		
+		///////////////
+		// Position
+		pButton->SetPosition(vPos);
+		vPos.y += pButton->GetSize().y + fPadding;
+	}
+
+	cVector2f vGroupSize = mpBGGroup->GetSize();
+	vGroupSize.y = vPos.y;
+	mpBGGroup->SetSize(vGroupSize);
+	
+	cVector2f vWinSize = mpWindow->GetSize();
+	vWinSize.y = mpBGGroup->GetLocalPosition().y + mpBGGroup->GetSize().y + fPadding;
+	mpWindow->SetSize(vWinSize);
 }
 
 //------------------------------------------------------------------------------------
@@ -423,33 +486,32 @@ void cModelEditorWindowOutline::AddObjectToList(iEntityWrapper* apEntity, int al
 	{
 		tString sName = apEntity->GetName();
 		for(int i=0;i<alLevel;++i)
-			sName = "   " + sName;
+			sName = "   > " + sName;
 
-		mpListObjects->AddItem(sName);
+		cWidgetItem* pItem = mpListObjects->AddItem(sName);
 		mvIDList.push_back(lID);
 		mlstAddedChildren.push_back(lID);
-
+		
 		if(type==eEditorEntityType_Joint)
 		{
 			iEntityWrapperJoint* pJoint = (iEntityWrapperJoint*)apEntity;
 			cEntityWrapperBody* vBodies[] = { pJoint->GetParentBody(), pJoint->GetChildBody() };
 			
-			tString sJointConnectedEntryPrefix[] = { "Parent: ", "Child: " };
+			tString sJointConnectedEntryPrefix[] = { "(Parent) ", "(Child) " };
 
             for(int i=0;i<2;++i)
 			{
 				tString sEntryText;
 				for(int j=0;j<=alLevel;++j)
-					sEntryText = "   " + sEntryText;
+					sEntryText = "   > " + sEntryText;
 
 				int lID = -1;
-				tString sBodyName = "None";
+				tString sBodyName = "N/A";
 				if(vBodies[i])
 				{
 					lID = vBodies[i]->GetID();
 					sBodyName = vBodies[i]->GetName();
 				}
-
 				sEntryText += sJointConnectedEntryPrefix[i] + sBodyName;
 				mpListObjects->AddItem(sEntryText);
 				mvIDList.push_back(lID);
@@ -498,32 +560,55 @@ void cModelEditorWindowOutline::OnSetActive(bool abX)
 
 void cModelEditorWindowOutline::OnInitLayout()
 {
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fScale   = mpEditor->GetUserInterfaceScale();
+	
+	cVector2f vWinSize = cVector2f(500,400);
+	vWinSize.x *= fScale;
+	vWinSize.y *= fScale;
+
 	iEditorWindowPopUp::OnInitLayout();
 	mpWindow->SetText(_W("Outline"));
+	mpWindow->SetSize(vWinSize);
 
-	cVector3f vPos = cVector3f(15,30,0.1f);
+	cVector3f vGroupPos = cVector3f(fPadding, mpWindow->GetDefaultLabelFontSize().y + mpWindow->GetLabelOffset().y + fPadding, 0.1f);
+	cVector2f vGroupSize = vWinSize;
+	vGroupSize.x -= vGroupPos.x * 2;
+	vGroupSize.y -= vGroupPos.y + fPadding;
 
-	mpCheckBoxHideShapes = mpSet->CreateWidgetCheckBox(vPos, 0, _W("Hide connected shapes"), mpWindow);
+	mpBGGroup = mpSet->CreateWidgetGroup(vGroupPos, vGroupSize, L"", mpWindow);
 
-	mpCheckBoxHideShapes->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(InputCallback));
+	const float fCheckBoxSizeY = mpBGGroup->GetDefaultFontSize().y;
 
-	vPos.y += mpCheckBoxHideShapes->GetSize().y+5;
+	cVector3f vPos = cVector3f(fPadding, fPadding, 1.0f);
+	cVector2f vSize = cVector2f(vGroupSize.x - (fPadding*2), vGroupSize.y - ((fPadding*4) + fCheckBoxSizeY));
 
-	mpListObjects = mpSet->CreateWidgetListBox(vPos+cVector3f(0,0,1), cVector2f(200, 340), mpWindow);
-
+	mpListObjects = mpSet->CreateWidgetListBox(vPos, vSize, mpBGGroup);
 	mpListObjects->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(InputCallback));
 	mpListObjects->SetAllowMultiSelection(true);
+	vPos.y += mpListObjects->GetSize().y + fPadding;
 
-	vPos = cVector3f(mpListObjects->GetLocalPosition().x+mpListObjects->GetSize().x+10,30,0.1f);
+	mpCheckBoxHideShapes = mpSet->CreateWidgetCheckBox(vPos, -1, _W("Hide Connected Shapes"), mpBGGroup);
+	mpCheckBoxHideShapes->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(InputCallback));
+	vPos.y += mpCheckBoxHideShapes->GetSize().y + fPadding;
 
-	mpGroupPanel = mpSet->CreateWidgetDummy(vPos, mpWindow);
+	//////////////////
+	// Resize Win and BG
+	vGroupSize = mpBGGroup->GetSize();
+	vGroupSize.y = vPos.y;
+	mpBGGroup->SetSize(vGroupSize);
+	
+	vWinSize = mpWindow->GetSize();
+	vWinSize.y = mpBGGroup->GetLocalPosition().y + mpBGGroup->GetSize().y + fPadding;
+	mpWindow->SetSize(vWinSize);
 
-
-	mpButtonAttachChild = NULL;
-	mpButtonDetachChild = NULL;
-	mpButtonAttachParent = NULL;
-	mpButtonDetachParent = NULL;
-	mpButtonDetach = NULL;
+	////////////////////////////////////////////////////////
+	
+	mpButtonAttachChild		= NULL;
+	mpButtonDetachChild		= NULL;
+	mpButtonAttachParent	= NULL;
+	mpButtonDetachParent	= NULL;
+	mpButtonDetach			= NULL;
 	mpButtonEditAttachments = NULL;
 }
 
@@ -603,6 +688,26 @@ bool cModelEditorWindowOutline::InputCallback(iWidget* apWidget, const cGuiMessa
 	{
 		cEditorHelper::GetIDsFromEntityList(pEnt->GetChildren(), mlstTempIDs);
 
+		if (pEnt->GetTypeID() == eEditorEntityType_Body)
+		{
+			cEntityWrapperBody* pBody = (cEntityWrapperBody*)pEnt;
+
+			const tEntityWrapperList& lstShapes = pBody->GetComponents();
+			tEntityWrapperList::const_iterator itShapes = lstShapes.begin();
+
+			for (; itShapes != lstShapes.end(); ++itShapes)
+			{
+				iEntityWrapper* pShape = *itShapes;
+				if (pShape == NULL)
+					continue;
+
+				int lShapeID = pShape->GetID();
+
+				if (find(mlstTempIDs.begin(), mlstTempIDs.end(), lShapeID) == mlstTempIDs.end())
+					mlstTempIDs.push_back(lShapeID);
+			}
+		}
+
 		bCreateHelper = true;
 		bHelperMultiSelect = true;
 		pCallback = kGuiCallback(SetAttachmentsCallback);
@@ -669,12 +774,54 @@ kGuiCallbackDeclaredFuncEnd(cModelEditorWindowOutline, AttachChildBodyCallback);
 
 bool cModelEditorWindowOutline::SetAttachmentsCallback(iWidget* apWidget, const cGuiMessageData& aData)
 {
+	iEditorWorld* pWorld = mpEditor->GetEditorWorld();
 	iEntityWrapper* pEnt = GetSelectedEntity();
 
-	if(pEnt)
+	if (pEnt == NULL)
+		return true;
+
+	tIntList lstNormalChildIDs;
+	tIntList lstBodyShapeIDs;
+
+	tIntListIt it = mlstTempIDs.begin();
+	for (; it != mlstTempIDs.end(); ++it)
 	{
-		mpEditor->AddAction(hplNew(cEditorActionEntityAttachChildren,(mpEditor->GetEditorWorld(), pEnt->GetID(), mlstTempIDs)));
+		iEntityWrapper* pChild = pWorld->GetEntity(*it);
+		
+		if (pChild == NULL) continue;
+
+		if (pEnt->GetTypeID()	== eEditorEntityType_Body &&
+			pChild->GetTypeID() == eEditorEntityType_BodyShape)
+		{
+			cEntityWrapperBodyShape* pShape = (cEntityWrapperBodyShape*)pChild;
+
+			if (pShape->HasParentBody() == false) lstBodyShapeIDs.push_back(*it);
+		}
+		else
+		{
+			lstNormalChildIDs.push_back(*it);
+		}
 	}
+
+	cEditorActionCompoundAction* pAction = hplNew(cEditorActionCompoundAction, ("Attach"));
+
+	if (lstNormalChildIDs.empty() == false)
+	{
+		pAction->AddAction(hplNew(cEditorActionEntityAttachChildren,
+			(pWorld, pEnt->GetID(), lstNormalChildIDs)));
+	}
+
+	if (lstBodyShapeIDs.empty() == false)
+	{
+		pAction->AddAction(hplNew(cEditorActionBodyAddShapes,
+			(pWorld, pEnt->GetID(), lstBodyShapeIDs)));
+	}
+
+	if (lstNormalChildIDs.empty() == false || lstBodyShapeIDs.empty() == false)
+		mpEditor->AddAction(pAction);
+	else
+		hplDelete(pAction);
+
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cModelEditorWindowOutline, SetAttachmentsCallback);

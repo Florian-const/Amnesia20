@@ -27,6 +27,7 @@
 #include "LuxMapHandler.h"
 #include "LuxPlayer.h"
 #include "LuxPlayerHelpers.h"
+#include "LuxPlayerState_InteractGrab.h"
 #include "LuxInteractConnections.h"
 #include "LuxMusicHandler.h"
 #include "LuxEffectRenderer.h"
@@ -69,6 +70,8 @@ tWString gsLuxEnemyStates[] =
 	
 	_W("Dead"),
 	
+	_W("Re-position"),
+
 	_W("NULL"), // End of pre-Pig states
 	
 	_W("Flee"),
@@ -77,6 +80,37 @@ tWString gsLuxEnemyStates[] =
 	
 	_W("NULL")
 };
+
+//-----------------------------------------------------------------------
+
+//////////////////////////////////////////////////////////////////////////
+// LOOK-AT
+//////////////////////////////////////////////////////////////////////////
+
+//-----------------------------------------------------------------------
+
+bool cLuxEnemyLookAt::Update(float afTimeStep, const cVector3f& avEnemyPosition)
+{
+	if (mfMaxDistance >= 0.0f)
+	{
+		const cVector3f vDelta = mvWhere - avEnemyPosition;
+		const float fDistanceSq = cMath::Vector3Dot(vDelta, vDelta);
+		const float fMaxDistanceSq = mfMaxDistance * mfMaxDistance;
+
+		if (fDistanceSq > fMaxDistanceSq)
+			return false;
+	}
+
+	if (mfRemainingTime >= 0.0f)
+	{
+		mfRemainingTime -= afTimeStep;
+
+		if (mfRemainingTime <= 0.0f)
+			return false;
+	}
+
+	return true;
+}
 
 //-----------------------------------------------------------------------
 
@@ -141,6 +175,8 @@ void iLuxEnemyLoader::AfterLoad(cXmlElement *apRootElem, const cMatrixf &a_mtxTr
 	
 	//////////////////////////////
 	// Load base properties
+	pEnemy->mbKillable = GetVarBool("Killable", false);	
+
 	pEnemy->mfHealth = GetVarFloat("Health", 100);
 	pEnemy->mlToughness = GetVarInt("Toughness", 0);
 
@@ -154,6 +190,16 @@ void iLuxEnemyLoader::AfterLoad(cXmlElement *apRootElem, const cMatrixf &a_mtxTr
 	pEnemy->mfMaxRegenHealth = GetVarFloat("MaxRegenHealth", 100);
 	pEnemy->mfRegenHealthSpeed = GetVarFloat("RegenHealthSpeed", 0);
 
+	pEnemy->mfAgitationDecreaseSpeed = GetVarFloat("AgitationDecreaseSpeed", 1.75f);
+	pEnemy->mfMaxAgitation = GetVarFloat("MaxAgitation", 100.0f);
+	pEnemy->mAgitationMinDifficulty =  (eLuxDifficultyLevel)cMath::Clamp(
+		GetVarInt("AgitationMinDifficulty", (int)eLuxDifficultyLevel_Hard),
+											(int)eLuxDifficultyLevel_Easy,
+											(int)eLuxDifficultyLevel_Hard);
+
+	pEnemy->mfAgitationMaxFOVMul = cMath::Max(GetVarFloat("AgitationMaxFOVMul", 1.2f), 1.0f);
+	pEnemy->mfAgitationMaxMoveSpeedMul = cMath::Max(GetVarFloat("AgitationMaxMoveSpeedMul", 1.05f), 1.0f);
+
 	pEnemy->mfActivationDistance = GetVarFloat("ActivationDistance", 0);
 
 	pEnemy->msDangerMusic = GetVarString("DangerMusic", "");
@@ -165,7 +211,12 @@ void iLuxEnemyLoader::AfterLoad(cXmlElement *apRootElem, const cMatrixf &a_mtxTr
 	pEnemy->msMusic[eLuxEnemyMusic_Attack] = GetVarString("AttackMusic", "");
 	pEnemy->mlMusicPrio[eLuxEnemyMusic_Attack] = GetVarInt("AttackMusicPrio", 0);
 
+	pEnemy->mfDangerMusicActivationDistance = GetVarFloat("DangerMusicActivationDistance", 5.0f);
+
 	pEnemy->mbAutoRemoveAtPathEnd = GetVarBool("AutoRemoveAtPathEnd", true);
+
+	pEnemy->mfLightLevelUpdateRate = GetVarFloat("LightLevelUpdateRate", 0.25f);
+	pEnemy->mfPlayerLightThreshold = GetVarFloat("PlayerLightThreshold", 0.65f);
 
 	//////////////////////////////
 	// AI base properties
@@ -178,20 +229,19 @@ void iLuxEnemyLoader::AfterLoad(cXmlElement *apRootElem, const cMatrixf &a_mtxTr
 	pEnemy->mfPlayerPatrolMinDist = GetVarFloat("PlayerPatrolMinDist", 0);
 	pEnemy->mfPlayerPatrolMaxDist = GetVarFloat("PlayerPatrolMaxDist", 0);
 
+	pEnemy->mlMaxLastKnownPlayerPos = GetVarInt("PlayerPositionMaxMemory", 5);
 
     //////////////////////////////
 	// Load character body
 	iCharacterBody *pCharBody = apWorld->GetPhysicsWorld()->CreateCharacterBody(msName, GetVarVector3f("Body_Size", 1));
 	
 	pCharBody->SetMass(					GetVarFloat("Body_Mass", 1));
-	pCharBody->SetAccurateClimbing(		GetVarBool("Body_AccurateClimbing",false) );
 	pCharBody->SetMaxNoSlideSlopeAngle(cMath::ToRad(GetVarFloat("Body_MaxNoSlideSlopeAngle",0) ) );
 	pCharBody->SetMaxPushMass(			GetVarFloat("Body_MaxPushMass",0) );
 	pCharBody->SetPushForce(			GetVarFloat("Body_PushForce",0) );
 	pCharBody->SetCharacterMaxPushMass(	GetVarFloat("Body_CharacterMaxPushMass",0) );
 	pCharBody->SetCharacterPushForce(	GetVarFloat("Body_CharacterPushForce",0) );
 	pCharBody->SetMaxStepSize(			GetVarFloat("Body_MaxStepSize",0) );
-	pCharBody->SetMaxStepSizeInAir(		GetVarFloat("Body_MaxStepSize",0) );
 	pCharBody->SetStepClimbSpeed(		GetVarFloat("Body_StepClimbSpeed",0) );
 
 	pEnemy->m_mtxCharMeshOffset = cMath::MatrixRotate(  cMath::Vector3ToRad(GetVarVector3f("Body_OffsetRot", 0)), eEulerRotationOrder_XYZ);
@@ -200,12 +250,59 @@ void iLuxEnemyLoader::AfterLoad(cXmlElement *apRootElem, const cMatrixf &a_mtxTr
 	pCharBody->SetEntity(pEnemy->mpMeshEntity);
 	pCharBody->SetEntityOffset(pEnemy->m_mtxCharMeshOffset);
 	pCharBody->SetUseEntitySmoothYPos(true);
-	pCharBody->SetEntitySmoothYPosNum(20);
+	pCharBody->SetEntitySmoothYSpeed(20);
 
 	pCharBody->SetFeetPosition(mpEntity->GetWorldPosition());
 
     pCharBody->SetUserData(pEnemy);
 	pEnemy->mpCharBody = pCharBody;
+
+	///////////////////////////////////////////////////////////////
+	//Variables for head rotation
+	tStringVec vBoneNameVec;
+	cString::GetStringVec(GetVarString("MoveHeadBones", ""), vBoneNameVec);
+	tFloatVec vBoneMulVec;
+	cString::GetFloatVec(GetVarString("MoveHeadBoneMuls", ""), vBoneMulVec);
+
+	if (mpMesh->GetSkeleton() == NULL)
+	{
+		Error("Enemy '%s' is missing skeleton!\n", msFileName.c_str());
+	}
+	else if (vBoneNameVec.size() == 0 || vBoneNameVec.size() != vBoneMulVec.size())
+	{
+		Error("MoveHeadBones array is empty or do not match size of MoveHeadBoneMuls for enemy '%s'\n", msFileName.c_str());
+	}
+	else
+	{
+		pEnemy->mvHeadMoveBones.resize(vBoneNameVec.size());
+		for (size_t i = 0; i < vBoneNameVec.size(); ++i)
+		{
+			cLuxProp_EnemyHeadMoveBone& boneData = pEnemy->mvHeadMoveBones[i];
+
+			//////////////////
+			//Bone index
+			boneData.mlBoneIdx = mpMesh->GetSkeleton()->GetBoneIndexByName(vBoneNameVec[i]);
+			if (boneData.mlBoneIdx < 0)
+			{
+				Error("Move head bone '%s' does not exist in '%s'!\n",vBoneNameVec[i].c_str(),msFileName.c_str());
+				continue;
+			}
+
+			//////////////////
+			//Multiplier
+			boneData.mfMul = vBoneMulVec[i];
+
+			//////////////////
+			//Rotation vector (figure out what local coord becomes up (0,1,0) in bone
+			cBone* pBone = mpMesh->GetSkeleton()->GetBoneByIndex(boneData.mlBoneIdx);
+			cMatrixf mtxInvWorldBone = cMath::MatrixInverse(pBone->GetWorldTransform());
+			boneData.mvRotVec = cMath::Vector3Normalize(cMath::MatrixMul(mtxInvWorldBone, cVector3f(0, 1, 0)));
+		}
+	}
+
+	pEnemy->mfHeadMoveSpeedMul = GetVarFloat("HeadMoveSpeedMul", 0);
+	pEnemy->mfHeadMoveMaxSpeed = GetVarFloat("HeadMoveMaxSpeed", 0);
+	pEnemy->mfMaxHeadAngle = cMath::ToRad(GetVarFloat("MaxHeadAngle", 0));
 
 	//////////////////////////////
 	// Load default movement speeds
@@ -253,6 +350,8 @@ void iLuxEnemyLoader::AfterLoad(cXmlElement *apRootElem, const cMatrixf &a_mtxTr
 	pEnemy->mfWaterStepSpeedRun = GetVarFloat("WaterStepSpeedRun", 0);
 	pEnemy->mfWaterStepSpeedMisc = GetVarFloat("WaterStepSpeedMisc", 0);
 	
+	pEnemy->mbMakesStepsSounds = GetVarBool("MakesStepsSounds", false);
+
 	//////////////////////////////
 	// Load hit variables
 	pEnemy->msHitPS[eLuxWeaponHitType_Sword] = GetVarString("HitPS_Sword");
@@ -261,8 +360,8 @@ void iLuxEnemyLoader::AfterLoad(cXmlElement *apRootElem, const cMatrixf &a_mtxTr
 	pEnemy->msHitPS[eLuxWeaponHitType_Club] = GetVarString("HitPS_Club");
 	pEnemy->msHitSound[eLuxWeaponHitType_Club] = GetVarString("HitSound_Club");
 
-	pEnemy->msHitPS[eLuxWeaponHitType_Bullet] = GetVarString("HitPS_Club");
-	pEnemy->msHitSound[eLuxWeaponHitType_Bullet] = GetVarString("HitSound_Club");
+	pEnemy->msHitPS[eLuxWeaponHitType_Bullet] = GetVarString("HitPS_Bullet");
+	pEnemy->msHitSound[eLuxWeaponHitType_Bullet] = GetVarString("HitSound_Bullet");
 	
 	pEnemy->msHitPS[eLuxWeaponHitType_Dud] = GetVarString("HitPS_Dud");
 	pEnemy->msHitSound[eLuxWeaponHitType_Dud] = GetVarString("HitSound_Dud");
@@ -270,54 +369,6 @@ void iLuxEnemyLoader::AfterLoad(cXmlElement *apRootElem, const cMatrixf &a_mtxTr
 	//////////////////////////////
 	// Load attack variables
 	pEnemy->mfNormalAttackDistance = GetVarFloat("NormalAttackDistance", 0);
-
-	//////////////////////////
-	// HARDMODE 
-	if (gpBase->mbHardMode)
-	{
-		pEnemy->mfSightRange *= 1.15f;
-		pEnemy->mfDarknessSightRange *= 1.15f;
-		pEnemy->mfHearVolume *= 0.6f;
-
-		pEnemy->mfFOV *= 1.1f;
-		pEnemy->mfFOVXMul *= 1.1f;
-
-		pEnemy->mfPlayerSearchMaxAngle *= 1.1f;
-		pEnemy->mfPlayerSearchMinDistMul *= 1.25f;
-		pEnemy->mfPlayerSearchMaxDistMul *= 1.25f;
-		
-		pEnemy->mfPlayerSearchTime *= 2.5f;
-
-		pEnemy->mfPlayerPatrolMaxAngle	*= 1.25f;
-		pEnemy->mfPlayerPatrolMinDist	*= 1.5f;
-		pEnemy->mfPlayerPatrolMaxDist	*= 1.5f;
-
-		pEnemy->mfDefaultForwardSpeed[eLuxEnemyPoseType_Biped][eLuxEnemyMoveSpeed_Walk]		*= 1.1f;
-		pEnemy->mfDefaultBackwardSpeed[eLuxEnemyPoseType_Biped][eLuxEnemyMoveSpeed_Walk]	*= 1.1f;
-		pEnemy->mfDefaultForwardAcc[eLuxEnemyPoseType_Biped][eLuxEnemyMoveSpeed_Walk]		*= 1.1f;
-		pEnemy->mfDefaultForwardDeacc[eLuxEnemyPoseType_Biped][eLuxEnemyMoveSpeed_Walk]		*= 1.1f;
-
-		pEnemy->mfDefaultForwardSpeed[eLuxEnemyPoseType_Biped][eLuxEnemyMoveSpeed_Run]		*= 1.2f;
-		pEnemy->mfDefaultBackwardSpeed[eLuxEnemyPoseType_Biped][eLuxEnemyMoveSpeed_Run]		*= 1.2f;
-		pEnemy->mfDefaultForwardAcc[eLuxEnemyPoseType_Biped][eLuxEnemyMoveSpeed_Run]		*= 1.2f;
-		pEnemy->mfDefaultForwardDeacc[eLuxEnemyPoseType_Biped][eLuxEnemyMoveSpeed_Run]		*= 1.2f;
-
-		pEnemy->mfTurnSpeedMul		*= 1.35f;
-		pEnemy->mfTurnMaxSpeed		*= 1.0f;
-		pEnemy->mfTurnMinBreakAngle *= 1.0f;
-		pEnemy->mfTurnBreakMul		*= 1.0f;
-
-		pEnemy->mfStoppedToWalkSpeed[eLuxEnemyPoseType_Biped]	*= 1.0f;
-		pEnemy->mfWalkToStoppedSpeed[eLuxEnemyPoseType_Biped]	*= 1.0f;
-		pEnemy->mfWalkToRunSpeed[eLuxEnemyPoseType_Biped]		*= 1.0f;
-		pEnemy->mfRunToWalkSpeed[eLuxEnemyPoseType_Biped]		*= 1.0f;
-
-
-		pEnemy->mfWaterStepSpeedWalk	*= 1.5f;
-		pEnemy->mfWaterStepSpeedRun		*= 1.5f;
-		pEnemy->mfWaterStepSpeedMisc	*= 1.0f;
-	}
-
 
 	LoadAttackDamageData("Normal", &pEnemy->mNormalAttackDamage);
 	LoadAttackDamageData("BreakDoor", &pEnemy->mBreakDoorAttackDamage);
@@ -362,7 +413,7 @@ void iLuxEnemyLoader::AfterLoad(cXmlElement *apRootElem, const cMatrixf &a_mtxTr
 		pEnemy->msCallbackFunc = apInstanceVars->GetVarString("CallbackFunc", "");
 		pEnemy->mbDisableTriggers = apInstanceVars->GetVarBool("DisableTriggers", false);
 		pEnemy->mbHallucination =  apInstanceVars->GetVarBool("Hallucination", false);
-		pEnemy->mfHallucinationEndDist = apInstanceVars->GetVarFloat("HallucinationEndDist", false);
+		pEnemy->mfHallucinationEndDist = apInstanceVars->GetVarFloat("HallucinationEndDist", 3.0f);
 
 		pEnemy->mCurrentPose = ToPoseType(apInstanceVars->GetVarString("Pose", "biped"));
 
@@ -399,15 +450,6 @@ void iLuxEnemyLoader::LoadAttackDamageData(const tString &asPrefix, cEnemyAttack
 	apData->mfMaxImpulse = vForceAndMaxImpulse.y;
 	apData->mDamageType =  ToDamageType(GetVarString(asPrefix+"DamageType","bloodsplat"));
 	gpBase->PreloadSound(apData->msHitSound);
-
-	///////////////////////
-	// HARDMODE
-	if (gpBase->mbHardMode)
-	{
-		// Double min & max damage
-		apData->mfMinDamage *= 2.0f;
-		apData->mfMaxDamage *= 2.0f;
-	}
 }
 
 //-----------------------------------------------------------------------
@@ -432,9 +474,11 @@ iLuxEnemy::iLuxEnemy(const tString &asName, int alID, cLuxMap *apMap, eLuxEnemyT
 {
 	mEnemyType = aEnemyType;
 
+	mbRemoveOnMapLeave = true;
+
 	mbUseAnimations = true;
 
-	mfInLanternLightCount =0;
+	mbPlayerHeldObjectSeen = false;
 
 	mbCausesSanityDecrease = true;
 	mbCausesSanityDecreaseAsDefault = true;
@@ -446,8 +490,13 @@ iLuxEnemy::iLuxEnemy(const tString &asName, int alID, cLuxMap *apMap, eLuxEnemyT
 	mSoundState = eLuxEnemySoundState_Silent;
 
 	mpCurrentSound = NULL;
+	mlCurrentSoundID = -1;
+	mpCurrentPrioSound = NULL;
+	mlCurrentPrioSoundID = -1;
+
 	mfAmbientSoundCount = 0;
 
+	mfInLanternLightCount = 0;
 	mfLookForPlayerCount =0;
 	mbCanSeePlayer = false;
 	mlPlayerInLOSCount =0;
@@ -462,10 +511,20 @@ iLuxEnemy::iLuxEnemy(const tString &asName, int alID, cLuxMap *apMap, eLuxEnemyT
 	mfForwardAcc =1;
 	mfForwardDeacc =1;
 
+	mfForwardSpeedMul = 1.0f;
+
 	mfDarknessGlowAlpha =0;
 	mfDarknessGlowUpdateCount =0;
 
-	mfFOVMul = 1.0f;
+	mfLightLevelUpdateCount = 0;
+	mfPreviousLightLevel = 0;
+	mfCurrentLightLevel = 0;
+
+	mfPlayerLightBase = 0;
+
+	mfAgitation =0;
+
+	SetFOVMul(1.0f);
 
 	mpCurrentAnimation = NULL;
 
@@ -477,6 +536,8 @@ iLuxEnemy::iLuxEnemy(const tString &asName, int alID, cLuxMap *apMap, eLuxEnemyT
 
 	mfDamageCount =0;
 
+	mbPlayerLossHandled = false;
+	mvLastPlayerPositions.clear();
 	mvLastKnownPlayerPos =0;
 	mfLastPlayerPosCount =0;
 
@@ -484,16 +545,24 @@ iLuxEnemy::iLuxEnemy(const tString &asName, int alID, cLuxMap *apMap, eLuxEnemyT
 
 	mlAttackHitCounter =0;
 
+	mbTempBool = false;
+
+	mbVisibleByPlayer = false;
 	mbIsSeenByPlayer = false;
 
 	mbDisabled = false;
 
 	mbDisableTriggers = false;
 
+	mbAutoRemoveOutOfRange = true;
+
+	mbForcedPlayerHunt = false;
+
 	mbHallucination = false;
 	mfHallucinationEndDist = 3.0f;
 	
 	mfEnemyDarknessGlowMaxDistance = gpBase->mpGameCfg->GetFloat("Enemy", "EnemyDarknessGlowMaxDistance",0);
+	mfDarknessGlowAlphaGoal = 0.0f;
 
 	mfPlayerInDarknessLightLevel = 0.35f;
 	mfCrouchVisibleRangeMul = 0.5f;
@@ -510,7 +579,12 @@ iLuxEnemy::iLuxEnemy(const tString &asName, int alID, cLuxMap *apMap, eLuxEnemyT
 
 	mbSkipVisibilityRangeHandicaps = false;
 
+	mfHeadAngle = 0;
+	mpEnemyLookAt = NULL;
+
 	mCurrentPose = eLuxEnemyPoseType_Biped;
+
+	mlLostPlayerCount = 0;
 
 	for(int i=0; i<eLuxEnemyPoseType_LastEnum; ++i)
 	for(int j=0; j<eLuxEnemyMoveType_LastEnum; ++j)
@@ -520,6 +594,11 @@ iLuxEnemy::iLuxEnemy(const tString &asName, int alID, cLuxMap *apMap, eLuxEnemyT
 		msWalkAnimationName[j][i] = "Walk";
 		msRunAnimationName[j][i] = "Run";
 	}
+
+	mbUseTerrorSound = true;
+	mbSearchMusicEnabled = true;
+	mbHuntMusicEnabled = true;
+	mbDangerMusicEnabled = true;
 }
 
 //-----------------------------------------------------------------------
@@ -529,6 +608,8 @@ iLuxEnemy::~iLuxEnemy()
 	cWorld *pWorld = mpMap->GetWorld();
 	iPhysicsWorld *pPhysicsWorld = pWorld->GetPhysicsWorld();
 	
+	StopEnemyLookAt();
+
 	////////////////////
 	// Destroy graphics
 	{
@@ -615,6 +696,17 @@ void iLuxEnemy::AfterWorldLoad()
 void iLuxEnemy::OnMapEnter()
 {
 	mvStartPosition = mpCharBody->GetFeetPosition() + cVector3f(0,0.1f, 0);
+
+	mfCurrentLightLevel = GetLightLevelAtEnemy();
+	mfPreviousLightLevel = mfCurrentLightLevel;
+	mfPlayerLightBase = mfCurrentLightLevel;
+	mfLightLevelUpdateCount = 0.0f;
+}
+
+void iLuxEnemy::OnMapLeave()
+{
+	if(mbRemoveOnMapLeave)
+		SetActive(false);
 }
 
 //-----------------------------------------------------------------------
@@ -634,6 +726,14 @@ void iLuxEnemy::OnUpdate(float afTimeStep)
 	// Helpers
 	mpPathfinder->OnUpdate(afTimeStep);
 	mpMover->OnUpdate(afTimeStep);
+
+	//////////////////////
+	// Agitation
+	UpdateAgitation(afTimeStep);
+
+	//////////////////////
+	// Damage count
+	UpdateDamageCount(afTimeStep);
 
 	//////////////////////
 	// Senses
@@ -661,6 +761,14 @@ void iLuxEnemy::OnUpdate(float afTimeStep)
 		mbPlayerInRange = false;
 	}
 	
+	//////////////////////
+	// Light level
+	UpdateLightLevel(afTimeStep);
+
+	//////////////////////
+	// Held object
+	UpdateCheckPlayerHeldObject(afTimeStep);
+
 	//////////////////////
 	// State update
 	UpdateStateMachine(afTimeStep);
@@ -698,6 +806,14 @@ void iLuxEnemy::OnUpdate(float afTimeStep)
 	UpdateAlignEntityWithGroundRay(afTimeStep);
 
 	//////////////////////
+	// Player collision
+	UpdatePlayerCollision(afTimeStep);
+
+	//////////////
+	// Head Movement
+	UpdateHeadMovement(afTimeStep);
+
+	//////////////////////
 	// Debug
 	/*Log("Animations\n------------------\n");
 	for(int i=0; i<mpMeshEntity->GetAnimationStateNum(); ++i)
@@ -719,38 +835,80 @@ void iLuxEnemy::OnRenderSolid(cRendererCallbackFunctions* apFunctions)
 
 	mpPathfinder->OnRenderSolid(apFunctions);
 
-	apFunctions->GetLowLevelGfx()->DrawSphere(mvLastKnownPlayerPos, 0.3f, cColor(1,0,0));
-
-
-	////////////////////////////////////////
-	// See max range
-	cLuxPlayer *pPlayer = gpBase->mpPlayer;
-
-	// Set up variables
-	iCharacterBody *pPlayerBody = gpBase->mpPlayer->GetCharacterBody();
-	float fDist = cMath::Vector3Dist(pPlayerBody->GetPosition(), mpCharBody->GetPosition());
-
-	// Check if crouching
-	bool bCrouching = false;
-	if(pPlayer->GetCurrentMoveState() == eLuxMoveState_Normal)
+	//Render memory spheres
+	size_t count = mvLastPlayerPositions.size();
+	for (size_t i = 0; i < count; ++i)
 	{
-		cLuxMoveState_Normal *pNormalMove = static_cast<cLuxMoveState_Normal*>(pPlayer->GetCurrentMoveStateData());
-		if(pNormalMove->IsCrouching())
+		cVector3f	vPos = mvLastPlayerPositions[i];
+					vPos.y += 1.0f;
+		
+		float t = count > 1 ? float(i) / float(count - 1) : 0.0f;
+
+		float r = 1.0f - t;
+		float g = t;
+		float b = 0.0f;
+
+		apFunctions->GetLowLevelGfx()->DrawSphere(vPos, 0.2f, cColor(r, g, b));
+	}
+
+	if (mCurrentState == eLuxEnemyState_BreakDoor)
+	{
+		cVector3f vDir = mpMap->GetDoorOpenDirection(mlStuckDoorID);
+
+		if (vDir.SqrLength() > 0.0f)
 		{
-			bCrouching = true;
+			iLuxEntity* pDoorEnt = mpMap->GetEntityByID(mlStuckDoorID);
+			if (pDoorEnt)
+			{
+				iEntity3D* pEnt = pDoorEnt->GetMeshEntity();
+				if (pEnt)
+				{
+					cVector3f start = pEnt->GetBoundingVolume()->GetWorldCenter();
+
+					// enemy‐facing vector in green
+					cVector3f vEnemyFacing = GetCharacterBody()->GetForward();
+					vEnemyFacing.Normalize();
+					apFunctions->GetLowLevelGfx()->DrawLine(
+						start,
+						start + vEnemyFacing * 2.0f,
+						cColor(0, 1, 0)
+					);
+
+					// door‐open direction in yellow
+					apFunctions->GetLowLevelGfx()->DrawLine(
+						start,
+						start + vDir * 2.0f,
+						cColor(1, 1, 0)
+					);
+
+					// player‐to‐door in red
+					cVector3f vPlayerPos = gpBase->mpPlayer->GetCharacterBody()->GetFeetPosition();
+					cVector3f vDoorToPlayer = vPlayerPos - start;
+					if (vDoorToPlayer.SqrLength() > kEpsilonf)
+						vDoorToPlayer.Normalize();
+					apFunctions->GetLowLevelGfx()->DrawLine(
+						start,
+						start + vDoorToPlayer * 2.0f,
+						cColor(1, 0, 0)
+					);
+				}
+			}
 		}
 	}
 
-	// Edit Range
-	float fMaxRange = mfSightRange;
+	////////////////////////////////////////
+	// See max range
+	float fMaxRange = CalculateEnemyRange();
 
-	if(pPlayer->GetHelperLightLevel()->GetNormalLightLevel() < mfPlayerInDarknessLightLevel && pPlayer->GetAvgSpeed() < 0.05f)
-		fMaxRange = mfDarknessSightRange;
+	cColor cCol = cColor(0, 1, 1);
+	apFunctions->GetLowLevelGfx()->DrawSphere(mpCharBody->GetPosition(), fMaxRange, cCol);
 
-	if(bCrouching)
-		fMaxRange = fMaxRange * mfCrouchVisibleRangeMul;
-
-	apFunctions->GetLowLevelGfx()->DrawSphere(mpCharBody->GetPosition(), fMaxRange, cColor(0,1,1));
+	if(DistToPlayer() > fMaxRange)
+		apFunctions->GetLowLevelGfx()->DrawLine(
+			mpCharBody->GetPosition(),
+			mpCharBody->GetPosition() + (gpBase->mpPlayer->GetCharacterBody()->GetPosition() - mpCharBody->GetPosition())
+			* cMath::Min(1.0f, fMaxRange / cMath::Max(kEpsilonf, cMath::Vector3Dist(mpCharBody->GetPosition(), gpBase->mpPlayer->GetCharacterBody()->GetPosition()))),
+			cCol);
 
 	OnRenderSolidImplemented(apFunctions);
 }
@@ -792,14 +950,21 @@ iEntity3D* iLuxEnemy::GetAttachEntity()
 
 void iLuxEnemy::GiveDamage(float afAmount, int alStrength)
 {
-	if(mfHealth > 0)
+	if (mfHealth <= 0) return;
+	if (mfDamageCount > 0.0f) return;
 
 	if(alStrength < mlToughness-1)			afAmount =0;
-	else if(alStrength == mlToughness-1)	afAmount *= 0.5;
+	else if(alStrength == mlToughness-1)	afAmount *= 0.5f;
 
 	afAmount *= GetDamageMul(afAmount, alStrength);
 	
+	if (afAmount <= 0.0f) return;
+
+	mfDamageCount = 1.0f / 60.0f;
+
 	mfHealth -= afAmount;
+
+	if (!mbKillable && mfHealth <= 0.0f) mfHealth = 1.0f;
 
 	gpBase->mpDebugHandler->AddMessage(_W("Enemy damage ") + cString::ToStringW(afAmount), false);
 
@@ -824,14 +989,21 @@ void iLuxEnemy::ShowPlayerPosition()
 	mvLastKnownPlayerPos = gpBase->mpPlayer->GetCharacterBody()->GetFeetPosition();
 }
 
-void iLuxEnemy::AlertOfPlayerPresence()
+void iLuxEnemy::ForcePlayerAwareness(bool abInstantHunt)
 {
-	if(TriggersDisabled()) return;
+	if (mbDisableTriggers) return;
 
 	ShowPlayerPosition();
-	if(	mCurrentState == eLuxEnemyState_Idle ||	mCurrentState == eLuxEnemyState_Patrol)
+
+	mbForcedPlayerHunt = abInstantHunt;
+
+	eLuxEnemyState state = GetCurrentEnemyState();
+	if (state != eLuxEnemyState_Hunt &&
+		state != eLuxEnemyState_AttackMeleeLong &&
+		state != eLuxEnemyState_AttackMeleeShort &&
+		state != eLuxEnemyState_BreakDoor)
 	{
-		ChangeState(eLuxEnemyState_Search);
+		ChangeState(abInstantHunt ? eLuxEnemyState_Hunt : eLuxEnemyState_Search);
 	}
 }
 
@@ -839,13 +1011,25 @@ void iLuxEnemy::AlertOfPlayerPresence()
 
 void iLuxEnemy::ChangeState(eLuxEnemyState aState)
 {
-	if(aState == eLuxEnemyState_LastEnum) return;
-	if(mCurrentState == aState) return;
+	if (aState == eLuxEnemyState_LastEnum) return;
+	if (mNextState == aState) return;
 
-	//Log("State %s' -> '%s' LOS: %d\n", cString::To8Char(gsLuxEnemyStates[mCurrentState]).c_str(), cString::To8Char(gsLuxEnemyStates[aState]).c_str(),
-	//									mbCanSeePlayer);
-	
+	switch (aState)
+	{
+	case eLuxEnemyState_Idle:
+	case eLuxEnemyState_Wait:
+	case eLuxEnemyState_Patrol:
+	case eLuxEnemyState_GoHome:
+	case eLuxEnemyState_Dead:
+		OnChangeStateToPassive();
+		break;
+
+	default:
+		break;
+	}
+
 	mNextState = aState;
+
 }
 
 //-----------------------------------------------------------------------
@@ -856,8 +1040,7 @@ void iLuxEnemy::SendMessage(eLuxEnemyMessage aType, float afTime, bool abLocalSc
 	if(	TriggersDisabled() && 
 		aType > eLuxEnemyMessage_EndOfPath && 
 		aType != eLuxEnemyMessage_PlayerInRange && 
-		aType != eLuxEnemyMessage_PlayerOutOfRange
-		) 
+		aType != eLuxEnemyMessage_PlayerOutOfRange ) 
 	{
 		return;
 	}
@@ -970,15 +1153,37 @@ float iLuxEnemy::ConvertAnimToAbsoluteTime(float afRelativeTimePostion)
 
 //-----------------------------------------------------------------------
 
-cSoundEntity* iLuxEnemy::PlaySound(const tString &asName)
+cSoundEntity* iLuxEnemy::PlaySound(const tString &asName, bool abPriority)
 {
 	if(asName=="") return NULL;
 
 	cSoundEntity *pSound = mpMap->GetWorld()->CreateSoundEntity("EnemySound", asName, true);
 	if(pSound)
 	{
-		//pSound->SetPosition(mpCharBody->GetPosition());
+		if (asName == GetEnabledSound())
+		{
+			const cVector2f& vDist = GetEnabledSoundMinMaxDist();
+
+			if (vDist.x > -1.0f && vDist.y > -1.0f)
+			{
+				pSound->SetMinDistance(vDist.x);
+				pSound->SetMaxDistance(vDist.y);
+			}
+		}
+
 		if(mpMeshEntity) mpMeshEntity->AddChild(pSound);
+
+		if (abPriority)
+		{
+			if (mpCurrentSound && mpMap->GetWorld()->SoundEntityExists(mpCurrentSound, mlCurrentSoundID))
+			{
+				mpCurrentSound->FadeOut(0.2f);
+				mpCurrentSound = NULL;
+			}
+
+			mpCurrentPrioSound   = pSound;
+			mlCurrentPrioSoundID = pSound->GetCreationID();
+		}
 	}
 
 	return pSound;
@@ -995,10 +1200,15 @@ void iLuxEnemy::SetPositionAtStartPos()
 
 void iLuxEnemy::ResetProperties()
 {
+	StopEnemyLookAt();
+	mfHeadAngle = 0.0f;
+
 	SetPositionAtStartPos();
 	ChangeState(eLuxEnemyState_Idle);
 
 	mbCausesSanityDecrease = mbCausesSanityDecreaseAsDefault;
+
+	mbAutoRemoveOutOfRange = true;
 
 	mbDisabled = false;
 	mfLookForPlayerCount =0;
@@ -1013,11 +1223,16 @@ void iLuxEnemy::ResetProperties()
 	mfDarknessGlowAlpha =0;
 	mfDarknessGlowUpdateCount =0;
 
-	mfFOVMul = 1.0f;
+	mfForwardSpeedMul = 1.0f;
+
+	mfAgitation = 0.0f;
+
+	SetFOVMul(1.0f);
 
 	mfDamageCount =0;
 
 	mvLastKnownPlayerPos =0;
+	mvLastPlayerPositions.clear();
 	mfLastPlayerPosCount =0;
 
 	mlCurrentPatrolNode = 0;
@@ -1025,6 +1240,7 @@ void iLuxEnemy::ResetProperties()
 	mlAttackHitCounter =0;
 
 	mbIsSeenByPlayer = false;
+	mbVisibleByPlayer = false;
 
 	mbSkipVisibilityRangeHandicaps = false;
 
@@ -1067,14 +1283,38 @@ void iLuxEnemy::FadeToSmoke(bool abPlaySound)
 
 	///////////////////////////
 	//Play sound
-	if(abPlaySound)
+	if (abPlaySound)
 		gpBase->mpHelpFuncs->PlayGuiSoundData("enemy_hallucination_disappear", eSoundEntryType_Gui);
+}
+
+//-----------------------------------------------------------------------
+
+void iLuxEnemy::StartEnemyLookAt(const cVector3f& avWhere, float afMaxDistance, float afMaxTime)
+{
+	StopEnemyLookAt();
+
+	mpEnemyLookAt = hplNew(cLuxEnemyLookAt, (avWhere, afMaxDistance, afMaxTime));
+}
+
+void iLuxEnemy::StopEnemyLookAt()
+{
+	if (mpEnemyLookAt == NULL)
+		return;
+
+	hplDelete(mpEnemyLookAt);
+	mpEnemyLookAt = NULL;
 }
 
 //-----------------------------------------------------------------------
 
 void iLuxEnemy::AddPatrolNode(cAINode *apNode, float afWaitTime, const tString & asAnimation, bool abLoopAnimation)
 {
+	if(apNode == NULL)
+	{
+		Error("Cannot add NULL patrol node to enemy '%s'!\n", msName.c_str());
+		return;
+	}
+
 	cLuxEnemyPatrolNode patrolNode;
 	
 	patrolNode.mfWaitTime = afWaitTime;
@@ -1123,24 +1363,29 @@ void iLuxEnemy::IncCurrentPatrolNode(bool abLoopIfAtEnd)
 
 void iLuxEnemy::SetDisableTriggers(bool abX)
 {
+	if (mbDisableTriggers == abX)
+		return;
+
 	mbDisableTriggers = abX;
 
-	if(mbDisableTriggers)
-	{
+	if (mbDisableTriggers)
 		OnDisableTriggers();
-	}
 }
 
 //-----------------------------------------------------------------------
 
 void iLuxEnemy::SetDisabled(bool abX)
 {
-	mbDisabled = abX;
+	if (mbDisabled == abX)
+		return;
 
-	if(mbDisabled)
+	if (abX)
 	{
+		ChangeState(eLuxEnemyState_Idle);
 		mpPathfinder->Stop();
 	}
+
+	mbDisabled = abX;
 }
 
 //-----------------------------------------------------------------------
@@ -1161,36 +1406,91 @@ string& iLuxEnemy::GetCurrentEnemyStateName()
 
 //-----------------------------------------------------------------------
 
-float iLuxEnemy::DrawDebug(cGuiSet *apSet,iFontData *apFont,float afStartY)
+void iLuxEnemy::SetMusicEnabled(eLuxEnemyMusic aType, bool abEnabled)
+{
+	switch (aType)
+	{
+	case eLuxEnemyMusic_Search:
+		mbSearchMusicEnabled = abEnabled;
+		break;
+
+	case eLuxEnemyMusic_Attack:
+		mbHuntMusicEnabled = abEnabled;
+		break;
+
+	default:
+		return;
+	}
+
+	if (!abEnabled)
+		RemoveMusic(aType);
+}
+
+bool iLuxEnemy::GetMusicEnabled(eLuxEnemyMusic aType) const
+{
+	switch (aType)
+	{
+	case eLuxEnemyMusic_Search:
+		return mbSearchMusicEnabled;
+
+	case eLuxEnemyMusic_Attack:
+		return mbHuntMusicEnabled;
+
+	default:
+		return false;
+	}
+}
+
+bool iLuxEnemy::AddMusic(eLuxEnemyMusic aType)
+{
+	if (!GetMusicEnabled(aType))
+		return false;
+
+	gpBase->mpMusicHandler->AddEnemy(aType, this);
+	return true;
+}
+
+void iLuxEnemy::RemoveMusic(eLuxEnemyMusic aType)
+{
+	gpBase->mpMusicHandler->RemoveEnemy(aType, this);
+}
+
+//-----------------------------------------------------------------------
+
+float iLuxEnemy::DrawDebug(cGuiSet* apSet, iFontData* apFont, cVector2f& avFontSize, cColor& aFontColor, float afStartY)
 {
 	if(mbDisabled) return afStartY;
+	
+	cVector3f vPos = cVector3f(5 * apSet->GetSkin()->GetScale(), afStartY, 10);
+	const float fAdvanceBy = avFontSize.y * 1.05f;
 
-    apSet->DrawFont(apFont, cVector3f(5,afStartY,10),13,cColor(1,1), _W("Name: '%ls'"),cString::To16Char(msName).c_str());
-	afStartY += 14;
+    apSet->DrawFont(apFont, vPos, avFontSize, aFontColor, _W("Name: '%ls'"),cString::To16Char(msName).c_str());
+	vPos.y += fAdvanceBy;
 
-	apSet->DrawFont(apFont, cVector3f(5,afStartY,10),13,cColor(1,1), 
+	apSet->DrawFont(apFont, vPos, avFontSize, aFontColor,
 		_W("  State: '%ls' PlayerSeen: %d PlayerDetected: %d PlayerInRange: %d StuckAtDoor: %d FOVMul: %f"),
 		gsLuxEnemyStates[mCurrentState].c_str(), mbCanSeePlayer ? 1 : 0, mbPlayerDetected ? 1 : 0, mbPlayerInRange ? 1 : 0, mbStuckAtDoor ? 1 : 0,
-		mfFOVMul);
-	afStartY += 14;
+		GetEffectiveFOVMul());
+	vPos.y += fAdvanceBy;
 
+	apSet->DrawFont(apFont, vPos, avFontSize, aFontColor,
+		_W("  Health: %f FOVMul: %f Agitation: %f RememberedPositions: %d StuckCounter: %f Speed: %f SpeedMul: %f SpeedPercent: %f Vel: %f"),
+		mfHealth, GetEffectiveFOVMul(), mfAgitation, static_cast<int>(mvLastPlayerPositions.size()), mpMover->GetStuckCounter(), mpMover->GetMoveSpeed(), GetEffectiveForwardSpeedMul(), mpMover->GetWantedSpeedAmount(), mpMover->GetMoveSpeed());
+	vPos.y += fAdvanceBy;
 
-	apSet->DrawFont(apFont, cVector3f(5,afStartY,10),13,cColor(1,1), 
-		_W("  Health: %f FOVMul: %f DistFromStart: %f StuckCounter: %f Speed: %f SpeedPercent: %f Vel: %f"),
-		mfHealth, mfFOVMul, cMath::Vector3Dist(mpCharBody->GetFeetPosition(), mvStartPosition), mpMover->GetStuckCounter(),mpMover->GetMoveSpeed(), mpMover->GetWantedSpeedAmount());
-	afStartY += 14;
+	apSet->DrawFont(apFont, vPos, avFontSize, aFontColor, _W("  CurrentLightLevel %f"), mfCurrentLightLevel);
+	vPos.y += fAdvanceBy;
 
-	apSet->DrawFont(apFont, cVector3f(5,afStartY,10),13,cColor(1,1), 
-		_W("  DistToPlayer: %f PlayerDirAmount: %f CurrentPatrolNode: %d MoverSpeedMul: %f"), DistToPlayer(), GetPlayerMovementTowardEnemyAmount(), 
-						mlCurrentPatrolNode, mpMover->CalculateSpeedMul(1.0f/60.0f));
-	afStartY += 14;
+	apSet->DrawFont(apFont, vPos, avFontSize, aFontColor,
+		_W("  DistToPlayer: %f PlayerDirAmount: %f CurrentPatrolNode: %d MoverSpeedMul: %f"), DistToPlayer(), GetPlayerMovementTowardEnemyAmount(),
+		mlCurrentPatrolNode, mpMover->CalculateSpeedMul(1.0f / 60.0f));
+	vPos.y += fAdvanceBy;
 
 	//apSet->DrawFont(apFont, cVector3f(5,afStartY,10),13,cColor(1,1), 
 	//	_W("  Climbing: %d"), mpCharBody->IsClimbing());
 	//afStartY += 14;
 
-
-	return afStartY;
+	return vPos.y;
 }
 
 //-----------------------------------------------------------------------
@@ -1279,7 +1579,6 @@ void iLuxEnemy::CheckStateChange()
 		mCurrentState = mNextState;
 		StateEvent(mCurrentState, eLuxEnemyStateEvent_Enter, NULL);
 	}
-
 }
 
 //-----------------------------------------------------------------------
@@ -1292,11 +1591,36 @@ void iLuxEnemy::ChangeSoundState(eLuxEnemySoundState aState)
 
     if(mpCurrentSound && mpMap->GetWorld()->SoundEntityExists(mpCurrentSound, mlCurrentSoundID))
 	{
-		mpCurrentSound->FadeOut(3.0f);
+		mpCurrentSound->FadeOut(0.5f);
         mpCurrentSound = NULL;
 	}
 
 	mfAmbientSoundCount = cMath::RandRectf(mfAmbientSoundMinTime[mSoundState], mfAmbientSoundMaxTime[mSoundState]);
+}
+
+//-----------------------------------------------------------------------
+
+const tString& iLuxEnemy::GetEnabledSound() const
+{
+	static const tString sNull; return sNull;
+}
+
+const cVector2f& iLuxEnemy::GetEnabledSoundMinMaxDist() const
+{
+	static const cVector2f vNull(-1.0f); return vNull;
+}
+
+//-----------------------------------------------------------------------
+
+void iLuxEnemy::UpdateLightLevel(float afTimeStep)
+{
+	mfLightLevelUpdateCount += afTimeStep;
+
+	if (mfLightLevelUpdateCount < mfLightLevelUpdateRate) return;
+	mfLightLevelUpdateCount -= mfLightLevelUpdateRate;
+
+	mfPreviousLightLevel = mfCurrentLightLevel;
+	mfCurrentLightLevel = GetLightLevelAtEnemy();
 }
 
 //-----------------------------------------------------------------------
@@ -1306,21 +1630,26 @@ void iLuxEnemy::UpdateSoundState(float afTimeStep)
 	if(mSoundState == eLuxEnemySoundState_Silent) return;
 	if(msAmbientSound[mSoundState] == "") return;
 
-	//If sound is playing still do nothing.
-	if(mpCurrentSound && mpMap->GetWorld()->SoundEntityExists(mpCurrentSound,mlCurrentSoundID)) return;
-	
+	//////////////////////////////////////
+	// If sound is playing still do nothing.
+	if (mpCurrentPrioSound && mpMap->GetWorld()->SoundEntityExists(mpCurrentPrioSound, mlCurrentPrioSoundID)) {
+		return;
+	}
+	if(mpCurrentSound && mpMap->GetWorld()->SoundEntityExists(mpCurrentSound,mlCurrentSoundID)) {
+		return;
+	}
+
 	mpCurrentSound = NULL;
-	
 	
 	if(mfAmbientSoundCount <=0)
 	{
 		mpCurrentSound = PlaySound(msAmbientSound[mSoundState]);
-		if(mpCurrentSound )mlCurrentSoundID = mpCurrentSound->GetCreationID();
+		if(mpCurrentSound)mlCurrentSoundID = mpCurrentSound->GetCreationID();
 		mfAmbientSoundCount = cMath::RandRectf(mfAmbientSoundMinTime[mSoundState], mfAmbientSoundMaxTime[mSoundState]);
 	}
 	else
 	{
-		mfAmbientSoundCount -= afTimeStep;
+		mfAmbientSoundCount -= afTimeStep * GetAmbientSoundTimerRate();
 	}
 }
 
@@ -1363,12 +1692,29 @@ void iLuxEnemy::UpdateAnimation(float afTimeStep)
 
 void iLuxEnemy::UpdateCharBody(float afTimeStep)
 {
-	float fMul = mpMover->CalculateSpeedMul(afTimeStep);
+	float fMoverMul = mpMover->CalculateSpeedMul(afTimeStep);
 
-	mpCharBody->SetMaxPositiveMoveSpeed(eCharDir_Forward, mfForwardSpeed*fMul);
-	mpCharBody->SetMaxNegativeMoveSpeed(eCharDir_Forward, mfBackwardSpeed*fMul);
-	mpCharBody->SetMoveAcc(eCharDir_Forward,mfForwardAcc);
-	mpCharBody->SetMoveDeacc(eCharDir_Forward,mfForwardDeacc);
+	float fMaxForwardSpeed = mfForwardSpeed * GetEffectiveForwardSpeedMul() * fMoverMul;
+
+	float fDistance = 0.0f;
+
+	if (mpPathfinder->GetFinalGoalDist(fDistance) && mfForwardDeacc > 0.0f && afTimeStep > 0.0f)
+	{
+		float fFwDeacc = mfForwardDeacc;
+		float fT = afTimeStep;
+
+		float fArrivalSpeed = sqrtf(fFwDeacc * fFwDeacc * fT * fT + 2.0f * fFwDeacc * fDistance) - fFwDeacc * fT;
+
+		fMaxForwardSpeed = cMath::Min(fMaxForwardSpeed, fArrivalSpeed);
+	}
+
+	// Maximum speed
+	mpCharBody->SetMaxPositiveMoveSpeed(eCharDir_Forward, fMaxForwardSpeed);
+	mpCharBody->SetMaxNegativeMoveSpeed(eCharDir_Forward, mfBackwardSpeed * fMoverMul);
+
+	// Acceleration
+	mpCharBody->SetMoveAcc(eCharDir_Forward, mfForwardAcc);
+	mpCharBody->SetMoveDeacc(eCharDir_Forward, mfForwardDeacc);
 }
 
 //-----------------------------------------------------------------------
@@ -1377,13 +1723,13 @@ void iLuxEnemy::UpdateCanSeePlayer(float afTimeStep)
 {
 	cLuxPlayer *pPlayer = gpBase->mpPlayer;
 
-	if(pPlayer->IsDead()) return;
-	
-	if(TriggersDisabled())
+	if (pPlayer->IsDead() || TriggersDisabled())
 	{
 		mbCanSeePlayer = false;
+		mlPlayerInLOSCount = 0;
+		mfLookForPlayerCount = 0;
+		return;
 	}
-		
 
 	////////////////////////////////
 	//Check if it is time to check for player
@@ -1393,42 +1739,19 @@ void iLuxEnemy::UpdateCanSeePlayer(float afTimeStep)
 
 	/////////////////////////////
 	// Set up variables
-	iCharacterBody *pPlayerBody = gpBase->mpPlayer->GetCharacterBody();
-	
+	iCharacterBody* pPlayerBody = pPlayer->GetCharacterBody();
 	float fDist = cMath::Vector3Dist(pPlayerBody->GetPosition(), mpCharBody->GetPosition());
+	float fMaxRange = CalculateEnemyRange();
 
-	bool bLanternOn = gpBase->mpPlayer->GetHelperLantern()->IsActive();
-
-	////////////////////////
-	// Check if crouching
-	bool bCrouching = false;
-	if(pPlayer->GetCurrentMoveState() == eLuxMoveState_Normal)
-	{
-		cLuxMoveState_Normal *pNormalMove = static_cast<cLuxMoveState_Normal*>(pPlayer->GetCurrentMoveStateData());
-		if(pNormalMove->IsCrouching())
-		{
-			bCrouching = true;
-		}
-	}
-
-	////////////////////////
-	// Check range
-	float fMaxRange = mfSightRange;
-
-	if(bLanternOn) mfSightRange *= 1.5f;
-	
-	if(bLanternOn==false && pPlayer->GetHelperLightLevel()->GetNormalLightLevel() < mfPlayerInDarknessLightLevel && pPlayer->GetAvgSpeed() < 0.05f && 
-		mbSkipVisibilityRangeHandicaps==false)
-		fMaxRange = mfDarknessSightRange;
-	
-	if(bCrouching && bLanternOn==false && mbSkipVisibilityRangeHandicaps==false)
-		fMaxRange = fMaxRange * mfCrouchVisibleRangeMul;
-	
 	if(fMaxRange < fDist)
 	{
-		if(mbCanSeePlayer==false) SendMessage(eLuxEnemyMessage_PlayerUnseen,0,false);
+		if (mbCanSeePlayer)
+			SendMessage(eLuxEnemyMessage_PlayerUnseen, 0, false);
+
 		mbCanSeePlayer = false;
+		
 		mlPlayerInLOSCount=0;
+		
 		return;
 	}
 	
@@ -1447,10 +1770,9 @@ void iLuxEnemy::UpdateCanSeePlayer(float afTimeStep)
 	{
 		if(mlPlayerInLOSCount >= 2)
 		{
-			if(mbCanSeePlayer==false)
-			{
+			if(!mbCanSeePlayer)
 				SendMessage(eLuxEnemyMessage_PlayerSeen,0,false);
-			}
+			
 			mbCanSeePlayer = true;
 		}
 		else
@@ -1462,35 +1784,35 @@ void iLuxEnemy::UpdateCanSeePlayer(float afTimeStep)
 	//Player is NOT in LOS
 	else
 	{
-		if(mlPlayerInLOSCount>0)
-		{
-			mlPlayerInLOSCount=0;
+		if (mbCanSeePlayer)
+			SendMessage(eLuxEnemyMessage_PlayerUnseen, 0, false);
 
-			if(mbCanSeePlayer==false)
-			{
-				SendMessage(eLuxEnemyMessage_PlayerUnseen,0,false);
-			}
-			mbCanSeePlayer = false;
-		}
+		mbCanSeePlayer = false;
+		mlPlayerInLOSCount = 0;
 	}
-
 }
 
 //-----------------------------------------------------------------------
 
 void iLuxEnemy::UpdatePlayerDetected(float afTimeStep)
 {
-	if(gpBase->mpPlayer->IsDead()) return;
+	if (gpBase->mpPlayer->IsDead() || TriggersDisabled())
+	{
+		mbPlayerDetected = false;
+		return;
+	}
 
 	bool bDetected = PlayerIsDetected();
 
 	if(bDetected && mbPlayerDetected==false)
 	{
 		SendMessage(eLuxEnemyMessage_PlayerDetected, 0, false);
+		mlLostPlayerCount = 0;
 	}
 	else if(bDetected==false && mbPlayerDetected)
 	{
 		SendMessage(eLuxEnemyMessage_PlayerUndetected, 0, false);
+		mbLostPlayer = true;
 	}
 
 	mbPlayerDetected = bDetected;
@@ -1500,7 +1822,11 @@ void iLuxEnemy::UpdatePlayerDetected(float afTimeStep)
 
 void iLuxEnemy::UpdatePlayerInRange(float afTimeStep)
 {
-	if(gpBase->mpPlayer->IsDead()) return;
+	if (gpBase->mpPlayer->IsDead())
+	{
+		mbPlayerInRange = false;
+		return;
+	}
 
 	float fDistance = DistToPlayer();
 
@@ -1509,20 +1835,91 @@ void iLuxEnemy::UpdatePlayerInRange(float afTimeStep)
 		mbPlayerInRange = true;
 		SendMessage(eLuxEnemyMessage_PlayerInRange);
 	}
-	else if(fDistance > mfActivationDistance*1.25f+2.0f && mbPlayerInRange)
+	else if (fDistance > mfActivationDistance * 1.25f + 2.0f && mbPlayerInRange)
 	{
 		mbPlayerInRange = false;
 		SendMessage(eLuxEnemyMessage_PlayerOutOfRange);
 	}
+}
 
+//-----------------------------------------------------------------------
+
+void iLuxEnemy::UpdatePlayerCollision(float afTimeStep)
+{
+	if (gpBase->GetDifficulty() == eLuxDifficultyLevel_Easy) return;
+	if (DistToPlayer() > 3.0f) return;
+
+	const float fEnemySize = mpCharBody->GetSize().x;
+	const float fPlayerSize = gpBase->mpPlayer->GetCharacterBody()->GetSize().x;
+	
+	const float fDistToPlayer = DistToPlayer2D() - (fEnemySize * 0.5f) - (fPlayerSize * 0.5f);
+	const cVector3f fDirToPlayer = GetDirection2DToPlayer();
+
+	if (fDistToPlayer <= kEpsilonf)
+	{
+		float fStrength = cMath::Abs(fDistToPlayer *1000.f);
+		gpBase->mpPlayer->GetCharacterBody()->AddForce(fDirToPlayer * fStrength);
+	}
+}
+
+//-----------------------------------------------------------------------
+
+void iLuxEnemy::UpdateCheckPlayerHeldObject(float afTimeStep)
+{
+	if (gpBase->GetDifficulty() != eLuxDifficultyLevel_Hard)
+	{
+		mbPlayerHeldObjectSeen = false;
+		return;
+	}
+
+	if (gpBase->mpPlayer->GetCurrentState() != eLuxPlayerState_InteractGrab)
+	{
+		mbPlayerHeldObjectSeen = false;
+		return;
+	}
+
+	if (DistToPlayer() > mfSightRange)
+		return;
+
+	cLuxPlayerState_InteractGrab* pState = static_cast<cLuxPlayerState_InteractGrab*>(gpBase->mpPlayer->GetCurrentStateData());
+
+	iLuxProp* pProp = pState->GetCurrentProp();
+	if (pProp == NULL)
+	{
+		mbPlayerHeldObjectSeen = false;
+		return;
+	}
+
+	iPhysicsBody* pBody = pProp->GetMainBody();
+
+	const bool bSeen = DistToPlayer() <= mfSightRange && LineOfSight(pBody->GetWorldPosition(), pBody->GetShape()->GetSize(), true);
+
+	if (!bSeen)
+	{
+		mbPlayerHeldObjectSeen = false;
+		return;
+	}
+
+	if (mbPlayerHeldObjectSeen)
+		return;
+
+	mbPlayerHeldObjectSeen = true;
+
+	SendMessage(eLuxEnemyMessage_PlayerHeldObjectSeen, 0.75f, false, gpBase->mpPlayer->GetCharacterBody()->GetFeetPosition(),-1.0f);
 }
 
 //-----------------------------------------------------------------------
 
 void iLuxEnemy::UpdateCheckStuckAtDoor(float afTimeStep)
 {
+	if (mCurrentState == eLuxEnemyState_BreakDoor || mNextState == eLuxEnemyState_BreakDoor)
+	{
+		return;
+	}
+
 	if(mpMover->GetStuckCounter() < 0.1f)
 	{
+		mlStuckDoorID = -1;
 		mbStuckAtDoor = false;
 		return;
 	}
@@ -1536,7 +1933,6 @@ void iLuxEnemy::UpdateCheckStuckAtDoor(float afTimeStep)
 
 	cBoundingVolume *pBV = mpCharBody->GetCurrentBody()->GetBoundingVolume();
 	iLuxProp *pSwingDoor = NULL;
-
 	
 	////////////////////////////////
 	// Get the diretion of the player
@@ -1560,6 +1956,13 @@ void iLuxEnemy::UpdateCheckStuckAtDoor(float afTimeStep)
 		iLuxProp *pProp = static_cast<iLuxProp*>(pEntity);
 		if(pProp->GetPropType() != eLuxPropType_SwingDoor) continue;
 		
+		const int lPropId = pProp->GetID();
+
+		//////////////////////
+		//Check if brekable/not broken
+		if (mpMap->DoorIsBroken(lPropId) || !mpMap->DoorIsBreakable(lPropId))
+			continue;
+
 		for(int i=0; i<pProp->GetBodyNum(); ++i)
 		{
 			iPhysicsBody *pBody = pProp->GetBody(i);
@@ -1568,19 +1971,16 @@ void iLuxEnemy::UpdateCheckStuckAtDoor(float afTimeStep)
 			//////////////////////
 			//Check BV intersection
 			if(cMath::CheckBVIntersection(*pBV, *pBody->GetBoundingVolume())==false)
-			{
 				continue;
-			}
 
-            //Calculate direction to door.
-			cVector3f vToDoor = cMath::Vector3Normalize(pBody->GetLocalPosition() - mpCharBody->GetPosition());
+			/////////////////////////////
+			//Check if it faces door
+			cVector3f vToDoor = cMath::Vector3Normalize(pBody->GetWorldPosition() - mpCharBody->GetPosition());
 			float fDot = cMath::Vector3Dot(vPlayerDir, vToDoor);
 			
-			/////////////////////////////
-			//Check if player faces door
 			if(fDot > 0.2f)
 			{
-				mlStuckDoorID = pProp->GetID();
+				mlStuckDoorID = lPropId;
 				pSwingDoor = pProp;
 				bAtDoor = true;
 				break;
@@ -1606,12 +2006,61 @@ void iLuxEnemy::UpdateCheckStuckAtDoor(float afTimeStep)
 
 //-----------------------------------------------------------------------
 
+void iLuxEnemy::ClearMemory()
+{
+	mvLastPlayerPositions.clear();
+	mvLastKnownPlayerPos = 0;
+}
+
+//-----------------------------------------------------------------------
+
+void iLuxEnemy::RememberPlayerPosition(const cVector3f& aPos)
+{
+	if ((mvLastPlayerPositions.empty() || mvLastPlayerPositions.back() != aPos) && aPos != 0)
+	{
+		bool bDuplicate = false;
+
+		//Save enemy memory by comparing
+		for (size_t i = 0; i < mvLastPlayerPositions.size(); ++i)
+		{
+			//Check for old pos within a set radius
+			if (cMath::Vector3Dist(mvLastPlayerPositions[i], aPos) < 6.0f)
+			{
+				cVector3f vClosePos = mvLastPlayerPositions[i];
+				mvLastPlayerPositions.erase(mvLastPlayerPositions.begin() + i);
+				mvLastPlayerPositions.push_back(vClosePos);
+				bDuplicate = true;
+				break;
+			}
+		}
+
+		//Save
+		if (!bDuplicate)
+		{
+			mvLastPlayerPositions.push_back(aPos);
+		}
+
+		//Forget old positions
+		if (mvLastPlayerPositions.size() > (gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard ? mlMaxLastKnownPlayerPos : 1))
+		{
+			mvLastPlayerPositions.erase(mvLastPlayerPositions.begin());
+		}
+	}
+}
+
 void iLuxEnemy::UpdateCheckLastPlayerPos(float afTimeStep)
 {
+	//Increase counter when enemy can see the player,
+	//decrease when not.
 	if(CanSeePlayer())
 	{
+		float fAdd =
+			gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard &&
+			mCurrentState != eLuxEnemyState_Hunt ?
+			cMath::Max( (100.0f - gpBase->mpPlayer->GetSanity()) * 0.01f, GetAgitationNormalized() * 1.0f) : 0.0f;
+
 		mfLastPlayerPosCount += afTimeStep;
-		if(mfLastPlayerPosCount > 1.0f) mfLastPlayerPosCount = 1.0f;
+		if(mfLastPlayerPosCount > 1.0f + fAdd) mfLastPlayerPosCount = 1.0f + fAdd;
 	}
 	else
 	{
@@ -1619,9 +2068,21 @@ void iLuxEnemy::UpdateCheckLastPlayerPos(float afTimeStep)
 		if(mfLastPlayerPosCount < 0) mfLastPlayerPosCount=0;
 	}
 
-	if(mfLastPlayerPosCount > 0)
+	//When the counter is above zero, get player's position.
+	//This prevents small obstructions breaking line of sight.
+	if (mfLastPlayerPosCount > 0.0f)
 	{
 		mvLastKnownPlayerPos = gpBase->mpPlayer->GetCharacterBody()->GetFeetPosition();
+		mbPlayerLossHandled = false;
+	}
+
+	//After completely losing visual on the player,
+	//we save their position into a vector.
+	else if (!mbPlayerLossHandled)
+	{
+		RememberPlayerPosition(mvLastKnownPlayerPos);
+		mbPlayerLossHandled = true;
+		gpBase->mpPlayer->GiveSanityBoost(eLuxPlayerSanityBoost_EnemyEvasion);
 	}
 }
 
@@ -1629,10 +2090,27 @@ void iLuxEnemy::UpdateCheckLastPlayerPos(float afTimeStep)
 
 void iLuxEnemy::UpdateDarknessGlow(float afTimeStep)
 {
-	///////////////////////////////
-	//Update darkness alpha according to goal
-	if(mfDarknessGlowAlpha != mfDarknessGlowAlphaGoal)
+	eLuxDifficultyLevel diffLevel = gpBase->GetDifficulty();
+	if (diffLevel == eLuxDifficultyLevel_Hard) return;
+
+	bool bNormalDiff = (diffLevel == eLuxDifficultyLevel_Normal);
+
+	////////////////////////////////
+	//Decide how much the enemy should glow
+	if(bNormalDiff)
 	{
+		mfDarknessGlowUpdateCount += afTimeStep;
+		if (mfDarknessGlowUpdateCount >= 0.5f)
+		{
+			mfDarknessGlowUpdateCount -= 0.5f;
+
+			mfDarknessGlowAlphaGoal = 1.0f - mfCurrentLightLevel;
+
+			if (mfDarknessGlowAlphaGoal > 1.0f) mfDarknessGlowAlphaGoal = 1.0f;
+		}
+
+		///////////////////////////////
+		//Smooth out the value
 		if(mfDarknessGlowAlpha > mfDarknessGlowAlphaGoal)
 		{
 			mfDarknessGlowAlpha -= afTimeStep;
@@ -1644,60 +2122,175 @@ void iLuxEnemy::UpdateDarknessGlow(float afTimeStep)
 			if(mfDarknessGlowAlpha > mfDarknessGlowAlphaGoal) mfDarknessGlowAlpha = mfDarknessGlowAlphaGoal;
 		}
 	}
-
-    if(mfDarknessGlowAlpha > 0)
+	////////////////////////////////
+	//Always glow on easy
+	else
 	{
-		cCamera *pCam = gpBase->mpPlayer->GetCamera();
-		//Check if in frustum
-		if(pCam->GetFrustum()->CollideBoundingVolume(mpMeshEntity->GetBoundingVolume()) != eCollision_Outside)
-		{
-			//Check if in range
-			float fDistSqrt = cMath::Vector3DistSqr(pCam->GetPosition(), mpCharBody->GetPosition());
-			if(fDistSqrt < mfEnemyDarknessGlowMaxDistance*mfEnemyDarknessGlowMaxDistance)
-			{
-				float fDist = sqrtf(fDistSqrt);
-				
-				float fDistMul=1.0f;
-				if(fDist > mfEnemyDarknessGlowMaxDistance * 0.5f)
-				{
-					fDistMul = 1 - ((fDist-mfEnemyDarknessGlowMaxDistance * 0.5f) / (mfEnemyDarknessGlowMaxDistance * 0.5f));
-					if(fDistMul<0) fDistMul =0;
-				}
-
-				float fSanityMul =  gpBase->mpPlayer->GetSanity()/100.0f;
-				fSanityMul = sqrtf(fSanityMul);
-				
-				float fAlpha = mfDarknessGlowAlpha*mfDarknessGlowAlpha*fDistMul*fSanityMul;
-
-				for(int i=0; i<mpMeshEntity->GetSubMeshEntityNum(); ++i)
-				{
-					gpBase->mpEffectRenderer->AddEnemyGlow(mpMeshEntity->GetSubMeshEntity(i),fAlpha);
-				}
-			}
-		}
+		mfDarknessGlowAlpha = 1.0f;
+		mfDarknessGlowAlphaGoal = 1.0f;
 	}
 
-
 	////////////////////////////////
-	//Check if darkness level should be updated
-	if(mpMeshEntity->IsVisible()==false) return;
-	if(mfDarknessGlowUpdateCount > 0)
-	{
-		mfDarknessGlowUpdateCount -=afTimeStep;
-	}
-	mfDarknessGlowUpdateCount = 0.3f;
+   // Calculate the variable sent to shader
+	if (mpMeshEntity == NULL || !mpMeshEntity->IsVisible())
+		return;
 
+	cCamera* pCam = gpBase->mpPlayer->GetCamera();
 
-	////////////////////////////////
-	//Update darkness alpha goal
-	mfDarknessGlowAlphaGoal = gpBase->mpMapHelper->GetLightLevelAtPos(mpCharBody->GetPosition());
-	mfDarknessGlowAlphaGoal += gpBase->mpMapHelper->GetLightLevelAtPos(mpCharBody->GetFeetPosition()+cVector3f(0,0.1f,0));
-	mfDarknessGlowAlphaGoal /= 2.0f;
+	if (pCam->GetFrustum()->CollideBoundingVolume(mpMeshEntity->GetBoundingVolume()) == eCollision_Outside)
+		return;
+
+	float fAlpha = GetDarknessGlowAmount(cMath::Vector3Dist(pCam->GetPosition(), mpCharBody->GetPosition()));
 	
-	mfDarknessGlowAlphaGoal *= 2;
-	if(mfDarknessGlowAlphaGoal>1.0f) mfDarknessGlowAlphaGoal = 1.0f;
+	if (fAlpha <= 0.0f) 
+		return;
 
-	mfDarknessGlowAlphaGoal = 1.0f - mfDarknessGlowAlphaGoal;
+	////////////////////////////////
+	// Pass glow to shader
+	for (int i = 0; i < mpMeshEntity->GetSubMeshEntityNum(); ++i)
+	{
+		gpBase->mpEffectRenderer->AddEnemyGlow(mpMeshEntity->GetSubMeshEntity(i), fAlpha);
+	}
+}
+
+//-----------------------------------------------------------------------
+
+bool iLuxEnemy::CheckPlayerLightMessage(cLuxStateMessage* apMessage)
+{
+	if (gpBase->GetDifficulty() != eLuxDifficultyLevel_Hard)
+		return false;
+
+	if (apMessage->mlCustomValue == eLuxEnemyPlayerLightPhase_Start)
+	{
+		mfPlayerLightBase = cMath::Min(mfPreviousLightLevel, mfCurrentLightLevel);
+		SendMessage(eLuxEnemyMessage_PlayerLight, apMessage->mfCustomValue + 0.05f, false, apMessage->mvCustomValue, 0.0f, eLuxEnemyPlayerLightPhase_Check);
+		return false;
+	}
+
+	if (apMessage->mlCustomValue == eLuxEnemyPlayerLightPhase_Check)
+	{
+		float fLightLevel = GetLightLevelAtEnemy();
+		float fIncrease = fLightLevel - mfPlayerLightBase;
+
+		mfCurrentLightLevel = fLightLevel;
+
+		return fIncrease >= mfPlayerLightThreshold;
+	}
+
+	return false;
+}
+
+//-----------------------------------------------------------------------
+
+float iLuxEnemy::GetLightLevelAtEnemy()
+{
+	float fLightLevel = gpBase->mpMapHelper->GetLightLevelAtPos(mpCharBody->GetPosition());
+	fLightLevel += gpBase->mpMapHelper->GetLightLevelAtPos(mpCharBody->GetFeetPosition() + cVector3f(0, 0.1f, 0));
+	fLightLevel *= 0.5f;
+
+	if (fLightLevel > 1.0f) fLightLevel = 1.0f;
+
+	return fLightLevel;
+}
+
+
+//-----------------------------------------------------------------------
+
+float iLuxEnemy::GetDarknessGlowAmount(float afDistance) const
+{
+	eLuxDifficultyLevel diffLevel = gpBase->GetDifficulty();
+	if (diffLevel == eLuxDifficultyLevel_Hard) return 0.0f;
+
+	if (mpMeshEntity == NULL || !mpMeshEntity->IsVisible())
+		return 0.0f;
+
+	bool bNormalDiff = (diffLevel == eLuxDifficultyLevel_Normal);
+
+	float fAlpha = bNormalDiff ? mfDarknessGlowAlpha : 1.0f;
+	if (fAlpha <= 0.0f) return 0.0f;
+
+	if (bNormalDiff && afDistance > mfEnemyDarknessGlowMaxDistance)
+		return 0.0f;
+
+	float fDistMul = 1.0f;
+	float fLowerGlowThreshold = bNormalDiff ?	mfEnemyDarknessGlowMaxDistance * 0.5f :
+												mfEnemyDarknessGlowMaxDistance;
+
+	float fLowestGlowAmount = bNormalDiff ? 0.0f : 0.75f;
+
+	////////////////////////////////
+	// Lower glow with distance
+	if (fLowerGlowThreshold > 0.0f && afDistance > fLowerGlowThreshold)
+	{
+		fDistMul = cMath::Max(1.0f - ((afDistance - fLowerGlowThreshold) / fLowerGlowThreshold), fLowestGlowAmount);
+	}
+
+	////////////////////////////////
+	// Final amount of glow
+	return fAlpha * fAlpha * fDistMul;
+}
+
+//-----------------------------------------------------------------------
+
+void iLuxEnemy::UpdateDamageCount(float afTimeStep)
+{
+	if (mfHealth <= 0)
+		return;
+
+	if (mfDamageCount <= 0.0f) return;
+
+	mfDamageCount -= afTimeStep;
+	
+	if (mfDamageCount < 0.0f) mfDamageCount = 0.0f;
+}
+
+//-----------------------------------------------------------------------
+
+void iLuxEnemy::UpdateAgitation(float afTimeStep)
+{
+	if (mfHealth <= 0)
+		return;
+
+	if (gpBase->GetDifficulty() < mAgitationMinDifficulty)
+	{
+		mfAgitation = 0.0f;
+		return;
+	}
+
+	mfAgitation -= mfAgitationDecreaseSpeed * afTimeStep;
+	mfAgitation = cMath::Clamp(mfAgitation, 0.0f, mfMaxAgitation);
+}
+
+//-----------------------------------------------------------------------
+
+void iLuxEnemy::SetAgitation(float afAgitation)
+{
+	mfAgitation = cMath::Clamp(afAgitation, 0.0f, mfMaxAgitation);
+}
+
+void iLuxEnemy::AddAgitation(float afAmount)
+{
+	SetAgitation(mfAgitation + afAmount);
+}
+
+//-----------------------------------------------------------------------
+
+float iLuxEnemy::GetAgitationNormalized() const
+{
+	if (mfMaxAgitation <= 0.0f)
+		return 0.0f;
+
+	return cMath::Clamp(mfAgitation / mfMaxAgitation, 0.0f, 1.0f);
+}
+
+float iLuxEnemy::GetAgitationFOVMul() const
+{
+	return cMath::Interpolate(1.0f, mfAgitationMaxFOVMul, GetAgitationNormalized());
+}
+
+float iLuxEnemy::GetAgitationMoveSpeedMul() const
+{
+	return cMath::Interpolate(1.0f, mfAgitationMaxMoveSpeedMul, GetAgitationNormalized());
 }
 
 //-----------------------------------------------------------------------
@@ -1773,6 +2366,143 @@ void iLuxEnemy::UpdateAlignEntityWithGroundRay(float afTimeStep)
 
 //-----------------------------------------------------------------------
 
+void iLuxEnemy::UpdateHeadMovement(float afTimeStep)
+{
+	if (!mpMeshEntity)	return;
+	if (!mbActive)		return;
+	if (mfHealth <= 0)	return;
+
+	float fWantedAngle = 0.0f;
+	bool bAllowFollow = false;
+	bool bForcedLookAt = false;
+
+	cVector3f vFollowPos = 0;
+	const cVector3f vFollowFromPos = mpMeshEntity->GetWorldPosition();
+
+	/////////////////////////////////
+	// Manually selected
+	if (mpEnemyLookAt != NULL)
+	{
+		if (!mpEnemyLookAt->Update(afTimeStep, vFollowFromPos))
+		{
+			StopEnemyLookAt();
+		}
+		else
+		{
+			bForcedLookAt = true;
+			vFollowPos = mpEnemyLookAt->GetWhere() - vFollowFromPos;
+
+			if (vFollowPos.SqrLength() > kEpsilonf * kEpsilonf)
+			{
+				bAllowFollow = true;
+			}
+		}
+	}
+
+	/////////////////////////////////
+	// Automatically selected
+	if (!bForcedLookAt)
+	{
+		if (CanSeePlayer() && !mbDisableTriggers)
+		{
+			bAllowFollow = true;
+			vFollowPos = gpBase->mpPlayer->GetCharacterBody()->GetPosition() - vFollowFromPos;
+		}
+		else if (mCurrentState == eLuxEnemyState_Investigate)
+		{
+			bAllowFollow = true;
+			vFollowPos = mvTempPos - vFollowFromPos;
+		}
+		else
+		{
+			cLuxEnemyPatrolNode* pNode = GetCurrentPatrolNode();
+
+			if (pNode != NULL && pNode->mpNode != NULL)
+			{
+				vFollowPos = pNode->mpNode->GetPosition() - vFollowFromPos;
+
+				cVector3f vFlatFollowPos = vFollowPos;
+				vFlatFollowPos.y = 0.0f;
+
+				if (vFlatFollowPos.SqrLength() > kEpsilonf * kEpsilonf)
+				{
+					bAllowFollow = true;
+				}
+			}
+		}
+	}
+
+	/////////////////////////////////
+	// Calculate the angle
+	if (bAllowFollow)
+	{
+		cMatrixf mtxMeshInv = cMath::MatrixInverse(mpMeshEntity->GetWorldMatrix());
+
+		cVector3f vRight = mtxMeshInv.GetRight();
+		cVector3f vFwd = mtxMeshInv.GetForward();
+
+		vFwd.y = 0.0f;
+		vRight.y = 0.0f;
+		vFollowPos.y = 0.0f;
+
+		// The target may differ only vertically.
+		if (vFollowPos.SqrLength() > kEpsilonf * kEpsilonf)
+		{
+			vFwd.Normalize();
+			vRight.Normalize();
+			vFollowPos.Normalize();
+
+			fWantedAngle = cMath::Vector3Angle(vFwd, vFollowPos);
+
+			if (cMath::Vector3Dot(vRight, vFollowPos) < 0.0f)
+			{
+				fWantedAngle = -fWantedAngle;
+			}
+
+			fWantedAngle = cMath::Clamp(fWantedAngle, -mfMaxHeadAngle, mfMaxHeadAngle);
+		}
+	}
+
+	////////////////////////////////
+	// Move the angle
+	if (fabs(mfHeadAngle - fWantedAngle) > kEpsilonf)
+	{
+		const float fAngleDist = cMath::GetAngleDistanceRad(mfHeadAngle, fWantedAngle);
+		const float fTurnSpeed = cMath::Clamp(mfHeadMoveSpeedMul * fAngleDist, -mfHeadMoveMaxSpeed, mfHeadMoveMaxSpeed);
+		mfHeadAngle += fTurnSpeed * afTimeStep;
+	}
+
+	////////////////////////////////
+	// Rotate
+	for (size_t i = 0; i < mvHeadMoveBones.size(); ++i)
+	{
+		cLuxProp_EnemyHeadMoveBone& boneData = mvHeadMoveBones[i];
+
+		if (boneData.mlBoneIdx < 0)
+			continue;
+
+		cBoneState* pBoneState = mpMeshEntity->GetBoneState(boneData.mlBoneIdx);
+
+		if (pBoneState == NULL)
+			continue;
+
+		pBoneState->SetUsePreTransform(true);
+
+		const cQuaternion qHeadRotate(mfHeadAngle * boneData.mfMul, boneData.mvRotVec);
+
+		pBoneState->SetPreTransform(cMath::MatrixQuaternion(qHeadRotate));
+	}
+}
+
+//-----------------------------------------------------------------------
+
+void iLuxEnemy::UseMoveStateAnimations()
+{
+	mpMover->UseMoveStateAnimations();
+}
+
+//-----------------------------------------------------------------------
+
 bool iLuxEnemy::TriggersDisabled()
 {
 	return mbDisableTriggers || gpBase->mpPlayer->GetHelperFlashback()->IsActive();
@@ -1796,7 +2526,7 @@ bool iLuxEnemy::Attack(const cEnemyAttackSizeData &aSizeData, const cEnemyAttack
 		PlaySound(aDamageData.msHitSound);
 	}
 
-	return bHitPlayer;
+	return (mbLastAttackHitPlayer = bHitPlayer);
 }
 
 //-----------------------------------------------------------------------
@@ -1807,7 +2537,6 @@ void iLuxEnemy::SetMoveSpeed(eLuxEnemyMoveSpeed aType)
 	mfBackwardSpeed = mfDefaultBackwardSpeed[mCurrentPose][aType];
 	mfForwardAcc = mfDefaultForwardAcc[mCurrentPose][aType];
 	mfForwardDeacc = mfDefaultForwardDeacc[mCurrentPose][aType];
-
 }
 
 //-----------------------------------------------------------------------
@@ -2006,7 +2735,6 @@ cMatrixf iLuxEnemy::GetDamageShapeMatrix(const cVector3f& avOffset)
 						mpCharBody->GetRight() * avOffset.x +
 						mpCharBody->GetUp() * avOffset.y +
 						mpCharBody->GetForward() * avOffset.z;
-		
 
 	cVector3f vRot = cVector3f(0,mpCharBody->GetYaw(),0);
 	cMatrixf mtxOffset = cMath::MatrixRotate(vRot,eEulerRotationOrder_XYZ);
@@ -2036,18 +2764,40 @@ cLuxProp_Object* iLuxEnemy::GetClosestFood(float afMaxDist, float afMaxHeightDis
 		cLuxProp_Object *pObject = static_cast<cLuxProp_Object*>(pProp);
 		if(pObject->IsFood()==false) continue;
 
+		int lBodies = pObject->GetBodyNum();
+
+		if (lBodies <= 0) continue;
+
+		float fMaxVol = 0.0f;
+		int lBestBody = 0;
+
+		for (int i = 0; i < lBodies; ++i)
+		{
+			cBoundingVolume* pBv = pObject->GetBody(i)->GetBoundingVolume();
+			cVector3f vMins = pBv->GetMin();
+			cVector3f vMaxs = pBv->GetMax();
+			cVector3f vExtents = vMaxs - vMins;
+			float     fVolume = vExtents.x * vExtents.y * vExtents.z;
+			if (fVolume > fMaxVol)
+			{
+				fMaxVol = fVolume;
+				lBestBody = i;
+			}
+		}
+
+		cBoundingVolume* pBestBV = pObject->GetBody(lBestBody)->GetBoundingVolume();
+
 		///////////////////////////////////////////
 		// Check if height is correct
-       	float fFoodLowestY = pObject->GetBody(0)->GetBoundingVolume()->GetMin().y;
-
-		if(cMath::Abs(fFoodLowestY - mpCharBody->GetFeetPosition().y) > afMaxHeightDist) continue;
-
+		float fFoodLowestY = pBestBV->GetMin().y;
+		float fHeightDelta = cMath::Abs(fFoodLowestY - mpCharBody->GetFeetPosition().y);
+		if (fHeightDelta > afMaxHeightDist)    continue;
 
 		///////////////////////////////////////////
 		// Check distance
-		cVector3f vFoodPos = pObject->GetBody(0)->GetLocalPosition();
-
+		cVector3f vFoodPos = pObject->GetBody(lBestBody)->GetWorldPosition();
 		float fDistSqr = cMath::Vector3DistSqr(mpCharBody->GetPosition(), vFoodPos);
+
 		if(fDistSqr > afMaxDist*afMaxDist) continue;
 
 		if(fShortestDist <0 || fDistSqr < fShortestDist)
@@ -2065,6 +2815,139 @@ cLuxProp_Object* iLuxEnemy::GetClosestFood(float afMaxDist, float afMaxHeightDis
 cVector3f iLuxEnemy::GetPlayerFeetPos()
 {
 	return gpBase->mpPlayer->GetCharacterBody()->GetFeetPosition();
+}
+
+//-----------------------------------------------------------------------
+
+bool iLuxEnemy::GetPlayerCrouching()
+{
+	bool bCrouching = false;
+	cLuxPlayer* pPlayer = gpBase->mpPlayer;
+
+	if (gpBase->mpPlayer->GetCurrentMoveState() == eLuxMoveState_Normal)
+	{
+		cLuxMoveState_Normal* pNormalMove = static_cast<cLuxMoveState_Normal*>(pPlayer->GetCurrentMoveStateData());
+		if (pNormalMove->IsCrouching())
+		{
+			bCrouching = true;
+		}
+	}
+
+	return bCrouching;
+}
+
+//-----------------------------------------------------------------------
+
+float iLuxEnemy::CalculateEnemyRange()
+{
+	///////////////////////////////////////
+	// Variables
+	cLuxPlayer* pPlayer = gpBase->mpPlayer;
+	iCharacterBody* pPlayerBody = pPlayer->GetCharacterBody();
+	bool bHard = gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard;
+	bool bCrouching = GetPlayerCrouching();
+	bool bLanternOn = pPlayer->GetHelperLantern()->IsActive();
+	bool bPlayerMoving = bHard ? pPlayer->GetAvgSpeed() > 0.01f : pPlayer->GetAvgSpeed() > 0.2f;
+	bool bPlayerLeaning = pPlayer->GetLean()->IsLeaning();
+
+	cBoundingVolume* pPlayerBV = pPlayerBody->GetCurrentBody()->GetBoundingVolume();
+	cBoundingVolume* pEnemyBV = mpCharBody->GetCurrentBody()->GetBoundingVolume();
+
+	float fPlayerSizeY = pPlayerBV->GetMax().y - pPlayerBV->GetMin().y;
+	float fEnemyEndY = pEnemyBV->GetMax().y;
+
+	cVector2f vDeadZoneRange = {
+		fEnemyEndY - (fPlayerSizeY * 0.5f),
+		fEnemyEndY + (fPlayerSizeY * 0.5f)
+	};
+
+	bool bPlayerAtEyeLevel =
+		(GetPlayerFeetPos().y >= vDeadZoneRange.x) &&
+		(GetPlayerFeetPos().y <= vDeadZoneRange.y);
+
+	float fMaxRange = mfSightRange;
+
+	///////////////////////////////////////
+	// Lantern
+	if (bLanternOn)
+	{
+		float fMul = 1.0f;
+
+		switch (gpBase->GetDifficulty())
+		{
+			case eLuxDifficultyLevel_Easy:
+				fMul += 0.25f;
+				break;
+			case eLuxDifficultyLevel_Normal:
+				fMul += 0.50f;
+				break;
+			case eLuxDifficultyLevel_Hard:
+				fMul += 0.75f;
+				break;
+			default:
+				break;
+		}
+
+		fMaxRange *= fMul;
+	}
+
+	///////////////////////////////////////
+	// Darkness and crouching
+	if (!bPlayerAtEyeLevel || !bHard)
+	{
+		if (bLanternOn == false &&
+			pPlayer->GetHelperLightLevel()->GetNormalLightLevel() < mfPlayerInDarknessLightLevel &&
+			!bPlayerMoving &&
+			mbSkipVisibilityRangeHandicaps == false)
+		{
+			fMaxRange = mfDarknessSightRange;
+		}
+		if (bCrouching &&
+			bLanternOn == false &&
+			mbSkipVisibilityRangeHandicaps == false)
+		{
+			fMaxRange *= mfCrouchVisibleRangeMul;
+		}
+	}
+
+	///////////////////////////////////////
+	// Sanity and player staring
+	if (bHard)
+	{
+		//+ 0.0—10.0 range
+		fMaxRange += cMath::Max(
+			(100.0f - gpBase->mpPlayer->GetSanity()) * 0.1f,
+			GetAgitationNormalized() * 10.0f);
+
+		//+ 0.0—10.0 range
+		fMaxRange += IsSeenByPlayer() ?
+			cMath::Max(0.0f, 10.0f - DistToPlayer()) :
+			0.0f;
+	}
+
+	///////////////////////////////////////
+	// Ducking and Leaning
+	if (!bPlayerMoving && !bPlayerAtEyeLevel)
+	{
+		float fPitch = gpBase->mpPlayer->GetCamera()->GetPitch();
+		//× 0.5—1.0
+		fMaxRange *= 1.0f - 0.5f * cMath::Clamp(
+			(-fPitch - cMath::ToRad(60.0f)) /
+			cMath::ToRad(30.0f),
+			0.0f,
+			1.0f);
+
+		fMaxRange *= bPlayerLeaning ? 0.75f : 1.0f;
+	}
+
+	///////////////////////////////////////
+	// Sanity collapse
+	if (pPlayer->GetInsanityCollapse()->IsActive())
+	{
+		fMaxRange = mfDarknessSightRange * mfCrouchVisibleRangeMul;
+	}
+
+	return cMath::Min(fMaxRange, mfActivationDistance);
 }
 
 //-----------------------------------------------------------------------
@@ -2112,7 +2995,6 @@ cVector3f iLuxEnemy::GetDirection2D(const cVector3f &avPos)
 float iLuxEnemy::DistToPlayer()
 {
 	if(gpBase->mpPlayer->IsDead()) return 100000.0f;
-
 	return DistToChar(gpBase->mpPlayer->GetCharacterBody());
 }
 
@@ -2203,6 +3085,26 @@ float iLuxEnemy::GetPlayerMovementTowardEnemyAmount()
 
 //-----------------------------------------------------------------------
 
+float iLuxEnemy::GetEffectiveFOVMul() const
+{
+	float fDiffMul = 1.0f;
+
+	switch (gpBase->GetDifficulty())
+	{
+	case eLuxDifficultyLevel_Easy:
+		fDiffMul -= 0.125f;
+		break;
+
+	case eLuxDifficultyLevel_Hard:
+		fDiffMul += 0.125f;
+		break;
+	}
+
+	return mfFOVMul * fDiffMul * GetAgitationFOVMul();
+}
+
+//-----------------------------------------------------------------------
+
 bool iLuxEnemy::OutsideStartRadius()
 {
 	float fDist = cMath::Vector3Dist(mpCharBody->GetFeetPosition(), mvStartPosition);
@@ -2214,7 +3116,7 @@ bool iLuxEnemy::OutsideStartRadius()
 
 bool iLuxEnemy::InFOV(const cVector3f &avPos)
 {
-	float fFOV = mfFOV * mfFOVMul;
+	float fFOV = mfFOV * GetEffectiveFOVMul();
     if(fFOV < k2Pif)
 	{
 		cVector3f vStartCenter = mpCharBody->GetPosition() + cVector3f(0,mpCharBody->GetSize().y/2 - 0.2f, 0); //Use eye pos
@@ -2241,6 +3143,13 @@ bool iLuxEnemy::PlayerInFOV()
 
 //-----------------------------------------------------------------------
 
+void iLuxEnemy::SetFOVMul(float afMul)
+{
+	mfFOVMul = afMul;
+}
+
+//-----------------------------------------------------------------------
+
 void iLuxEnemy::OnSetActive(bool abX)
 {	
 	if(mpCharBody)
@@ -2259,9 +3168,14 @@ void iLuxEnemy::OnSetActive(bool abX)
 	//Remove from attack and search music
 	if(abX==false)
 	{
-		gpBase->mpMusicHandler->RemoveEnemy(eLuxEnemyMusic_Attack,this);
-		gpBase->mpMusicHandler->RemoveEnemy(eLuxEnemyMusic_Search,this);
+		mpCurrentPrioSound = NULL;
+		mlCurrentPrioSoundID = -1;
+
+		RemoveMusic(eLuxEnemyMusic_Attack);
+		RemoveMusic(eLuxEnemyMusic_Search);
 		gpBase->mpPlayer->RemoveTerrorEnemy(this);
+
+		SetDangerMusicPlayed(false);
 
 		ChangeState(eLuxEnemyState_Idle);
 	}
@@ -2269,6 +3183,30 @@ void iLuxEnemy::OnSetActive(bool abX)
 	OnSetActiveEnemySpecific(abX);
 }
 
+//-----------------------------------------------------------------------
+
+void iLuxEnemy::SetForwardSpeedMul(float afMul)
+{
+	mfForwardSpeedMul = afMul;
+}
+
+float iLuxEnemy::GetEffectiveForwardSpeedMul() const
+{
+	float fDiffAdd = 0.0f;
+
+	switch (gpBase->GetDifficulty())
+	{
+	case eLuxDifficultyLevel_Easy:
+		fDiffAdd -= 0.05f;
+		break;
+
+	case eLuxDifficultyLevel_Hard:
+		fDiffAdd += 0.05f;
+		break;
+	}
+
+	return (mfForwardSpeedMul + fDiffAdd) * GetAgitationMoveSpeedMul();
+}
 //-----------------------------------------------------------------------
 
 //////////////////////////////////////////////////////////////////////////
@@ -2309,19 +3247,34 @@ kSerializeVar(msFileName, eSerializeType_String)
 kSerializeVar(m_mtxOnLoadTransform, eSerializeType_Matrixf)
 kSerializeVar(mvOnLoadScale, eSerializeType_Vector3f)
 
+kSerializeVar(mbRemoveOnMapLeave, eSerializeType_Bool)
+
+kSerializeVar(mbForcedPlayerHunt, eSerializeType_Bool)
+
 kSerializeVar(mbDisabled, eSerializeType_Bool)
 kSerializeVar(mbDisableTriggers, eSerializeType_Bool)
 
 kSerializeVar(mfHealth, eSerializeType_Float32)
 kSerializeVar(mbCausesSanityDecrease, eSerializeType_Bool)
 
+kSerializeVar(mfAgitation, eSerializeType_Float32)
+
 kSerializeVar(mbHallucination, eSerializeType_Bool)
+
+kSerializeVar(mbAutoRemoveAtPathEnd, eSerializeType_Bool)
+kSerializeVar(mbAutoRemoveOutOfRange, eSerializeType_Bool)
 
 kSerializeVar(mlCurrentState, eSerializeType_Int32)
 kSerializeVar(mlNextState, eSerializeType_Int32)
 kSerializeVar(mlPreviousState, eSerializeType_Int32)
 
 kSerializeVar(mlSoundState, eSerializeType_Int32)
+kSerializeVar(mbDangerMusicPlayed, eSerializeType_Int32)
+
+kSerializeVar(mbUseTerrorSound, eSerializeType_Bool)
+kSerializeVar(mbSearchMusicEnabled, eSerializeType_Bool)
+kSerializeVar(mbHuntMusicEnabled, eSerializeType_Bool)
+kSerializeVar(mbDangerMusicEnabled, eSerializeType_Bool)
 
 kSerializeVar(mfLookForPlayerCount, eSerializeType_Float32)
 kSerializeVar(mlPlayerInLOSCount, eSerializeType_Int32)
@@ -2337,6 +3290,7 @@ kSerializeVar(mfForwardSpeed, eSerializeType_Float32)
 kSerializeVar(mfBackwardSpeed, eSerializeType_Float32)
 kSerializeVar(mfForwardAcc, eSerializeType_Float32)
 kSerializeVar(mfForwardDeacc, eSerializeType_Float32)
+kSerializeVar(mfForwardSpeedMul, eSerializeType_Float32)
 
 kSerializeVar(mfDarknessGlowAlpha, eSerializeType_Float32)
 kSerializeVar(mfDarknessGlowAlphaGoal, eSerializeType_Float32)
@@ -2354,6 +3308,13 @@ kSerializeVar(mvStartPosition, eSerializeType_Vector3f)
 
 kSerializeVar(mvLastKnownPlayerPos, eSerializeType_Vector3f)
 kSerializeVar(mfLastPlayerPosCount, eSerializeType_Float32)
+kSerializeVar(mvLastPlayerPositionData1, eSerializeType_Vector3f)
+kSerializeVar(mvLastPlayerPositionData2, eSerializeType_Vector3f)
+kSerializeVar(mvLastPlayerPositionData3, eSerializeType_Vector3f)
+
+kSerializeVar(mbTempBool, eSerializeType_Bool)
+
+kSerializeVar(mfHeadAngle, eSerializeType_Float32)
 
 kSerializeVar(mvTempPos, eSerializeType_Vector3f)
 kSerializeVar(mfTempVal, eSerializeType_Float32)
@@ -2423,19 +3384,34 @@ void iLuxEnemy::SaveToSaveData(iLuxEntity_SaveData* apSaveData)
 	kCopyToVar(pData, m_mtxOnLoadTransform);
 	kCopyToVar(pData, mvOnLoadScale);
 
+	kCopyToVar(pData, mbRemoveOnMapLeave);
+	
+	kCopyToVar(pData, mbForcedPlayerHunt);
+	
 	kCopyToVar(pData, mbDisabled);
 	kCopyToVar(pData, mbDisableTriggers);
 
 	kCopyToVar(pData, mfHealth);
 	kCopyToVar(pData, mbCausesSanityDecrease);
 
+	kCopyToVar(pData, mfAgitation);
+
 	kCopyToVar(pData, mbHallucination);
+	
+	kCopyToVar(pData, mbAutoRemoveAtPathEnd);
+	kCopyToVar(pData, mbAutoRemoveOutOfRange);
 	
 	pData->mlCurrentState = mCurrentState;
 	pData->mlNextState = mNextState;
 	pData->mlPreviousState = mPreviousState;
 
 	pData->mlSoundState = mSoundState;
+
+	kCopyToVar(pData, mbDangerMusicPlayed);
+	kCopyToVar(pData, mbUseTerrorSound);
+	kCopyToVar(pData, mbSearchMusicEnabled);
+	kCopyToVar(pData, mbHuntMusicEnabled);
+	kCopyToVar(pData, mbDangerMusicEnabled);
 
 	kCopyToVar(pData, mfLookForPlayerCount);
 	kCopyToVar(pData, mlPlayerInLOSCount);
@@ -2451,13 +3427,14 @@ void iLuxEnemy::SaveToSaveData(iLuxEntity_SaveData* apSaveData)
 	kCopyToVar(pData, mfBackwardSpeed);
 	kCopyToVar(pData, mfForwardAcc);
 	kCopyToVar(pData, mfForwardDeacc);
+	kCopyToVar(pData, mfForwardSpeedMul);
 
 	kCopyToVar(pData, mfDarknessGlowAlpha);
 	kCopyToVar(pData, mfDarknessGlowAlphaGoal);
 
 	kCopyToVar(pData, mlAttackHitCounter);
 
-	kCopyToVar(pData,mfFOVMul);
+	kCopyToVar(pData, mfFOVMul);
 
 	kCopyToVar(pData, mbAnimationIsSpeedDependant);
 	kCopyToVar(pData, mfAnimationSpeedMul);
@@ -2467,7 +3444,16 @@ void iLuxEnemy::SaveToSaveData(iLuxEntity_SaveData* apSaveData)
 
 	kCopyToVar(pData, mvLastKnownPlayerPos);
 	kCopyToVar(pData, mfLastPlayerPosCount);
+	if(mvLastPlayerPositions.size() > 0)
+		pData->mvLastPlayerPositionData1 = mvLastPlayerPositions[0];
+	if(mvLastPlayerPositions.size() > 1)
+		pData->mvLastPlayerPositionData2 = mvLastPlayerPositions[1];
+	if(mvLastPlayerPositions.size() > 2)
+		pData->mvLastPlayerPositionData3 = mvLastPlayerPositions[2];
 
+	kCopyToVar(pData, mfHeadAngle);
+
+	kCopyToVar(pData, mbTempBool);
 	kCopyToVar(pData, mvTempPos);
 	kCopyToVar(pData, mfTempVal);
 	kCopyToVar(pData, mlTempVal);
@@ -2506,7 +3492,9 @@ void iLuxEnemy::SaveToSaveData(iLuxEntity_SaveData* apSaveData)
 	pData->mvPS.Resize(mvParticleSystems.size());
 	for(size_t i=0; i<mvParticleSystems.size(); ++i)
 	{
-		if(pWorld->ParticleSystemExists(mvParticleSystems[i])==false)
+		cParticleSystem* pPS = mvParticleSystems[i];
+
+		if(pPS && pWorld->ParticleSystemExists(pPS)==false)
 		{
 			mvParticleSystems[i] = NULL;
 			Warning("particle system %d in %s does not exist anymore!\n",i,GetName().c_str());
@@ -2541,6 +3529,8 @@ void iLuxEnemy::SaveToSaveData(iLuxEntity_SaveData* apSaveData)
 		savedMessage.mfCount = message.mfCount;
 		savedMessage.mfTime = message.mfTime;
 		savedMessage.mvCustomValue = message.mvCustomValue;
+		savedMessage.mfCustomValue = message.mfCustomValue;
+		savedMessage.mlCustomValue = message.mlCustomValue;
 		savedMessage.mlState = message.mState;
 		savedMessage.mlType = message.mType;
 		
@@ -2577,20 +3567,34 @@ void iLuxEnemy::LoadFromSaveData(iLuxEntity_SaveData* apSaveData)
 	kCopyFromVar(pData, m_mtxOnLoadTransform);
 	kCopyFromVar(pData, mvOnLoadScale);
 
+	kCopyFromVar(pData, mbRemoveOnMapLeave);
+	
+	kCopyFromVar(pData, mbForcedPlayerHunt);
+	
 	kCopyFromVar(pData, mbDisabled);
 	kCopyFromVar(pData, mbDisableTriggers);
 
 	kCopyFromVar(pData, mfHealth);
 	kCopyFromVar(pData, mbCausesSanityDecrease);
 
+	kCopyFromVar(pData, mfAgitation);
+
 	kCopyFromVar(pData, mbHallucination);
 
+	kCopyFromVar(pData, mbAutoRemoveAtPathEnd);
+	kCopyFromVar(pData, mbAutoRemoveOutOfRange);
 	
 	mCurrentState = (eLuxEnemyState)pData->mlCurrentState;
 	mNextState = (eLuxEnemyState)pData->mlNextState;
 	mPreviousState = (eLuxEnemyState)pData->mlPreviousState;
 
 	ChangeSoundState((eLuxEnemySoundState)pData->mlSoundState);
+
+	kCopyFromVar(pData, mbDangerMusicPlayed);
+	kCopyFromVar(pData, mbUseTerrorSound);
+	kCopyFromVar(pData, mbSearchMusicEnabled);
+	kCopyFromVar(pData, mbHuntMusicEnabled);
+	kCopyFromVar(pData, mbDangerMusicEnabled);
 
 	kCopyFromVar(pData, mfLookForPlayerCount);
 	kCopyFromVar(pData, mlPlayerInLOSCount);
@@ -2606,6 +3610,7 @@ void iLuxEnemy::LoadFromSaveData(iLuxEntity_SaveData* apSaveData)
 	kCopyFromVar(pData, mfBackwardSpeed);
 	kCopyFromVar(pData, mfForwardAcc);
 	kCopyFromVar(pData, mfForwardDeacc);
+	kCopyFromVar(pData,mfForwardSpeedMul);
 
 	kCopyFromVar(pData, mfDarknessGlowAlpha);
 	kCopyFromVar(pData, mfDarknessGlowAlphaGoal);
@@ -2622,6 +3627,16 @@ void iLuxEnemy::LoadFromSaveData(iLuxEntity_SaveData* apSaveData)
 
 	kCopyFromVar(pData, mvLastKnownPlayerPos);
 	kCopyFromVar(pData, mfLastPlayerPosCount);
+	if (pData->mvLastPlayerPositionData1 != cVector3f(0))
+		mvLastPlayerPositions.push_back(pData->mvLastPlayerPositionData1);
+	if (pData->mvLastPlayerPositionData2 != cVector3f(0))
+		mvLastPlayerPositions.push_back(pData->mvLastPlayerPositionData2);
+	if (pData->mvLastPlayerPositionData3 != cVector3f(0))
+		mvLastPlayerPositions.push_back(pData->mvLastPlayerPositionData3);
+
+	kCopyFromVar(pData, mbTempBool);
+
+	kCopyFromVar(pData, mfHeadAngle);
 
 	kCopyFromVar(pData, mvTempPos);
 	kCopyFromVar(pData, mfTempVal);
@@ -2652,7 +3667,7 @@ void iLuxEnemy::LoadFromSaveData(iLuxEntity_SaveData* apSaveData)
 	//Lights
 	for(size_t i=0; i<mvLights.size(); ++i)
 	{
-		pData->mvLights[i].ToLight(mvLights[i]);
+		pData->mvLights[i].ToLight(mvLights[i], mpMap);
 	}
 	
 	///////////////////////
@@ -2703,6 +3718,8 @@ void iLuxEnemy::LoadFromSaveData(iLuxEntity_SaveData* apSaveData)
 		message.mfCount =		savedMessage.mfCount;
 		message.mfTime =		savedMessage.mfTime;
 		message.mvCustomValue = savedMessage.mvCustomValue;
+		message.mfCustomValue= savedMessage.mfCustomValue;
+		message.mlCustomValue = savedMessage.mlCustomValue;
 		message.mState =		(eLuxEnemyState)savedMessage.mlState;
 		message.mType =			(eLuxEnemyMessage)savedMessage.mlType;
 
@@ -2761,4 +3778,5 @@ void iLuxEnemy::SetupSaveData(iLuxEntity_SaveData *apSaveData)
 }
 
 //-----------------------------------------------------------------------
+
 

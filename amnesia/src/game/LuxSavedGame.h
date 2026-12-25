@@ -120,6 +120,9 @@ public:
 	float mfFogFalloffExp;
 	cColor mFogColor;
 
+	tString msColorBalanceTexture;
+	float mfColorBalanceStrength;
+
 	cContainerList<iLuxEntity_SaveData*> mlstFullEntities;
 	
 	cContainerList<cLuxSavedGameEntity*> mlstCollideAndConnectEntities;
@@ -134,6 +137,7 @@ public:
 	cContainerList<cLuxScriptVar> mlstVars;
 	cContainerVec<cLuxUseItemCallback> mvUseItemCallbacks;
 
+	cContainerList<cLuxInteractCallback> mlstInteractCallbacks;
 	cContainerList<cLuxCollideCallback_SaveData> mlstPlayerCollideCallbacks;
 	
 	cContainerList<cLuxSavedGameEntityFunc> mlstEntityFunc_Look;

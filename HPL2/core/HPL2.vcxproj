@@ -136,12 +136,12 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <ClCompile>
-      <AdditionalIncludeDirectories>.\include;..\dependencies\include;..\dependencies\include\AL;..\dependencies\sources\zlib;..\dependencies\sources\AngelScript\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>.\include;..\dependencies\include;..\dependencies\include\AL;..\dependencies\sources\zlib;..\dependencies\sources\AngelScript\include;´$(SolutionDir)dependencies\sources\AngelScript\add_on\scriptbuilder;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <WarningLevel>Level3</WarningLevel>
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>NDEBUG;_LIB;_WINDOWS;_USRDLL;HPL_EXPORTS;USE_SDL2;_CRT_SECURE_NO_WARNINGS;GLEW_STATIC;_NEWTON_USE_LIB;IL_STATIC_LIB;HAVE_LIBC;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>NDEBUG;_LIB;_WINDOWS;_USRDLL;HPL_EXPORTS;USE_SDL2;_CRT_SECURE_NO_WARNINGS;GLEW_STATIC;_NEWTON_USE_LIB;IL_STATIC_LIB;HAVE_LIBC;AL_LIBTYPE_STATIC;ALUT_STATIC;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <DisableSpecificWarnings>26495;26812;26451</DisableSpecificWarnings>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
@@ -155,17 +155,26 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="include\graphics\PostEffect_Bloom.h" />
+    <ClInclude Include="include\graphics\PostEffect_ColorGrade.h" />
+    <ClInclude Include="include\graphics\PostEffect_FXAA.h" />
+    <ClInclude Include="include\graphics\PostEffect_GaussianBlur.h" />
+    <ClInclude Include="include\graphics\PostEffect_LensDistortion.h" />
+    <ClInclude Include="include\graphics\PostEffect_Sharpen.h" />
+    <ClInclude Include="include\graphics\PostEffect_sRGBEncode.h" />
+    <ClInclude Include="include\graphics\PostEffect_Tonemap.h" />
     <ClInclude Include="include\impl\GamepadSDL2.h" />
     <ClInclude Include="include\impl\MeshLoaderFBX.h" />
     <ClInclude Include="include\gui\GuiPopUpUIKeyboard.h" />
-    <ClInclude Include="include\impl\GamepadSDL.h" />
     <ClInclude Include="include\impl\GamepadXInput.h" />
+    <ClInclude Include="include\impl\MeshLoaderGLTF.h" />
     <ClInclude Include="include\input\ActionGamepadAxis.h" />
     <ClInclude Include="include\input\ActionGamepadButton.h" />
     <ClInclude Include="include\input\ActionGamepadHat.h" />
     <ClInclude Include="include\input\Gamepad.h" />
     <ClInclude Include="include\system\BinTree.h" />
     <ClInclude Include="include\system\Container.h" />
+    <ClInclude Include="include\system\JSON.h" />
     <ClInclude Include="include\system\LogicTimer.h" />
     <ClInclude Include="include\system\LowLevelSystem.h" />
     <ClInclude Include="include\system\MemoryManager.h" />
@@ -241,7 +250,6 @@
     <ClInclude Include="include\graphics\MaterialType_BasicTranslucent.h" />
     <ClInclude Include="include\graphics\MaterialType_Decal.h" />
     <ClInclude Include="include\graphics\MaterialType_Water.h" />
-    <ClInclude Include="include\graphics\PostEffect_Bloom.h" />
     <ClInclude Include="include\graphics\PostEffect_ColorConvTex.h" />
     <ClInclude Include="include\graphics\PostEffect_ImageTrail.h" />
     <ClInclude Include="include\graphics\PostEffect_RadialBlur.h" />
@@ -487,16 +495,27 @@
     <ClInclude Include="include\HPL.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="include\graphics\FrameBuffer.cpp" />
+    <ClCompile Include="include\graphics\Texture.cpp" />
+    <ClCompile Include="include\impl\MeshLoaderGLTF.cpp" />
+    <ClCompile Include="sources\graphics\PostEffect_Bloom.cpp" />
+    <ClCompile Include="sources\graphics\PostEffect_ColorGrade.cpp" />
+    <ClCompile Include="sources\graphics\PostEffect_FXAA.cpp" />
+    <ClCompile Include="sources\graphics\PostEffect_GaussianBlur.cpp" />
+    <ClCompile Include="sources\graphics\PostEffect_LensDistortion.cpp" />
+    <ClCompile Include="sources\graphics\PostEffect_Sharpen.cpp" />
+    <ClCompile Include="sources\graphics\PostEffect_sRGBEncode.cpp" />
+    <ClCompile Include="sources\graphics\PostEffect_Tonemap.cpp" />
     <ClCompile Include="sources\impl\GamepadSDL2.cpp" />
     <ClCompile Include="sources\impl\MeshLoaderFBX.cpp" />
     <ClCompile Include="sources\gui\GuiPopUpUIKeyboard.cpp" />
-    <ClCompile Include="sources\impl\GamepadSDL.cpp" />
     <ClCompile Include="sources\impl\GamepadXInput.cpp" />
     <ClCompile Include="sources\input\ActionGamepadAxis.cpp" />
     <ClCompile Include="sources\input\ActionGamepadButton.cpp" />
     <ClCompile Include="sources\input\ActionGamepadHat.cpp" />
     <ClCompile Include="sources\input\Gamepad.cpp" />
     <ClCompile Include="sources\system\Container.cpp" />
+    <ClCompile Include="sources\system\JSON.cpp" />
     <ClCompile Include="sources\system\LogicTimer.cpp" />
     <ClCompile Include="sources\system\MemoryManager.cpp" />
     <ClCompile Include="sources\system\Mutex.cpp" />
@@ -536,7 +555,9 @@
     <ClCompile Include="sources\graphics\Graphics.cpp" />
     <ClCompile Include="sources\graphics\GraphicsTypes.cpp" />
     <ClCompile Include="sources\graphics\LowLevelGraphics.cpp" />
-    <ClCompile Include="sources\graphics\Material.cpp" />
+    <ClCompile Include="sources\graphics\Material.cpp">
+      <PreprocessToFile Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</PreprocessToFile>
+    </ClCompile>
     <ClCompile Include="sources\graphics\MaterialType.cpp" />
     <ClCompile Include="sources\graphics\Mesh.cpp" />
     <ClCompile Include="sources\graphics\MeshCreator.cpp" />
@@ -557,7 +578,6 @@
     <ClCompile Include="sources\graphics\MaterialType_BasicTranslucent.cpp" />
     <ClCompile Include="sources\graphics\MaterialType_Decal.cpp" />
     <ClCompile Include="sources\graphics\MaterialType_Water.cpp" />
-    <ClCompile Include="sources\graphics\PostEffect_Bloom.cpp" />
     <ClCompile Include="sources\graphics\PostEffect_ColorConvTex.cpp" />
     <ClCompile Include="sources\graphics\PostEffect_ImageTrail.cpp" />
     <ClCompile Include="sources\graphics\PostEffect_RadialBlur.cpp" />

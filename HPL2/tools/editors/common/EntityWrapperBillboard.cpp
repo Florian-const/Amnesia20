@@ -19,6 +19,8 @@
 
 #include "EntityWrapperBillboard.h"
 
+#include "EditorHelper.h"
+
 #include "EditorWorld.h"
 #include "EditorBaseClasses.h"
 
@@ -56,6 +58,7 @@ void cIconEntityBB::Update()
 	if(mpEntity)
 	{
 		cBillboard* pBB = (cBillboard*)mpEntity;
+		pBB->SetKeepRot(pParent->GetBillboardKeepRotation());
 		pBB->SetSize(pParent->GetBillboardSize());
 		pBB->SetForwardOffset(pParent->GetBillboardOffset());
 		pBB->SetIsHalo(pParent->GetIsHalo());
@@ -128,7 +131,7 @@ cEntityWrapperTypeBillboard::cEntityWrapperTypeBillboard() : iEntityWrapperType(
 	GetPropVec3f(eObjVec3f_Scale)->SetSaved(false);
 
 	AddString(eBillboardStr_Type, "BillboardType", gsBillboardTypeString[0], ePropCopyStep_PreEnt);
-	
+	AddBool(eBillboardBool_KeepRot, "BillboardKeepRot", false, ePropCopyStep_PreEnt);
 	AddString(eBillboardStr_Material, "MaterialFile", "", ePropCopyStep_PreEnt);
 	AddBool(eBillboardBool_IsHalo, "IsHalo", false, ePropCopyStep_PreEnt);
 	AddVec2f(eBillboardVec2f_Size, "BillboardSize", 1, ePropCopyStep_PreEnt);
@@ -216,6 +219,9 @@ bool cEntityWrapperBillboard::GetProperty(int alPropID, bool& abX)
 	{
 	case eBillboardBool_IsHalo:
 		abX = GetIsHalo();
+		break;
+	case eBillboardBool_KeepRot:
+		abX = GetBillboardKeepRotation();
 		break;
 	default:
 		return false;
@@ -327,6 +333,9 @@ bool cEntityWrapperBillboard::SetProperty(int alPropID, const bool& abX)
 	case eBillboardBool_IsHalo:
 		SetIsHalo(abX);
 		break;
+	case eBillboardBool_KeepRot:
+		SetBillboardKeepRotation(abX);
+		break;
 	default:
 		return false;
 	}
@@ -413,33 +422,81 @@ bool cEntityWrapperBillboard::SetProperty(int alPropID, const cVector3f& avX)
 
 //------------------------------------------------------------------------------
 
-void cEntityWrapperBillboard::Draw(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode, bool abIsSelected, const cColor& aHighlightCol, const cColor& aDisabledCol)
+void cEntityWrapperBillboard::DrawImpl(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode, bool abIsSelected, const cColor& aHighlightCol, const cColor& aDisabledCol)
 {
-	iEntityWrapper::Draw(apViewport, apFunctions, apEditMode, abIsSelected, aHighlightCol);
+	iEntityWrapper::DrawImpl(apViewport, apFunctions, apEditMode, abIsSelected, aHighlightCol, aDisabledCol);
 
     if(abIsSelected==false)
 		return;
+
+	apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
 
 	apFunctions->SetDepthTest(true);
 	apFunctions->SetDepthWrite(false);
 
 	apFunctions->SetMatrix(NULL);
 	apFunctions->SetProgram(NULL);
+
+	///////////////////////////
+	//Draw Square
+	bool bLimitRender = apViewport->GetOverMaxDepthTestRenders();
+	cColor cVtxCol = mCol;
+	float fMaxValue = cMath::Max(mCol.r, cMath::Max(mCol.g, mCol.b));
+	if (fMaxValue > 0.0f && fMaxValue < 1.0f)
+		cVtxCol = mCol * (1.0f / fMaxValue);
+	cVtxCol.a = 1.0f;
+	const float fLineScale = apViewport->GetEditor()->GetUserInterfaceScale();
+
+	cBillboard* pBillboard = static_cast<cBillboard*>(mpEngineEntity->GetEntity());
+	apFunctions->SetMatrix(&pBillboard->GetWorldMatrix());
 	
-	cBoundingVolume* pBV = mpEngineEntity->GetRenderBV();
-	apFunctions->GetLowLevelGfx()->DrawBoxMinMax(pBV->GetMin(), pBV->GetMax(), cColor(1,1));
+	apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+	apFunctions->DrawWireFrame(pBillboard->GetVertexBuffer(), cVtxCol, 2* fLineScale);
 
-	if(msType=="Axis" || msType=="FixedAxis")
-		DrawArrow(apViewport, apFunctions, mmtxTransform, 1, true, cVector2f(0.05f, 0.4f), cColor(1,1));
-
-	if(mbIsHalo)
+	if (!bLimitRender)
 	{
-		cMatrixf mtxTransform = mmtxTransform.GetRotation();
-		mtxTransform.SetTranslation(mvPosition);
-		apFunctions->SetMatrix(&mtxTransform);
-		cVector3f vHalfHaloSourceSize = mvHaloSourceSize*0.5f;
-		apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vHalfHaloSourceSize*-1, vHalfHaloSourceSize, cColor(0,1,0,1));
+		cVtxCol.a *= 0.5f;
+		apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+		apFunctions->DrawWireFrame(pBillboard->GetVertexBuffer(), cVtxCol, 1 * fLineScale);
 	}
+
+	///////////////////////////
+	//Draw Arrow
+	if (msType == "Axis" || msType == "FixedAxis")
+	{
+	/*apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+		DrawArrow(apViewport, apFunctions, mmtxTransform, 1, false, cVector2f(0.05f, 0.4f), cColor(1, 1));
+		apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+		DrawArrow(apViewport, apFunctions, mmtxTransform, 1, false, cVector2f(0.05f, 0.4f), cColor(1, 1, 1, 0.1f));*/
+	}
+
+	///////////////////////////
+	//Draw Halo Box
+	if (mbIsHalo)
+	{
+		const cVector3f vAx(
+			mmtxTransform.GetRight().Length(),
+			mmtxTransform.GetUp().Length(),
+			mmtxTransform.GetForward().Length());
+
+		cVector3f vHalf = mvHaloSourceSize * 0.5f;
+		vHalf.x /= cMath::Max(vAx.x, kEpsilonf);
+		vHalf.y /= cMath::Max(vAx.y, kEpsilonf);
+		vHalf.z /= cMath::Max(vAx.z, kEpsilonf);
+
+		apFunctions->SetMatrix(&mmtxTransform);
+		
+		if (!bLimitRender)
+		{
+			apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+			apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vHalf * -1, vHalf, cColor(0, 1, 0, 0.25f), 1* fLineScale);
+		}
+		apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+		apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vHalf * -1, vHalf, cColor(0, 1, 0, 1), 2 * fLineScale);
+	}
+
+	apFunctions->SetBlendMode(eMaterialBlendMode_None);
+	apFunctions->SetMatrix(NULL);
 }
 
 //------------------------------------------------------------------------------
@@ -526,6 +583,19 @@ void cEntityWrapperBillboard::SetBillboardType(const tString& asType)
 
 	mbBBUpdated=true;
 	mbTypeUpdated=true;
+}
+
+//------------------------------------------------------------------------------
+
+void cEntityWrapperBillboard::SetBillboardKeepRotation(bool abX)
+{
+	if (mbKeepRotation == abX)
+		return;
+
+	mbKeepRotation = abX;
+
+	mbBBUpdated = true;
+	mbKeepRotUpdated = true;
 }
 
 //------------------------------------------------------------------------------

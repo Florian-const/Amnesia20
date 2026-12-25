@@ -77,12 +77,12 @@ class cModelEditorWindowOutline : public iEditorWindowPopUp
 public:
 	cModelEditorWindowOutline(iEditorBase* apEditor);
 
-	void AddButtonDetach();
-	void AddButtonAttachParent();
-	void AddButtonAttachChild();
-	void AddButtonEditAttachments();
-	void AddButtonDetachParent();
-	void AddButtonDetachChild();
+	cWidgetButton* AddButtonDetach();
+	cWidgetButton* AddButtonAttachParent();
+	cWidgetButton* AddButtonAttachChild();
+	cWidgetButton* AddButtonEditAttachments();
+	cWidgetButton* AddButtonDetachParent();
+	cWidgetButton* AddButtonDetachChild();
 
 	void ClearEditPanel();
 
@@ -109,7 +109,6 @@ protected:
 	cModelEditorWindowOutlineHelper* CreateHelperWindow(tIntList& alstIDs, tGuiCallbackFunc apCallback, bool abMulti=false);
 	iEntityWrapper* GetSelectedEntity();
 
-
 	bool mbHideConnectedShapes;
 	tIntVec mvIDList;
 	tIntList mlstAddedChildren;
@@ -117,7 +116,6 @@ protected:
 	cWidgetListBox* mpListObjects;
 	cWidgetCheckBox* mpCheckBoxHideShapes;
 
-	cWidgetDummy* mpGroupPanel;
 	cWidgetButton* mpButtonDetach;
 	cWidgetButton* mpButtonAttachParent;
 	cWidgetButton* mpButtonDetachParent;

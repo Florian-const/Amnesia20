@@ -75,6 +75,8 @@ public:
 	virtual void DrawPreGrid(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, const cVector3f& avPos);
 	virtual void DrawPostGrid(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, const cVector3f& avPos);
 
+	void SetDrawEditModeRings(bool abX) { mbDrawEditModeRings =abX; }
+
 protected:
 	///////////////////////////////
 	// Data
@@ -82,6 +84,8 @@ protected:
 	iEditorWindow* mpWindow;
 
 	tString msName;
+
+	bool mbDrawEditModeRings;
 
 	virtual iEditorWindow* CreateSpecificWindow()=0;
 };

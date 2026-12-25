@@ -69,26 +69,28 @@ cEditorWindowEntityEditBoxSubMesh::~cEditorWindowEntityEditBoxSubMesh()
 
 void cEditorWindowEntityEditBoxSubMesh::Create()
 {
-	mpTabGeneral = mpTabs->AddTab(_W("General"));
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fTextInputWidthReserve = (fPadding * 2) + mpSkin->GetAttribute(eGuiSkinAttribute_SliderButtonSize).x;
 
 	////////////////////////////////////////
 	// Properties in Tab 'General'
+	mpTabGeneral = mpTabs->AddTab(_W("General"));
 	AddPropertyName(mpTabGeneral);
 	AddPropertyPosition(mpTabGeneral);
 	AddPropertyRotation(mpTabGeneral);
 	AddPropertyScale(mpTabGeneral);
 
-	cVector3f vPos = cVector3f(10,10,0.1f);
+	cVector3f vPos = cVector3f(fPadding,fPadding,0.1f);
 	mpInpName->SetPosition(vPos);
-	vPos.y += mpInpName->GetSize().y +5;
+	vPos.y += mpInpName->GetSize().y +fPadding;
 	mpInpPosition->SetPosition(vPos);
-	vPos.y += mpInpPosition->GetSize().y +5;
+	vPos.y += mpInpPosition->GetSize().y +fPadding;
 	mpInpRotation->SetPosition(vPos);
-	vPos.y += mpInpRotation->GetSize().y +5;
+	vPos.y += mpInpRotation->GetSize().y +fPadding;
 	mpInpScale->SetPosition(vPos);
-	vPos.y += mpInpScale->GetSize().y +5;
+	vPos.y += mpInpScale->GetSize().y +fPadding*2;
 
-	mpInpMaterial = CreateInputFile(vPos, _W("Material"), "", mpTabGeneral);
+	mpInpMaterial = CreateInputFile(vPos, _W("Material"), "", mpTabGeneral, mpTabs->GetSize().x - fTextInputWidthReserve);
 	mpInpMaterial->SetBrowserType(eEditorResourceType_Material);
 }
 

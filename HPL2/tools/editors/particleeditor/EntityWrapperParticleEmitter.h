@@ -102,6 +102,7 @@ enum ePEBool
 	ePEBool_UsePartSpin,
 	ePEBool_UseRevolution,
 	ePEBool_MultiplyRGBWithAlpha,
+	ePEBool_AffectedByLightLevel,
 	ePEBool_Collides,
 	ePEBool_UseBeamNoise,
 	ePEBool_ApplyNoiseToStart,
@@ -431,6 +432,7 @@ public:
 
 	void SetDrawType(eEditorParticleEmitterType aType) { mDrawType = aType; }
 	void SetMultiplyRGBWithAlpha(bool abX) { mbMultiplyRGBWithAlpha = abX; }
+	void SetAffectedByLightLevel(bool abX) { mbAffectedByLightLevel = abX; }
 	void SetMinStartSize(const cVector2f& avX) { mvMinStartSize = avX; }
 	void SetMaxStartSize(const cVector2f& avX) { mvMaxStartSize = avX; }
 	void SetStartRelSize(float afX) { mfStartRelSize = afX; }
@@ -539,6 +541,7 @@ public:
 
 	eEditorParticleEmitterType GetDrawType() { return mDrawType; }
 	bool GetMultiplyRGBWithAlpha() { return mbMultiplyRGBWithAlpha; }
+	bool GetAffectedByLightLevel() { return mbAffectedByLightLevel; }
 	const cVector2f& GetMinStartSize() { return mvMinStartSize; }
 	const cVector2f& GetMaxStartSize() { return mvMaxStartSize; }
 	float GetStartRelSize() { return mfStartRelSize; }
@@ -652,6 +655,7 @@ protected:
 	eEditorParticleEmitterType mDrawType;
 
 	bool mbMultiplyRGBWithAlpha;
+	bool mbAffectedByLightLevel;
 
 	cVector2f mvMinStartSize;
 	cVector2f mvMaxStartSize;

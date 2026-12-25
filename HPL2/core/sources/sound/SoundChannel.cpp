@@ -51,10 +51,10 @@ namespace hpl {
 		mvPosition = cVector3f(0,0,0);
 		mvRelPosition = cVector3f(0,0,0);
 
+		mbReverberate = true;
+
 		mbBlockable = false;
 		mfBlockVolumeMul = 1;
-
-		mbAffectedByEnv = false;
 
 		mlPriorityModifier =0;
 

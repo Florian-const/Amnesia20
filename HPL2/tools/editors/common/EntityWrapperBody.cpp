@@ -56,6 +56,7 @@ cEntityWrapperTypeBody::cEntityWrapperTypeBody() : iEntityWrapperTypeAggregate(e
 	mvAttachableTypes.push_back(eEditorEntityType_ParticleSystem);
 	mvAttachableTypes.push_back(eEditorEntityType_SubMesh);
 	mvAttachableTypes.push_back(eEditorEntityType_Bone);
+	mvAttachableTypes.push_back(eEditorEntityType_BodyShape);
 }
 
 iEntityWrapperData* cEntityWrapperTypeBody::CreateSpecificData()
@@ -218,23 +219,23 @@ bool cEntityWrapperBody::SetProperty(int alPropID, const bool& abX)
 	switch(alPropID)
 	{
 	case eBodyBool_BlockSound:
-		SetBlocksSound(abX);			break;
+		SetBlocksSound(abX);				break;
 	case eBodyBool_ContinuousCollision:
-		SetContinuousCollision(abX);	break;
+		SetContinuousCollision(abX);		break;
 	case eBodyBool_CanAttachCharacter:
-		SetCanAttachCharacter(abX);	break;
+		SetCanAttachCharacter(abX);			break;
 	case eBodyBool_PushedByCharacterGravity:
 		SetPushedByCharacterGravity(abX);	break;
 	case eBodyBool_CollideCharacter:
-		SetCollideCharacter(abX);		break;
+		SetCollideCharacter(abX);			break;
 	case eBodyBool_CollideNonCharacter:
-		SetCollideNonCharacter(abX);	break;
+		SetCollideNonCharacter(abX);		break;
 	case eBodyBool_Volatile:
-		SetVolatile(abX);	break;
+		SetVolatile(abX);					break;
 	case eBodyBool_UseSurfaceEffects:
-		SetUseSurfaceEffects(abX);	break;
+		SetUseSurfaceEffects(abX);			break;
 	case eBodyBool_HasGravity:
-		SetHasGravity(abX);	break;
+		SetHasGravity(abX);					break;
 	default:
 		return iEntityWrapper::SetProperty(alPropID, abX);
 	}
@@ -322,11 +323,17 @@ bool cEntityWrapperBody::GetProperty(int alPropID, tString& asX)
 
 //---------------------------------------------------------------------------
 
-void cEntityWrapperBody::Draw(	cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions,
+void cEntityWrapperBody::DrawImpl(	cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions,
 									iEditorEditMode* apEditMode,bool abIsSelected, const cColor& aHighlightCol, const cColor& aDisabledCol)
 {
-	iEntityWrapper::Draw(apViewport, apFunctions, apEditMode, abIsSelected);
-	if(abIsSelected)
+
+	cColor cColorBodySelected	= cColor(0, 1, 0, 0.1f);
+	cColor cColorBodyUnselected	= cColor(0, 1, 0, 0.03f);
+
+	cColor cCol = abIsSelected ? cColorBodySelected : cColorBodyUnselected;
+
+	iEntityWrapper::DrawImpl(apViewport, apFunctions, apEditMode, abIsSelected, cCol, aDisabledCol);
+	//if(abIsSelected)
 	{
 		apFunctions->SetBlendMode(eMaterialBlendMode_None);
 		apFunctions->SetProgram(NULL);
@@ -341,11 +348,10 @@ void cEntityWrapperBody::Draw(	cEditorWindowViewport* apViewport, cRendererCallb
 		{
 			iEntityWrapper* pShape = *itShapes;
 			//apFunctions->GetLowLevelGfx()->DrawBoxMinMax(pShape->GetPickBV()->GetMin(), pShape->GetPickBV()->GetMax(), cColor(1));
-			pShape->Draw(apViewport, apFunctions, apEditMode, true, cColor(1,1,1,1));
+			pShape->Draw(apViewport, apFunctions, apEditMode, true, cCol);
 		}
 		
 		apFunctions->SetMatrix(NULL);
-		apFunctions->GetLowLevelGfx()->DrawSphere(mvPosition, 0.2f, cColor(1,0,0,1));
 	}
 }
 

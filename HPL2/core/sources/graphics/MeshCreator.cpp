@@ -122,7 +122,7 @@ namespace hpl {
 			{
 				lPlaneNormalAxis = i;
 				++lNumSameCoords;
-			}
+			} 
 			else vPlaneAxes.push_back(i);
 		}
 		if(lPlaneNormalAxis<0 || lNumSameCoords>1)
@@ -411,7 +411,7 @@ namespace hpl {
 		float fRadius = avSize.x;
 		float fHalfHeight = avSize.y*0.5f;
 		float fCylinderHalfHeight = fHalfHeight-fRadius;
-		fCylinderHalfHeight = cMath::Clamp(fCylinderHalfHeight, 0, fCylinderHalfHeight);
+		fCylinderHalfHeight = cMath::Clamp(fCylinderHalfHeight, 0.0f, fCylinderHalfHeight);
 
 		float fInvSlices = 1.0f/alSlices;
 		float fSectionStep = k2Pif/(float)alSections;

@@ -81,10 +81,10 @@ namespace hpl {
 		// Set item text length as items size 
 		float fLength = apNewItem->GetTextLength();
 
-        apNewItem->SetSize(cVector2f(fLength + 2*mfItemTextPadding, mpDefaultFont->mvSize.y + 2*mfItemVPadding));
+		apNewItem->SetSize(cVector2f(fLength + 2 * mfItemTextPadding, mpDefaultFont->mvSize.y + 2 * mfItemVPadding));
 
 		// Also set text offset
-		SetTextPos(cVector3f(mfItemTextPadding,mfItemVPadding,0.2f));
+		SetTextPos(cVector3f(mfItemTextPadding, mfItemVPadding, 0.2f));
 	}
 
 	//-----------------------------------------------------------------------
@@ -135,8 +135,10 @@ namespace hpl {
 
 	void cWidgetMainMenu::OnInit()
 	{
+		const float fFontSize = mpDefaultFont->mvSize.y;
+
 		float fWidth;
-		float fHeight = mpDefaultFont->mvSize.y + 4 + 4;
+		float fHeight = fFontSize + (fFontSize * (2.0f / 7.0f)) + (fFontSize * (2.0f / 7.0f));
 		float fXOffset = 0;
 
 		/////////////////////////////////////////////////////////////////////
@@ -149,8 +151,8 @@ namespace hpl {
 			fWidth = mpSet->GetVirtualSize().x;
 			break;
 		case eWidgetType_Window:
-			fWidth = mpParent->GetSize().x - 2 - 2;
-			fXOffset = 2;
+			fWidth = mpParent->GetSize().x - (fFontSize * (1.0f / 7.0f)) - (fFontSize * (1.0f / 7.0f));
+			fXOffset = fFontSize * (1.0f / 7.0f);
 			break;
 		default:
 			fWidth = mpParent->GetSize().x;
@@ -168,7 +170,8 @@ namespace hpl {
 
 	void cWidgetMainMenu::OnLoadGraphics()
 	{
-		mpGfxBackground = mpSkin->GetGfx(eGuiSkinGfx_ButtonUpBackground);
+		mpGfxBackground = mpSkin->GetGfx(eGuiSkinGfx_WindowBackground);
+
 
 		mfItemTextPadding = mpSkin->GetAttribute(eGuiSkinAttribute_MainMenuItemTextPadding).x;
 		mfItemVPadding = mpSkin->GetAttribute(eGuiSkinAttribute_MainMenuItemVPadding).x;

@@ -29,8 +29,6 @@
 
 #include "ModelEditorWindowPhysicsTest.h"
 
-
-
 //---------------------------------------------------------------
 
 //////////////////////////////////////////////////////////////////
@@ -60,33 +58,52 @@ cModelEditorLowerToolbar::~cModelEditorLowerToolbar()
 
 void cModelEditorLowerToolbar::OnInitLayout()
 {
-	//Set up size of window
-	SetSize(cVector2f(mpEditor->GetLayoutVec2f(eLayoutVec2_ViewportAreaSize).x,50));
+	SetSize(cVector2f(
+		mpEditor->GetLayoutVec2f(eLayoutVec2_ViewportAreaSize).x,
+		mvScreenSize.y - (mpEditor->GetLayoutVec2f(eLayoutVec2_ViewportAreaSize).y + mpEditor->GetLayoutVec3f(eLayoutVec3_ViewportAreaPos).y)));
 
-	cVector3f vPos = cVector3f(5,5,0.1f);
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	cVector3f vPos = cVector3f(fPadding, fPadding, 0.1f);
 
+	//Grid
 	iWidget* pHandle = AddGridControls();
 	pHandle->SetPosition(vPos);
-	vPos.x += pHandle->GetSize().x+10;
+	vPos.x += pHandle->GetSize().x + fPadding;
+
+	//Viewport
 	pHandle = AddViewportControls();
 	pHandle->SetPosition(vPos);
-	vPos.x += pHandle->GetSize().x+5;
+	vPos.x += pHandle->GetSize().x + fPadding;
 	
-	cGuiGfxElement* pImg = mpSet->GetGui()->CreateGfxImage("button_test.tga", eGuiMaterial_Alpha);
-	mpButtonTest = mpSet->CreateWidgetButton(vPos, 40, _W(""), mpBGFrame,true);
-	mpButtonTest->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(ButtonPressed));
-	mpButtonTest->SetImage(pImg);
-	mpButtonTest->SetToolTip(_W("Start model test"));
-	mpButtonTest->SetToolTipEnabled(true);
+	//test
+	{
+		const float fButtonSize = GetSize().y - (fPadding * 2);
+		bool bInv;
+		cGuiGfxElement* pImg = mpSet->GetGui()->CreateSkinSpecificGfx("button_test.tga", mpEditor->GetSkinGuiFolder(), eGuiMaterial_Alpha, bInv);
+		pImg->SetActiveSize(fButtonSize * (2.0f / 3.0f));
 
-	pHandle = mpButtonTest;
-	vPos.x += pHandle->GetSize().x+10;
+		mpButtonTest = mpSet->CreateWidgetButton(vPos, fButtonSize, _W(""), mpBGFrame,true);
+		mpButtonTest->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(ButtonPressed));
+		mpButtonTest->SetImage(pImg);
+		mpButtonTest->SetInvertGraphics(bInv);
+		mpButtonTest->SetToolTip(_W("Model Test (CTRL+SPACE)"));
+		mpButtonTest->SetToolTipEnabled(true);
+		mpButtonTest->SetGlobalKeyPressListener(true);
+		mpSet->AddGlobalShortcut(eKeyModifier_Ctrl, eKey_Space, mpButtonTest, eGuiMessage_ButtonPressed);
+
+		pHandle = mpButtonTest;
+		vPos.x += pHandle->GetSize().x+fPadding;
+	}
+
+	//lights
+	const float fButtonPadding = fPadding * 0.25f;
 	pHandle = AddLightingControls();
 	pHandle->SetPosition(vPos);
-	vPos.x += pHandle->GetSize().x+5;
+	vPos.x += pHandle->GetSize().x + fButtonPadding;
+	
+	//cam
 	pHandle = AddCameraControls();
 	pHandle->SetPosition(vPos);
-
 }
 
 //---------------------------------------------------------------
@@ -99,10 +116,9 @@ void cModelEditorLowerToolbar::OnInitLayout()
 
 bool cModelEditorLowerToolbar::ButtonPressed(iWidget* apWidget, const cGuiMessageData& aData)
 {
-	if(apWidget==mpButtonTest)
+	if (apWidget == mpButtonTest)
 	{
-		bool bTestActive = mpEditor->GetFlags(eModelEditorFlag_TestWindowActive);
-		mpEditor->SetFlags(eModelEditorFlag_TestWindowActive, !bTestActive);
+		static_cast<cModelEditor*>(mpEditor)->ToggleTestWindow();
 	}
 
 	return true;

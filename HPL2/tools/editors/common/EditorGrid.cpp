@@ -32,8 +32,9 @@ float cEditorGrid::mfSnapSeparation = 0.25f;
 cEditorGrid::cEditorGrid(iEditorViewport* apViewport)
 {
 	mpViewport = apViewport;
-	mfSize = 40;
-	mColor = cColor(0.5f,0.3f);
+	mfSize = 20;
+	mfThickness = 1.0f;
+	mColor = cColor(0.6f, 0.3f);
 }
 
 //--------------------------------------------------------
@@ -62,6 +63,18 @@ cVector3f cEditorGrid::GetSnappedPosInSpace(const cVector3f& avWorldPos)
 	vSnapPos.z = cMath::RoundToInt(avWorldPos.z*fInvSep) * mfSnapSeparation;
 
 	return vSnapPos;
+}
+
+//--------------------------------------------------------
+
+void cEditorGrid::OnUpdate(float afTimeStep)
+{
+	cEditorViewportCamera* pCam = mpViewport->GetVCamera();
+
+	if (pCam && pCam->IsLockedToGrid()) return;
+
+	SetHeight(pCam->GetTargetPosition().y);
+
 }
 
 //--------------------------------------------------------
@@ -166,10 +179,15 @@ void cEditorGrid::Draw(cRendererCallbackFunctions *apFunctions, const cVector3f&
 	apFunctions->SetTextureRange(NULL,0);
 	apFunctions->SetMatrix(NULL);
 
+	const float fLineWidth = mfThickness * mpViewport->GetEditorBase()->GetUserInterfaceScale();
+
+	if(mColor.a < 1.0f)
+		apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
+
 	while(fCount <= mfSize)
 	{
-		apFunctions->GetLowLevelGfx()->DrawLine(vLineStart1, vLineStart1+vLineEnd1, mColor);
-		apFunctions->GetLowLevelGfx()->DrawLine(vLineStart2, vLineStart2+vLineEnd2, mColor);
+		apFunctions->GetLowLevelGfx()->DrawLine(vLineStart1, vLineStart1+vLineEnd1, mColor, fLineWidth);
+		apFunctions->GetLowLevelGfx()->DrawLine(vLineStart2, vLineStart2+vLineEnd2, mColor, fLineWidth);
 
 		vLineStart1 += vAdd1;
 		vLineStart2 += vAdd2;

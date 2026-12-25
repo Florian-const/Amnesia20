@@ -98,8 +98,12 @@ protected:
 	cEditorEditModeSelect* mpEditMode;
 	cEditorSelection* mpSelection;
 
-	cColor mColorMouseOver;
-	cColor mColorSelected;
+	/*cColor mColorMouseOver;
+	cColor mColorSelected;*/
+
+	float mfColorMouseOverFactor;
+	float mfColorMouseSelectedFactor;
+	float mfColorActiveFadeFactor;
 
 	cColor mvAxisColor[3];
 	bool   mvAxisSelected[3];

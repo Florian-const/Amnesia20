@@ -24,20 +24,17 @@
 
 #include "LuxBase.h"
 
-//---------------------------------------
+//----------------------------------------
 
-#ifdef USE_GAMEPAD
-
-class cLuxHintIcon
+class cLuxButtonIcon
 {
 public:
-	cGuiGfxElement *mpGuiIcon;
+	cGuiGfxElement* mpGuiIcon;
 	cVector3f mvPosition;
+	float mfStoredYPos;
 	cVector2f mvSize;
 	int mlCharacterPosition;
 };
-
-#endif
 
 //----------------------------------------
 
@@ -62,6 +59,8 @@ public:
 	void SetActive(bool abX);
 	bool IsActive() { return mbActive; }
 
+	void SetPlayerInInventory(bool abX);
+
 	/**
 	* if time shown is <=0 then the life time is calculated based on string length.
 	*/
@@ -71,21 +70,22 @@ public:
 	void Block(const tString &asName);
 	void UnBlock(const tString &asName);
 
-private:
-#ifdef USE_GAMEPAD
-	void ParseStringForGamepadIcons();
-	tWString AddGamepadIconAtPosition(const tWString& asCommand, int alPosition);
-#endif
+	iFontData* GetDefaultFont() { return mpFont; }
 
+private:
 	//////////////////
 	// Data
 	iFontData *mpFont;
 
 	float mfYPos;
+	float mfTargetYPos;
+	float mfStoredYPos;
 	cVector2f mvFontSize;
 
 	float mfTextDurationMul;
-	
+	float mfTextMaxWidth;
+	float mfTextYieldSpeed;
+
 	//////////////////
 	// Variables
 	bool mbActive;
@@ -93,19 +93,15 @@ private:
 	tStringSet m_setHintsGiven;
 	tStringSet m_setHintsBlocked;
 
+	bool mbInsideInventory;
+
 	cLinearOscillation mHintOscill;
 
 	float mfAlpha;
 	float mfShowTextCount;
 	tWString msCurrentText;
 
-#ifdef USE_GAMEPAD
-	cGuiGfxElement* mpGamepadButtonIcon[eGamepadButton_LastEnum];
-	cGuiGfxElement* mpGamepadHatIcon[4];
-	cGuiGfxElement* mpGampadAxisIcon[eGamepadAxis_LastEnum * 2];
-
-	std::vector<cLuxHintIcon> mvHintIcons;
-#endif
+	std::vector<cTextInlineGfx> mvHintButtonsGfx;
 };
 
 //----------------------------------------------

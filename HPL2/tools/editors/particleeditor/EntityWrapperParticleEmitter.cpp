@@ -364,6 +364,7 @@ static tString PartSpinTypeToString(ePEPartSpinType aType)
 
 	AddString(ePEStr_DrawType, "DrawType", DrawTypeToString(eEditorParticleEmitterType_Point));
 	AddBool(ePEBool_MultiplyRGBWithAlpha, "MultiplyRGBWithAlpha", false);
+	AddBool(ePEBool_AffectedByLightLevel, "AffectedByLightLevel", true);
 	AddVec2f(ePEVec2f_MinStartSize, "MinStartSize", 1);
 	AddVec2f(ePEVec2f_MaxStartSize, "MaxStartSize", 1);
 
@@ -1095,6 +1096,8 @@ bool cEntityWrapperParticleEmitter::GetProperty(int alPropID, bool& abX)
 		abX = GetUseRevolution(); break;
 	case ePEBool_MultiplyRGBWithAlpha:
 		abX = GetMultiplyRGBWithAlpha(); break;
+	case ePEBool_AffectedByLightLevel:
+		abX = GetAffectedByLightLevel(); break;
 	case ePEBool_Collides:
 		abX = GetCollides(); break;
 	case ePEBool_UseBeamNoise:
@@ -1369,6 +1372,8 @@ bool cEntityWrapperParticleEmitter::SetProperty(int alPropID, const bool& abX)
 		SetUseRevolution(abX); break;
 	case ePEBool_MultiplyRGBWithAlpha:
 		SetMultiplyRGBWithAlpha(abX); break;
+	case ePEBool_AffectedByLightLevel:
+		SetAffectedByLightLevel(abX); break;
 	case ePEBool_Collides:
 		SetCollides(abX); break;
 	case ePEBool_UseBeamNoise:

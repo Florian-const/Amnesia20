@@ -819,7 +819,7 @@ namespace hpl {
 				avMinUV0.ToString().c_str(),
 				avMaxUV0.ToString().c_str(),
 				avMinUV1.ToString().c_str(),
-				avMaxUV0.ToString().c_str());
+				avMaxUV1.ToString().c_str());
 		}
 		cVector2f vFinalMinUv0 = avMinUV0;
 		cVector2f vFinalMaxUv0 = avMaxUV0;
@@ -830,7 +830,7 @@ namespace hpl {
 
 		cVector2f vFinalMinUv1 = avMinUV1;
 		cVector2f vFinalMaxUv1 = avMaxUV1;
-		if(abInvertY0){
+		if(abInvertY1){
 			vFinalMaxUv1.y = avMinUV1.y;
 			vFinalMinUv1.y = avMaxUV1.y;
 		}
@@ -850,43 +850,44 @@ namespace hpl {
 	
 	//-----------------------------------------------------------------------
 
-	void iRenderFunctions::DrawWireFrame(iVertexBuffer *apVtxBuffer, const cColor &aColor)
+	void iRenderFunctions::DrawWireFrame(iVertexBuffer* apVtxBuffer, const cColor& aColor, float afLineThickness)
 	{
-		///////////////////////////////////////
-		//Set up variables
-		int lIndexNum = apVtxBuffer->GetElementNum();
-		if(lIndexNum<0) lIndexNum = apVtxBuffer->GetIndexNum();
 		unsigned int* pIndexArray = apVtxBuffer->GetIndices();
+		if (!pIndexArray) return;
 
-		float *pVertexArray = apVtxBuffer->GetFloatArray(eVertexBufferElement_Position);
-		int lVertexStride = apVtxBuffer->GetElementNum(eVertexBufferElement_Position);
+		const int lIndexNum = apVtxBuffer->GetIndexNum();
+		if (lIndexNum <= 0) return;
 
-		cVector3f vTriPos[3];
-	
-		///////////////////////////////////////
-		//Iterate through each triangle and draw it as 3 lines
-		for(int tri = 0; tri < lIndexNum; tri+=3)
+		float* pfVertexArray = apVtxBuffer->GetFloatArray(eVertexBufferElement_Position);
+		const int lVertexStride = apVtxBuffer->GetElementNum(eVertexBufferElement_Position);
+		if (!pfVertexArray || lVertexStride < 3) return;
+
+		const int lTriCount = lIndexNum / 3;
+		mv_fLineVerts.resize((size_t)lTriCount * 6u * 3u);
+
+		float* pfOut = mv_fLineVerts.data();
+
+		auto emitPos = [&](unsigned int aIdx)
 		{
-			////////////////////////
-			//Set the vector with positions of the lines
-			for(int idx =0; idx < 3; idx++)
-			{
-				int lVtx = pIndexArray[tri + 2-idx]*lVertexStride;
+			const int lBase = (int)aIdx * lVertexStride;
+			*pfOut++ = pfVertexArray[lBase + 0];
+			*pfOut++ = pfVertexArray[lBase + 1];
+			*pfOut++ = pfVertexArray[lBase + 2];
+		};
 
-				vTriPos[idx].x = pVertexArray[lVtx + 0];
-				vTriPos[idx].y = pVertexArray[lVtx + 1];
-				vTriPos[idx].z = pVertexArray[lVtx + 2];
-			}
+		for (int lTri = 0; lTri + 2 < lIndexNum; lTri += 3)
+		{
+			const unsigned int i0 = pIndexArray[lTri + 0];
+			const unsigned int i1 = pIndexArray[lTri + 1];
+			const unsigned int i2 = pIndexArray[lTri + 2];
 
-			////////////////////////
-			//Draw the three lines
-			for(int i=0; i<3; ++i)
-			{
-				int lNext = i==2 ? 0 : i+1;
-				mpLowLevelGraphics->DrawLine(vTriPos[i],vTriPos[lNext], aColor);
-			}
+			emitPos(i0); emitPos(i1);
+			emitPos(i1); emitPos(i2);
+			emitPos(i2); emitPos(i0);
 		}
 
+		const int lVertexCount = (int)(mv_fLineVerts.size() / 3);
+		mpLowLevelGraphics->DrawLines(mv_fLineVerts.data(), lVertexCount, aColor, afLineThickness);
 	}
 	
 	//-----------------------------------------------------------------------

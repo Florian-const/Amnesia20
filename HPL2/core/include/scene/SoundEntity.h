@@ -43,17 +43,6 @@ namespace hpl {
 
 	//------------------------------------------
 
-	class iSoundEntityGlobalCallback
-	{
-	public:
-		virtual void OnStart(cSoundEntity *apSoundEntity)=0;
-	};
-
-	typedef std::list<iSoundEntityGlobalCallback*> tSoundEntityGlobalCallbackList;
-	typedef tSoundEntityGlobalCallbackList::iterator tSoundEntityGlobalCallbackListIt;
-
-	//------------------------------------------
-
 	class cSoundEntity : public iEntity3D
 	{
 	#ifdef __GNUC__
@@ -104,9 +93,6 @@ namespace hpl {
 
 		int GetCreationID(){ return mlCreationID; }
 
-		static void AddGlobalCallback(iSoundEntityGlobalCallback *apCallback);
-		static void RemoveGlobalCallback(iSoundEntityGlobalCallback *apCallback);
-
 
 	private:
 		bool CheckIsOutOfRange();
@@ -152,8 +138,6 @@ namespace hpl {
 		bool mbSkipStartEnd;
 
 		float mfSleepCount;
-
-		static tSoundEntityGlobalCallbackList mlstGobalCallbacks;
 	};
 
 };

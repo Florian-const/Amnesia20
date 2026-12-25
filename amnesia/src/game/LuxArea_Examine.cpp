@@ -86,7 +86,8 @@ void cLuxAreaLoader_Examine::SetupArea(iLuxArea *apArea, cWorld *apWorld)
 cLuxArea_Examine::cLuxArea_Examine(const tString &asName, int alID, cLuxMap *apMap)  : iLuxArea(asName,alID,apMap, eLuxAreaType_Examine)
 {
 	mfMaxFocusDistance = gpBase->mpGameCfg->GetFloat("Player_Interaction","Examine_MaxFocusDist",0);
-	mfInsaneLimit = gpBase->mpGameCfg->GetFloat("Player_Interaction","MaxExamineSanity",0);
+	mfInsaneLimit = gpBase->mpGameCfg->GetFloat("Player_Interaction", "MaxExamineSanity",
+					gpBase->mpGameCfg->GetFloat("Insanity", "MaxExamineSanity", 0));
 
 	mfPlaySoundCount =0;
 
@@ -155,7 +156,7 @@ bool cLuxArea_Examine::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
 			sSound = msInsaneSound;
 
 		if(sSound != "")
-			gpBase->mpHelpFuncs->PlayGuiSoundData(sSound, eSoundEntryType_Gui);
+			gpBase->mpHelpFuncs->PlayGuiSoundData(sSound, eSoundEntryType_Gui, true);
 	}
 
 
@@ -167,6 +168,7 @@ bool cLuxArea_Examine::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
 
 eLuxFocusCrosshair cLuxArea_Examine::GetFocusCrosshair(iPhysicsBody *apBody, const cVector3f &avPos)
 {
+	if (mCustomFocusCrossHair) return mCustomFocusCrossHair;
 	return eLuxFocusCrosshair_Grab;	
 }
 

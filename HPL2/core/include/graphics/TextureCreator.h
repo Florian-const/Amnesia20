@@ -46,6 +46,8 @@ namespace hpl {
 		void GenerateScatterDiskMap3D(iTexture *apOffsetTexture, int alSize, int alSamples, bool abSortSamples);
 		void GenerateScatterDiskMap2D(iTexture *apOffsetTexture, int alSize, int alSamples, bool abSortSamples);
         
+		iTexture* CreateCheckerTexture(const tString& asName, int alWidth, int alHeight, int alCellSize, const cColor& aLight, const cColor& aDark);
+
 	private:
 		iLowLevelGraphics *mpLowLevelGraphics;
 		cResources *mpResources;

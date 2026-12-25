@@ -50,7 +50,7 @@ namespace hpl {
 
 	   mpBitmapLoaderHandler = mpResources->GetBitmapLoaderHandler();
 
-	   mvFrameSize = cVector2l(512,512);
+	   mvFrameSize = cVector2l(1024, 1024);
 	   mlFrameHandle = 0;
 	}
 

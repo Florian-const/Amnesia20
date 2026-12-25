@@ -90,6 +90,9 @@ namespace hpl {
 		float mfDist;
 		cVector3f mvNormal;
 		cVector3f mvPoint;
+
+		cVector3f mvStart;
+		cVector3f mvEnd;
 	};
 
 	//----------------------------------------------------

@@ -305,6 +305,18 @@ const bool	OAL_Info_IsEFXActive()
 		return false;
 }
 
+const int OAL_Info_GetNumSlots()
+{
+	if (!gpDevice) return -1;
+	return gpDevice->GetEFXManager()->GetNumSlots();
+}
+
+const int OAL_Info_GetNumSends()
+{
+	if (!gpDevice) return -1;
+	return gpDevice->GetEFXManager()->GetNumSends();
+}
+
 int OAL_Info_GetStreamBufferCount()
 {
 	return cOAL_Stream::GetBufferCount();

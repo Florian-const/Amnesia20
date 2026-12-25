@@ -105,7 +105,10 @@ public:
 	virtual bool OnCrouch(bool abPressed){ return true;}
 	virtual bool OnJump(bool abPressed){ return true;}
 
+	virtual eLuxFocusCrosshair GetFocusCrosshairType() {return eLuxFocusCrosshair_Default; }
+	cGuiGfxElement* GetDefaultCrosshair() { return mpDefaultCrosshairGfx;}
 	virtual cGuiGfxElement* GetCrosshair(){ return mpDefaultCrosshairGfx;}
+
 	virtual bool OnDrawCrossHair(cGuiGfxElement *apGfx, const cVector3f& avPos, const cVector2f &avSize){ return true;}
 
 	virtual void OnSaveBody(iPhysicsBody *apBody, float &afMass, bool &abCollideCharacter)=0;
@@ -113,7 +116,7 @@ public:
 	virtual void OnDestroyEntity(iLuxEntity *apEntity){}
 	virtual void OnAttachBodyToStickyArea(iPhysicsBody *apBody){}
 
-	virtual float DrawDebug(cGuiSet *apSet,iFontData *apFont,float afStartY)=0;
+	virtual float DrawDebug(cGuiSet* apSet, iFontData* apFont, cVector2f& avFontSize, cColor& aFontColor, float afStartY)=0;
 
 	virtual bool AllowPlayerMenus(){ return true;}
 	virtual bool AllowLantern(){ return true;}
@@ -122,6 +125,8 @@ public:
 	virtual void RenderTrans(cRendererCallbackFunctions* apFunctions){}
 
 	void SetPreviousState(eLuxPlayerState aState) { mPreviousState = aState; }
+
+	cVector2f GetModernCrosshairOffset(eLuxFocusCrosshair aCrossHairType);
 
 	/////////////////////////////////
 	//Save data stuff
@@ -138,7 +143,9 @@ protected:
 
 	cGuiGfxElement* mpDefaultCrosshairGfx;
 	cGuiGfxElement* mpSimpleInteractCrosshairGfx;
+
 	std::vector<cGuiGfxElement*> mvFocusCrosshairGfx;
+	std::vector<cVector2f> mvModernFocusCrosshairOffset;
 
 	eLuxPlayerState mPreviousState;
 };

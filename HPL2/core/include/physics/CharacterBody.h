@@ -23,6 +23,7 @@
 #include "math/MathTypes.h"
 #include "physics/PhysicsWorld.h"
 #include "math/PidController.h"
+#include "graphics/Renderer.h"
 
 namespace hpl {
 
@@ -102,13 +103,18 @@ namespace hpl {
 
 		const tString& GetName(){ return msName;}
 
+		void RenderSolid(cRendererCallbackFunctions* apFunctions);
+
 		///////////////////////////////////////
 		//Actions
 		void SetForce(const cVector3f &avForce);
 		void AddForce(const cVector3f &avForce);
 		cVector3f GetForce();
 
+		void AddImpulse(const cVector3f &avImpulse);
+
 		void Move(eCharDir aDir, float afMul);
+		void MoveFor(eCharDir aDir, float afMul, float afDuration);
 		void StopMovement();
 
 		void ConnectToBody(	iPhysicsBody *apBody, const cVector3f& avConnectionPos, tPhysicsConnectionFlag alFlags);
@@ -131,7 +137,6 @@ namespace hpl {
 
 		void SetActive(bool abX);
 		bool IsActive(){ return mbActive;}
-
 
 		///////////////////////////////////////
 		// Physical Properties
@@ -165,7 +170,6 @@ namespace hpl {
 
 		void SetMoveOppositeDirAccMul(eCharDir aDir, float afX){mfMoveOppositeDirAccMul[aDir] = afX;}
 		float GetMoveOppositeDirAccMul(eCharDir aDir){ return mfMoveOppositeDirAccMul[aDir];}
-		
 		
 		void SetDeaccelerateMoveSpeedInAir(bool abX){ mbDeaccelerateMoveSpeedInAir = abX;}
 		bool GetDeaccelerateMoveSpeedInAir(){ return mbDeaccelerateMoveSpeedInAir;}
@@ -206,8 +210,8 @@ namespace hpl {
 		cVector3f GetForceVelocity(){ return mvVelocity;}
 
 		bool IsOnGround();
-		void SetMaxOnGroundCount(int alX) { mlMaxOnGroundCount = alX;}
-		int GetMaxOnGroundCount() { return mlMaxOnGroundCount;}
+		void SetMaxOnGroundTime(float afX) { mfMaxOnGroundTime= afX;}
+		float GetMaxOnGroundTime() { return mfMaxOnGroundTime;}
 
 		void SetCollideFlags(tFlag alX);
 		inline tFlag GetCollideFlags() const { return mlCollideFlags;}
@@ -223,6 +227,8 @@ namespace hpl {
 
 		void SetMoveDelay(float afX){mfMoveDelayCount=afX;}
 		float GetMoveDelay(){ return mfMoveDelayCount;}
+
+		void ResetMoveInput();
 
 		///////////////////////////////////////
 		// Interaction Properties
@@ -259,17 +265,8 @@ namespace hpl {
 		float GetMaxStepSize(){ return mfMaxStepHeight;}
 		void SetMaxStepSize(float afSize){ mfMaxStepHeight = afSize;}
 
-		float GetMaxStepSizeInAir(){ return mfMaxStepHeightInAir;}
-		void SetMaxStepSizeInAir(float afSize){ mfMaxStepHeightInAir = afSize;}
-
 		void SetStepClimbSpeed(float afX){ mfStepClimbSpeed = afX;}
 		float GetStepClimbSpeed(){ return mfStepClimbSpeed;}
-
-		void SetAccurateClimbing(bool abX){ mbAccurateClimbing = abX;}
-		bool GetAccurateClimbing(){ return mbAccurateClimbing;}
-
-		void SetClimbForwardMul(float afX){ mfClimbForwardMul= afX;}
-		float GetClimbForwardMul(){ return mfClimbForwardMul;}
 
 		void SetClimbHeightAdd(float afX){ mfClimbHeightAdd = afX;}
 		float GetClimbHeightAdd(){ return mfClimbHeightAdd;}
@@ -314,8 +311,8 @@ namespace hpl {
         cCamera* GetCamera();
 		void SetCameraPosAdd(const cVector3f &avAdd);
 		cVector3f GetCameraPosAdd();
-		void SetCameraSmoothPosNum(int alNum){ mlCameraSmoothPosNum = alNum;}
-		int GetCameraSmoothPosNum(){ return mlCameraSmoothPosNum;}
+		void SetCameraSmoothSpeed(float afSpeed){ mfCameraSmoothSpeed = afSpeed; }
+		float GetCameraSmoothSpeed(){ return mfCameraSmoothSpeed; }
 
 		void SetEntity(iEntity3D *apEntity);
 		iEntity3D* GetEntity();
@@ -326,13 +323,14 @@ namespace hpl {
 		void SetEntityPostOffset(const cMatrixf &a_mtxOffset);
 		const cMatrixf & GetEntityPostOffset();
 		
-		void SetEntitySmoothPosNum(int alNum){ mlEntitySmoothPosNum = alNum;}
-		int GetEntitySmoothPosNum(){ return mlEntitySmoothPosNum;}
+		void SetEntitySmoothSpeed(float afSpeed){ mfEntitySmoothPosSpeed = afSpeed;}
+		float GetEntitySmoothSpeed(){ return mfEntitySmoothPosSpeed;}
 
 		void SetUseEntitySmoothYPos(bool abX){ mbEntitySmoothYPos = abX;}
-		void SetEntitySmoothYPosNum(int alX){ mlEntitySmoothYPosNum = alX;}
-		bool GetUseEntitySmoothYPos(){ return mbEntitySmoothYPos;}
-		int GetEntitySmoothYPosNum(){ return mlEntitySmoothYPosNum;}
+		bool GetUseEntitySmoothYPos() { return mbEntitySmoothYPos; }
+		
+		void SetEntitySmoothYSpeed(float afSpeed){ mfEntitySmoothYPosSpeed = afSpeed; }
+		float GetEntitySmoothYSpeed() { return mfEntitySmoothYPosSpeed;}
 
 
 		void SetUserData(void* apUserData){ mpUserData = apUserData;}
@@ -358,7 +356,7 @@ namespace hpl {
 
 		void CheckMoveCollision(const cVector3f &avPosAdd, float afTimeStep);
 		
-		void CheckStepClimbing(const cVector3f &avPosAdd, float afTimeStep);
+		void CheckStepClimbing(const cVector3f& avPosAdd);
 
 		void UpdateStepClimbing(float afTimeStep);
 
@@ -369,8 +367,8 @@ namespace hpl {
 
 		void UpdateForcePushing(float afTimeStep);
 
-		void UpdateCamera();
-		void UpdateEntity();
+		void UpdateCamera(float afTimeStep);
+		void UpdateEntity(float afTimeStep);
 
 		void UpdateBody();
 
@@ -380,6 +378,10 @@ namespace hpl {
 		void EnableBodiesAroundCharacter();
 
 		bool CheckCollision(cVector3f *apPushBackVector, const cVector3f& avPos, iPhysicsWorldCollisionCallback *apCallback,int alShapeIdx=-1);
+
+		void AddMoveInput(eCharDir aDir, float afInput);
+		float GetIntendedMoveSpeed() const;
+		float GetMaxIntendedMoveSpeed() const;
 
 		tString msName;
 
@@ -417,13 +419,18 @@ namespace hpl {
 		bool mbDeaccelerateMoveSpeedInAir;
 		cVector3f mvLastMovePosAdd;
 
+		float mfMoveInput[2];
+
 		bool mbMovedLastUpdate;
+
+		float mfTimedMoveRemaining[2];
+		float mfTimedMoveAmount[2];
 
 		float mfPitch;
 		float mfYaw;
 
-        int mlOnGroundCount;
-		int mlMaxOnGroundCount;
+        float mfOnGroundTime;
+		float mfMaxOnGroundTime;
 
 		float mfMaxPushMass;
 		float mfPushForce;
@@ -438,6 +445,20 @@ namespace hpl {
 		float mfCheckStepClimbCount;
 		float mfCheckStepClimbInterval;
 
+		// Step climbing debug //
+		bool mbDrawClimbDebug;
+		tVector3fVec mvStepRayStart;
+		tVector3fVec mvStepRayEnd;
+		tVector3fVec mvStepRayHitPos;
+		tVector3fVec mvStepRayHitNormal;
+		tBoolVec	 mbStepRayHit;
+
+		tVector3fVec mvStepTopRayStart;
+		tVector3fVec mvStepTopRayEnd;
+		tVector3fVec mvStepTopRayHitPos;
+		tVector3fVec mvStepTopRayHitNormal;
+		tBoolVec	 mbStepTopRayHit;
+
 		float mfMaxNoSlideSlopeAngleCos;
 
 		cVector3f mvForce;
@@ -451,24 +472,34 @@ namespace hpl {
 		cVector3f mvRight;
 		cVector3f mvUp;
 
+		cVector3f mvMidAirDir;
+		bool mbCapturedMidAirDir;
+
 		float mfConstantContactForceMul;
 		float mfVelocityContactForceMul;
 		float mfMaxContactForcePerMassUnit;
 
 		cCamera *mpCamera;
-		cVector3f mvCameraPosAdd;
-		int mlCameraSmoothPosNum;
-		tVector3fList mlstCameraPos;
+		cVector3f mvCameraPosAdd;	
+
+		float mfCameraSmoothSpeed;
+		bool mbSmoothedCameraPosInitialized;
+		cVector3f mvSmoothedCameraPos;
 
 		iEntity3D *mpEntity;
 		cMatrixf m_mtxEntityOffset;
 		cMatrixf m_mtxEntityPostOffset;
-		int mlEntitySmoothPosNum;
-		tVector3fList mlstEntityPos;
 
 		bool mbEntitySmoothYPos;
-		int mlEntitySmoothYPosNum;
-		tFloatList mlstEntityYPositions;
+		cVector3f mvSmoothedEntityPos;
+		bool mbSmoothedEntityPosInitialized;
+
+		float mfEntitySmoothPosSpeed;
+
+		float mfSmoothedEntityYPos;
+		bool mbSmoothedEntityYPosInitialized;
+
+		float mfEntitySmoothYPosSpeed;
 
 		float mfGroundFriction;
 		float mfAirFriction;
@@ -515,12 +546,9 @@ namespace hpl {
 		cVector3f mvGravityAttachmentVelocity;
 		
 		float mfMaxStepHeight;
-		float mfMaxStepHeightInAir;
 		float mfStepClimbSpeed;
-		float mfClimbForwardMul;
 		float mfClimbHeightAdd;
 		bool mbClimbing;
-		bool mbAccurateClimbing;
 
 		iCharacterBodyCallback *mpCallback;
 

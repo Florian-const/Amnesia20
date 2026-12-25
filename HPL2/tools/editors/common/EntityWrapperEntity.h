@@ -115,9 +115,13 @@ public:
 	bool GetTypeChanged() { return mbTypeChanged; }
 	void SetTypeChanged(bool abX) { mbTypeChanged = abX; }
 
+	cEditorClassInstance* GetClassInstance() override { return mpClassInstance; }
+	const cEditorClassInstance* GetClassInstance() const override { return mpClassInstance; }
+
 	cEditorWindowEntityEditBox* CreateEditBox(cEditorEditModeSelect* apEditMode);
 
 	bool IsAffectedByDecal(bool abAffectsStaticObject, bool abAffectsPrimitive, bool abAffectsEntity);
+	bool GetShowMesh() override;
 
 	void UpdateEntity();
 
@@ -127,10 +131,13 @@ protected:
 
 	void OnSetActive(bool abX);
 	void OnSetVar(const tWString& asName, const tWString& asValue);
+	tString GetUserDefinedVariable(const tString& asVarName);
 
 	bool SetEntityType(iEntityWrapperType* apType);
 	///////////////////////////
 	// Data
+	cEditorClassInstance* mpClassInstance;
+
 	std::vector<iLight*> mvLights;
 	std::vector<cMatrixf> mvLightLocalTransforms;
 
@@ -138,6 +145,9 @@ protected:
 	bool mbAffectedByDecal;
 
 	bool mbTypeChanged;
+
+	bool mbShowMesh;
+	bool mbCachedShowMesh;
 };
 
 //---------------------------------------------------------------

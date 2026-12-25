@@ -43,6 +43,8 @@ namespace hpl {
 		void SetNextFocusWidget(iWidget *apNewFocused)  { mpNewFocused = apNewFocused; mbFocusChanged = apNewFocused != NULL; }
 		cGuiSet* GetGuiSet() { return mpSet; }
 
+		cWidgetWindow* GetWindow() { return mpWindow; }
+
 	protected:
 		bool Window_OnClose(iWidget* apWidget, const cGuiMessageData& aData);
 		kGuiCallbackDeclarationEnd(Window_OnClose);
@@ -60,6 +62,9 @@ namespace hpl {
 
 		cGuiSet *mpSet;
 		cGuiSkin *mpSkin;
+
+		float mfUIScale;
+		float mfUIPadding;
 
 		cWidgetWindow* mpWindow;
 

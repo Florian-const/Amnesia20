@@ -94,6 +94,9 @@ protected:
 	cEditorInputBool* mpInpCustomDepthActive;
 	cEditorInputNumber* mpInpCustomDepth;
 
+	cGuiGlobalShortcut* mpInpMinShortcutDown;
+	cGuiGlobalShortcut* mpInpMinShortcutUp;
+
 	cEditorInputColorFrame* mpInpColor;
 
 	cEditorInputEnum* mpInpSubDivisions;

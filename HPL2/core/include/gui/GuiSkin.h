@@ -62,10 +62,15 @@ namespace hpl {
         cGuiGfxElement* GetGfx(eGuiSkinGfx aType);
 		cGuiSkinFont* GetFont(eGuiSkinFont aType);
 		const cVector3f& GetAttribute(eGuiSkinAttribute aType);
+
+		void SetScale(float afX) { mfScale = afX; }
+		float GetScale() const { return mfScale; }
 	private:
 					
 		tString msName;
 		cGui *mpGui;
+
+		float mfScale;
 
 		std::vector<cGuiGfxElement*> mvGfxElements;
 		std::vector<cGuiSkinFont*> mvFonts;

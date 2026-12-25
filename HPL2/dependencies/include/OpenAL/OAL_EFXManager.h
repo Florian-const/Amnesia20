@@ -5,11 +5,7 @@
 #include "OpenAL/OAL_Helper.h"
 #include "OpenAL/OAL_LoggerObject.h"
 
-#ifdef USE_SDL2
 #include <SDL2/SDL.h>
-#else
-#include <SDL/SDL.h>
-#endif
 
 typedef enum
 {
@@ -32,19 +28,20 @@ public:
 	cOAL_EFXManager();
 	~cOAL_EFXManager();
 
-	cOAL_EffectSlot* GetEffectSlot ( int alSlotHandle ) 
-	{ 
-		if ((alSlotHandle >= 0) && ((unsigned int) alSlotHandle < mpvSlots->size()) )
-			return (*mpvSlots)[alSlotHandle]; 
-		else 
-			return NULL;
+	cOAL_EffectSlot* GetEffectSlot(int alSlotHandle) const
+	{
+		if (!mpvSlots) return NULL;
+		if (alSlotHandle < 0) return NULL;
+		if (alSlotHandle >= (int)mpvSlots->size()) return NULL;
+		return (*mpvSlots)[alSlotHandle];
 	}
 
 	bool Initialize(int alNumSlotsHint, int alNumSends, bool abUseThread, int alSlotUpdateFreq);
 	void Destroy();
 
-	cOAL_Effect_Reverb* CreateReverbEffect ();
-	
+	//cOAL_Effect_Reverb* CreateReverbEffect();
+	cOAL_Effect* CreateEffect(eOALEffectType aType, const string& asName);
+
 	cOAL_Filter*			CreateFilter();
 	/*
 	cOAL_Filter_LowPass*	CreateLowPassFilter ();

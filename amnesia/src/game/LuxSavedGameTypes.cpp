@@ -348,6 +348,20 @@ void cLuxEffectHandler_SaveData::FromEffectHandler(cLuxEffectHandler *apEffects)
 	}
 	
 	//////////////////////
+	// Screen image
+	cLuxEffect_ScreenImage* pScreenImg = apEffects->GetScreenImage();
+
+	msScreenImage_ImageName = pScreenImg->msImageName;
+	mfScreenImage_Alpha		= pScreenImg->mfAlpha;
+	mlScreenImage_Phase		= (int)pScreenImg->mPhase;
+	mfScreenImage_Duration	= pScreenImg->mfDuration;
+	mfScreenImage_FadeIn	= pScreenImg->mfFadeIn;
+	mfScreenImage_FadeOut	= pScreenImg->mfFadeOut;
+	mbScreenImage_Draw		= pScreenImg->mbDraw;
+	mvScreenImage_ImagePos	= pScreenImg->mvImagePos;
+	mfScreenImage_ImageSize = pScreenImg->mfImageSize;
+
+	//////////////////////
 	// Sound volume and speed mul
 	cSoundHandler *pSoundHandler = gpBase->mpEngine->GetSound()->GetSoundHandler();
 	mvGlobalSoundVolumeMul.Resize(eLuxGlobalVolumeType_LastEnum);
@@ -383,12 +397,13 @@ void cLuxEffectHandler_SaveData::ToEffectHandler(cLuxMap *apMap, cLuxEffectHandl
 	pImageTrail->mfFadeSpeed = mfImageTrail_FadeSpeed;
 
 	//////////////////////
-	// Sepia COlor
+	// Sepia Color
 	cLuxEffect_SepiaColor *pSepiaColor = apEffects->GetSepiaColor();
 
-	gpBase->mpMapHandler->GetPostEffect_Sepia()->SetActive(mbSepiaColor_Active);
+	gpBase->mpMapHandler->GetPostEffect_Sepia()->SetActive(mbSepiaColor_Active || mfSepiaColor_Amount > 0.0f);
 	pSepiaColor->mbActive = mbSepiaColor_Active;
 	pSepiaColor->mfAmount = mfSepiaColor_Amount;
+	static_cast<cPostEffect_ColorConvTex*>(gpBase->mpMapHandler->GetPostEffect_Sepia())->SetStrength(pSepiaColor->mfAmount);
 	pSepiaColor->mfAmountGoal = mfSepiaColor_AmountGoal;
 	pSepiaColor->mfFadeSpeed = mfSepiaColor_FadeSpeed;
 
@@ -413,6 +428,36 @@ void cLuxEffectHandler_SaveData::ToEffectHandler(cLuxMap *apMap, cLuxEffectHandl
 		apEffects->GetPlayVoice()->mlstVoices.push_back(mvVoiceData[i]);
 	}
 	
+	//////////////////////
+	// Screen image
+	cLuxEffect_ScreenImage* pScreenImg = apEffects->GetScreenImage();
+
+	pScreenImg->Reset();
+
+	pScreenImg->msImageName = msScreenImage_ImageName;
+	pScreenImg->mfAlpha		= mfScreenImage_Alpha;
+	pScreenImg->mPhase		= (eLuxEffectScreenImagePhase)mlScreenImage_Phase;
+	pScreenImg->mfDuration	= mfScreenImage_Duration;
+	pScreenImg->mfFadeIn	= mfScreenImage_FadeIn;
+	pScreenImg->mfFadeOut	= mfScreenImage_FadeOut;
+	pScreenImg->mbDraw		= mbScreenImage_Draw;
+	pScreenImg->mvImagePos	= mvScreenImage_ImagePos;
+	pScreenImg->mfImageSize = mfScreenImage_ImageSize;
+
+	if (pScreenImg->mbDraw)
+	{
+		pScreenImg->mpImage = gpBase->mpEngine->GetGui()->CreateGfxImage(pScreenImg->msImageName, eGuiMaterial_Alpha, cColor(1, 1));
+
+		if (pScreenImg->mpImage == NULL)
+		{
+			Error("Effect Screen Image failed! Not able to load image '%s'", pScreenImg->msImageName.c_str());
+			pScreenImg->Reset();
+			return;
+		}
+	}
+
+	pScreenImg->SetActive(pScreenImg->mbDraw);
+
 	//////////////////////
 	// Sound volume and speed mul
 	cSoundHandler *pSoundHandler = gpBase->mpEngine->GetSound()->GetSoundHandler();
@@ -469,6 +514,16 @@ kSerializeVar(mfRadialBlur_FadeSpeed, eSerializeType_Float32)
 kSerializeVar(msVoiceOverCallback, eSerializeType_String)
 kSerializeVar(mbVoiceActive, eSerializeType_Bool)
 kSerializeClassContainer(mvVoiceData, cLuxVoiceData, eSerializeType_Class)
+
+kSerializeVar(msScreenImage_ImageName,	eSerializeType_String)
+kSerializeVar(mfScreenImage_Alpha,		eSerializeType_Float32)
+kSerializeVar(mlScreenImage_Phase,		eSerializeType_Int32)
+kSerializeVar(mfScreenImage_Duration,	eSerializeType_Float32)
+kSerializeVar(mfScreenImage_FadeIn,		eSerializeType_Float32)
+kSerializeVar(mfScreenImage_FadeOut,	eSerializeType_Float32)
+kSerializeVar(mbScreenImage_Draw,		eSerializeType_Bool)
+kSerializeVar(mvScreenImage_ImagePos,	eSerializeType_Vector2f)
+kSerializeVar(mfScreenImage_ImageSize,	eSerializeType_Float32)
 
 kSerializeClassContainer(mvGlobalSoundVolumeMul, cLuxEffectHandler_SoundMul_SaveData, eSerializeType_Class)
 kSerializeClassContainer(mvGlobalSoundSpeedMul, cLuxEffectHandler_SoundMul_SaveData, eSerializeType_Class)
@@ -656,6 +711,7 @@ kEndSerialize()
 //-----------------------------------------------------------------------
 
 kBeginSerializeBase(cLuxJournal_DiaryCont_SaveData)
+kSerializeVar(mlNextDiaryEntryIdx, eSerializeType_Int32)
 kSerializeVar(msType, eSerializeType_String)
 kSerializeClassContainer(mvDiaries, cLuxDiary, eSerializeType_Class)
 kEndSerialize()
@@ -704,6 +760,7 @@ void cLuxJournal_SaveData::FromJournal(cLuxJournal *apJournal)
 	mvDiaryConts.Resize(apJournal->mvDiaryContainers.size());
 	for(size_t cont=0; cont<mvDiaryConts.Size(); ++cont)
 	{
+		mvDiaryConts[cont].mlNextDiaryEntryIdx = apJournal->mvDiaryContainers[cont]->mlNextDiaryEntryIdx;
 		mvDiaryConts[cont].msType = apJournal->mvDiaryContainers[cont]->msType;
 		mvDiaryConts[cont].mvDiaries.Resize(apJournal->mvDiaryContainers[cont]->mvDiaries.size());
 		for(size_t i=0; i<mvDiaryConts[cont].mvDiaries.Size(); ++i)
@@ -744,6 +801,7 @@ void cLuxJournal_SaveData::ToJournal(cLuxMap *apMap, cLuxJournal *apJournal)
 	for(size_t cont=0; cont<mvDiaryConts.Size(); ++cont)
 	{
 		apJournal->mvDiaryContainers[cont] = hplNew(cLuxDiaryContainer, ());
+		apJournal->mvDiaryContainers[cont]->mlNextDiaryEntryIdx = mvDiaryConts[cont].mlNextDiaryEntryIdx;
 		apJournal->mvDiaryContainers[cont]->msType = mvDiaryConts[cont].msType;
 		apJournal->mvDiaryContainers[cont]->mvDiaries.resize(mvDiaryConts[cont].mvDiaries.Size());
 		for(size_t i=0; i<mvDiaryConts[cont].mvDiaries.Size(); ++i)
@@ -988,7 +1046,6 @@ kEndSerialize()
 
 //-----------------------------------------------------------------------
 
-
 //////////////////////////////////////////////////////////////////////////
 // PLAYER
 //////////////////////////////////////////////////////////////////////////
@@ -1002,6 +1059,10 @@ cLuxPlayer_SaveData::cLuxPlayer_SaveData()
 	// Default values on new variables, to not break old saves
 	mfDarkness_Active = true;
 	mfScriptJumpForceMul = 1.0f;
+
+	mbFearOfDark_Active = true;
+	mfFearOfDark_Fear = 0.0f;
+	mfFearOfDark_LightExposureTime = 0.0f;
 }
 
 cLuxPlayer_SaveData::~cLuxPlayer_SaveData()
@@ -1033,6 +1094,9 @@ void cLuxPlayer_SaveData::FromPlayer(cLuxPlayer *apPlayer)
 	///Variables
 	mbActive = apPlayer->mbActive;
 
+	mfHealTo = apPlayer->mfHealTo;
+	mfHealSpeed = apPlayer->mfHealSpeed;
+
 	mfHealth = apPlayer->mfHealth;
 	mfSanity = apPlayer->mfSanity;
 	mfLampOil = apPlayer->mfLampOil;
@@ -1041,7 +1105,11 @@ void cLuxPlayer_SaveData::FromPlayer(cLuxPlayer *apPlayer)
 	mlCoins = apPlayer->mlCoins;
 	mlTinderboxes = apPlayer->mlTinderboxes;
 
+	mbGotDetected = apPlayer->mbGotDetected;
+
 	mvHeadSpinSpeed = apPlayer->mvHeadSpinSpeed;
+	mvHeadSpinFwSpeed = apPlayer->mvHeadSpinFwSpeed;
+	mvHeadSpinBwSpeed = apPlayer->mvHeadSpinBwSpeed;
 
 	mbLanternOn = apPlayer->GetHelperLantern()->IsActive();
 	mbLanternDisabled = apPlayer->GetHelperLantern()->GetDisabled();
@@ -1051,6 +1119,8 @@ void cLuxPlayer_SaveData::FromPlayer(cLuxPlayer *apPlayer)
 
 	cLuxMoveState_Normal *pMoveNormal = static_cast<cLuxMoveState_Normal*>(apPlayer->GetMoveStateData(eLuxMoveState_Normal));
     mbCrouching = pMoveNormal->mbCrouching;
+
+
 
 	//////////////////////
 	/// SpawnPS
@@ -1082,7 +1152,8 @@ void cLuxPlayer_SaveData::FromPlayer(cLuxPlayer *apPlayer)
 	mlInsanityCollapse_State = apPlayer->GetInsanityCollapse()->mlState;
 	mfInsanityCollapse_HeightAdd = apPlayer->GetInsanityCollapse()->mfHeightAdd;
 	mfInsanityCollapse_Roll = apPlayer->GetInsanityCollapse()->mfRoll;
-	mfInsanityCollapse_T = apPlayer->GetInsanityCollapse()->mfT;;
+	mfInsanityCollapse_T = apPlayer->GetInsanityCollapse()->mfT;
+	mlInsanityCollapse_GlobalCount = apPlayer->GetInsanityCollapse()->mlGlobalSanityCollapseCounter;
 
 	//////////////////////
 	/// Sanity
@@ -1090,6 +1161,7 @@ void cLuxPlayer_SaveData::FromPlayer(cLuxPlayer *apPlayer)
 
 	//////////////////////
 	// Look At
+	mbLookAt_Disabled = apPlayer->GetHelperLookAt()->mbDisabled;
 	mbLookAt_Active = apPlayer->GetHelperLookAt()->mbActive;
 	mvLookAt_TargetPos = apPlayer->GetHelperLookAt()->mvTargetPos;
 	mvLookAt_CurrentSpeed = apPlayer->GetHelperLookAt()->mvCurrentSpeed;
@@ -1104,6 +1176,14 @@ void cLuxPlayer_SaveData::FromPlayer(cLuxPlayer *apPlayer)
 	//////////////////////
 	// Darkness
 	mfDarkness_Active = apPlayer->GetHelperInDarkness()->mbActive;
+	mfDarkness_TotalTime = apPlayer->GetHelperInDarkness()->mfInDarknessTotalTime;
+	
+	////////////////////
+	// Fears
+	cLuxPlayerFear_Darkness* pFearOfDark = static_cast<cLuxPlayerFear_Darkness*>(apPlayer->GetFear(eLuxPlayerFear_Darkness));
+	mbFearOfDark_Active = pFearOfDark->GetIsActive();
+	mfFearOfDark_Fear = pFearOfDark->GetFear();
+	mfFearOfDark_LightExposureTime = pFearOfDark->GetLightExposureTime();
 
 	//////////////////////
 	/// Misc vars
@@ -1120,7 +1200,7 @@ void cLuxPlayer_SaveData::FromPlayer(cLuxPlayer *apPlayer)
 	kCopyFromVar(apPlayer, mfEventRunSpeedMul);
 	kCopyFromVar(apPlayer, mfScriptMoveSpeedMul);
 	kCopyFromVar(apPlayer, mfScriptRunSpeedMul);
-	kCopyFromVar(apPlayer, mfLookSpeedMul);
+	mfLookSpeedMul = apPlayer->GetLookSpeedMul(eLuxPlayerLookSpeedMul_Script);
 	kCopyFromVar(apPlayer, mfHurtMoveSpeedMul);
 	kCopyFromVar(apPlayer, mfInsanityCollapseSpeedMul);
 
@@ -1132,6 +1212,13 @@ void cLuxPlayer_SaveData::FromPlayer(cLuxPlayer *apPlayer)
 	kCopyFromVar(apPlayer, mfFOVMulGoal);
 	kCopyFromVar(apPlayer, mfAspectMulSpeed);
 	kCopyFromVar(apPlayer, mfFOVMulSpeed);
+
+	kCopyFromVar(apPlayer, mfUserFOVMul);
+	kCopyFromVar(apPlayer, mfUserFOVMulGoal);
+
+	kCopyFromVar(apPlayer, mbLeanDisabled);
+	kCopyFromVar(apPlayer, mbRunDisabled);
+	kCopyFromVar(apPlayer, mbLadderInteractionDisabled);
 
 	kCopyFromVar(apPlayer, mfRoll);
 	kCopyFromVar(apPlayer, mfRollGoal);
@@ -1146,6 +1233,9 @@ void cLuxPlayer_SaveData::FromPlayer(cLuxPlayer *apPlayer)
 	kCopyFromVar(apPlayer, mbNoFallDamage);
 
 	kCopyFromVar(apPlayer, mbScriptShowFocusIconAndCrossHair);
+	kCopyFromVar(apPlayer, mFocusIconStyle);
+
+	kCopyFromVar(apPlayer, mbTerrorSoundAllowed);
 
 	//TODO: Get the correct move mode!?
 
@@ -1209,6 +1299,9 @@ void cLuxPlayer_SaveData::ToPlayer(cLuxMap *apMap,cLuxPlayer *apPlayer)
 	///Variables
 	apPlayer->mbActive = mbActive;
 
+	apPlayer->mfHealTo = mfHealTo;
+	apPlayer->mfHealSpeed = mfHealSpeed;
+
 	apPlayer->mfHealth = mfHealth;
 	apPlayer->mfSanity = mfSanity;
 	apPlayer->mfLampOil = mfLampOil;
@@ -1217,7 +1310,11 @@ void cLuxPlayer_SaveData::ToPlayer(cLuxMap *apMap,cLuxPlayer *apPlayer)
 	apPlayer->mlCoins = mlCoins;
 	apPlayer->mlTinderboxes = mlTinderboxes;
 
+	apPlayer->mbGotDetected = mbGotDetected;
+
 	apPlayer->mvHeadSpinSpeed = mvHeadSpinSpeed;
+	apPlayer->mvHeadSpinFwSpeed = mvHeadSpinFwSpeed;
+	apPlayer->mvHeadSpinBwSpeed = mvHeadSpinBwSpeed;
 
 	apPlayer->GetHelperLantern()->SetActive(mbLanternOn, false, false);
 	apPlayer->GetHelperLantern()->SetDisabled(mbLanternDisabled);
@@ -1226,6 +1323,8 @@ void cLuxPlayer_SaveData::ToPlayer(cLuxMap *apMap,cLuxPlayer *apPlayer)
 
 	cLuxMoveState_Normal *pMoveNormal = static_cast<cLuxMoveState_Normal*>(apPlayer->GetMoveStateData(eLuxMoveState_Normal));
 	pMoveNormal->mbCrouching = mbCrouching;
+
+	apPlayer->SetFocusIconStyle(static_cast<eLuxFocusIconStyle>(mFocusIconStyle));
 
 	//////////////////////
 	/// SpawnPS
@@ -1261,6 +1360,7 @@ void cLuxPlayer_SaveData::ToPlayer(cLuxMap *apMap,cLuxPlayer *apPlayer)
 	apPlayer->GetInsanityCollapse()->mfHeightAdd = mfInsanityCollapse_HeightAdd;
 	apPlayer->GetInsanityCollapse()->mfRoll = mfInsanityCollapse_Roll;
 	apPlayer->GetInsanityCollapse()->mfT = mfInsanityCollapse_T;
+	apPlayer->GetInsanityCollapse()->mlGlobalSanityCollapseCounter = mlInsanityCollapse_GlobalCount;
 
 	//////////////////////
 	/// Sanity
@@ -1268,6 +1368,7 @@ void cLuxPlayer_SaveData::ToPlayer(cLuxMap *apMap,cLuxPlayer *apPlayer)
 
 	//////////////////////
 	// Look At
+	apPlayer->GetHelperLookAt()->mbDisabled = mbLookAt_Disabled;
 	apPlayer->GetHelperLookAt()->mbActive = mbLookAt_Active;
 	apPlayer->GetHelperLookAt()->mvTargetPos = mvLookAt_TargetPos;
 	apPlayer->GetHelperLookAt()->mvCurrentSpeed = mvLookAt_CurrentSpeed;
@@ -1278,10 +1379,18 @@ void cLuxPlayer_SaveData::ToPlayer(cLuxMap *apMap,cLuxPlayer *apPlayer)
 	apPlayer->GetHelperLookAt()->mfFov = mfLookAt_Fov;
 	apPlayer->GetHelperLookAt()->mfFovSpeed = mfLookAt_FovSpeed;
 	apPlayer->GetHelperLookAt()->mfFovMaxSpeed = mfLookAt_FovMaxSpeed;
-	
+
 	//////////////////////
 	// Darkness
 	apPlayer->GetHelperInDarkness()->SetActive(mfDarkness_Active);
+	apPlayer->GetHelperInDarkness()->mfInDarknessTotalTime = mfDarkness_TotalTime;
+
+	//////////////////////
+	/// Fears
+	cLuxPlayerFear_Darkness* pFearOfDark = static_cast<cLuxPlayerFear_Darkness*>(apPlayer->GetFear(eLuxPlayerFear_Darkness));
+	pFearOfDark->SetActive(mbFearOfDark_Active);
+	pFearOfDark->SetFear(mfFearOfDark_Fear);
+	pFearOfDark->SetLightExposureTime(mfFearOfDark_LightExposureTime);
 
 	//////////////////////
 	/// Misc vars
@@ -1291,14 +1400,14 @@ void cLuxPlayer_SaveData::ToPlayer(cLuxMap *apMap,cLuxPlayer *apPlayer)
 
 	kCopyToVar(apPlayer, mbJumpDisabled);
 	kCopyToVar(apPlayer, mbCrouchDisabled);
-	kCopyFromVar(apPlayer, mbSanityDrainDisabled);
+	kCopyToVar(apPlayer, mbSanityDrainDisabled);
 
 	kCopyToVar(apPlayer, mfInteractionMoveSpeedMul);
 	kCopyToVar(apPlayer, mfEventMoveSpeedMul);
 	kCopyToVar(apPlayer, mfEventRunSpeedMul);
 	kCopyToVar(apPlayer, mfScriptMoveSpeedMul);
 	kCopyToVar(apPlayer, mfScriptRunSpeedMul);
-	kCopyToVar(apPlayer, mfLookSpeedMul);
+	apPlayer->SetLookSpeedMul(eLuxPlayerLookSpeedMul_Script, mfLookSpeedMul);
 	kCopyToVar(apPlayer, mfHurtMoveSpeedMul);
 	kCopyToVar(apPlayer, mfInsanityCollapseSpeedMul);
 
@@ -1310,6 +1419,12 @@ void cLuxPlayer_SaveData::ToPlayer(cLuxMap *apMap,cLuxPlayer *apPlayer)
 	kCopyToVar(apPlayer, mfFOVMulGoal);
 	kCopyToVar(apPlayer, mfAspectMulSpeed);
 	kCopyToVar(apPlayer, mfFOVMulSpeed);
+	kCopyToVar(apPlayer, mfUserFOVMul);
+	kCopyToVar(apPlayer, mfUserFOVMulGoal);
+	
+	kCopyToVar(apPlayer, mbLeanDisabled);
+	kCopyToVar(apPlayer, mbRunDisabled);
+	kCopyToVar(apPlayer, mbLadderInteractionDisabled);
 
 	kCopyToVar(apPlayer, mfRoll);
 	kCopyToVar(apPlayer, mfRollGoal);
@@ -1324,6 +1439,7 @@ void cLuxPlayer_SaveData::ToPlayer(cLuxMap *apMap,cLuxPlayer *apPlayer)
 	kCopyToVar(apPlayer, mbNoFallDamage);
 
 	kCopyToVar(apPlayer, mbScriptShowFocusIconAndCrossHair);
+	kCopyToVar(apPlayer, mbTerrorSoundAllowed);
 
 	//TODO: Set the correct move mode!
 
@@ -1369,6 +1485,16 @@ void cLuxPlayer_SaveData::ToPlayer(cLuxMap *apMap,cLuxPlayer *apPlayer)
 	///Player hands
 	mPlayerHands.ToPlayerHands(apMap, apPlayer->GetHands());
 
+	cLuxPlayerHands* pHands = apPlayer->GetHands();
+	cLuxPlayerLantern* pLantern = apPlayer->GetHelperLantern();
+
+	iLuxHandObject* pObject = pHands->GetCurrentHandObject();
+
+	if (pObject && pObject->GetName() == pLantern->GetHandObjectName())
+	{
+		pObject->UpdateVisuals();
+	}
+
 	//////////////////////
 	///Collide callbacks
 	cContainerListIterator<cLuxCollideCallback_SaveData> it = mlstCollideCallbacks.GetIterator();
@@ -1399,12 +1525,17 @@ kSerializeVar(mpStateData, eSerializeType_ClassPointer)
 
 kSerializeVar(mbActive, eSerializeType_Bool)
 
+kSerializeVar(mfHealTo, eSerializeType_Float32)
+kSerializeVar(mfHealSpeed, eSerializeType_Float32)
+
 kSerializeVar(mfHealth, eSerializeType_Float32)
 kSerializeVar(mfSanity, eSerializeType_Float32)
 kSerializeVar(mfLampOil, eSerializeType_Float32)
 kSerializeVar(mfTerror, eSerializeType_Float32)
 kSerializeVar(mlCoins, eSerializeType_Int32)
 kSerializeVar(mlTinderboxes, eSerializeType_Int32)
+
+kSerializeVar(mbGotDetected, eSerializeType_Bool)
 
 kSerializeVar(mbIsInWater, eSerializeType_Bool)
 kSerializeVar(msWaterStepSound, eSerializeType_String)
@@ -1434,6 +1565,13 @@ kSerializeVar(mfFOVMulGoal, eSerializeType_Float32)
 kSerializeVar(mfAspectMulSpeed, eSerializeType_Float32)
 kSerializeVar(mfFOVMulSpeed, eSerializeType_Float32)
 
+kSerializeVar(mfUserFOVMul, eSerializeType_Float32)
+kSerializeVar(mfUserFOVMulGoal, eSerializeType_Float32)
+
+kSerializeVar(mbLeanDisabled, eSerializeType_Bool)
+kSerializeVar(mbRunDisabled, eSerializeType_Bool)
+kSerializeVar(mbLadderInteractionDisabled, eSerializeType_Bool)
+
 kSerializeVar(mfRoll, eSerializeType_Float32)
 kSerializeVar(mfRollGoal, eSerializeType_Float32)
 kSerializeVar(mfRollSpeedMul, eSerializeType_Float32)
@@ -1445,10 +1583,15 @@ kSerializeVar(mfCamAnimPosSpeedMul, eSerializeType_Float32)
 kSerializeVar(mfCamAnimPosMaxSpeed, eSerializeType_Float32)
 
 kSerializeVar(mvHeadSpinSpeed, eSerializeType_Vector2f)
+kSerializeVar(mvHeadSpinFwSpeed, eSerializeType_Vector2f)
+kSerializeVar(mvHeadSpinBwSpeed, eSerializeType_Vector2f)
 
 kSerializeVar(mbNoFallDamage, eSerializeType_Bool)
 
 kSerializeVar(mbScriptShowFocusIconAndCrossHair, eSerializeType_Bool)
+kSerializeVar(mFocusIconStyle, eSerializeType_Int32)
+
+kSerializeVar(mbTerrorSoundAllowed, eSerializeType_Bool)
 
 kSerializeVar(mbLanternOn, eSerializeType_Bool)
 kSerializeVar(mbLanternDisabled, eSerializeType_Bool)
@@ -1471,9 +1614,11 @@ kSerializeVar(mlInsanityCollapse_State, eSerializeType_Int32)
 kSerializeVar(mfInsanityCollapse_HeightAdd, eSerializeType_Float32)
 kSerializeVar(mfInsanityCollapse_Roll, eSerializeType_Float32)
 kSerializeVar(mfInsanityCollapse_T, eSerializeType_Float32)
+kSerializeVar(mlInsanityCollapse_GlobalCount, eSerializeType_Int32)
 
 kSerializeVar(mfSanity_AtLowSanityCount, eSerializeType_Float32)
 
+kSerializeVar(mbLookAt_Disabled, eSerializeType_Bool)
 kSerializeVar(mbLookAt_Active, eSerializeType_Bool)
 kSerializeVar(mvLookAt_TargetPos, eSerializeType_Vector3f)
 kSerializeVar(mvLookAt_CurrentSpeed, eSerializeType_Vector3f)
@@ -1486,6 +1631,11 @@ kSerializeVar(mfLookAt_FovSpeed, eSerializeType_Float32)
 kSerializeVar(mfLookAt_FovMaxSpeed, eSerializeType_Float32)
 	
 kSerializeVar(mfDarkness_Active, eSerializeType_Bool)
+kSerializeVar(mfDarkness_TotalTime, eSerializeType_Float32)
+
+kSerializeVar(mbFearOfDark_Active, eSerializeType_Bool)
+kSerializeVar(mfFearOfDark_Fear, eSerializeType_Float32)
+kSerializeVar(mfFearOfDark_LightExposureTime, eSerializeType_Float32)
 
 kSerializeVar(mCharBody, eSerializeType_Class)
 
@@ -1517,7 +1667,8 @@ kEndSerialize()
 cLuxSaveGame_SaveData::cLuxSaveGame_SaveData()
 {
 	mpSavedMaps = NULL;
-	mbHardmode = false;
+	mDifficultyLevel = eLuxDifficultyLevel(0);
+	mlHardModeRunId = -1;
 }
 
 //-----------------------------------------------------------------------
@@ -1525,9 +1676,9 @@ cLuxSaveGame_SaveData::cLuxSaveGame_SaveData()
 kBeginSerializeBase(cLuxSaveGame_SaveData)
 
 ////////////////////////
-// HARDMODE
-
-kSerializeVar(mbHardmode, eSerializeType_Bool)
+// Difficulty
+kSerializeVar(mDifficultyLevel, eSerializeType_Int32)
+kSerializeVar(mlHardModeRunId, eSerializeType_Int32)
 
 ////////////////////////
 
@@ -1542,6 +1693,7 @@ kSerializeVar(mGlobalDataHandler, eSerializeType_Class)
 kSerializeVar(mHintHandler, eSerializeType_Class)
 kSerializeVar(mInsanityHandler, eSerializeType_Class)
 kSerializeVar(mLoadScreenHandler, eSerializeType_Class)
+kSerializeVar(mPlayTime, eSerializeType_Class)
 
 kSerializeVar(mpSavedMaps, eSerializeType_ClassPointer)
 

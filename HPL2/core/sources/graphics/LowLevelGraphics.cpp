@@ -28,6 +28,7 @@ namespace hpl {
 	//-----------------------------------------------------------------------
 
 	bool iLowLevelGraphics::mbForceShaderModel3And4Off = false;
+	bool iLowLevelGraphics::mbCursorShown = false;
 
 	//-----------------------------------------------------------------------
 }

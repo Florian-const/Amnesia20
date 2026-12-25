@@ -21,17 +21,13 @@
 
 #include "EditorBaseClasses.h"
 #include "EditorEditMode.h"
+#include "EditorEditModeEntities.h"
+#include "EditorWindowEntities.h"
 #include "EditorInput.h"
 #include "SurfacePicker.h"
 
 #include <algorithm>
 
-//--------------------------------------------------------
-
-
-
-//--------------------------------------------------------
-//--------------------------------------------------------
 //--------------------------------------------------------
 
 //////////////////////////////////////////////////////////////
@@ -165,6 +161,7 @@ void iEditorWindow::InitLayout()
 	mpBGFrame->SetText(cString::To16Char(msName));
 	mpBGFrame->SetDrawBackground(true);
 	mpBGFrame->SetBackGroundColor(cColor(0.82f, 0.81f, 0.79f,1));
+	
 
 	OnInitLayout();
 }
@@ -209,7 +206,7 @@ cEditorInputEnum* iEditorWindow::CreateInputEnum(const cVector3f& avPos, const t
 
 cEditorInputText* iEditorWindow::CreateInputString(const cVector3f& avPos, const tWString& asLabel, const tString& asName, iWidget* apParent, float afBoxWidth)
 {
-	cEditorInputText* pInput = hplNew(cEditorInputText,(this, avPos, asLabel, asName, afBoxWidth, 1, false, false, apParent));
+	cEditorInputText* pInput = hplNew(cEditorInputText,(this, avPos, asLabel, asName, afBoxWidth, 1, false, false, eEditorInputType_String, apParent));
 	pInput->SetLayoutStyle(eEditorInputLayoutStyle_ColumnLabelOnTop);
 	SetUpInput(pInput);
 
@@ -299,7 +296,6 @@ iEditModeWindow::iEditModeWindow(iEditorEditMode* apEditMode) : iEditorWindow(ap
 																				apEditMode->GetName() + " Edit Mode Window")
 {
 	mpEditMode = apEditMode;
-
 }
 
 
@@ -315,6 +311,13 @@ iEditModeObjectCreatorWindow::iEditModeObjectCreatorWindow(iEditorEditMode* apEd
 
 	mpGSurface = NULL;
 	mpInpCreateOnSurface = NULL;
+
+	mpGCastsShadows = NULL;
+	mpGHasCollision = NULL;
+	mpGHasStaticPhysics = NULL;
+	mpInpCastsShadows = NULL;
+	mpInpHasCollision = NULL;
+	mpInpHasStaticPhysics = NULL;
 
 	mpGRotate = NULL;
 	mpInpRandRotate = NULL;
@@ -366,32 +369,65 @@ const cVector3f& iEditModeObjectCreatorWindow::GetScale()
 
 void iEditModeObjectCreatorWindow::UpdateScale()
 {
-	if(mbScaleUpdated==false && (mpGRotate==NULL || mpInpRandScale->GetValue()==false))
+	if (mbScaleUpdated == false && mpGRotate == NULL)
 		return;
-	
-	mbScaleUpdated=false;
-	if(mpInpRandScale->GetValue())
-		mvScale = cMath::RandRectVector3f(mpInpMinScale->GetValue(), mpInpMaxScale->GetValue());
+
+	mbScaleUpdated = false;
+	if (mpInpRandScale->GetValue())
+	{
+		cVector3f vMax(mpInpMaxScale->GetValue());
+		cVector3f vMin(mpInpMinScale->GetValue());
+
+		if ((vMax.x == vMax.y && vMax.y == vMax.z) &&
+			(vMin.x == vMin.y && vMin.y == vMin.z))
+		{
+			float fRandomScale = cMath::RandRectf(vMin.x, vMax.x);
+			mvScale = cVector3f(fRandomScale);
+		}
+		else
+		{
+			cVector3f vRandomScale = 
+				cMath::RandRectVector3f
+				(
+					mpInpMinScale->GetValue(), 
+					mpInpMaxScale->GetValue()
+				);
+			mvScale = vRandomScale;
+		}
+	}
 	else
-		mvScale = mpInpMinScale->GetValue();
+	{
+		mvScale = cVector3f(1.0f);
+	}
 }
 
 //--------------------------------------------------------
 
 void iEditModeObjectCreatorWindow::AddCreateOnSurfaceControls(bool abAddAverageNormal)
 {
-	if(mpGSurface)
-		return;
+	if(mpGSurface) return;
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	
+	mpGSurface = mpSet->CreateWidgetDummy(0, mpBGGroup); 
 
 	iEditorEditModeObjectCreator* pEditMode = (iEditorEditModeObjectCreator*)mpEditMode;
 
-	mpGSurface = mpSet->CreateWidgetDummy(0, mpBGFrame); 
-	mpInpCreateOnSurface = CreateInputBool(0, _W("Create on surface"), "", mpGSurface);
-	cVector3f vPos = cVector3f(mpInpCreateOnSurface->GetSize().x+5,0,0.1f);
-	tWString vStrings[] = { _W("StaticObjects"), _W("Primitives"), _W("Entities") };
-	for(int i=0;i<eSurfaceType_LastEnum;++i)
+	cVector3f vPos = cVector3f(0,0,0.1f);
+
+	mpInpCreateOnSurface = CreateInputBool(vPos, _W("Create on Surface"), "", mpGSurface);
+
+	const float fButtonPad = 1 * mpEditor->GetUserInterfaceScale();
+	vPos.x = mpInpCreateOnSurface->GetSize().x + fPadding;
+	
+	tWString vStrings[] = { _W("Static Objects"), _W("Primitives"), _W("Entities") };
+	
+	cWidgetCheckBox* pChB = static_cast<cWidgetCheckBox*>(mpInpCreateOnSurface->GetInputWidget());
+	cVector2f vButtonSize = pChB->GetCheckBoxGraphic(true, true)->GetActiveSize().y * 1.25f;
+	vButtonSize.x = (mpBGFrame->GetSize().x - ((fButtonPad * 2 + fPadding * 3)+mpInpCreateOnSurface->GetSize().x + vButtonSize.y)) / 3;
+
+	for(int i=0;i<eSurfaceType_LastEnum;++i) 
 	{
-		cWidgetButton* pButton = mpSet->CreateWidgetButton(vPos, cVector2f(18), _W(""), mpGSurface);
+		cWidgetButton* pButton = mpSet->CreateWidgetButton(vPos, vButtonSize, _W(""), mpGSurface);
 		pButton->SetToggleable(true);
 		pButton->SetUserValue(i);
 		pButton->SetText(cString::SubW(vStrings[i], 0, 2));
@@ -399,23 +435,45 @@ void iEditModeObjectCreatorWindow::AddCreateOnSurfaceControls(bool abAddAverageN
 		pButton->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(SurfaceButton_OnPressed));
 		pButton->SetPressed(pEditMode->GetAffectSurfaceType(i), false);
 
-		vPos.x += pButton->GetSize().x+5;
+		vPos.x += pButton->GetSize().x+fButtonPad;
 
 		mvBSurfaceTypes.push_back(pButton);
 	}
+	
+	mpInpCreateOnSurface->SetPosition(cVector2f(mpInpCreateOnSurface->GetPosition().x, 
+		mvBSurfaceTypes[0]->GetLocalPosition().y + ((vButtonSize.y * 0.5f) - mpInpCreateOnSurface->GetInputWidget()->GetDefaultFontSize().y*0.5f)));
+
+	////////////////////
+	// Resize
+	mpGSurface->SetSize(cVector2f(mpBGGroup->GetSize().x, mpInpCreateOnSurface->GetSize().y + mpInpCreateOnSurface->GetPosition().y));
 }
 
 void iEditModeObjectCreatorWindow::AddRotateControls()
 {
-	mpGRotate = mpSet->CreateWidgetDummy(0, mpBGFrame); 
-	mpInpRandRotate = CreateInputBool(0, _W("Rand. rotate"), "", mpGRotate);
-	cVector3f vPos = mpInpRandRotate->GetSize().y+5;
-	mpInpMinRotate = CreateInputVec3(vPos, _W("Min rotate"), "", mpGRotate, 50, tWStringList(), eEditorInputLayoutStyle_RowLabelOnTop, 15);
-	vPos.y+=mpInpMinRotate->GetSize().y+5;
-	mpInpMaxRotate = CreateInputVec3(vPos, _W("Max rotate"), "", mpGRotate, 50, tWStringList(), eEditorInputLayoutStyle_RowLabelOnTop, 15);
+	const float fPadding = mpEditor->GetUserInterfacePadding() * 0.5f;
+	cVector3f vPos = cVector3f(0,0,0.1f);
+	mpGRotate = mpSet->CreateWidgetDummy(0, mpBGGroup);
+	
+	//Checkbox
+	mpInpRandRotate = CreateInputBool(0, _W("Random Rotation"), "", mpGRotate);
+	vPos.y += mpInpRandRotate->GetSize().y + fPadding;
 
+	//Min Rotate
+	float fCharWidth = mpBGGroup->GetDefaultFontType()->GetLength(mpBGGroup->GetDefaultFontSize(), _W("A"));
+	const float fInputWidth = mpBGGroup->GetSize().x - ((mpEditor->GetUserInterfacePadding() * 2) + fCharWidth * 3);
+
+	tWStringList sAxis = { _W("X "), _W("Y "), _W("Z ") };
+
+	mpInpMinRotate = CreateInputVec3(vPos, _W("Min. Rotation"), "", mpGRotate, fInputWidth, sAxis, eEditorInputLayoutStyle_RowLabelOnTop, 15);
+	vPos.y += mpInpMinRotate->GetSize().y + fPadding;
+
+	//Max Rotate
+	mpInpMaxRotate = CreateInputVec3(vPos, _W("Max. Rotation"), "", mpGRotate, fInputWidth, sAxis, eEditorInputLayoutStyle_RowLabelOnTop, 15);
+	vPos.y += mpInpMaxRotate->GetSize().y;
+
+	//Default Values
 	mpInpMinRotate->SetValue(0, false);
-	mpInpMaxRotate->SetValue(0, false);
+	mpInpMaxRotate->SetValue(cVector3f(0,360.0f,0), false);
 	mpInpRandRotate->SetValue(false);
 
 	if(mvShortcuts.empty())
@@ -423,20 +481,65 @@ void iEditModeObjectCreatorWindow::AddRotateControls()
 		mvShortcuts.push_back(mpSet->AddGlobalShortcut(0, eKey_Q, mpInpMinRotate->GetInputWidget(1), eGuiMessage_TextBoxValueDown));
 		mvShortcuts.push_back(mpSet->AddGlobalShortcut(0, eKey_W, mpInpMinRotate->GetInputWidget(1), eGuiMessage_TextBoxValueUp));
 	}
+
+	////////////////////
+	// Resize
+	mpGRotate->SetSize(cVector2f(mpBGGroup->GetSize().x, vPos.y));
+}
+
+void iEditModeObjectCreatorWindow::AddMiscVariableSettings(bool abAddHasStaticPhysicsControls, bool abAddHasCollisionControls)
+{
+	/////////////////////////
+	//Shadows
+	mpGCastsShadows = mpSet->CreateWidgetDummy(0, mpBGGroup);
+	mpInpCastsShadows = CreateInputBool(0, _W("Casts Shadows"), "", mpGCastsShadows);
+	mpInpCastsShadows->SetValue(true);
+
+	/////////////////////////
+	//Collision
+	mpGHasCollision = mpSet->CreateWidgetDummy(0, mpBGGroup);
+	mpInpHasCollision = CreateInputBool(0, _W("Collides"), "", mpGHasCollision);
+	mpInpHasCollision->GetInputWidget()->SetVisible(abAddHasCollisionControls);
+	mpInpHasCollision->SetValue(true);
+
+	/////////////////////////
+	//Physics
+	mpGHasStaticPhysics = mpSet->CreateWidgetDummy(0, mpBGGroup);
+	mpInpHasStaticPhysics = CreateInputBool(0, _W("Static"), "", mpGHasStaticPhysics);
+	mpInpHasStaticPhysics->GetInputWidget()->SetVisible(abAddHasStaticPhysicsControls);
+	mpInpHasStaticPhysics->SetValue(false);
 }
 
 void iEditModeObjectCreatorWindow::AddScaleControls()
 {
-	mpGScale = mpSet->CreateWidgetDummy(0, mpBGFrame); 
-	mpInpRandScale = CreateInputBool(0, _W("Rand. scale"), "", mpGScale);
-	cVector3f vPos = mpInpRandScale->GetSize().y+5;
-	mpInpMinScale = CreateInputVec3(vPos, _W("Min scale"), "", mpGScale, 50, tWStringList(), eEditorInputLayoutStyle_RowLabelOnTop, 0.25f);
-	vPos.y+=mpInpMinScale->GetSize().y+5;
-	mpInpMaxScale = CreateInputVec3(vPos, _W("Max scale"), "", mpGScale, 50, tWStringList(), eEditorInputLayoutStyle_RowLabelOnTop, 0.25f);
+	const float fPadding = mpEditor->GetUserInterfacePadding() * 0.5f;
+	cVector3f vPos = cVector3f(0, 0, 0.1f);
+	mpGScale = mpSet->CreateWidgetDummy(0, mpBGGroup);
+	
+	//Checkbox
+	mpInpRandScale = CreateInputBool(0, _W("Random Scale"), "", mpGScale);
+	vPos.y += mpInpRandScale->GetSize().y + fPadding;
+	
+	//Min scale
+	float fCharWidth = mpBGGroup->GetDefaultFontType()->GetLength(mpBGGroup->GetDefaultFontSize(), _W("A"));
+	const float fInputWidth = mpBGGroup->GetSize().x - ((mpEditor->GetUserInterfacePadding() * 2) + fCharWidth * 3);
 
-	mpInpMinScale->SetValue(1, false);
-	mpInpMaxScale->SetValue(1, false);
+	tWStringList sAxis = { _W("X "), _W("Y "), _W("Z ") };
+	mpInpMinScale = CreateInputVec3(vPos, _W("Min. Scale"), "", mpGScale, fInputWidth, sAxis, eEditorInputLayoutStyle_RowLabelOnTop, 0.25f);
+	vPos.y += mpInpMinScale->GetSize().y + fPadding;
+	
+	//Max scale
+	mpInpMaxScale = CreateInputVec3(vPos, _W("Max. Scale"), "", mpGScale, fInputWidth, sAxis, eEditorInputLayoutStyle_RowLabelOnTop, 0.25f);
+	vPos.y += mpInpMaxScale->GetSize().y;
+
+	//Default values
+	mpInpMinScale->SetValue(cVector3f(0.5f), false);
+	mpInpMaxScale->SetValue(cVector3f(1.5f), false);
 	mpInpRandScale->SetValue(false);
+
+	////////////////////
+	// Resize
+	mpGScale->SetSize(cVector2f(mpBGGroup->GetSize().x, vPos.y));
 }
 
 void iEditModeObjectCreatorWindow::OnSetActive(bool abX)
@@ -468,20 +571,44 @@ kGuiCallbackDeclaredFuncEnd(iEditModeObjectCreatorWindow, SurfaceButton_OnPresse
 bool iEditModeObjectCreatorWindow::WindowSpecificInputCallback(iEditorInput* apInput)
 {
 	iEditorEditModeObjectCreator* pEditMode = (iEditorEditModeObjectCreator*)mpEditMode;
+	///////////////////////////////
+	//Create on surface
 	if(apInput==mpInpCreateOnSurface)
+	{
 		pEditMode->SetCreateOnSurface(mpInpCreateOnSurface->GetValue());
+	}
+	///////////////////////////////
+	//Collision, Physics, Shadows
+	else if (	apInput == mpInpHasCollision	||
+				apInput == mpInpHasStaticPhysics||
+				apInput == mpInpCastsShadows)
+	{
+		iEditorWindow* pWin = mpEditMode->GetEditorWindow();
+		if (apInput == mpInpHasStaticPhysics)
+			pWin->GetEditor()->SetEditModePreCreationVar(ePreCreationVariable_StaticPhysics, mpInpHasStaticPhysics->GetValue());
+		else if (apInput == mpInpHasCollision)
+			pWin->GetEditor()->SetEditModePreCreationVar(ePreCreationVariable_Collides,		 mpInpHasCollision->GetValue());
+		else
+			pWin->GetEditor()->SetEditModePreCreationVar(ePreCreationVariable_CastsShadows,	 mpInpCastsShadows->GetValue());
+	}
+	///////////////////////////////
+	//Rotate
 	else if(apInput==mpInpRandRotate)
 	{
-		mpInpMaxRotate->GetHandle()->SetEnabled(mpInpRandRotate->GetValue());
+		bool bEnabled = mpInpRandRotate->GetValue();
+		mpInpMaxRotate->GetHandle()->SetEnabled(bEnabled);
+
+		mpInpMinRotate->SetValue(cVector3f(0));
 
 		pEditMode->UpdateLocalRotation();
 	}
 	else if(apInput==mpInpMinRotate || apInput==mpInpMaxRotate)
 	{
 		mbRotateUpdated = true;
-
 		pEditMode->UpdateLocalRotation();
 	}
+	///////////////////////////////
+	//Scale
 	else if(apInput==mpInpRandScale)
 	{
 		mpInpMaxScale->GetHandle()->SetEnabled(mpInpRandScale->GetValue());
@@ -539,7 +666,12 @@ void iEditorWindowPopUp::OnSetActive(bool abX)
 
 	if(abX)
 	{
-		cVector3f vPos = cVector3f(mpSet->GetVirtualSize() - mvSize)*0.5f;
+		cVector3f vPos = GetPosition();
+		vPos.x = mpSet->GetVirtualSize().x  * 0.5f;
+		vPos.y = mpSet->GetVirtualSize().y  * 0.5f;
+		vPos.x -= mpWindow->GetSize().x		* 0.5f;
+		vPos.y -= mpWindow->GetSize().y		* 0.5f;
+
 		SetPosition(vPos);
 		mpWindow->SetPosition(0);
 

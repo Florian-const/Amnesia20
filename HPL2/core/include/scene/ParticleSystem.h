@@ -86,6 +86,12 @@ namespace hpl {
 
 		void UpdateLogic(float afTimeStep);
 
+		void SetInFog(bool abX, cVector3f avProperties) {
+			mbInFog = abX; mvInFogProperties = avProperties;
+		}
+		bool GetInFog() { return mbInFog; }
+		cVector3f GetInFogProperties() { return mvInFogProperties; }
+
 		bool IsDead();
 		bool IsDying();
 		bool GetRemoveWhenDead() { return mbRemoveWhenDead; }
@@ -93,6 +99,7 @@ namespace hpl {
 
 		void Kill();
 		void KillInstantly();
+		bool GotKilled() { return mbKilled; }
 
 		void AddEmitter(iParticleEmitter* apEmitter);
 		iParticleEmitter* GetEmitter(int alIdx);
@@ -119,14 +126,15 @@ namespace hpl {
 		float GetMinFadeDistanceEnd(){ return mfMinFadeDistanceEnd;}
 		float GetMaxFadeDistanceStart(){ return mfMaxFadeDistanceStart;}
 		float GetMaxFadeDistanceEnd(){ return mfMaxFadeDistanceEnd;}
-		
-		void SetParticleManager(cParticleManager *apParticleManager)
-		{
-			mpParticleManager = apParticleManager;
-		}
+
+		void SetAffectedByLightLevel(bool abX) { mbAffectedByLightLevel = abX; }
+		bool GetAffectedByLightLevel() const { return mbAffectedByLightLevel; }
+
+		void SetParticleManager(cParticleManager *apParticleManager){mpParticleManager = apParticleManager;}
 
 		cParticleSystemData *GetData(){ return mpData;}
-
+		void SetDeathParticleEnabled(bool abX) { mbDeathParticleEnabled = abX; }
+		bool GetDeathParticleEnabled() { return mbDeathParticleEnabled; }
 	private:
 		cResources *mpResources;
 		cGraphics *mpGraphics;
@@ -138,6 +146,7 @@ namespace hpl {
 		bool mbRemoveWhenDead;
 
 		bool mbIsVisible;
+		bool mbKilled;
 
 		cColor mColor;
 		bool mbFadeAtDistance;
@@ -146,10 +155,17 @@ namespace hpl {
 		float mfMaxFadeDistanceStart;
 		float mfMaxFadeDistanceEnd;
 
+		bool mbAffectedByLightLevel;
+
 		tString msDataName;
 		cVector3f mvDataSize;
 
 		bool mbFirstUpdate;
+
+		bool mbDeathParticleEnabled;
+	
+		bool mbInFog;
+		cVector3f mvInFogProperties;
 	};
 
 };

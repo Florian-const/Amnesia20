@@ -49,12 +49,16 @@ void cLuxPropLoader_Critter_Bug::LoadCritterVariables(iLuxProp *apProp, cXmlElem
 
 	///////////////////////////
 	// General
+	pCritter_Bug->mfDeathSanityAdd = GetVarFloat("DeathSanityAdd", 0.25f);
+
 	pCritter_Bug->mfMaxSpeedNormal = GetVarFloat("MaxSpeedNormal", 0);
 	pCritter_Bug->mfMaxSpeedAfraid = GetVarFloat("MaxSpeedAfraid", 0);
 	pCritter_Bug->mfMaxSpeed = pCritter_Bug->mfMaxSpeedNormal;
 
 	pCritter_Bug->mfMaxSpeed = GetVarFloat("MaxSpeed", 0);
 	pCritter_Bug->mfGravity = GetVarFloat("Gravity", 0);
+
+	pCritter_Bug->mfStopSpeedFactor = GetVarFloat("StopSpeedFactor", 0);
 
 	pCritter_Bug->mfPlayerFleeDistance = GetVarFloat("PlayerFleeDistance", 0);
 	
@@ -124,9 +128,15 @@ void cLuxCritter_Bug::UpdateCritterSpecific(float afTimeStep)
 
 //-----------------------------------------------------------------------
 
+void cLuxCritter_Bug::OnKillCritter()
+{
+	gpBase->mpPlayer->AddSanity(mfDeathSanityAdd, false);
+}
+
+//-----------------------------------------------------------------------
+
 void cLuxCritter_Bug::UpdateVelocity(float afTimeStep)
 {
-	
 	/////////////////// 
 	// Check if scared
 	bool bScared=false;
@@ -225,7 +235,10 @@ void cLuxCritter_Bug::UpdateVelocity(float afTimeStep)
 	// Stopping
 	else
 	{
-		mvVel -= mvVel*afTimeStep*3.0f;
+		mvVel -= mvVel * mfStopSpeedFactor * afTimeStep;
+
+		if (mvVel.SqrLength() < 0.0001f)
+			mvVel = cVector3f(0, 0, 0);
 	}
 	
 	/////////////////// 

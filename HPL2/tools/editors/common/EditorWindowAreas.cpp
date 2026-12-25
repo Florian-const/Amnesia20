@@ -61,12 +61,31 @@ kGuiCallbackDeclaredFuncEnd(cEditorWindowAreas, AreaType_OnChange);
 
 void cEditorWindowAreas::OnInitLayout()
 {
-	mpBGFrame->SetSize(cVector2f(200,70));
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+
+	/////////////////////
+	// Frame
+	cVector2f vScreenSize = mpEditor->GetEngine()->GetGraphics()->GetLowLevel()->GetScreenSizeFloat();
+	cVector2f vFrameSize;
+	vFrameSize.x = vScreenSize.x - (mpEditor->GetLayoutVec3f(eLayoutVec3_ViewportAreaPos).x + mpEditor->GetLayoutVec2f(eLayoutVec2_ViewportAreaSize).x);
+	vFrameSize.y = 100;
+
+	mpBGFrame->SetSize(vFrameSize);
 	mpBGFrame->SetClipActive(false);
 
-	mpGroupTypeSelector = mpSet->CreateWidgetGroup(cVector3f(5,8,0.1f), cVector2f(190,50), _W("Area Type"), mpBGFrame);
+	/////////////////////
+	// Group
+	cVector2f vGroupSize;
+	vGroupSize.x = vFrameSize.x - (fPadding * 2);
+	vGroupSize.y = vFrameSize.y - (fPadding * 2);
+	mpBGGroup = mpSet->CreateWidgetGroup(cVector3f(fPadding, fPadding, 0.1f), vGroupSize, _W("Areas"), mpBGFrame);
 
-    mpComboBoxAreaType = mpSet->CreateWidgetComboBox(cVector3f(10,10,0.2f), cVector2f(170,25),_W(""), mpGroupTypeSelector);
+	/////////////////////
+	// Input
+	cVector3f vPos = cVector3f(fPadding, fPadding, 0.1f);
+	const float fCbWidth = mpBGGroup->GetSize().x - (fPadding*2);
+
+	mpComboBoxAreaType = mpSet->CreateWidgetComboBox(vPos, cVector2f(fCbWidth,-1), _W(""), mpBGGroup);
 	mpComboBoxAreaType->AddCallback(eGuiMessage_SelectionChange,this,kGuiCallback(AreaType_OnChange));
 
 	cEditorEditModeAreas* pEditMode = (cEditorEditModeAreas*)mpEditMode;
@@ -75,8 +94,17 @@ void cEditorWindowAreas::OnInitLayout()
 		cEntityWrapperTypeArea* pAreaType = (cEntityWrapperTypeArea*)pEditMode->GetType(i);
 		mpComboBoxAreaType->AddItem(pAreaType->GetAreaType());
 	}
-	if(mpComboBoxAreaType->GetItemNum()>0)
+	if (mpComboBoxAreaType->GetItemNum() > 0)
+	{
 		mpComboBoxAreaType->SetSelectedItem(0);
+	}
+
+	vPos.y += mpComboBoxAreaType->GetSize().y + fPadding;
+
+	/////////////////////
+	// Expand bg
+	mpBGGroup->SetSize(cVector2f(mpBGGroup->GetSize().x, vPos.y));
+	mpBGFrame->SetSize(cVector2f(mpBGFrame->GetSize().x, mpBGGroup->GetSize().y + mpBGGroup->GetLocalPosition().y + fPadding));
 }
 
 //---------------------------------------------------------------------------

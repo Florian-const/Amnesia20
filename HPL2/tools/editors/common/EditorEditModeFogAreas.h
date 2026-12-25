@@ -34,6 +34,8 @@ class cEditorEditModeFogAreas : public iEditorEditModeObjectCreator
 public:
 	cEditorEditModeFogAreas(iEditorBase* apEditor,
 							iEditorWorld* apEditorWorld);
+
+	void DrawObjectPreview(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, const cMatrixf& amtxTransform, bool abPreCreationActive);
 protected:
 	bool SetUpCreationData(iEntityWrapperData* apData);
 

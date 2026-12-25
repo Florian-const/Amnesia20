@@ -26,11 +26,23 @@
 
 //----------------------------------------
 
+#define kMAX_VISUAL_MESSAGES	4
+
+enum eLuxItemPickUpStyle
+{
+	eLuxItemPickUpStyle_Legacy,
+	eLuxItemPickUpStyle_Modern,
+	 
+	eLuxItemPickUpStyle_LastEnum,
+};
+
+//----------------------------------------
 
 class cLuxMessageHandler : public iLuxUpdateable
 {
 friend class cLuxMusicHandler_SaveData;
 public:	
+	
 	cLuxMessageHandler();
 	~cLuxMessageHandler();
 	
@@ -46,41 +58,64 @@ public:
 	void OnMapLeave(cLuxMap *apMap);
 
 	void StarQuestAddedMessage();
-
-	void StartPauseMessage(const tWString& asText, bool abYesNo, iLuxMessageCallback *apCallback);
+	void StartChestMessage(const tWString& asText, bool abYesNo, iLuxMessageCallback *apCallback);
+	void StartChestMessage(const tWString& asText, bool abYesNo, const tString& asCallback);
 	
 	/**
 	* if time is <=0 then the life time is calculated based on string length.
 	*/
 	void SetMessage(const tWString& asText, float afTime);
+	void SetVisualMessage(tString& asImage);
+	void SetAchievementMessage(cGuiGfxElement* mpIcon);
 	bool IsMessageActive(){ return mfMessageTime>0; }
+
+	void SetItemPickUpMessageStyle(eLuxItemPickUpStyle aStyle) { mItemPickUpMessageStyle = aStyle; }
+	eLuxItemPickUpStyle GetItemPickUpMessageStyle() { return mItemPickUpMessageStyle; }
 
 	void OnDraw(float afFrameTime);
 
-	void DoAction(eLuxPlayerAction aAction, bool abPressed);
+	void OnChestUIInteraction(int alButton, int alType);
 
-	bool IsPauseMessageActive(){ return mbPauseMessageActive; }
-	void SetPauseMessageActive(bool abX);
+	bool IsChestMessageActive(){ return mbChestMessageActive; }
+	void SetChestMessageActive(bool abX);
 
 	bool ShowSubtitles(){ return mbShowSubtitles;}
 	void SetShowSubtitles(bool abX){ mbShowSubtitles=abX;}
 
+	bool AnimateSubtitles() { return mbAnimateSubtitles; }
+	void SetAnimateSubtitles(bool abX) { mbAnimateSubtitles = abX; }
+
 	bool ShowEffectSubtitles(){ return mbShowEffectSubtitles; }
 	void SetShowEffectSubtitles(bool abX){ mbShowEffectSubtitles=abX; }
 private:
+	void CreateChestInputReg();
+	void RemoveChestInputReg();
+
+	void DrawVisualMessage();
+	void RemoveVisualMessage(int alIdx);
+	void ResetVisualMessageSlot(int alIdx);
+	void UpdateVisualMessagePositions();
+	bool PopVisualMessageBuffer(tString& asImage);
+	void ClearVisualMessageSlot(int alIdx);
+
 	void DrawQuestAdded();
 	void DrawMessage();
-	void DrawPauseMessage();
-	
-	
+	void DrawChestMessage();
+	void DrawAchievementMessage();
+	void ResetAchievementVars();
+	void UpdateAchievementQueue();
+	void UpdateAchievementMessagePositions();
+
 	//////////////////
 	// Data
 	cGuiGfxElement *mpBlackGfx;
 	iFontData *mpFont;
+	iFontData *mpChestFont[3];
 
 	cGuiGfxElement *mpQuestAddedIcon;
 	tString msQuestAddedSound;
-	
+	cVector2f mvQuestIconPadding;
+
 	cVector2f mvFontSize;
 	
 	//////////////////
@@ -88,24 +123,95 @@ private:
 	bool mbShowSubtitles;
 	bool mbShowEffectSubtitles;
 
-	bool mbPauseMessageActive;
-	float mfPauseMessageAlpha;
+	bool mbAnimateSubtitles;
+	
+	//////////////////
+	// Chest Message
+	bool mbChestMessageActive;
+	float mfChestMessageAlpha;
+	float mfChestMessageRowWordWrap;
+	cVector2f mvChestMessageTextPos;
+	cVector2f mvChestChoiceTextPos;
+	cVector2f mvChestChoiceTextSep;
+	cColor mChestTextColor;
+	cColor mChestChoiceColor;
+	cColor mChestButtonColor;
+	cVector2f mvChestFontSize;
+	cVector2f mvChestChoiceFontSize;
+	cVector2f mvChestButtonFontSize;
+	tString msChestFontAlign;
 
+	tWStringVec mvChestTextLines;
+	bool mbChestShowYesNo;
+	iLuxMessageCallback* mpChestUICallback;
+
+	tString msChestMessageCallback;
+
+	cWidgetDummy* mpChestWidgetInputReg;
+
+	bool InputChestReg_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(InputChestReg_Pressed);
+	bool InputChestReg_UIPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(InputChestReg_UIPressed);
+	bool InputChestReg_KeyPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(InputChestReg_KeyPressed);
+
+	//////////////////
+	// Text Message
 	float mfMessageAlpha;
 	float mfMessageTime;
+	float mfGameMessageMaxWidth;
+	float mfGameMessagePadY;
+	float mfGameMessageTextStartY;
+	cColor mGameMessageTextColor;
 
+	//////////////////
+	// Visual Message (item pickup)
+	cGuiGfxElement* mpMessageGfx[kMAX_VISUAL_MESSAGES];
+	cVector2f		mvMessageGfxPos[kMAX_VISUAL_MESSAGES];
+	cVector2f		mvMessageGfxFinalPos[kMAX_VISUAL_MESSAGES];
+	float			mfImageAlpha[kMAX_VISUAL_MESSAGES];
+	float			mfImageDuration[kMAX_VISUAL_MESSAGES];
+	tString			msMessageGfxBuffer[kMAX_VISUAL_MESSAGES];
+
+	int mlMessageGfxBufferCount;
+	float mfItemPickupMessageDuration;
+	eLuxItemPickUpStyle mItemPickUpMessageStyle;
+	cVector2f mvVisualMessageIconPadding;
+	
+	bool mbVisualMessageOscillate;
+	cLinearOscillation mVisualMessageOscill;
+
+	//////////////////
+	//Quest Message
 	bool mbQuestMessageActive;
 	float mfQuestMessageAlpha;
 	float mfQuestMessageTime;
+	float mfQuestAddedMessageDuration;
+	cVector2f mvQuestAddedGfxPos;
+	tWStringVec mvMessageRows;
+	tWString msQuestMessageButtonText;
+	std::vector<cTextInlineGfx> mvQuestMessageButtonGfx;
 
 	cLinearOscillation mQuestOscill;
+	bool mbQuestMessageOscillate;
 
-	tWStringVec mvMessageRows;
-
-	tWStringVec mvLines;
-	bool mbMessageYesNo;
-	iLuxMessageCallback* mpCallback;
+	//////////////////
+	// Achievement Message
+	cGuiGfxElement* mpAchievementMessageGfx[2];
+	cVector3f mvAchievementMessagePos[2];
+	float mfAchievementMessageTime[2];
+	float mfAchievementMessageDuration[2];
+	float mfAchievementMessageAlpha[2];
+	bool mbAchievementMessageActive[2];
+	float mfAchievementImageSize;
+	cVector2f mvAchievementMessageIconPadding;
+	std::vector<cGuiGfxElement*> mvAchievementMessageQueue;
+	
+	cLinearOscillation mvAchievementMessageOscill;
+	bool mbAchievementMessageOscillate;
 };
+
 
 //----------------------------------------------
 

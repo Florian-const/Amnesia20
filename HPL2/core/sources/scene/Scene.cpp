@@ -57,7 +57,7 @@ namespace hpl {
 	//-----------------------------------------------------------------------
 
 	cScene::cScene(cGraphics *apGraphics,cResources *apResources, cSound* apSound,cPhysics *apPhysics,
-					cSystem *apSystem, cAI *apAI,cGui *apGui, cHaptic *apHaptic)
+					cSystem *apSystem, cAI *apAI,cGui *apGui, cHaptic *apHaptic, float afMaxTimeStep)
 		: iUpdateable("HPL_Scene")
 	{
 		mpGraphics = apGraphics;
@@ -68,6 +68,7 @@ namespace hpl {
 		mpAI = apAI;
 		mpGui = apGui;
 		mpHaptic = apHaptic;
+		mfMaxTimeStep = afMaxTimeStep;
 
 		mpCurrentListener = NULL;
 	}
@@ -182,51 +183,50 @@ namespace hpl {
 		//Increase the frame count (do this at top, so render count is valid until this Render is called again!)
 		iRenderer::IncRenderFrameCount();
 
-
 		///////////////////////////////////////////
 		// Iterate all viewports and render
 		tViewportListIt viewIt = mlstViewports.begin();
-		for(; viewIt != mlstViewports.end(); ++viewIt)
+		for (; viewIt != mlstViewports.end(); ++viewIt)
 		{
-			cViewport *pViewPort = *viewIt;
-			if(pViewPort->IsVisible()==false) continue;
+			cViewport* pViewPort = *viewIt;
+			if (pViewPort->IsVisible() == false) continue;
 
 			//////////////////////////////////////////////
 			//Init vars
-			cPostEffectComposite *pPostEffectComposite = pViewPort->GetPostEffectComposite();
+			cPostEffectComposite* pPostEffectComposite = pViewPort->GetPostEffectComposite();
 			bool bPostEffects = false;
-			iRenderer *pRenderer = pViewPort->GetRenderer();
-			cCamera *pCamera = pViewPort->GetCamera();
-			cFrustum *pFrustum = pCamera ? pCamera->GetFrustum() : NULL;
+			iRenderer* pRenderer = pViewPort->GetRenderer();
+			cCamera* pCamera = pViewPort->GetCamera();
+			cFrustum* pFrustum = pCamera ? pCamera->GetFrustum() : NULL;
 
 			//////////////////////////////////////////////
 			//Render world and call callbacks
-			if(alFlags & tSceneRenderFlag_World)
+			if (alFlags & tSceneRenderFlag_World)
 			{
 				pViewPort->RunViewportCallbackMessage(eViewportMessage_OnPreWorldDraw);
-				
-				if(pPostEffectComposite && (alFlags & tSceneRenderFlag_PostEffects)) 
+
+				if (pPostEffectComposite && (alFlags & tSceneRenderFlag_PostEffects))
 				{
 					bPostEffects = pPostEffectComposite->HasActiveEffects();
 				}
-				
-				if(pRenderer && pViewPort->GetWorld() && pFrustum)
+
+				if (pRenderer && pViewPort->GetWorld() && pFrustum)
 				{
 					START_TIMING(RenderWorld)
-					pRenderer->Render(	afFrameTime,pFrustum,
-										pViewPort->GetWorld(),pViewPort->GetRenderSettings(), 
-										pViewPort->GetRenderTarget(),
-										bPostEffects,
-										pViewPort->GetRendererCallbackList());
+						pRenderer->Render(afFrameTime, pFrustum,
+							pViewPort->GetWorld(), pViewPort->GetRenderSettings(),
+							pViewPort->GetRenderTarget(),
+							bPostEffects,
+							pViewPort->GetRendererCallbackList());
 					STOP_TIMING(RenderWorld)
 				}
 				else
 				{
 					//If no renderer sets up viewport do that by our selves.
 					cRenderTarget* pRenderTarget = pViewPort->GetRenderTarget();
-					mpGraphics->GetLowLevel()->SetCurrentFrameBuffer(	pRenderTarget->mpFrameBuffer,
-																		pRenderTarget->mvPos,
-																		pRenderTarget->mvSize);
+					mpGraphics->GetLowLevel()->SetCurrentFrameBuffer(pRenderTarget->mpFrameBuffer,
+						pRenderTarget->mvPos,
+						pRenderTarget->mvSize);
 				}
 				pViewPort->RunViewportCallbackMessage(eViewportMessage_OnPostWorldDraw);
 
@@ -234,23 +234,21 @@ namespace hpl {
 				//Render 3D GuiSets
 				// Should this really be here? Or perhaps send in a frame buffer depending on the renderer.
 				START_TIMING(Render3DGui)
-				Render3DGui(pViewPort,pFrustum, afFrameTime);
+					Render3DGui(pViewPort, pFrustum, afFrameTime);
 				STOP_TIMING(Render3DGui)
 			}
 
 			//////////////////////////////////////////////
 			//Render Post effects
-			if(bPostEffects)
-			{
-				//TODO: If renderer is null get texture from frame buffer and if frame buffer is NULL, then copy to a texture.
-				//		Or this is solved?
-				iTexture *pInputTexture = pRenderer->GetPostEffectTexture();
+			iTexture* pFinalTexture = pRenderer->GetPostEffectTexture();
 
+			if (bPostEffects)
+			{
 				START_TIMING(RenderPostEffects)
-				pPostEffectComposite->Render(afFrameTime, pFrustum, pInputTexture,pViewPort->GetRenderTarget());
+					pFinalTexture = pPostEffectComposite->Render(afFrameTime, pFrustum, pFinalTexture, pViewPort->GetRenderTarget());
 				STOP_TIMING(RenderPostEffects)
 			}
-			
+
 			//////////////////////////////////////////////
 			//Render Screen GUI
 			if(alFlags & tSceneRenderFlag_Gui)
@@ -274,7 +272,6 @@ namespace hpl {
 			cWorld *pWorld = *it;
             if(pWorld->IsActive()) pWorld->Update(afTimeStep);
 		}
-
 
 		//////////////////////////////////////
 		//Update listener position with current listener, if there is one.
@@ -325,7 +322,7 @@ namespace hpl {
 	cWorld* cScene::CreateWorld(const tString& asName)
 	{
 		cWorld* pWorld = hplNew( cWorld, (asName,mpGraphics,mpResources,mpSound,mpPhysics,this,
-										mpSystem,mpAI,mpHaptic) );
+										mpSystem,mpAI,mpHaptic, mfMaxTimeStep) );
 
 		mlstWorlds.push_back(pWorld);
 

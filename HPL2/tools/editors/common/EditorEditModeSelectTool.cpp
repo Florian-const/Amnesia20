@@ -45,13 +45,14 @@ cEditorEditModeSelectTool::cEditorEditModeSelectTool(eSelectToolMode aToolMode, 
 		mvAxisColor[i] = cColor(0,1);
 		mvAxisColor[i].v[i] = 1;
 	}
-	
-	mColorSelected = cColor(1,1,0,1);
-	mColorMouseOver = cColor(0.5f,0.5f,0,1);
 
-	mfAxisBaseLength = 3;
-	mfUsedAxisLength = 3;
-	mfOrthoAxisPercentSize = 0.2f;
+	mfColorMouseOverFactor		= 0.8f;
+	mfColorMouseSelectedFactor	= 0.1f;
+	mfColorActiveFadeFactor		= 0.7f;
+
+	mfAxisBaseLength		= 3.5f;
+	mfUsedAxisLength		= 3.5f;
+	mfOrthoAxisPercentSize	= 0.15f;
 	
 	Reset();
 }
@@ -168,7 +169,7 @@ void cEditorEditModeSelectTool::Draw(cEditorWindowViewport* apViewport,cRenderer
 
 	cCamera *pCam = apViewport->GetCamera();
 
-	float fAxisLength;
+	float fAxisLength=0;
 
 	apFunctions->SetMatrix(NULL);
 

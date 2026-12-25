@@ -22,6 +22,7 @@
 
 #include "system/SystemTypes.h"
 #include "math/MathTypes.h"
+#include "sound/SoundTypes.h"
 
 #include "system/LowLevelSystem.h"
 
@@ -29,6 +30,7 @@ namespace hpl {
 
 	class iSoundData;
 	class iSoundEnvironment;
+	struct iSoundEffectParams;
 	//class iSoundFilter;
 
 	typedef std::list<iSoundEnvironment*> tSoundEnvList;
@@ -89,7 +91,7 @@ namespace hpl {
 		float GetVolume(){ return mfVolume;}
 
 		//virtual void LogSoundStatus() {}
-		virtual void Init(int alSoundDeviceID, bool abUseEnvAudio,int alMaxChannels, 
+		virtual void Init(int alSoundDeviceID, bool abUseEnvAudio, bool abUseHRTF, int alMaxChannels, 
 					int alStreamUpdateFreq, bool abUseThreading, bool abUseVoiceManagement,
 					int alMaxMonoSourceHint, int alMaxStereoSourceHint,
 					int alStreamingBufferSize, int alStreamingBufferCount, bool abEnableLowLevelLog)=0;
@@ -99,6 +101,8 @@ namespace hpl {
 
 		virtual void SetEnvVolume(float afVolume)=0;
 		float GetEnvVolume () { return mfEnvVolume; }
+
+		virtual int CreateEffectAndAddToAuxSlot(eSoundEffectType aType, const tString& asName, const iSoundEffectParams*apParams=NULL, int alSlot=-1, bool abAutoAdjust=false)=0;
 
 		virtual iSoundEnvironment* LoadSoundEnvironment (const tString& asFilePath)=0;
 
@@ -116,6 +120,8 @@ namespace hpl {
 		static const tSoundDeviceVec& GetAvailableSoundDevices();
 		static const tSoundDeviceVec& GetFilteredSoundDevices();
 
+		int GetMaxChannels() { return mlMaxChannels; }
+
 	protected:
 		float mfVolume;
 		float mfEnvVolume;
@@ -124,6 +130,8 @@ namespace hpl {
 		bool mbHardwareAcc;
 		bool mbEnvAudioEnabled;
 		
+		int mlMaxChannels;
+
 		cVector3f mvListenerUp;
 		cVector3f mvListenerForward;
 		cVector3f mvListenerRight;

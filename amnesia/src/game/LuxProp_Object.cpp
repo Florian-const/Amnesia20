@@ -25,6 +25,9 @@
 #include "LuxEnemy.h"
 #include "LuxProp_Item.h"
 #include "LuxHintHandler.h"
+#include "LuxPlayerHelpers.h"
+#include "LuxDebugHandler.h"
+#include "LuxInputHandler.h"
 
 //////////////////////////////////////////////////////////////////////////
 // LOADER
@@ -108,6 +111,7 @@ void cLuxPropLoader_Object::LoadVariables(iLuxProp *apProp, cXmlElement *apRootE
 	else if(pObject->mObjectType == eLuxObjectType_Push)
 	{
 		pObject->mPushData.mbPushAtPoint = GetVarBool("PushAtPoint", true);
+		pObject->mPushData.mbUsePlayerMoveSpeedMul = GetVarBool("UsePlayerMoveSpeedMul", false);
 		pObject->mPushData.mfPushForceMul = GetVarFloat("PushForceMul", 1.0f);
 		pObject->mPushData.mfPushImpulse = GetVarFloat("PushImpulse", 2.0f);
 
@@ -118,8 +122,8 @@ void cLuxPropLoader_Object::LoadVariables(iLuxProp *apProp, cXmlElement *apRootE
 	else if(pObject->mObjectType == eLuxObjectType_Slide)
 	{
 		pObject->mSlideData.mfSlideMaxSpeed = GetVarFloat("SlideMaxSpeed", 5.0f);
-		pObject->mSlideData.mfSlideSlowDownFactor = GetVarFloat("SlideSlowDownFactor", 1.0f);
-		pObject->mSlideData.mfSlideSpeedFactor = GetVarFloat("SlideSpeedFactor", 1.0f);
+		pObject->mSlideData.mfSlideSlowDownFactor = GetVarFloat("SlideSlowDownFactor", 1.0f) * 4.0f;
+		pObject->mSlideData.mfSlideSpeedFactor = GetVarFloat("SlideSpeedFactor", 1.0f) * 0.25f;
 		pObject->mSlideData.mfSlideThrowImpulse = GetVarFloat("SlideThrowImpulse", 3.0f);
 		
 		if(pObject->mfMaxFocusDistance<=0) pObject->mfMaxFocusDistance = mfSlideDefaultMaxFocusDist;
@@ -204,7 +208,6 @@ void cLuxProp_Object_BodyCallback::OnBodyCollide(iPhysicsBody *apBody, iPhysicsB
 	// Check breakage
 	if(mpObject->mBreakData.mbActive)
 	{
-	
 		/////////////////////////////
 		// Check energy and see if it breaks.
 		float fTotalEnergy =0;
@@ -228,30 +231,22 @@ void cLuxProp_Object_BodyCallback::OnBodyCollide(iPhysicsBody *apBody, iPhysicsB
 			mpObject->Break();
 		}
 	}
-	
-	
-	/////////////////////////////
-	// Prop stuff
-	// This is not needed since the code above does all breaking needs!
-	/*iLuxEntity *pEntity = (iLuxEntity*)apCollideBody->GetUserData();
-	if(pEntity && pEntity->GetEntityType() == eLuxEntityType_Prop)
-	{
-		iLuxProp *pProp = static_cast<iLuxProp*>(pEntity);
-		
-		if(pProp->GetPropType() != eLuxPropType_Critter) return;
-
-		float fSpeed = apBody->GetLinearVelocity().Length();
-		if(fSpeed >= mpObject->mfMinHitDamageSpeed)
-		{
-			pProp->GiveDamage(mpObject->mfHitDamageAmount, mpObject->mlHitDamageStrength);			
-		}	
-	}*/
 
 	/////////////////////////////
 	// Check character and give damage
-	if(apCollideBody->IsCharacter())
+	if(apCollideBody->GetCharacterBody())
 	{
-		float fSpeed = apBody->GetLinearVelocity().Length();
+		cVector3f vVelA = apBody->GetVelocityAtPosition(apContactData->mvContactPosition);
+		cVector3f vVelB = apCollideBody->GetVelocityAtPosition(apContactData->mvContactPosition);
+		cVector3f vRelVel = vVelA - vVelB;
+
+		cVector3f vBodyCenter = cMath::MatrixMul(apBody->GetLocalMatrix(), apBody->GetMassCentre());
+		cVector3f vNormal = GetCorrectNormal(apContactData->mvContactNormal,
+			apContactData->mvContactPosition,
+			vBodyCenter);
+
+		float fSpeed = cMath::Max(0.0f, cMath::Vector3Dot(vRelVel, vNormal));
+
 		if(fSpeed >= mpObject->mfMinHitDamageSpeed)
 		{
             /*if(apCollideBody == gpBase->mpPlayer->GetCharacterBody()->GetCurrentBody())
@@ -315,8 +310,8 @@ bool cLuxProp_Object::CanInteract(iPhysicsBody *apBody)
 		return false;
 	}
 
-	if(	(apBody->GetMass()==0 && mpMap->BodyIsInDetachableStickyArea(apBody)==false  && msInteractCallback=="") ||
-		(mObjectType == eLuxObjectType_Static && msInteractCallback=="") ) 
+	if(	(apBody->GetMass()==0 && mpMap->BodyIsInDetachableStickyArea(apBody)==false  && mlstInteractCallbacks.empty()) ||
+		(mObjectType == eLuxObjectType_Static && mlstInteractCallbacks.empty()) )
 	{
 		return false;
 	}
@@ -336,8 +331,14 @@ bool cLuxProp_Object::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
 	// Grab
     if(mObjectType == eLuxObjectType_Grab)
 	{
-		gpBase->mpHintHandler->Add("EntityGrab", kTranslate("Hints", "EntityGrab01"), 0);
-		gpBase->mpHintHandler->Add("EntityGrab", kTranslate("Hints", "EntityGrab02"), 0);
+		eUserInputType input = gpBase->mpInputHandler->GetLastUserInputType();
+
+		gpBase->mpHintHandler->Add("EntityGrab", kTranslate("Hints", (input == eUserInputType_Gamepad) ? "EntityGrab03" : "EntityGrab01"), 0);
+
+		if (input != eUserInputType_Gamepad)
+		{
+			gpBase->mpHintHandler->Add("EntityGrab", kTranslate("Hints", "EntityGrab02"), 0);
+		}
 
 		cLuxPlayerStateVars::SetupInteraction(pBody, avPos);
 		gpBase->mpPlayer->ChangeState(eLuxPlayerState_InteractGrab);
@@ -657,7 +658,6 @@ void cLuxProp_Object::BeforePropDestruction()
 eLuxFocusCrosshair cLuxProp_Object::GetFocusCrosshair(iPhysicsBody *apBody, const cVector3f &avPos)
 {
 	if(CanInteract(apBody)==false) return eLuxFocusCrosshair_Default;
-
     
 	if(mObjectType == eLuxObjectType_Static)
 	{
@@ -667,15 +667,27 @@ eLuxFocusCrosshair cLuxProp_Object::GetFocusCrosshair(iPhysicsBody *apBody, cons
 	{
 		return mCustomFocusCrossHair==eLuxFocusCrosshair_Default ? eLuxFocusCrosshair_Grab : mCustomFocusCrossHair;
 	}
+	//PUSH OBJECT
 	else if(mObjectType == eLuxObjectType_Push)
 	{
-		return mCustomFocusCrossHair==eLuxFocusCrosshair_Default ? eLuxFocusCrosshair_Push : mCustomFocusCrossHair;
+		//Custom Crosshair
+		if (mCustomFocusCrossHair)
+			return mCustomFocusCrossHair;
+
+		//One-hand
+		else if (gpBase->mpPlayer->GetHelperLantern()->IsActive())
+			return eLuxFocusCrosshair_Push;
+
+		//Two-hand
+		else 
+			return eLuxFocusCrosshair_PushTwoHand;
+
 	}
 	else if(mObjectType == eLuxObjectType_Slide)
 	{
 		return mCustomFocusCrossHair==eLuxFocusCrosshair_Default ? eLuxFocusCrosshair_Grab : mCustomFocusCrossHair;
 	}
-    
+
 	return eLuxFocusCrosshair_LastEnum;
 }
 

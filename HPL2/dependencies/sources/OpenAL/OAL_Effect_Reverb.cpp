@@ -549,7 +549,7 @@ void cOAL_Effect_Reverb::SetDecayHFLimit (ALboolean abDecayHFLimit)
 	
 	ALuint lParameter = (mbEAXReverb? AL_EAXREVERB_DECAY_HFLIMIT : AL_REVERB_DECAY_HFLIMIT);
 
-	RUN_AL_FUNC( alEffectf( mlEffectId, lParameter, mbDecayHFLimit));
+	RUN_AL_FUNC(alEffecti(mlEffectId, lParameter, mbDecayHFLimit ? AL_TRUE : AL_FALSE));
 
 	mbNeedsUpdate = true;
 

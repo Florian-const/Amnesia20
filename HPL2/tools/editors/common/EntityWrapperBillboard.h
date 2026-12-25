@@ -54,6 +54,7 @@ enum eBillboardBool
 {
 	eBillboardBool_UseOffset = BillboardPropIdStart,
 	eBillboardBool_IsHalo,
+	eBillboardBool_KeepRot,
 
 	eBillboardBool_LastEnum
 };
@@ -144,7 +145,7 @@ public:
 	bool SetProperty(int, const tString&);
 	bool SetProperty(int, const cColor&);
 
-	void Draw(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode, bool abIsSelected, const cColor& aHighlightCol, const cColor& aDisabledCol);
+	void DrawImpl(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode, bool abIsSelected, const cColor& aHighlightCol, const cColor& aDisabledCol);
 
 	void OnSetCulled(bool abX);
 
@@ -167,6 +168,9 @@ public:
 
 	void SetBillboardType(const tString& asType);
 	const tString& GetBillboardType() { return msType; }
+
+	void SetBillboardKeepRotation(bool abX);
+	bool GetBillboardKeepRotation() { return mbKeepRotation; }
 
 	void SetBillboardColor(const cColor& aCol);
 	cColor& GetBillboardColor() { return mCol; }
@@ -196,6 +200,7 @@ protected:
 
 	tString msMatFile;
 	tString msType;
+	bool mbKeepRotation;
 	float  mfBillboardOffset;
 	cVector2f mvBillboardSize;
 	cColor mCol;
@@ -208,6 +213,7 @@ protected:
 
 	bool mbBBUpdated;
 	bool mbTypeUpdated;
+	bool mbKeepRotUpdated;
 	bool mbMatUpdated;
 	bool mbColorUpdated;
 	

@@ -45,6 +45,7 @@ namespace hpl {
 		mbToggleable = false;
 		mbPressed = false;
 		mpImage = NULL;
+		mbInvertGraphics = false;
 
 		mfTimer = 0;
 		mbRepeatActive = false;
@@ -105,6 +106,20 @@ namespace hpl {
 	void cWidgetButton::OnLoadGraphics()
 	{
 		/////////////////////////
+		//Hover
+		mpGfxBackgroundHover = mpSkin->GetGfx(eGuiSkinGfx_ButtonHoverBackground);
+		
+		mvGfxBordersHover[0] = mpSkin->GetGfx(eGuiSkinGfx_ButtonHoverBorderRight);
+		mvGfxBordersHover[1] = mpSkin->GetGfx(eGuiSkinGfx_ButtonHoverBorderLeft);
+		mvGfxBordersHover[2] = mpSkin->GetGfx(eGuiSkinGfx_ButtonHoverBorderUp);
+		mvGfxBordersHover[3] = mpSkin->GetGfx(eGuiSkinGfx_ButtonHoverBorderDown);
+
+		mvGfxCornersHover[0] = mpSkin->GetGfx(eGuiSkinGfx_ButtonHoverCornerLU);
+		mvGfxCornersHover[1] = mpSkin->GetGfx(eGuiSkinGfx_ButtonHoverCornerRU);
+		mvGfxCornersHover[2] = mpSkin->GetGfx(eGuiSkinGfx_ButtonHoverCornerRD);
+		mvGfxCornersHover[3] = mpSkin->GetGfx(eGuiSkinGfx_ButtonHoverCornerLD);
+
+		/////////////////////////
 		//Up
 		mpGfxBackgroundUp = mpSkin->GetGfx(eGuiSkinGfx_ButtonUpBackground);
 
@@ -131,6 +146,8 @@ namespace hpl {
 		mvGfxCornersDown[1] = mpSkin->GetGfx(eGuiSkinGfx_ButtonDownCornerRU);
 		mvGfxCornersDown[2] = mpSkin->GetGfx(eGuiSkinGfx_ButtonDownCornerRD);
 		mvGfxCornersDown[3] = mpSkin->GetGfx(eGuiSkinGfx_ButtonDownCornerLD);
+
+		mbInvertButtonColor = mpSkin->GetAttribute(eGuiSkinAttribute_ButtonHoverInvertTextColor) > 0 ? true : false;
 	}
 
 	//-----------------------------------------------------------------------
@@ -144,13 +161,23 @@ namespace hpl {
 		// Image
 		if(mpImage)
 		{
-			cColor color = IsEnabled()?cColor(1):cColor(1,0.2f);
-			mpSet->DrawGfx( mpImage,GetGlobalPosition()+
-							cVector3f(	mvSize.x/2 - mpImage->GetImageSize().x/2, 
-										mvSize.y/2 - mpImage->GetImageSize().y/2,0.2f) + vOffset,
-							-1,
-							color
-							);
+			cColor cCol = cColor(1.0f, 1.0f);
+			if (IsEnabled())
+			{
+				if ((mbPressed || mbMouseIsOver) && GetInvertGraphics()) //Invert the image if allowed
+				{
+					cCol = cColor(0.0f, 1.0f);
+				}
+			}
+			else
+			{
+				cCol = cColor(1.0f, 0.2f);
+			}
+
+			const cVector3f vImgPos = cVector3f(mvSize.x / 2 - mpImage->GetActiveSize().x / 2, mvSize.y / 2 - mpImage->GetActiveSize().y / 2, 0.2f);
+			const cVector2f vImgSize = mpImage->GetActiveSize();
+
+			mpSet->DrawGfx(mpImage, GetGlobalPosition() + vImgPos + vOffset, vImgSize,cCol);
 		}
 
 		////////////////////////////////
@@ -158,33 +185,46 @@ namespace hpl {
 		if(IsEnabled())
 		{
 			//cColor col = this->HasFocus()?cColor(1,0,0,1):cColor(0,1);
-			//cColor col = cColor(0,1);
+			//cColor cCol = cColor(0,1);
+			
+			cVector3f vC = cVector3f(	1.0f - mDefaultFontColor.r,
+										1.0f - mDefaultFontColor.g,
+										1.0f - mDefaultFontColor.b);
+			cColor cColInv = cColor(vC.x, vC.y, vC.z, 1.0f);
+
+			cColor cCol = (mbPressed || mbMouseIsOver) && mbInvertButtonColor ? cColInv : mDefaultFontColor;
+			
 			DrawDefaultText( msText,GetGlobalPosition()+
 							cVector3f(mvSize.x/2, mvSize.y/2 - mvDefaultFontSize.y/2,0.5f)+vOffset,
-							eFontAlign_Center, mDefaultFontColor);
+							eFontAlign_Center, cCol);
 		}
 		else
 		{
-			DrawDefaultText( msText,GetGlobalPosition()+
-							cVector3f(mvSize.x/2, mvSize.y/2 - mvDefaultFontSize.y/2,0.5f)+vOffset,
-							eFontAlign_Center, cColor(0.5f,1));
-			/*DrawSkinText( msText,eGuiSkinFont_Disabled, GetGlobalPosition()+
-						cVector3f(mvSize.x/2, mvSize.y/2 - mvDefaultFontSize.y/2,0.5f)+vOffset,
-						eFontAlign_Center);*/
-		}
-		
+			cVector2f vFontSize = mbForceDefaultFontSize ?
+				mvDefaultFontSize :
+				mpSkin->GetFont(eGuiSkinFont_Disabled)->mvSize;
 
+			DrawSkinText( msText,eGuiSkinFont_Disabled, GetGlobalPosition()+
+						cVector3f(mvSize.x/2, mvSize.y/2 - vFontSize.y/2,0.5f)+vOffset,
+						eFontAlign_Center);
+		}
 		////////////////////////////////
 		// Borders and background
-		if(mbPressed)
+		if (mpGfxBackgroundHover && mvGfxBordersHover && mvGfxCornersHover &&
+			mbMouseIsOver && IsEnabled() && !mbPressed)
 		{
-			DrawBordersAndCorners(	mpGfxBackgroundDown, mvGfxBordersDown, mvGfxCornersDown, 
-									GetGlobalPosition(), mvSize);
+			DrawBordersAndCorners(mpGfxBackgroundHover, mvGfxBordersHover, mvGfxCornersHover,
+				GetGlobalPosition(), mvSize);
+		}
+		else if (mbPressed)
+		{
+			DrawBordersAndCorners(mpGfxBackgroundDown, mvGfxBordersDown, mvGfxCornersDown,
+				GetGlobalPosition(), mvSize);
 		}
 		else
 		{
-			DrawBordersAndCorners(	mpGfxBackgroundUp, mvGfxBordersUp, mvGfxCornersUp, 
-									GetGlobalPosition(), mvSize);
+			DrawBordersAndCorners(mpGfxBackgroundUp, mvGfxBordersUp, mvGfxCornersUp,
+				GetGlobalPosition(), mvSize);
 		}
 	}
 
@@ -239,6 +279,8 @@ namespace hpl {
 
 	bool cWidgetButton::OnMouseUp(const cGuiMessageData& aData)
 	{
+		mpGui->SetSystemCursor(eSystemCursorType_Normal);
+
 		if(IsEnabled() && aData.mlVal==eGuiMouseButton_Left)
 		{
 			if(GetMouseIsOver()==false) return false;
@@ -248,6 +290,7 @@ namespace hpl {
 				if(mbPressed && mlRepeatTimes==0) ProcessMessage(eGuiMessage_ButtonPressed,aData);
 				mbPressed = false;
 				mlRepeatTimes = 0;
+				
 			}
 
 			return true;
@@ -260,6 +303,8 @@ namespace hpl {
 
 	bool cWidgetButton::OnMouseEnter(const cGuiMessageData& aData)
 	{
+		if (!mpPointerGfx && mbEnabled && GetSize().x > 200.0f)
+			mpGui->SetSystemCursor(eSystemCursorType_HandPointer);
 		return false;
 	}
 	
@@ -269,6 +314,8 @@ namespace hpl {
 	{
 		if(mbToggleable==false)
 			mbPressed = false;
+
+		mpGui->SetSystemCursor(eSystemCursorType_Normal);
 
 		return false;
 	}

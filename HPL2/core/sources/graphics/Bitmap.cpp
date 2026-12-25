@@ -352,6 +352,19 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	void cBitmap::GetPixelRGBA(int alImage, int alMipMap, const cVector3l& avPixelPos, unsigned char* apPixelData)
+	{
+		cBitmapData* pData = GetData(alImage, alMipMap);
+
+		unsigned char* pSrc = &pData->mpData[	avPixelPos.z * mvSize.x * mvSize.y * mlBytesPerPixel +
+												avPixelPos.y * mvSize.x * mlBytesPerPixel +
+												avPixelPos.x * mlBytesPerPixel ];
+
+		CopyPixel(apPixelData, ePixelFormat_RGBA, pSrc, mPixelFormat);
+	}
+
+	//-----------------------------------------------------------------------
+
 
 	//////////////////////////////////////////////////////////////////////////
 	// PRIVATE METHODS

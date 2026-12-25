@@ -142,6 +142,7 @@ void iEntityWrapperDataLight::CopyToEntity(iEntityWrapper* apEntity, int alCopyF
 
 iEntityWrapperLight::iEntityWrapperLight(iEntityWrapperData* apData) : iEntityWrapper(apData)
 {
+	mlFlickerSyncLightID = -1;
 }
 
 //------------------------------------------------------------------------------
@@ -262,6 +263,9 @@ bool iEntityWrapperLight::GetProperty(int alPropID, tString& asX)
 	case eLightStr_FalloffMap:
 		asX = GetFalloffMap();
 		break;
+	case eLightStr_FlickerSyncLightName:
+		asX = GetFlickerSyncLightName();
+		break;
 	case eLightStr_FlickerOnSound:
 		asX = GetFlickerOnSound();
 		break;
@@ -277,6 +281,9 @@ bool iEntityWrapperLight::GetProperty(int alPropID, tString& asX)
 	case eLightStr_ShadowResolution:
 		asX = GetShadowResolution();
 		break;
+	case eLightStr_ShadowSoftness:
+		asX = GetShadowSoftness();
+		break;
 	default:
 		return iEntityWrapper::GetProperty(alPropID, asX);
 	}
@@ -291,6 +298,12 @@ bool iEntityWrapperLight::GetProperty(int alPropID, bool& abX)
 	case eLightBool_FlickerActive:
 		abX = GetFlickerActive();
 		break;
+	case eLightBool_FlickerSyncUseOnColor:
+		abX = GetFlickerSyncUseOnColor();
+		break;
+	case eLightBool_FlickerSyncUseOnRadius:
+		abX = GetFlickerSyncUseOnRadius();
+		break;
 	case eLightBool_FlickerFade:
 		abX = GetFlickerFade();
 		break;
@@ -299,6 +312,7 @@ bool iEntityWrapperLight::GetProperty(int alPropID, bool& abX)
 		break;
 	case eLightBool_ShadowsAffectStatic:
 		abX = GetShadowsAffectStatic();
+		break;
 	case eLightBool_ShadowsAffectDynamic:
 		abX = GetShadowsAffectDynamic();
 		break;
@@ -391,6 +405,9 @@ bool iEntityWrapperLight::SetProperty(int alPropID, const tString& asX)
 	case eLightStr_FalloffMap:
 		SetFalloffMap(asX);
 		break;
+	case eLightStr_FlickerSyncLightName:
+		SetFlickerSyncLightName(asX);
+		break;
 	case eLightStr_FlickerOnSound:
 		SetFlickerOnSound(asX);
 		break;
@@ -406,6 +423,9 @@ bool iEntityWrapperLight::SetProperty(int alPropID, const tString& asX)
 	case eLightStr_ShadowResolution:
 		SetShadowResolution(asX);
 		break;
+	case eLightStr_ShadowSoftness:
+		SetShadowSoftness(asX);
+		break;
 	default:
 		return iEntityWrapper::SetProperty(alPropID, asX);
 	}
@@ -420,6 +440,12 @@ bool iEntityWrapperLight::SetProperty(int alPropID, const bool& abX)
 	{
 	case eLightBool_FlickerActive:
 		SetFlickerActive(abX);
+		break;
+	case eLightBool_FlickerSyncUseOnColor:
+		SetFlickerSyncUseOnColor(abX);
+		break;
+	case eLightBool_FlickerSyncUseOnRadius:
+		SetFlickerSyncUseOnRadius(abX);
 		break;
 	case eLightBool_FlickerFade:
 		SetFlickerFade(abX);
@@ -451,9 +477,54 @@ void iEntityWrapperLight::SetCastShadows(bool abX)
 
 //------------------------------------------------------------------------------
 
+void iEntityWrapperLight::SetShadowResolution(const tString& asX)
+{
+	msShadowResolution = asX;
+
+	if (mpEngineEntity == NULL) return;
+
+	iLight* pLight = static_cast<iLight*>(mpEngineEntity->GetEntity());
+	if (pLight == NULL) return;
+
+	if		(asX == "Low")
+		pLight->SetShadowMapResolution(eShadowMapResolution_Low);
+	else if (asX == "Medium")
+		pLight->SetShadowMapResolution(eShadowMapResolution_Medium);
+	else if (asX == "High")
+		pLight->SetShadowMapResolution(eShadowMapResolution_High);
+	else if (asX == "Ultra")
+		pLight->SetShadowMapResolution(eShadowMapResolution_Ultra);
+}
+
+//------------------------------------------------------------------------------
+
+void iEntityWrapperLight::SetShadowSoftness(const tString& asX)
+{
+	msShadowSoftness = asX;
+
+	if (mpEngineEntity == NULL) return;
+
+	iLight* pLight = static_cast<iLight*>(mpEngineEntity->GetEntity());
+	if (pLight == NULL) return;
+
+	if		(asX == "None")
+		pLight->SetShadowMapBlurAmount(eShadowMapBlurAmount_None);
+	else if (asX == "Low")
+		pLight->SetShadowMapBlurAmount(eShadowMapBlurAmount_Low);
+	else if (asX == "Medium")
+		pLight->SetShadowMapBlurAmount(eShadowMapBlurAmount_Medium);
+	else if (asX == "High")
+		pLight->SetShadowMapBlurAmount(eShadowMapBlurAmount_High);
+	else if (asX == "Ultra")
+		pLight->SetShadowMapBlurAmount(eShadowMapBlurAmount_Ultra);
+}
+
+//------------------------------------------------------------------------------
+
 void iEntityWrapperLight::SetShadowsAffectStatic(bool abX)
 {
 	mbShadowsAffectStatic = abX;
+	UpdateAffectedShadowCasters();
 }
 
 //------------------------------------------------------------------------------
@@ -461,6 +532,7 @@ void iEntityWrapperLight::SetShadowsAffectStatic(bool abX)
 void iEntityWrapperLight::SetShadowsAffectDynamic(bool abX)
 {
 	mbShadowsAffectDynamic = abX;
+	UpdateAffectedShadowCasters();
 }
 
 //------------------------------------------------------------------------------
@@ -469,7 +541,12 @@ void iEntityWrapperLight::SetRadius(float afRadius)
 {
 	mfRadius = afRadius;
 
-	((iLight*)mpEngineEntity->GetEntity())->SetRadius(mfRadius);
+	iLight* pLight = (iLight*)mpEngineEntity->GetEntity();
+
+	if (mbFlickerActive)
+		pLight->SetFlickerOnRadius(mfRadius);
+	else
+		pLight->SetRadius(mfRadius);
 }
 
 
@@ -477,9 +554,14 @@ void iEntityWrapperLight::SetRadius(float afRadius)
 
 void iEntityWrapperLight::SetDiffuseColor(const cColor& aDiffuseColor)
 {
-	mcolDiffuseColor =  aDiffuseColor;
+	mcolDiffuseColor = aDiffuseColor;
 
-	((iLight*)mpEngineEntity->GetEntity())->SetDiffuseColor(mcolDiffuseColor);
+	iLight* pLight = (iLight*)mpEngineEntity->GetEntity();
+
+	if (mbFlickerActive)
+		pLight->SetFlickerOnColor(mcolDiffuseColor);
+	else
+		pLight->SetDiffuseColor(mcolDiffuseColor);
 }
 
 //------------------------------------------------------------------------------
@@ -487,6 +569,27 @@ void iEntityWrapperLight::SetDiffuseColor(const cColor& aDiffuseColor)
 void iEntityWrapperLight::SetFlickerActive(bool abX)
 {
 	mbFlickerActive = abX;
+
+	mbFlickerUpdated = true;
+}
+
+void iEntityWrapperLight::SetFlickerSyncLightName(const tString& asStr)
+{
+	msFlickerSyncLightName = asStr;
+
+	mbFlickerUpdated = true;
+}
+
+void iEntityWrapperLight::SetFlickerSyncUseOnColor(bool abX)
+{
+	mbFlickerSyncUseOnColor = abX;
+
+	mbFlickerUpdated = true;
+}
+
+void iEntityWrapperLight::SetFlickerSyncUseOnRadius(bool abX)
+{
+	mbFlickerSyncUseOnRadius = abX;
 
 	mbFlickerUpdated = true;
 }
@@ -619,22 +722,48 @@ void iEntityWrapperLight::SetFlickerOffPS(const tString& asStr)
 
 void iEntityWrapperLight::UpdateFlickerParams()
 {
-	if(mbFlickerUpdated==false)
+	iLight* pLight = (iLight*)mpEngineEntity->GetEntity();
+
+	if (msFlickerSyncLightName != "")
+	{
+		const int lOldSyncLightID = mlFlickerSyncLightID;
+
+		UpdateFlickerSyncLightID();
+
+		if (mlFlickerSyncLightID != lOldSyncLightID)
+		{
+			pLight->SetFlickerSyncLight(msFlickerSyncLightName, mlFlickerSyncLightID);
+		}
+	}
+
+	if (mbFlickerUpdated == false)
 		return;
 
 	mbFlickerUpdated = false;
-	/////////////////////////////////////////////
-	// Reset radius and color to normal values
-	SetRadius(mfRadius);
-	SetDiffuseColor(mcolDiffuseColor);
 
-	iLight* pLight = (iLight*)mpEngineEntity->GetEntity();
+	UpdateFlickerSyncLightID();
 
-    pLight->SetFlickerActive(mbFlickerActive);
-	pLight->SetFlicker(mcolFlickerOffColor, mfFlickerOffRadius,
-							mfFlickerOnMinLength, mfFlickerOnMaxLength, msFlickerOnSound, msFlickerOnPS,
-							mfFlickerOffMinLength, mfFlickerOffMaxLength, msFlickerOffSound, msFlickerOffPS,
-							mbFlickerFade, mfFlickerOnFadeMinLength, mfFlickerOnFadeMaxLength, mfFlickerOffFadeMinLength, mfFlickerOffFadeMaxLength);
+	pLight->StopFading();
+	pLight->SetFlickerActive(false);
+	pLight->SetDiffuseColor(mcolDiffuseColor);
+	pLight->SetRadius(mfRadius);
+
+	pLight->SetFlicker(
+		mcolFlickerOffColor, mfFlickerOffRadius,
+		mfFlickerOnMinLength, mfFlickerOnMaxLength, msFlickerOnSound, msFlickerOnPS,
+		mfFlickerOffMinLength, mfFlickerOffMaxLength, msFlickerOffSound, msFlickerOffPS,
+		mbFlickerFade,
+		mfFlickerOnFadeMinLength, mfFlickerOnFadeMaxLength,
+		mfFlickerOffFadeMinLength, mfFlickerOffFadeMaxLength);
+
+	pLight->SetFlickerOnColor(mcolDiffuseColor);
+	pLight->SetFlickerOnRadius(mfRadius);
+
+	pLight->SetFlickerSyncLight(msFlickerSyncLightName, mlFlickerSyncLightID);
+	pLight->SetFlickerSyncUseOnColor(mbFlickerSyncUseOnColor);
+	pLight->SetFlickerSyncUseOnRadius(mbFlickerSyncUseOnRadius);
+
+	pLight->SetFlickerActive(mbFlickerActive);
 }
 
 //------------------------------------------------------------------------------
@@ -669,11 +798,12 @@ void iEntityWrapperLight::SetFalloffMap(const tString& asFalloffMap)
 	iTexture* pTex = NULL;
 
 	cEditorHelper::LoadTextureResource(eEditorTextureResourceType_1D, asFalloffMap, &pTex);
-	if(pTex)
+	if (pTex)
+	{
 		msFalloffMap = cString::To8Char(GetEditorWorld()->GetEditor()->GetPathRelToWD(asFalloffMap));
+	}
 	else
 	{
-		cEditorHelper::LoadTextureResource(eEditorTextureResourceType_1D, "core_falloff_linear", &pTex);
 		msFalloffMap = "";
 	}
 
@@ -724,9 +854,9 @@ bool iEntityWrapperLight::EntitySpecificCheckCulled(cEditorClipPlane* apPlane)
 
 //------------------------------------------------------------------------------
 
-void iEntityWrapperLight::Draw(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode, bool abIsSelected, const cColor& aHighlightCol, const cColor& aDisabledCol)
+void iEntityWrapperLight::DrawImpl(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode, bool abIsSelected, const cColor& aHighlightCol, const cColor& aDisabledCol)
 {
-	iEntityWrapper::Draw(apViewport, apFunctions, apEditMode, abIsSelected, aHighlightCol);
+	iEntityWrapper::DrawImpl(apViewport, apFunctions, apEditMode, abIsSelected, aHighlightCol, aDisabledCol);
 
 	if(IsActive() && abIsSelected)
 	{
@@ -757,3 +887,61 @@ void iEntityWrapperLight::OnSetActive(bool abX)
 {
 	mpEngineEntity->Update();
 }
+
+//------------------------------------------------------------------------------
+
+void iEntityWrapperLight::UpdateFlickerSyncLightID()
+{
+	mlFlickerSyncLightID = -1;
+
+	if (msFlickerSyncLightName == "")
+		return;
+
+	const tEntityWrapperMap& mapEntities = GetEditorWorld()->GetEntities();
+
+	for (tEntityWrapperMapConstIt it = mapEntities.begin(); it != mapEntities.end(); ++it)
+	{
+		iEntityWrapper* pEntity = it->second;
+		if (pEntity == NULL) continue;
+		if (pEntity == this) continue;
+
+		if (pEntity->GetTypeID() != eEditorEntityType_Light)
+			continue;
+
+		if (pEntity->GetName() == msFlickerSyncLightName)
+		{
+			mlFlickerSyncLightID = pEntity->GetID();
+			break;
+		}
+	}
+}
+
+//------------------------------------------------------------------------------
+
+void iEntityWrapperLight::UpdateAffectedShadowCasters()
+{
+	//This does nothing. All objects are dynamic in editors so they can be moved around
+	return;
+
+	if (mpEngineEntity == NULL) return;
+
+	iLight* pLight = static_cast<iLight*>(mpEngineEntity->GetEntity());
+	if (pLight == NULL) return;
+
+	tObjectVariabilityFlag flags = 0;
+
+	if (mbShadowsAffectStatic)
+	{
+		flags |= eObjectVariabilityFlag_Static;
+	}
+
+	if (mbShadowsAffectDynamic)
+	{
+		flags |= eObjectVariabilityFlag_Dynamic;
+	}
+
+	pLight->SetShadowCastersAffected(flags);
+	pLight->ClearShadowCasterCache();
+}
+
+//------------------------------------------------------------------------------

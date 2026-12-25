@@ -61,20 +61,46 @@ bool cEditorWindowLights::WindowSpecificInputCallback(iEditorInput* apInput)
 
 void cEditorWindowLights::OnInitLayout()
 {	
-	mpBGFrame->SetSize(cVector2f(200,70));
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	
+	/////////////////////
+	// Frame
+	cVector2f vScreenSize = mpEditor->GetEngine()->GetGraphics()->GetLowLevel()->GetScreenSizeFloat();
+	cVector2f vFrameSize;
+	vFrameSize.x = vScreenSize.x - (mpEditor->GetLayoutVec3f(eLayoutVec3_ViewportAreaPos).x + mpEditor->GetLayoutVec2f(eLayoutVec2_ViewportAreaSize).x);
+	vFrameSize.y = 70;
+
+	mpBGFrame->SetSize(vFrameSize);
 	mpBGFrame->SetClipActive(false);
 
-	mpSelectionGroup = mpSet->CreateWidgetGroup(cVector3f(5,8,0.1f), cVector2f(190,50), _W("Light Type"), mpBGFrame);
+	/////////////////////
+	// Group
+	cVector2f vGroupSize;
+	vGroupSize.x = vFrameSize.x - (fPadding*2);
+	vGroupSize.y = vFrameSize.y - (fPadding*2);
+	mpBGGroup = mpSet->CreateWidgetGroup(cVector3f(fPadding, fPadding, 0.1f), vGroupSize, _W("Lights"), mpBGFrame);
+
+	/////////////////////
+	// Input
+	const float fTextBoxWidth = vGroupSize.x - (fPadding * 2);
+	cVector3f vPos = cVector3f(fPadding, fPadding, 0.1f);
+	mpInpLightType = CreateInputEnum(vPos, _W("Light Type"), "", tWStringList(), mpBGGroup, fTextBoxWidth);
 
 	cEditorEditModeLights* pEditMode = (cEditorEditModeLights*)mpEditMode;
-	mpInpLightType = CreateInputEnum(cVector3f(10,10,0.1f), _W("Light Type"), "", tWStringList(), mpSelectionGroup);
 	for(int i=0;i<pEditMode->GetTypeNum();++i)
 	{
 		iEntityWrapperTypeLight* pType = (iEntityWrapperTypeLight*)pEditMode->GetType(i);
 		mpInpLightType->AddValue(cString::To16Char(pType->GetXmlElementName()));
 	}
 
-	mpInpLightType->SetValue(0);
+	mpInpLightType->SetValue(1);
+
+	vPos.y += mpInpLightType->GetSize().y + fPadding;
+
+	/////////////////////
+	// Expand bg
+	mpBGGroup->SetSize(cVector2f(mpBGGroup->GetSize().x, vPos.y));
+	mpBGFrame->SetSize(cVector2f(mpBGFrame->GetSize().x, mpBGGroup->GetSize().y + mpBGGroup->GetLocalPosition().y + fPadding));
 }
 
 //---------------------------------------------------------------------------

@@ -110,6 +110,11 @@ namespace hpl {
 		void SetSelected(bool abX);
 
 		void SetText(const tWString& asText);
+		void SetSubText(const tWString& sSubText) { msSubText = sSubText; }
+		const tWString& GetSubText() { return msSubText; }
+
+		void SetToolTip(const tWString& asText) {msToolTip=asText;}
+		const tWString& GetToolTip() { return msToolTip; }
 
 		void SetUserData(void* apData) { mpUserData = apData; }
 		void* GetUserData() { return mpUserData; }
@@ -117,6 +122,11 @@ namespace hpl {
 		void SetUserValue(int alValue) { mlUserValue = alValue; }
 		int GetUserValue() { return mlUserValue; }
 
+		void SetIcon(cGuiGfxElement* apIcon) { mpIcon = apIcon; }
+		cGuiGfxElement* GetIcon() { return mpIcon; }
+
+		void SetRowHeightOverride(float afHeight) { mfRowHeightOverride = afHeight; }
+		float GetRowHeightOverride() const { return mfRowHeightOverride; }
 	protected:
 		iWidgetItemContainer* mpCont;
 		int mlIndex;
@@ -124,10 +134,16 @@ namespace hpl {
 		bool mbSelected;
 
 		tWString msText;
+		tWString msSubText;
+		tWString msToolTip;
 		tWidgetItemPropertyVec mvProperties;
 
 		void* mpUserData;
 		int mlUserValue;
+
+		float mfRowHeightOverride;
+
+		cGuiGfxElement* mpIcon;
 	};
 
 	//--------------------------------------
@@ -149,7 +165,7 @@ namespace hpl {
 		void RemoveItem(int alX);
 		void RemoveItem(const tWString &asItem);
 
-		void ClearItems();
+		virtual void ClearItems();
 
 		cWidgetItem* GetItem(int alX) const;
 		const tWString& GetItemText(int alX) const;
@@ -216,6 +232,8 @@ namespace hpl {
 
 		bool NavigateTo(const tWString& asPath);
 		bool NavigateUp();
+
+		bool CreateNewFolder(const tWString& asFolderName);
 
 		void GetFilesAndFoldersInCurrentPath(int alCategoryIndex, tWStringList& alstDestination);
 		eFileBrowserFileType GetFileTypeByName(const tWString& asFilename);

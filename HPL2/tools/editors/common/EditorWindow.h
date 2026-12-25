@@ -45,7 +45,6 @@ class cEditorInputColor;
 class cEditorInputColorFrame;
 
 //------------------------------------------------------
-//------------------------------------------------------
 
 //------------------------------------------------------
 
@@ -54,6 +53,8 @@ class iEditorWindow
 public:
 	iEditorWindow(iEditorBase* apEditor,const tString& asName);
 	virtual ~iEditorWindow();
+
+	virtual void OnMapLoad() {}
 
 	cGuiSet* GetSet() { return mpSet; }
 
@@ -76,7 +77,6 @@ public:
 
 	void SetActive(bool abX);
 	bool IsActive();
-
 
 	void Init();
 	void InitLayout();
@@ -129,6 +129,7 @@ protected:
 	/////////////////////////////////
 	// Window background
 	cWidgetFrame* mpBGFrame;
+	cWidgetGroup* mpBGGroup;
 
 	cVector3f mvPos;
 	cVector2f mvSize;
@@ -169,6 +170,7 @@ protected:
 	void AddCreateOnSurfaceControls(bool abAddNormalControls=false);
 	void AddScaleControls();
 	void AddRotateControls();
+	void AddMiscVariableSettings(bool abAddHasStaticPhysicsControls, bool abAddHasCollisionControls);
 
 	void OnSetActive(bool abX);
 
@@ -181,9 +183,15 @@ protected:
 	std::vector<cWidgetButton*> mvBSurfaceTypes;
 
 	cWidgetDummy* mpGScale;
+	cWidgetDummy* mpGCastsShadows;
+	cWidgetDummy* mpGHasStaticPhysics;
+	cWidgetDummy* mpGHasCollision;
 	cEditorInputBool* mpInpRandScale;
 	cEditorInputVec3* mpInpMinScale;
 	cEditorInputVec3* mpInpMaxScale;
+	cEditorInputBool* mpInpCastsShadows;
+	cEditorInputBool* mpInpHasStaticPhysics;
+	cEditorInputBool* mpInpHasCollision;
 
 	cWidgetDummy* mpGRotate;
 	cEditorInputBool* mpInpRandRotate;

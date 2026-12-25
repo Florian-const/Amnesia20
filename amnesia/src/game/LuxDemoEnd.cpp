@@ -44,8 +44,7 @@ cLuxDemoEnd::cLuxDemoEnd() : iLuxUpdateable("LuxDemoEnd")
 	///////////////////////
 	// Load settings
 	mvScreenSize = gpBase->mpEngine->GetGraphics()->GetLowLevel()->GetScreenSizeFloat();
-
-	mvGuiSetCenterSize = cVector2f(800, 600);
+	mvGuiSetCenterSize = gpBase->mvHudVirtualCenterSize;
 
 	LuxCalcGuiSetScreenOffset(mvGuiSetCenterSize, mvGuiSetSize, mvGuiSetOffset);
 	mvGuiSetStartPos = cVector3f(-mvGuiSetOffset.x,-mvGuiSetOffset.y,0);
@@ -71,41 +70,40 @@ cLuxDemoEnd::cLuxDemoEnd() : iLuxUpdateable("LuxDemoEnd")
 
 	///////////////////////////////
 	//Load Data
-	tString sSkinFile = gpBase->mpDemoCfg->GetString("DemoEnd", "Skin", "gui_default.skin");
-	mpGuiSet->SetSkin(mpGui->CreateSkin(sSkinFile));
+	tString sSkinFile = gpBase->mpDemoCfg->GetString("DemoEnd", "Skin", "gui_default_2.0.skin");
+	mpGuiSet->SetSkin(mpGui->CreateSkin(sSkinFile, gpBase->GetSkinScaleMul()));
 
 	msBackgroundFile = gpBase->mpDemoCfg->GetString("DemoEnd", "BackgroundImage", "");
 
-	mvMessageFontSize = gpBase->mpDemoCfg->GetVector2f("DemoEnd", "MessageFontSize" ,0);
+	mvMessageFontSize = gpBase->mpDemoCfg->GetVector2f("DemoEnd", "MessageFontSize" ,cVector2f(17));
 	mMessageFontColor = gpBase->mpDemoCfg->GetColor("DemoEnd", "MessageFontColor", cColor(1,1));
 
-	mvAvailableAtFontSize = gpBase->mpDemoCfg->GetVector2f("DemoEnd", "AvailableAtFontSize" ,0);
+	mvAvailableAtFontSize = gpBase->mpDemoCfg->GetVector2f("DemoEnd", "AvailableAtFontSize" , cVector2f(12));
 	mAvailableAtFontColor = gpBase->mpDemoCfg->GetColor("DemoEnd", "AvailableAtFontColor", cColor(1,1));
 
-	mvButtonFontSize = gpBase->mpDemoCfg->GetVector2f("DemoEnd", "ButtonFontSize", 0);
+	mvButtonFontSize = gpBase->mpDemoCfg->GetVector2f("DemoEnd", "ButtonFontSize", cVector2f(24));
 	mButtonFontColor = gpBase->mpDemoCfg->GetColor("DemoEnd", "ButtonFontColor", cColor(1,1));
+	mButtonFontHoverColor = gpBase->mpDemoCfg->GetColor("DemoEnd", "ButtonFontHoverColor", cColor(1,0,0,1));
 
-	mfTextWidth = gpBase->mpDemoCfg->GetFloat("DemoEnd", "TextWidth",0);
-	mfTextY = gpBase->mpDemoCfg->GetFloat("DemoEnd", "TextY",0);
+	mfTextWidth = gpBase->mpDemoCfg->GetFloat("DemoEnd", "TextWidth", 300.0f);
+	mfTextY = gpBase->mpDemoCfg->GetFloat("DemoEnd", "TextY", 200.0f);
 
-	mfAvailableAtY = gpBase->mpDemoCfg->GetFloat("DemoEnd", "AvailableAtY",0);
+	mfAvailableAtY = gpBase->mpDemoCfg->GetFloat("DemoEnd", "AvailableAtY", 560.0f);
 
-	mfBuyButtonY = gpBase->mpDemoCfg->GetFloat("DemoEnd", "BuyButtonY",0);
-	mfExitButtonY = gpBase->mpDemoCfg->GetFloat("DemoEnd", "ExitButtonY",0);
+	mfBuyButtonY = gpBase->mpDemoCfg->GetFloat("DemoEnd", "BuyButtonY", 390.0f);
+	mfExitButtonY = gpBase->mpDemoCfg->GetFloat("DemoEnd", "ExitButtonY",430.0f);
 	
 	msDestinationURL = gpBase->mpDemoCfg->GetString("DemoEnd", "DestinationURL", "");
 
 	mpBlackGfx = mpGui->CreateGfxFilledRect(cColor(0,1), eGuiMaterial_Alpha);
 
-	mfFadeSpeed = gpBase->mpDemoCfg->GetFloat("DemoEnd","FadeSpeed",0);
-
 	mbShowOnAllExit = gpBase->mpDemoCfg->GetBool("DemoEnd","ShowOnAllExit",false);
 	
 	//Create buttons label buttons
-	cVector2f vButtonSize = cVector2f(150, mvButtonFontSize.y);
+	cVector2f vButtonSize = cVector2f(mvGuiSetCenterSize.x*(1.0f/4.0f), mvButtonFontSize.y);
 
 	cVector3f vButtonPos;
-	vButtonPos.x = 400;// - vButtonSize.x/2;
+	vButtonPos.x = mvGuiSetCenterSize.x / 2;
 	vButtonPos.z = 10;
 
 	vButtonPos.y = mfBuyButtonY;
@@ -138,10 +136,16 @@ cLuxDemoEnd::~cLuxDemoEnd()
 
 void cLuxDemoEnd::LoadFonts()
 {
-	tString sFontMessage = gpBase->mpDemoCfg->GetString("DemoEnd","MessageFont","");
-	tString sFontButton = gpBase->mpDemoCfg->GetString("DemoEnd", "ButtonFont", "");
+	tString sFontMessage = gpBase->mpDemoCfg->GetString("DemoEnd","MessageFont","game_default.fnt");
+	tString sFontButton = gpBase->mpDemoCfg->GetString("DemoEnd", "ButtonFont", "game_header.fnt");
 	mpFontMessage = LoadFont(sFontMessage);
 	mpFontButton = LoadFont(sFontButton);
+
+	if (mpFontMessage == NULL)
+		LoadFont("game_default.fnt");
+
+	if (mpFontButton == NULL)
+		LoadFont("game_header.fnt");
 
 	if(mpFontButton)
 	{
@@ -185,7 +189,7 @@ void cLuxDemoEnd::OnEnterContainer(const tString& asOldContainer)
 	// Set up message text
 	tWString sText = kTranslate("Demo", "EndMessage");
 	mvTextRows.clear();
-	mpFontMessage->GetWordWrapRows(mfTextWidth, mvMessageFontSize.y+2,mvMessageFontSize,sText,&mvTextRows);
+	mpFontMessage->GetWordWrapRows(mfTextWidth, mvMessageFontSize.y*1.05f,mvMessageFontSize,sText,&mvTextRows);
 }
 
 //-----------------------------------------------------------------------
@@ -251,14 +255,23 @@ void cLuxDemoEnd::OnDraw(float afFrameTime)
 	// Background
 	mpGuiSet->DrawGfx(mpBlackGfx, mvGuiSetStartPos, mvGuiSetSize);
 
-	if(mpGfxBackground)
+	if (mpGfxBackground)
 	{
-		//Draw the image with correct ratio, always filling out height-wise.
-		cVector2f vSize = mpGfxBackground->GetImageSize();
-		float fRatio = vSize.x / vSize.y;
-		float fRatioMul = fRatio / (4.0f/3.0f);
+		cVector2f vImageSize = mpGfxBackground->GetImageSize();
 
-		mpGuiSet->DrawGfx(mpGfxBackground, cVector3f(400*(1-fRatioMul),0,5), cVector2f(800*fRatioMul, 600),cColor(1,1));
+		float fScaleX = mvGuiSetCenterSize.x / vImageSize.x;
+		float fScaleY = mvGuiSetCenterSize.y / vImageSize.y;
+
+		float fScale = cMath::Min(fScaleX, fScaleY);
+
+		cVector2f vSize = vImageSize * fScale;
+
+		cVector3f vPos;
+		vPos.x = (mvGuiSetCenterSize.x - vSize.x) * 0.5f;
+		vPos.y = (mvGuiSetCenterSize.y - vSize.y) * 0.5f;
+		vPos.z = 5;
+
+		mpGuiSet->DrawGfx(mpGfxBackground, vPos, vSize, cColor(1, 1));
 	}
 
 	//////////////////////////////////////////////
@@ -273,12 +286,18 @@ void cLuxDemoEnd::OnDraw(float afFrameTime)
 			// Text row
 			if(mvTextRows[i].empty()==false)
 			{
-				mpGuiSet->DrawFont(mvTextRows[i], mpFontMessage, cVector3f(400.0f-mfTextWidth/2.0f,fY,10), mvMessageFontSize, mMessageFontColor,eFontAlign_Left);
+				float fTextX = (mvGuiSetCenterSize.x / 2) - (mfTextWidth / 2);
+
+				mpGuiSet->DrawFont(mvTextRows[i], mpFontMessage, cVector3f(fTextX, fY, 10), mvMessageFontSize, mMessageFontColor, eFontAlign_Left);
 			}
 
-			fY += mvMessageFontSize.y + 1;
+			fY += mvMessageFontSize.y * 1.05f;
 		}
-		mpGuiSet->DrawFont( kTranslate("Demo", "AvailableAt"), mpFontMessage, cVector3f(400.0f,mfAvailableAtY,10), mvAvailableAtFontSize, mAvailableAtFontColor,eFontAlign_Center);
+
+		mpGuiSet->DrawFont(kTranslate("Demo", "AvailableAt"), 
+			mpFontMessage, 
+			cVector3f(mvGuiSetCenterSize.x / 2, mfAvailableAtY, 10), 
+			mvAvailableAtFontSize, mAvailableAtFontColor,eFontAlign_Center);
 	}
 
 
@@ -385,7 +404,7 @@ bool cLuxDemoEnd::ButtonLabelOnUpdate(iWidget* apWidget, const cGuiMessageData& 
 
 	float fT = *pFade;
 
-	col = col*(1.0f-fT) + cColor(1,0,0)*fT;
+	col = col*(1.0f-fT) + mButtonFontHoverColor * fT;
 
 	apWidget->SetDefaultFontColor(col);
 

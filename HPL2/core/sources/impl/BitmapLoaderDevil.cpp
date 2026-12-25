@@ -250,6 +250,7 @@ namespace hpl {
 		{
 		case ePixelFormat_RGB:			return IL_RGB;
 		case ePixelFormat_RGBA:			return IL_RGBA;
+		case ePixelFormat_RGBA16:		return IL_RGBA;
 		case ePixelFormat_BGR:			return IL_BGR;
 		case ePixelFormat_BGRA:			return IL_BGRA;
 		case ePixelFormat_Luminance:	return IL_LUMINANCE;

@@ -24,7 +24,7 @@
 #include "LuxPlayerHelpers.h"
 #include "LuxHelpFuncs.h"
 #include "LuxMessageHandler.h"
-
+#include "LuxSaveHandler.h"
 
 //////////////////////////////////////////////////////////////////////////
 // LOADER
@@ -107,10 +107,24 @@ void cLuxArea_Flashback::OnUpdate(float afTimeStep)
 	// Check collision
 	if(CollidesWithPlayer())
 	{
-		SetActive(false);
+		//Handle saving
+		if (gpBase->GetDifficulty() != eLuxDifficultyLevel_Hard)
+		{
+			gpBase->mpSaveHandler->ArmFlashbackCleanup(true);
+			gpBase->mpSaveHandler->AutoSave(_W("FLASHBACK"));
+		}
 
+		SetActive(false);
 		gpBase->mpPlayer->GetHelperFlashback()->Start(msFlashbackFile, msCallback);
 	}
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxArea_Flashback::OnMapEnter()
+{
+	if (msFlashbackFile.empty()) return;
+	gpBase->mpPlayer->GetHelperFlashback()->PreloadFlashbackFile(msFlashbackFile);
 }
 
 //-----------------------------------------------------------------------

@@ -41,17 +41,22 @@ public:
 
 	// Variables
 	bool mbLoadDebugMenu;
+	tString msLoadDebugMenuSkin;
 	bool mbFirstStart;
 	tString msScreenShotExt;
 
 	bool mbCreateAndLoadCompressedMaps;
 	bool mbForceCacheLoadingAndSkipSaving;
 
+	bool mbGenerateAngelScriptPredefined;
+	bool mbGenerateCodeSnippets;
+	bool mbGenerateScriptApiJson;
+
 	tString msLangFile;
 	
 	cVector2l mvScreenSize;
     int mlDisplay;
-	bool mbFullscreen;
+	eDisplayMode mDisplayMode;
 	bool mbVSync;
 	bool mbAdaptiveVSync;
 	int mlTextureQuality;
@@ -59,20 +64,23 @@ public:
 	float mfTextureAnisotropy;
 	int mlShadowQuality;
 	int mlShadowRes;
+	bool mbPlayerLightSourceCastShadows;
 
 	bool mbSSAOActive;
+	bool mbSSAORangeCheck;
 	int mlSSAOSamples;
-	int mlSSAOResolution; //0= medium(div2), 1=high (same as screen resolution)
 	
 	int mlParallaxQuality;
 	bool mbParallaxEnabled;
 
 	bool mbOcclusionTestLights;
-	
-	bool mbEdgeSmooth;
 		
-	bool mbWorldReflection;
-	bool mbRefraction;
+	bool mbWaterRelfection;
+	bool mbParticleCollisions;
+	bool mbLightsAffectTranslucent;
+	int mlTranspQuality;
+	int mlRefraction;
+	bool mbFogAntiBand;
 	bool mbShadowsActive;
 
 	bool mbForceShaderModel3And4Off;
@@ -85,9 +93,13 @@ public:
 	int mlMaxSoundChannels;
 	int mlSoundStreamBuffers;
 	int mlSoundStreamBufferSize;
+	bool mbEnableReverb;
+	bool mbHRTF;
+	bool mbSoundOcclusion;
 
-	
 private:
+	bool ClickedRestartPopup(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ClickedRestartPopup);
 	bool mbGameNeedsRestart;
 	bool mbRestartDialogShown;
 };

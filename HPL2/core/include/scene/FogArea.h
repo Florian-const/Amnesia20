@@ -66,6 +66,8 @@ namespace hpl {
 		//iEntity implementation
 		tString GetEntityType(){ return "cFogArea";}
 
+		bool IsVisible() override { return mbIsVisible && mfCoverageAmount > 0 && mbIsActive; }
+
 		///////////////////////////////
 		//Renderable implementation:
 		cMaterial *GetMaterial(){ return NULL;}

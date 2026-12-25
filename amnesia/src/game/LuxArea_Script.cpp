@@ -54,7 +54,7 @@ void cLuxAreaLoader_Script::LoadVariables(iLuxArea *apArea, cWorld *apWorld)
 	apArea->SetPlayerLookAtCallback(	GetVarString("PlayerLookAtCallback",""),
 										GetVarBool("PlayerLookAtCallbackAutoRemove",false) );
 
-	apArea->SetPlayerInteractCallback(	GetVarString("PlayerInteractCallback",""),
+	apArea->AddPlayerInteractCallback(	GetVarString("PlayerInteractCallback",""),
 										GetVarBool("PlayerInteractCallbackAutoRemove",false) );
 
 
@@ -101,21 +101,21 @@ bool cLuxArea_Script::CanInteract(iPhysicsBody *apBody)
 {
 	if(mbItemInteraction) return true;
 
-    return msInteractCallback!="";
+    return !mlstInteractCallbacks.empty();
 }
 
 //-----------------------------------------------------------------------
 
 bool cLuxArea_Script::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
 {
-	return msInteractCallback!="";
+	return !mlstInteractCallbacks.empty();
 }
 
 //-----------------------------------------------------------------------
 
 eLuxFocusCrosshair cLuxArea_Script::GetFocusCrosshair(iPhysicsBody *apBody, const cVector3f &avPos)
 {
-	if(msInteractCallback!="")
+	if(!mlstInteractCallbacks.empty())
 	{
 		return mCustomFocusCrossHair==eLuxFocusCrosshair_Default ? eLuxFocusCrosshair_Grab : mCustomFocusCrossHair;
 	}

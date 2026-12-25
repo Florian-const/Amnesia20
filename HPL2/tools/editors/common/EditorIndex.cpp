@@ -147,6 +147,36 @@ bool iEditorObjectIndex::Refresh()
 
 //-------------------------------------------------------------------
 
+bool iEditorObjectIndex::LoadCache()
+{
+	if (mpRootDir)
+	{
+		hplDelete(mpRootDir);
+	}
+
+	mpRootDir = CreateDir();
+
+	cResources* pResources = mpEditor->GetEngine()->GetResources();
+	iXmlDocument* pDocument = pResources->GetLowLevel()->CreateXmlDocument();
+
+	bool bLoaded = false;
+
+	if (pDocument->CreateFromFile(msFilename) && pDocument->GetAttributeString("Version") == gsIndexVersion)
+	{
+		cXmlElement* pRootElement = pDocument->GetFirstElement("RootDir");
+
+		if (pRootElement)
+		{
+			bLoaded = mpRootDir->LoadFromCache(pRootElement, mbCreateSubCategories);
+		}
+	}
+
+	pResources->DestroyXmlDocument(pDocument);
+	return bLoaded;
+}
+
+//-------------------------------------------------------------------
+
 void iEditorObjectIndex::AddFilesInDir(tWStringList& asFileList, const tWString& asFolder, const tWString& asLocalPath, bool abAddFilesInSubDirs)
 {
 	/////////////////////////////////////////////////////////////
@@ -200,7 +230,7 @@ iEditorObjectIndexDir::iEditorObjectIndexDir(iEditorObjectIndex* apIndex, iEdito
 	mpIndex = apIndex;
 	mpParentDir = apParent;
 
-	mbExpanded = true;
+	mbExpanded = false;
 }
 
 //----------------------------------------------------------
@@ -349,7 +379,6 @@ bool iEditorObjectIndexDir::Refresh(cXmlElement* apElement, bool abAddSubDirs)
 					else
 						mmapEntries[sEntryName] = pEntry;
 				}
-
 				lstFiles.erase(find(lstFiles.begin(),lstFiles.end(), cString::To16Char(cString::GetFileName(pEntry->GetFileName()))));
 			}
 			else
@@ -428,6 +457,66 @@ bool iEditorObjectIndexDir::Refresh(cXmlElement* apElement, bool abAddSubDirs)
 	mpIndex->SetUpdated(bUpdated);
 
 	
+
+	return true;
+}
+
+//-------------------------------------------------------------------
+
+bool iEditorObjectIndexDir::LoadFromCache(cXmlElement* apElement, bool abLoadSubDirs)
+{
+	Clear();
+
+	msDirName = cString::To16Char(apElement->GetAttributeString("RelPath"));
+	//mpIndex->GetEditor()->GetEngine()->GetResources()->AddResourceDir(GetFullPath(), false);
+
+	cXmlElement* pEntries = apElement->GetFirstElement("Entries");
+
+	if (pEntries)
+	{
+		cXmlNodeListIterator it = pEntries->GetChildIterator();
+
+		while (it.HasNext())
+		{
+			cXmlElement* pXmlEntry = it.Next()->ToElement();
+			iEditorObjectIndexEntry* pEntry = CreateEntry();
+
+			if (pEntry->LoadFromCache(pXmlEntry))
+			{
+				mmapEntries[pEntry->GetEntryName()] = pEntry;
+			}
+			else
+			{
+				hplDelete(pEntry);
+			}
+		}
+	}
+
+	if (abLoadSubDirs)
+	{
+		cXmlElement* pSubDirs = apElement->GetFirstElement("SubDirs");
+
+		if (pSubDirs)
+		{
+			cXmlNodeListIterator it = pSubDirs->GetChildIterator();
+
+			while (it.HasNext())
+			{
+				cXmlElement* pXmlDir = it.Next()->ToElement();
+
+				iEditorObjectIndexDir* pDir = mpIndex->CreateDir(this);
+
+				if (pDir->LoadFromCache(pXmlDir, abLoadSubDirs))
+				{
+					mmapSubDirs[pDir->GetDirName()] = pDir;
+				}
+				else
+				{
+					hplDelete(pDir);
+				}
+			}
+		}
+	}
 
 	return true;
 }
@@ -586,6 +675,17 @@ void iEditorObjectIndexEntry::Save(cXmlElement* apElement)
 	apElement->SetAttributeString("Filename", msFileName);
 	apElement->SetAttributeString("EntryName", msEntryName);
 	apElement->SetAttributeString("DateModified", msDateModified);
+}
+
+//-------------------------------------------------------------------
+
+bool iEditorObjectIndexEntry::LoadFromCache(cXmlElement* apElement)
+{
+	msFileName = apElement->GetAttributeString("Filename");
+	msEntryName = apElement->GetAttributeString("EntryName");
+	msDateModified = apElement->GetAttributeString("DateModified");
+	
+	return ( !msFileName.empty() && !msEntryName.empty() );
 }
 
 //-------------------------------------------------------------------

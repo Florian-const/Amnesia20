@@ -65,6 +65,8 @@ namespace hpl {
 
 		void ObjectMoved();
 
+
+
 	private:
 		cRenderableContainer_DynBoxTree *mpContainer;
 
@@ -104,7 +106,7 @@ namespace hpl {
 		void RebuildNodes();
 
 		void RenderDebug(cRendererCallbackFunctions *apFunctions);
-	
+
 	private:
 		void AddNodeObjectsToRoot(cRCNode_DynBoxTree *apNode);
 		void SpecificUpdateBeforeRendering();

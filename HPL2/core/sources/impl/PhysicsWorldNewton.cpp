@@ -33,6 +33,7 @@
 #include "impl/PhysicsControllerNewton.h"
 
 #include "scene/World.h"
+#include "scene/Camera.h"
 
 #include "system/LowLevelSystem.h"
 #include "graphics/VertexBuffer.h"
@@ -64,7 +65,7 @@ namespace hpl {
 		mvWorldSizeMax = cVector3f(0,0,0);
 
 		mvGravity = cVector3f(0,-9.81f,0);
-		mfMaxTimeStep = 1.0f/60.0f;
+		mfMaxTimeStep = 1.0f/30.0f;
 		
 		/////////////////////////////////
 		//Create default material.
@@ -471,12 +472,14 @@ namespace hpl {
 		cPhysicsBodyNewton* pRigidBody = (cPhysicsBodyNewton*) NewtonBodyGetUserData(apNewtonBody);
 		if(pRigidBody->IsActive()==false) return 0;
 
-		//Temp:
 		cBoundingVolume *pBv = pRigidBody->GetBoundingVolume();
 		if(cMath::CheckAABBIntersection(gvRayBoxMin, gvRayBoxMax, pBv->GetMin(), pBv->GetMax())==false)
 		{
 			return 0;
 		}
+
+		gRayParams.mvStart = gvRayOrigin;
+		gRayParams.mvEnd = gvRayEnd;
 
 		bool bRet = gpRayCallback->BeforeIntersect(pRigidBody);
 
@@ -490,8 +493,10 @@ namespace hpl {
 		cPhysicsBodyNewton* pRigidBody = (cPhysicsBodyNewton*) NewtonBodyGetUserData(apNewtonBody);
 		if(pRigidBody->IsActive()==false) return 1;
 
-		gRayParams.mfT = afIntersetParam;
-		
+		gRayParams.mfT		= afIntersetParam;
+		gRayParams.mvStart	= gvRayOrigin;
+		gRayParams.mvEnd	= gvRayEnd;
+
 		//Calculate stuff needed.
 		if(gbRayCalcDist){
 			gRayParams.mfDist = gfRayLength * afIntersetParam;
@@ -685,50 +690,205 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	static iLowLevelGraphics *gpLowLevelGraphics;
-	static cColor gDebugColor;
+	bool cPhysicsWorldNewton::CheckShapeCollisionSweep(	iCollideShape* apShapeA, const cMatrixf& a_mtxA, const cVector3f& avMoveA, 
+														iCollideShape* apShapeB, const cMatrixf& a_mtxB, cCollideShapeSweepResult& aResult, bool abCorrectNormalDirection)
+	{
+		aResult.Reset();
+
+		cCollideShapeNewton* pNewtonShapeA = static_cast<cCollideShapeNewton*>(apShapeA);
+		cCollideShapeNewton* pNewtonShapeB = static_cast<cCollideShapeNewton*>(apShapeB);
+		
+		//cMatrixf mtxTransposeA = a_mtxA.GetTranspose();
+		cMatrixf mtxTransposeB = a_mtxB.GetTranspose();
+
+		const dFloat fTimeStep = 1.0f;
+
+		//dFloat vVelocityA[3] = { avMoveA.x, avMoveA.y, avMoveA.z };
+		dFloat vVelocityB[3] = { 0, 0, 0 };
+
+		dFloat vOmegaA[3] = { 0, 0, 0 };
+		dFloat vOmegaB[3] = { 0, 0, 0 };
+
+		////////////////////////////////
+		// Compound shapes same as CheckShapeCollision 
+		int lACount = (pNewtonShapeA->GetType() == eCollideShapeType_Compound) ? pNewtonShapeA->GetSubShapeNum() : 1;
+		int lBCount = (pNewtonShapeB->GetType() == eCollideShapeType_Compound) ? pNewtonShapeB->GetSubShapeNum() : 1;
+		
+		bool bCollide = false;
+
+		const float fMoveLength = avMoveA.Length();
+		
+		if (fMoveLength < kEpsilonf) return false;
+
+		const cVector3f vMoveDir = avMoveA / fMoveLength;
+
+		const float fContactBias = 0.001f;
+
+		for (int a = 0; a < lACount; ++a)
+		{
+			cCollideShapeNewton* pSubShapeA =	(pNewtonShapeA->GetType() == eCollideShapeType_Compound) ? 
+												static_cast<cCollideShapeNewton*>(pNewtonShapeA->GetSubShape(a)) : 
+												pNewtonShapeA;
+
+			for (int b = 0; b < lBCount; ++b)
+			{
+				cCollideShapeNewton* pSubShapeB =	(pNewtonShapeB->GetType() == eCollideShapeType_Compound) ? 
+													static_cast<cCollideShapeNewton*>(pNewtonShapeB->GetSubShape(b)) : 
+													pNewtonShapeB;
+
+				cVector3f vQueryBias(0);
+
+				for (int lRetry = 0; lRetry < 4; ++lRetry) //<-- Maybe this is not needed? Doesn't seem to do anything
+				{
+
+					cMatrixf mtxSweepA = a_mtxA;
+					mtxSweepA.SetTranslation(a_mtxA.GetTranslation() + vQueryBias);
+
+					cMatrixf mtxTransposeSweepA = mtxSweepA.GetTranspose();
+
+					dFloat vSweepVelocityA[3] = { avMoveA.x, avMoveA.y, avMoveA.z };
+			
+					dFloat fTimeOfImpact = 1.0f;
+
+					int lNum = NewtonCollisionCollideContinue(	mpNewtonWorld, 1, fTimeStep,
+																pSubShapeA->GetNewtonCollision(),
+																&(mtxTransposeSweepA.m[0][0]),
+																vSweepVelocityA, vOmegaA,
+																pSubShapeB->GetNewtonCollision(),
+																&(mtxTransposeB.m[0][0]),
+																vVelocityB, vOmegaB,
+																&fTimeOfImpact,
+																mpTempPoints, mpTempNormals,mpTempDepths, 0 );
+
+					if (lNum < 1)
+					{
+						break;
+					}
+
+					if		(fTimeOfImpact < 0.0f) fTimeOfImpact = 0.0f;
+					else if (fTimeOfImpact > 1.0f) fTimeOfImpact = 1.0f;
+
+					////////////////////////////////
+					// Get contact data
+					cVector3f vPoint( mpTempPoints[0], mpTempPoints[1], mpTempPoints[2] );
+					cVector3f vNormal( mpTempNormals[0], mpTempNormals[1], mpTempNormals[2] );
+
+					if (abCorrectNormalDirection && apShapeA->GetType() != eCollideShapeType_Mesh)
+					{
+						cVector3f vImpactPos = a_mtxA.GetTranslation() + vQueryBias + avMoveA * fTimeOfImpact;
+						CorrectNormalDirection(vNormal, vPoint, vImpactPos);
+					}
+
+					////////////////////////////////
+					// Time of impact of 0 treat only as blocking if it goes into a surface
+					// dot of <0 = into | 0 = along | >0 = away
+					float fMoveDot = cMath::Vector3Dot(vNormal, vMoveDir);
+
+					if (fTimeOfImpact <= kEpsilonf && fMoveDot >= -kEpsilonf)
+					{
+						vQueryBias += vNormal * fContactBias;
+
+						/*Log("sweep retry: %d, timeofimpact: %f, dot: %f, depth: %f, bias: %s, normal: %s\n",
+							lRetry, fTimeOfImpact, fMoveDot, mpTempDepths[0], vQueryBias.ToString().c_str(), vNormal.ToString().c_str() );*/
+
+						continue;
+					}
+
+					////////////////////////////////
+					// Actually getting blocked:
+					if (bCollide && fTimeOfImpact >= aResult.mfFraction)
+					{
+						break;
+					}
+
+					bCollide = true;
+					aResult.mbCollide = true;
+					aResult.mfFraction = fTimeOfImpact;
+					aResult.mvPoint = vPoint;
+					aResult.mvNormal = vNormal;
+					aResult.mfDepth = mpTempDepths[0];
+
+					break;
+				}
+			}
+		}
+
+		return bCollide;
+	}
+
+	//-----------------------------------------------------------------------
+
+	static std::vector<float>* gp_fDebugLineVerts = NULL;
 
 	static void RenderDebugPolygon(void* apUserData, int alVertexCount, const dFloat* apFaceArray, int alFaceId)
 	{
-		int i;
+		if (!gp_fDebugLineVerts) return;
 
-		i = alVertexCount - 1;
-		cVector3f vP0(apFaceArray[i * 3 + 0], apFaceArray[i * 3 + 1], apFaceArray[i * 3 + 2]);
-		for (i = 0; i < alVertexCount; ++i)
+		std::vector<float>& vfVerts = *gp_fDebugLineVerts;
+
+		int lPrevVtx = alVertexCount - 1;
+
+		for (int i = 0; i < alVertexCount; ++i)
 		{
-			cVector3f vP1 (apFaceArray[i * 3 + 0], apFaceArray[i * 3 + 1], apFaceArray[i * 3 + 2]);
+			const int lB0 = lPrevVtx * 3;
+			const int lB1 = i * 3;
 
-			gpLowLevelGraphics->DrawLine(vP0, vP1,gDebugColor);
+			// previous
+			vfVerts.push_back((float)apFaceArray[lB0 + 0]);
+			vfVerts.push_back((float)apFaceArray[lB0 + 1]);
+			vfVerts.push_back((float)apFaceArray[lB0 + 2]);
 
-			vP0 = vP1;
+			// current
+			vfVerts.push_back((float)apFaceArray[lB1 + 0]);
+			vfVerts.push_back((float)apFaceArray[lB1 + 1]);
+			vfVerts.push_back((float)apFaceArray[lB1 + 2]);
+
+			lPrevVtx = i;
 		}
-
 	}
 
 	//-----------------------------------------------------------------------
 
 	void cPhysicsWorldNewton::RenderShapeDebugGeometry(	iCollideShape *apShape, const cMatrixf& a_mtxTransform, 
-														iLowLevelGraphics *apLowLevel, const cColor& aColor)
+														iLowLevelGraphics *apLowLevel, const cColor& aColor, float afLineThickness)
 	{
-		gpLowLevelGraphics = apLowLevel;
-		gDebugColor = aColor;
+		cCollideShapeNewton* pNewtonShape =
+			static_cast<cCollideShapeNewton*>(apShape);
 
-		cCollideShapeNewton *pNewtonShape = static_cast<cCollideShapeNewton*>(apShape);
-		NewtonCollisionForEachPolygonDo (	pNewtonShape->GetNewtonCollision(), 
-											&(a_mtxTransform.GetTranspose().m[0][0]), 
-											RenderDebugPolygon,
-											NULL);
+		mv_fDebugLineVerts.clear();
+		gp_fDebugLineVerts = &mv_fDebugLineVerts;
+
+		NewtonCollisionForEachPolygonDo(
+			pNewtonShape->GetNewtonCollision(),
+			&(a_mtxTransform.GetTranspose().m[0][0]),
+			RenderDebugPolygon,
+			NULL);
+
+		gp_fDebugLineVerts = NULL;
+
+		if (!mv_fDebugLineVerts.empty())
+		{
+			const int lVertexCount = (int)(mv_fDebugLineVerts.size() / 3);
+			apLowLevel->DrawLines(mv_fDebugLineVerts.data(), lVertexCount, aColor, afLineThickness);
+		}
 	}
 	
 	//-----------------------------------------------------------------------
 
-	void cPhysicsWorldNewton::RenderDebugGeometry(iLowLevelGraphics *apLowLevel,const cColor &aColor)
+	void cPhysicsWorldNewton::RenderDebugGeometry(iLowLevelGraphics *apLowLevel,const cColor &aColor, float afLineThickness, cFrustum* apFrustum)
 	{
 		tPhysicsBodyListIt it = mlstBodies.begin();
 		for(;it != mlstBodies.end(); ++it)
 		{
-			iPhysicsBody *pBody = *it;
-			pBody->RenderDebugGeometry(apLowLevel,aColor);
+			iPhysicsBody* pBody = *it;
+
+			if (apFrustum)
+			{
+				if(apFrustum->CollideBoundingVolume(pBody->GetBoundingVolume())==eCollision_Outside)
+					continue;
+			}
+
+			pBody->RenderDebugGeometry(apLowLevel, aColor, afLineThickness);
 		}
 	}
 

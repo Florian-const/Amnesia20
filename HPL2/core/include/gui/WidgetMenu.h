@@ -47,8 +47,6 @@ namespace hpl {
 		virtual void AddSeparator() {}
 		virtual void ClearMenuItems();
 
-		
-
 		void SetParentItem( cWidgetMenuItem* apParentItem );
 		cWidgetMenuItem* GetParentItem() { return mpParentItem; }
 		iWidgetMenu* GetParentMenu();
@@ -65,6 +63,9 @@ namespace hpl {
 
 		virtual void SetMustHide(bool abX);
 
+		void SetAutoHide(bool abX) { mbAutoHide = abX; }
+		bool GetAutoHide() {return mbAutoHide;}
+
 		bool IsSubmenuOpen();
 
 		iWidgetMenu* GetTopMostMenu();
@@ -72,12 +73,17 @@ namespace hpl {
 		virtual void OnChildMenuHide() {};
 
 		void SetTextPos(const cVector3f& avPos) { mvTextPos = avPos; }
-		void SetArrowPos(const cVector3f& avPos) { mvArrowPos = avPos; }
-		void SetCheckPos(const cVector3f& avPos) { mvCheckPos = avPos; }
-
 		const cVector3f& GetTextOffset() { return mvTextPos; }
+		
+		void SetArrowPos(const cVector3f& avPos) { mvArrowPos = avPos; }
+		void SetArrowSize(const cVector2f& avSize) { mvArrowSize = avSize; }
 		const cVector3f& GetArrowOffset() { return mvArrowPos; }
+		const cVector2f& GetArrowSize() { return mvArrowSize; }
+		
+		void SetCheckPos(const cVector3f& avPos) { mvCheckPos = avPos; }
+		void SetCheckSize(const cVector2f& avSize) { mvCheckSize = avSize; }
 		const cVector3f& GetCheckOffset() { return mvCheckPos; }
+		const cVector2f& GetCheckSize() { return mvCheckSize; }
 
 		virtual float GetMenuItemWidth() { return 0; }
 
@@ -104,14 +110,19 @@ namespace hpl {
 		cWidgetMenuItem* mpHighlightedItem;
 
 		cVector3f mvTextPos;
+		
 		cVector3f mvArrowPos;
+		cVector2f mvArrowSize;
+
 		cVector3f mvCheckPos;
+		cVector2f mvCheckSize;
 
 		cWidgetMenuItem* mpParentItem;
 
 		iWidget* mpPrevAttention;
 
 		bool mbMustHide;
+		bool mbAutoHide;
 	};
 
 };

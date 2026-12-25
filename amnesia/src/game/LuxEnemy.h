@@ -33,6 +33,34 @@ class cLuxProp_Object;
 	  
 //----------------------------------------------
 
+class cLuxEnemyLookAt
+{
+public:
+	cLuxEnemyLookAt(const cVector3f& avWhere, float afMaxDistance, float afMaxTime) : mvWhere(avWhere),
+		mfMaxDistance(afMaxDistance),
+		mfRemainingTime(afMaxTime) {}
+
+	const cVector3f& GetWhere() const { return mvWhere; }
+	bool Update(float afTimeStep, const cVector3f& avEnemyPosition);
+
+private:
+	cVector3f mvWhere;
+	float mfMaxDistance;
+	float mfRemainingTime;
+};
+
+//----------------------------------------------
+
+class cLuxProp_EnemyHeadMoveBone
+{
+public:
+	int mlBoneIdx;
+	float mfMul;
+	cVector3f mvRotVec;
+};
+
+//----------------------------------------------
+
 class cLuxEnemyPatrolNode
 {
 public:
@@ -124,20 +152,36 @@ public:
 	cMatrixf m_mtxOnLoadTransform;
 	cVector3f mvOnLoadScale;
 
+	bool mbRemoveOnMapLeave;
+
 	bool mbDisabled;
 	bool mbDisableTriggers;
+
+	bool mbForcedPlayerHunt;
 
 	float mfHealth;
 	bool mbCausesSanityDecrease;
 
+	float mfAgitation;
+
 	bool mbHallucination;
 	float mfHallucinationEndDist;
 	
+	bool mbAutoRemoveAtPathEnd;
+
+	bool mbAutoRemoveOutOfRange;
+
 	int mlCurrentState;
 	int mlNextState;
 	int mlPreviousState;
 
 	int mlSoundState;
+	bool mbDangerMusicPlayed;
+
+	bool mbUseTerrorSound;
+	bool mbSearchMusicEnabled;
+	bool mbHuntMusicEnabled;
+	bool mbDangerMusicEnabled;
 
 	float mfLookForPlayerCount;
 	int mlPlayerInLOSCount;
@@ -153,12 +197,13 @@ public:
 	float mfBackwardSpeed;
 	float mfForwardAcc;
 	float mfForwardDeacc;
+	float mfForwardSpeedMul;
 
 	float mfDarknessGlowAlpha;
 	float mfDarknessGlowAlphaGoal;
 
 	int mlAttackHitCounter;
-	
+
 	float mfFOVMul;
 	
 	tString msCurrentAnimName;
@@ -170,14 +215,22 @@ public:
 
 	cVector3f mvLastKnownPlayerPos;
 	float mfLastPlayerPosCount;
+	cVector3f mvLastPlayerPositionData1;
+	cVector3f mvLastPlayerPositionData2;
+	cVector3f mvLastPlayerPositionData3;
+
+	bool mbTempBool;
+	bool mbMusicBool;
 
 	cVector3f mvTempPos;
 	float mfTempVal;
-	float mlTempVal;
+	int mlTempVal;
 	float mfDamageCount;
-
+	
 	cContainerVec<cLuxEnemyPatrolNode_SaveData> mvPatrolNodes;
 	int mlCurrentPatrolNode;
+
+	float mfHeadAngle;
 
 	////////////////
 	//Data
@@ -228,11 +281,15 @@ enum eLuxEnemyState
 
 	eLuxEnemyState_Dead,
 
+	eLuxEnemyState_Reposition,
+
 	eLuxEnemyState_PigEnumStart,
 
 	eLuxEnemyState_Flee,
 	eLuxEnemyState_Stalk,
 	eLuxEnemyState_Track,
+
+	eLuxEnemyState_Roam,
 
 	eLuxEnemyState_LastEnum
 };
@@ -373,8 +430,10 @@ public:
 	//General
 	void SetupAfterLoad(cWorld *apWorld);
 	void AfterWorldLoad();
-	void OnMapEnter();
 	
+	void OnMapEnter();
+	void OnMapLeave();
+
 	void OnUpdate(float afTimeStep);
 
 	void OnRenderSolid(cRendererCallbackFunctions* apFunctions);
@@ -391,8 +450,9 @@ public:
 	//////////////////////
 	//Actions
 	void GiveDamage(float afAmount, int alStrength);
+
 	void ShowPlayerPosition();
-	void AlertOfPlayerPresence();
+	void ForcePlayerAwareness(bool abInstantHunt);
 
 	void ChangeState(eLuxEnemyState aState);
 
@@ -405,8 +465,8 @@ public:
 					bool abUseMoveAnimWhenCurrentIsOver=true);
 	void FadeOutCurrentAnim(float afFadeTime);
 	float ConvertAnimToAbsoluteTime(float afRelativeTimePostion);
-    
-	cSoundEntity* PlaySound(const tString &asName);
+
+	cSoundEntity* PlaySound(const tString &asName, bool abPriority=false);
 
 	void SetPositionAtStartPos();
 
@@ -421,6 +481,11 @@ public:
 	virtual const tString & GetIdleAnimationName() { return msIdleAnimationName[eLuxEnemyMoveType_Normal][mCurrentPose]; }
 	virtual const tString & GetWalkAnimationName() { return msWalkAnimationName[eLuxEnemyMoveType_Normal][mCurrentPose]; }
 	virtual const tString & GetRunAnimationName() { return msRunAnimationName[eLuxEnemyMoveType_Normal][mCurrentPose]; }
+
+	//////////////////////
+	// Look-at / Head movement
+	void StartEnemyLookAt(const cVector3f& avWhere,float afMaxDistance = -1.0f,float afMaxTime = -1.0f);
+	void StopEnemyLookAt();
 
 	//////////////////////
 	//Patrol nodes
@@ -445,11 +510,17 @@ public:
 	void SetWaterSurfaceData(cSurfaceData* apData){ mpWaterSurfaceData = apData;}
 
 	//////////////////////
+	//Steps
+	bool GetMakesStepSounds() { return mbMakesStepsSounds; }
+
+	//////////////////////
 	//Properties
 	eLuxEnemyType GetEnemyType(){ return mEnemyType;}
 
 	void SetDisabled(bool abX);
 	bool IsDisabled(){ return mbDisabled;}
+
+	void SetRemoveOnMapLeave(bool abX) { mbRemoveOnMapLeave = abX; }
 
 	void SetDisableTriggers(bool abX);
 	bool GetDisableTriggers(){ return mbDisableTriggers;}
@@ -467,11 +538,25 @@ public:
 
 	const tString& GetDangerMusic() { return msDangerMusic; }
 	int GetDangerMusicPrio() { return mlDangerMusicPrio; }
+	void SetDangerMusicPlayed(bool abX) { mbDangerMusicPlayed = abX; }
+	bool GetDangerMusicPlayed() { return mbDangerMusicPlayed; }
+	float GetDangerMusicActivationDistance(){ return mfDangerMusicActivationDistance; }
+	void SetDangerMusicEnabled(bool abEnabled) { mbDangerMusicEnabled = abEnabled; }
+	bool GetDangerMusicEnabled() const { return mbDangerMusicEnabled; }
 
 	const tString& GetMusic(eLuxEnemyMusic aType) { return msMusic[aType]; }
 	int GetMusicPrio(eLuxEnemyMusic aType) { return mlMusicPrio[aType]; }
 
+	void SetTerrorEnabled(bool abEnabled) { mbUseTerrorSound = abEnabled; }
+	bool GetTerrorEnabled() const { return mbUseTerrorSound; }
+
+	void SetMusicEnabled(eLuxEnemyMusic aType, bool abEnabled);
+	bool GetMusicEnabled(eLuxEnemyMusic aType) const;
+	bool AddMusic(eLuxEnemyMusic aType);
+	void RemoveMusic(eLuxEnemyMusic aType);
+
 	float GetActivationDistance() { return mfActivationDistance;}
+	void SetActivationDistance(float afX) { mfActivationDistance = afX; }
 
 	const tString& GetHitSound(eLuxWeaponHitType aType){ return msHitSound[aType];}	
 	const tString& GetHitPS(eLuxWeaponHitType aType){ return msHitPS[aType];}
@@ -479,8 +564,23 @@ public:
 	int GetBodyNum(){ return 1; }
 	iPhysicsBody* GetBody(int alIdx){ return mpCharBody->GetCurrentBody();}
 
-	void SetIsSeenByPlayer(bool abX){ mbIsSeenByPlayer = abX;}
+	/*
+	 * Disregards light level or distance.
+	 */
+	bool GetIsVisibleByPlayer() { return mbVisibleByPlayer; }
+	void SetIsVisibleByPlayer(bool abX) { mbVisibleByPlayer = abX; }
+
+	/*
+	 * For gameplay purposes. May fail in darkness.
+	 */
 	bool GetIsSeenByPlayer(){ return mbIsSeenByPlayer;}
+	void SetIsSeenByPlayer(bool abX){ mbIsSeenByPlayer = abX;}
+	const float GetSightRange() { return mfSightRange; }
+
+	float GetDarknessGlowAmount(float afDistance) const;
+
+	void RememberPlayerPosition(const cVector3f& aPos);
+	void ClearMemory();
 
 	bool CausesSanityDecrease(){ return mbCausesSanityDecrease;}
 	void SetSanityDecreaseActive(bool abX){ mbCausesSanityDecrease = abX;}
@@ -488,7 +588,34 @@ public:
 	void SetHallucination(bool abX){ mbHallucination = abX;}
 	void SetHallucinationEndDist(float afX){ mfHallucinationEndDist = afX;}
 
+	virtual void SetEnabledSoundEnabled(bool abX){}
+	virtual void SetEnabledSoundDistMinMax(const cVector2f& avMinMax){}
+
+	virtual void SetTerrorSoundEnabled(bool abX){}
+
+	bool CheckPlayerLightMessage(cLuxStateMessage* apMessage);
+	
+	// Updates then returns the light level at enemy char body
+	float GetLightLevelAtEnemy();
+	
+	// Uses an already calculated light level w/o updating it
+	float GetCurrentLightLevel() const { return mfCurrentLightLevel; }
+
 	float GetInLanternLightCount(){ return mfInLanternLightCount;}
+
+	float GetAgitation() const { return mfAgitation; }
+	float GetAgitationNormalized() const;
+	float GetAgitationFOVMul() const;
+	float GetAgitationMoveSpeedMul() const;
+
+	void SetAgitation(float afAgitation);
+	void AddAgitation(float afAmount);
+
+	void SetAutoRemoveAtPathEnd(bool abX) { mbAutoRemoveAtPathEnd = abX; }
+	bool GetAutoRemoveAtPathEnd() { return mbAutoRemoveAtPathEnd; }
+
+	void SetAutoRemoveOutOfRange(bool abX) { mbAutoRemoveOutOfRange = abX; }
+	bool GetAutoRemoveOutOfRange() { return mbAutoRemoveOutOfRange; }
 
 	//////////////////////
 	//Callbacks
@@ -506,7 +633,7 @@ public:
 	
 	//////////////////////
 	// Debug
-	float DrawDebug(cGuiSet *apSet,iFontData *apFont,float afStartY);
+	float DrawDebug(cGuiSet* apSet, iFontData* apFont, cVector2f& avFontSize, cColor& aFontColor, float afStartY);
 
 	//////////////////////
 	//Save data stuff
@@ -525,21 +652,33 @@ protected:
 
 	void UpdateStateMachine(float afTimeStep);
 	void CheckStateChange();
+	virtual void OnChangeStateToPassive() {};
 
+	void UseMoveStateAnimations();
 	void ChangeSoundState(eLuxEnemySoundState aState);
+	virtual float GetAmbientSoundTimerRate() const { return 1.0f; }
 
+	virtual const tString& GetEnabledSound() const;
+	virtual const cVector2f& GetEnabledSoundMinMaxDist() const;
+
+	void UpdateLightLevel(float afTimeStep);
 	void UpdateSoundState(float afTimeStep);
 	void UpdateAnimation(float afTimeStep);
 	void UpdateCharBody(float afTimeStep);
 	void UpdateCanSeePlayer(float afTimeStep);
 	void UpdatePlayerDetected(float afTimeStep);
 	void UpdatePlayerInRange(float afTimeStep);
+	void UpdatePlayerCollision(float afTimeStep);
+	void UpdateCheckPlayerHeldObject(float afTimeStep);
 	void UpdateCheckStuckAtDoor(float afTimeStep);
 	void UpdateCheckLastPlayerPos(float afTimeStep);
 	void UpdateDarknessGlow(float afTimeStep);
 	void UpdateRegenHealth(float afTimeStep);
+	void UpdateAgitation(float afTimeStep);
+	void UpdateDamageCount(float afTimeStep);
 	void UpdateHallucination(float afTimeStep);
 	void UpdateAlignEntityWithGroundRay(float afTimeStep);
+	void UpdateHeadMovement(float afTimeStep);
 
 	//////////////////////////////
 	// Callbacks
@@ -573,6 +712,7 @@ protected:
 	bool IsVisibleToPlayerAtFeetPos(const cVector3f& avFeetPos);
 	
 	cVector3f GetPlayerFeetPos();
+	bool GetPlayerCrouching();
 
 	float Dist2D(const cVector3f &avPos);
 	float DistToChar(iCharacterBody *apBody);
@@ -588,14 +728,18 @@ protected:
 	
 	//gets the cos of angle between player->enemy and player move dir. 1=directly towards, -1=directly away
 	float GetPlayerMovementTowardEnemyAmount();
-	
+
 	bool OutsideStartRadius();
 	bool InFOV(const cVector3f &avPos);
 	bool PlayerInFOV();
+	void SetFOVMul(float afMul);
+	float GetEffectiveFOVMul() const;
 
 	void OnSetActive(bool abX);
 	
-	
+	void SetForwardSpeedMul(float afMul);
+	float GetEffectiveForwardSpeedMul() const;
+
 	virtual float GetDamageMul(float afAmount, int alStrength)=0;
 	virtual void OnDamage(float afAmount, int alStrength){}
 	virtual void OnSetupAfterLoad(cWorld *apWorld)=0;
@@ -605,12 +749,16 @@ protected:
 
 	//////////////
 	//Variables
+	bool mbRemoveOnMapLeave;
+
 	bool mbDisabled;
 
 	bool mbDisableTriggers;
 
 	bool mbHallucination;
 	float mfHallucinationEndDist;
+
+	bool mbKillable;
 
 	float mfHealth;
 	bool mbCausesSanityDecrease;
@@ -622,8 +770,14 @@ protected:
 
 	eLuxEnemySoundState mSoundState;
 
+	// Generic ambient/idle sounds
 	cSoundEntity *mpCurrentSound;
 	int mlCurrentSoundID;
+
+	// Prioritized investigate/enabled sounds
+	cSoundEntity* mpCurrentPrioSound;
+	int mlCurrentPrioSoundID;
+
 	float mfAmbientSoundCount;
 
 	float mfLookForPlayerCount;
@@ -632,21 +786,35 @@ protected:
 	bool mbPlayerDetected;
 	bool mbPlayerInRange;
 
+	bool mbForcedPlayerHunt;
+
 	float mfCheckAtDoorCount;
 	bool mbStuckAtDoor;
 	int mlStuckDoorID;
+
+	float mfHeadAngle;
 
 	float mfDarknessGlowAlpha;
 	float mfDarknessGlowAlphaGoal;
 	float mfDarknessGlowUpdateCount;
 
+	float mfLightLevelUpdateCount;
+	float mfPreviousLightLevel;
+	float mfCurrentLightLevel;
+
+	float mfPlayerLightBase;
+	float mfPlayerLightThreshold;
+
+
 	float mfForwardSpeed;
 	float mfBackwardSpeed;
 	float mfForwardAcc;
 	float mfForwardDeacc;
+	float mfForwardSpeedMul;
 
 	float mfFOVMul;
 
+	bool mbPlayerHeldObjectSeen;
 	float mfInLanternLightCount;
 
 	cAnimationState *mpCurrentAnimation;
@@ -660,19 +828,34 @@ protected:
 
 	cAINode *mpLastSearchNode;
 
+	std::vector<cVector3f> mvLastPlayerPositions;
 	cVector3f mvLastKnownPlayerPos;
 	float mfLastPlayerPosCount;
+	int mlMaxLastKnownPlayerPos;
+	bool mbPlayerLossHandled;
 
 	int mlAttackHitCounter;
 
 	cVector3f mvTempPos;
 	float mfTempVal;
-	float mlTempVal;
+	int mlTempVal;
 	float mfDamageCount;
+	bool mbTempBool;
+	bool mbMusicBool;
+
+	//////////////
+	//Head movement
+	std::vector<cLuxProp_EnemyHeadMoveBone> mvHeadMoveBones;
+	float mfHeadMoveSpeedMul;
+	float mfHeadMoveMaxSpeed;
+	float mfMaxHeadAngle;
+
+	cLuxEnemyLookAt* mpEnemyLookAt;
 
 	std::vector<cLuxEnemyPatrolNode> mvPatrolNodes;
 	int mlCurrentPatrolNode;
 
+	bool mbVisibleByPlayer;
 	bool mbIsSeenByPlayer;
 
 	float mfCheckGroundRayCount;
@@ -685,6 +868,20 @@ protected:
 
 	eLuxEnemyPoseType mCurrentPose;
 	
+	float mfAgitation;
+	float mfMaxAgitation;
+	float mfAgitationDecreaseSpeed;
+	eLuxDifficultyLevel mAgitationMinDifficulty;
+	float mfAgitationMaxFOVMul;
+	float mfAgitationMaxMoveSpeedMul;
+
+	int mlLostPlayerCount;
+	bool mbLostPlayer;
+	bool mbJustGotHurt;
+	bool mbLastAttackHitPlayer;
+	bool mbJustAttacked;
+	bool mbJustDisturbed;
+
 	//////////////
 	//Data
 	cWorld *mpWorld;
@@ -696,6 +893,8 @@ protected:
 	bool mbAlignEntityWithGroundRay;
 
 	bool mbAutoRemoveAtPathEnd;
+
+	bool mbAutoRemoveOutOfRange;
 
 	float mfSightRange;
 	float mfDarknessSightRange;
@@ -710,19 +909,30 @@ protected:
 
 	float mfEnemyDarknessGlowMaxDistance;
 
+	float mfLightLevelUpdateRate;
+
 	float mfPlayerInDarknessLightLevel;
 	float mfCrouchVisibleRangeMul;
 
 	tString msDangerMusic;
 	int mlDangerMusicPrio;
+	bool mbDangerMusicPlayed;
 
 	tString msMusic[eLuxEnemyMusic_LastEnum];
 	int mlMusicPrio[eLuxEnemyMusic_LastEnum];
+
+	bool mbUseTerrorSound;
+	bool mbSearchMusicEnabled;
+	bool mbHuntMusicEnabled;
+	bool mbDangerMusicEnabled;
+
+	float mfDangerMusicActivationDistance;
 
 	float mfPlayerSearchMaxAngle;
 	float mfPlayerSearchMinDistMul;
 	float mfPlayerSearchMaxDistMul;
 	float mfPlayerSearchTime;
+	int mlPlayerSearchTimeDynamic;
 
 	float mfPlayerPatrolMaxAngle;
 	float mfPlayerPatrolMinDist;
@@ -748,6 +958,8 @@ protected:
 	float mfWaterStepSpeedWalk;
 	float mfWaterStepSpeedRun;
 	float mfWaterStepSpeedMisc;
+
+	bool mbMakesStepsSounds;
 
 	tString msHitPS[eLuxWeaponHitType_LastEnum];
 	tString msHitSound[eLuxWeaponHitType_LastEnum];
@@ -791,6 +1003,7 @@ protected:
 	cVector3f mvOnLoadScale;
 	
 private:
+	float CalculateEnemyRange();
 	eLuxEnemyType mEnemyType;
 };
 

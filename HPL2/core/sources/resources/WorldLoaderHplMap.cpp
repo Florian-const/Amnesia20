@@ -60,6 +60,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <cmath>
 
 namespace hpl {
 
@@ -160,7 +161,7 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 	
-	cWorld* cWorldLoaderHplMap::LoadWorld(const tWString& asFile,tWorldLoadFlag aFlags)
+	cWorld* cWorldLoaderHplMap::LoadWorld(const tWString& asFile, tWorldLoadFlag aFlags)
 	{
 		unsigned long lLoadStartTime = cPlatform::GetApplicationTime();
 		mlCurrentFlags = aFlags;
@@ -260,7 +261,11 @@ namespace hpl {
 		mlCombineBodyTimeTotal=0;
 		
 		
-		if(gbLogTiming) Log(" -------- Loading map '%s' ---------\n", cString::To8Char(cString::GetFileNameW(asFile)).c_str());
+		if (gbLogTiming)
+		{
+			Log("\n-------- Loading map ---------\n");
+			Log("\nFile: '%s'\n\n", cString::To8Char(cString::GetFileNameW(asFile)).c_str());
+		}
 
 		///////////////////////
 		//Create world and set up physics world with default values
@@ -272,14 +277,13 @@ namespace hpl {
 		//Set up some default values.
 		mpCurrentPhysicsWorld->SetAccuracyLevel(ePhysicsAccuracy_Medium);
 		mpCurrentPhysicsWorld->SetWorldSize(-300,300);
-		mpCurrentPhysicsWorld->SetMaxTimeStep(1.0f / 60.0f);
+		mpCurrentPhysicsWorld->SetMaxTimeStep(mpCurrentWorld->GetMaxTimeStep());
 
 		mpCurrentWorld->SetPhysicsWorld(mpCurrentPhysicsWorld);
 		
 		////////////////////////////////////
 		// Try loading cache
 		LoadCacheFile(asFile);
-
 
 		////////////////////////////////////
 		// Read map data (name for now)
@@ -306,6 +310,12 @@ namespace hpl {
 			if(pSkyBoxTexture) mpCurrentWorld->SetSkyBox(pSkyBoxTexture, true);
 		}
 
+		////////////////////////////////////
+		// Load color balance
+		const tString sColorBalanceTexture = pXmlMapData->GetAttributeString("ColorBalanceTexture", "");
+		const float fColorBalanceStrength  = pXmlMapData->GetAttributeFloat("ColorBalanceStrength", 0.0f);
+		const float fColorBalanceFadeDuration = pXmlMapData->GetAttributeFloat("ColorBalanceFadeDuration", 0.0f);
+		mpCurrentWorld->FadeColorBalanceTo(sColorBalanceTexture, fColorBalanceStrength, fColorBalanceFadeDuration);
 
 		//////////////////////////////////////////////
 		// Load map contents
@@ -364,7 +374,7 @@ namespace hpl {
 		if(gbLogTiming) Log("  Meshes created: %d\n", mlStaticMeshEntitiesCreated);
 		if(gbLogTiming) Log("  Bodies created: %d\n", mlStaticMeshBodiesCreated);
 	
-		if(gbLogTiming) Log(" -------- Loading complete ---------\n");
+		if(gbLogTiming) Log("\n-------- Loading complete ---------\n\n");
 
 		return mpCurrentWorld;
 	}
@@ -503,7 +513,9 @@ namespace hpl {
 			binBuff.GetString(&sName);
 			binBuff.GetString(&sMaterial);
 			bool bBlocksLight = binBuff.GetBool();
-			bool bColliderCharacer = binBuff.GetBool();
+			bool bCharacterOnly = binBuff.GetBool();
+			bool bCollidesCharacter = binBuff.GetBool();
+			bool bUseCollisionSkin = binBuff.GetBool();
 
             //int iNewtonSize = binBuff.GetInt32();
 
@@ -515,9 +527,15 @@ namespace hpl {
 			// Create Body
             iPhysicsBody *pBody = mpCurrentPhysicsWorld->CreateBody(sName, pShape);
 
+			//////////////////////////////////////
+			// Set Material
 			pBody->SetMaterial(mpCurrentPhysicsWorld->GetMaterialFromName(sMaterial));
+
 			pBody->SetBlocksLight(bBlocksLight);
-			pBody->SetCollide(!bColliderCharacer); //A character collider only collides with characters
+			pBody->SetBlocksSound(true);
+			pBody->SetCollide(!bCharacterOnly);
+			pBody->SetCollideCharacter(bCollidesCharacter);
+			pBody->SetUseCollisionSkin(bUseCollisionSkin);
 		}
 
 		////////////////////////////////////////
@@ -700,7 +718,9 @@ namespace hpl {
 		if(mbLoadedCache) return; //No need to save if cache was loaded!
 		if(cResources::GetForceCacheLoadingAndSkipSaving()) return;
 
-		Log("Saving cache file for '%s'\n", cString::To8Char(asFile).c_str());
+		Log("\n-------- Map cache ---------\n");
+		Log("Saving cache file for:\n\t'%s'\n", cString::To8Char(asFile).c_str());
+		Log("\n-------- Map cache ---------\n");
 
         size_t iNewtonTotal = 0;
 		tWString sCacheFile = cString::SetFileExtW(asFile, msCacheFileExt);
@@ -728,6 +748,8 @@ namespace hpl {
 			binBuff.AddString(pBody->GetMaterial() ? pBody->GetMaterial()->GetName() : "");
 			binBuff.AddBool(pBody->GetBlocksLight());
 			binBuff.AddBool(pBody->GetCollide()==false); //If it is a character collider
+			binBuff.AddBool(pBody->GetCollideCharacter());
+			binBuff.AddBool(pBody->GetUseCollisionSkin());
 
             // Marker for size of newton blob
             //binBuff.AddInt32(0);
@@ -1115,12 +1137,22 @@ namespace hpl {
 		}
 
 		//Char collider or not
-		if( aObjectDataA.mbCharCollider  != aObjectDataB.mbCharCollider)
+		if (aObjectDataA.mbCharCollider != aObjectDataB.mbCharCollider)
 		{
 			return aObjectDataA.mbCharCollider < aObjectDataB.mbCharCollider;
 		}
 
-		return aObjectDataA.mpObject->GetVertexBuffer() < aObjectDataA.mpObject->GetVertexBuffer();
+		if (aObjectDataA.mbCollidesCharacter != aObjectDataB.mbCollidesCharacter)
+		{
+			return aObjectDataA.mbCollidesCharacter < aObjectDataB.mbCollidesCharacter;
+		}
+
+		if (aObjectDataA.mbUseCollisionSkin != aObjectDataB.mbUseCollisionSkin)
+		{
+			return aObjectDataA.mbUseCollisionSkin < aObjectDataB.mbUseCollisionSkin;
+		}
+
+		return aObjectDataA.mpObject->GetVertexBuffer() < aObjectDataB.mpObject->GetVertexBuffer();
 	}
 
 	//-----------------------------------------------------------------------
@@ -1178,12 +1210,7 @@ namespace hpl {
 
 			/////////////////////
 			//Preload and save physics material
-			iPhysicsMaterial *pPhysicsMat = NULL;
-			if(pObject->GetMaterial())
-			{
-				const tString& sMat = pObject->GetMaterial()->GetPhysicsMaterial();
-				if(sMat != "")	pPhysicsMat = mpCurrentPhysicsWorld->GetMaterialFromName(sMat);
-			}
+			iPhysicsMaterial* pPhysicsMaterial = NULL;
 
 			/////////////////////
 			//Set object to arrays	
@@ -1194,11 +1221,26 @@ namespace hpl {
 				cSubMeshEntity *pSubEnt =static_cast<cSubMeshEntity*>(pObject);
 				cHplMapStaticUserData* pUserData = (cHplMapStaticUserData*)pSubEnt->GetUserData();
 
-				vPhysicsObjects[i].mpObject = pSubEnt;
-				vPhysicsObjects[i].mpPhysicsMaterial = pPhysicsMat;
-				vPhysicsObjects[i].mpUserData = pUserData;
-				vPhysicsObjects[i].mbCharCollider = pUserData->mbCharCollider;
+				bool bCharCollider = false;
+				bool bCollidesCharacter = true;
+				
+				if (pUserData)
+				{
+					bCharCollider = pUserData->mbCharCollider;
+					bCollidesCharacter = pUserData->mbCollidesCharacter;
 
+					if (pUserData->msPhysicsMaterial != "")
+					{
+						pPhysicsMaterial = mpCurrentPhysicsWorld->GetMaterialFromName(pUserData->msPhysicsMaterial);
+					}
+				}
+
+				vPhysicsObjects[i].mpObject = pSubEnt;
+				vPhysicsObjects[i].mpPhysicsMaterial = pPhysicsMaterial;
+				vPhysicsObjects[i].mpUserData = pUserData;
+				vPhysicsObjects[i].mbCharCollider = bCharCollider;
+				vPhysicsObjects[i].mbCollidesCharacter = bCollidesCharacter;
+				vPhysicsObjects[i].mbUseCollisionSkin = pUserData ? pUserData->mbUseCollisionSkin : false;
 				//Log("'%s': charcollider: %d\n", vPhysicsObjects[i].mpObject->GetName().c_str(), vPhysicsObjects[i].mbCharCollider);
 			}
 		}
@@ -1278,16 +1320,18 @@ namespace hpl {
 
 			////////////////////////
 			//Check so this is not the last element in array
-			if(i < vMeshObjects.size()-1)
+			if(i < vPhysicsObjects.size()-1)
 			{
 				cHplMapPhysicsObject& nextObject = vPhysicsObjects[i+1];
 
 				///////////////////////////////
 				//Check if next object is not part of sequence, if so combine current sequence.
 				//Also check if max number of polys are now reached, if so compile too!
-				if(	lIndexCount > lIndexCountLimit ||
-					nextObject.mbCharCollider != physicsObject.mbCharCollider ||
-					nextObject.mpPhysicsMaterial != physicsObject.mpPhysicsMaterial ||
+				if(lIndexCount > lIndexCountLimit ||
+					nextObject.mbCharCollider		!= physicsObject.mbCharCollider ||
+					nextObject.mbCollidesCharacter	!= physicsObject.mbCollidesCharacter ||
+					nextObject.mpPhysicsMaterial	!= physicsObject.mpPhysicsMaterial ||
+					nextObject.mbUseCollisionSkin	!= physicsObject.mbUseCollisionSkin ||
 					nextObject.mpObject->GetRenderFlagBit(eRenderableFlag_ShadowCaster) != physicsObject.mpObject->GetRenderFlagBit(eRenderableFlag_ShadowCaster))
 				{
 					CombineObjectsAndCreatePhysics(vPhysicsObjects, lFirstInSequence, (int) i);
@@ -1393,7 +1437,7 @@ namespace hpl {
 			/////////////////////////////////////
 			// Create a copy of the vertex buffer and transform it according to object
 			iVertexBuffer *pSubVtxBuffer = pObject->GetVertexBuffer();
-			iVertexBuffer *pTransformedVtxBuffer = pSubVtxBuffer->CreateCopy(	eVertexBufferType_Software, eVertexBufferUsageType_Static,
+			iVertexBuffer *pTransformedVtxBuffer = pSubVtxBuffer->CreateCopy(	eVertexBufferType_Hardware, eVertexBufferUsageType_Static,
 																				pSubVtxBuffer->GetVertexElementFlags());
 			pTransformedVtxBuffer->Transform(pObject->GetWorldMatrix());
 			
@@ -1502,7 +1546,7 @@ namespace hpl {
 
 		///////////////////////////////////////////
 		//Create the vertex buffer (skipping color!)
-		iVertexBuffer *pVtxBuffer = mpGraphics->GetLowLevel()->CreateVertexBuffer(	eVertexBufferType_Software, eVertexBufferDrawType_Tri,
+		iVertexBuffer *pVtxBuffer = mpGraphics->GetLowLevel()->CreateVertexBuffer(	eVertexBufferType_Hardware, eVertexBufferDrawType_Tri,
 																					eVertexBufferUsageType_Dynamic,lTotalVtxAmount, lTotalIdxAmount);
 
 		pVtxBuffer->CreateElementArray(eVertexBufferElement_Position,eVertexBufferElementFormat_Float, 4);
@@ -1534,7 +1578,7 @@ namespace hpl {
 			////////////////////////
 			//Get vertex copy and transform
 			iVertexBuffer *pSubVtxBuffer = pObject->GetVertexBuffer();
-			iVertexBuffer *pTransformedVtxBuffer = pSubVtxBuffer->CreateCopy(	eVertexBufferType_Software, eVertexBufferUsageType_Static,
+			iVertexBuffer *pTransformedVtxBuffer = pSubVtxBuffer->CreateCopy(	eVertexBufferType_Hardware, eVertexBufferUsageType_Static,
 																				eVertexElementFlag_Position);
 			pTransformedVtxBuffer->Transform(pObject->GetWorldMatrix());
 			
@@ -1554,14 +1598,13 @@ namespace hpl {
 				pIndexArray[i] = pTransIdxArray[i] + lIdxOffset;
 			}
 
-			lIdxOffset += pTransformedVtxBuffer->GetVertexNum();
+			lIdxOffset  += pTransformedVtxBuffer->GetVertexNum();
 			pIndexArray += pTransformedVtxBuffer->GetIndexNum();
 
 			hplDelete(pTransformedVtxBuffer);
 		}
 
 		pVtxBuffer->Compile(0);
-
 
 		///////////////////////////////////////////
 		//Create the mesh physics body
@@ -1570,22 +1613,36 @@ namespace hpl {
 		iCollideShape *pShape = mpCurrentPhysicsWorld->CreateMeshShape(pVtxBuffer);
 		hplDelete(pVtxBuffer);
 		
-		iPhysicsBody *pBody = mpCurrentPhysicsWorld->CreateBody(sName,pShape);
+		iPhysicsBody *pBody = mpCurrentPhysicsWorld->CreateBody(sName, pShape);
 		pBody->SetMass(0);
 
 		bool bCastShadows = pFirstObject->GetRenderFlagBit(eRenderableFlag_ShadowCaster);
 		pBody->SetBlocksLight(bCastShadows);
-
+		pBody->SetBlocksSound(true);
 		pBody->SetCollide(!avObjects[alFirstIdx].mbCharCollider);
+		pBody->SetCollideCharacter(avObjects[alFirstIdx].mbCollidesCharacter);
 
 		mlstStaticMeshBodies.push_back(pBody);
 		mlStaticMeshBodiesCreated++;
 
-		if(avObjects[alFirstIdx].mpPhysicsMaterial) pBody->SetMaterial(avObjects[alFirstIdx].mpPhysicsMaterial);
+		if (avObjects[alFirstIdx].mpPhysicsMaterial)
+		{
+			pBody->SetMaterial(avObjects[alFirstIdx].mpPhysicsMaterial);
+		}
+
+		if (avObjects[alFirstIdx].mbUseCollisionSkin)
+		{
+			pBody->SetUseCollisionSkin(true);
+		}
 	}
 
 
 	//-----------------------------------------------------------------------
+
+	/**
+	* Update: if one or more character collider meshes exists inside the model, 
+	* the other colliders become strictly non-char.
+	*/
 
 	void cWorldLoaderHplMap::CreateStaticObjectEntity(cXmlElement* apElement, tMeshEntityList& alstMeshEntities,
 														cRenderableContainer_BoxTree *apContainer)
@@ -1660,20 +1717,49 @@ namespace hpl {
 		// Check if there is a collider (non character collider!)
 		// NOTE: Even though cache is loaded, we still want to add all of these to keep the tree the same!
 		bool bHasNormalColliderShapeMesh = false;
+		bool bHasCharColliderShapeMesh = false;
+
 		if(bCollides)
 		{
 			for(int i=0; i<pMeshEntity->GetSubMeshEntityNum(); ++i)
 			{
 				cSubMeshEntity *pSubEnt = pMeshEntity->GetSubMeshEntity(i);
 				cSubMesh *pSubMesh = pSubEnt->GetSubMesh();
-				if( cString::Sub(pSubMesh->GetName(),0,1)== "_")
+				const tString& sSubMeshName = pSubMesh->GetName();
+				
+				if (cString::Sub(sSubMeshName, 0, 9) == "_collider")
 				{
-					if( cString::Sub(pSubMesh->GetName(),0,9)== "_collider")
-					{
-						bHasNormalColliderShapeMesh = true;
-						break;
-					}
+					bHasNormalColliderShapeMesh = true;
 				}
+				else if (cString::Sub(sSubMeshName, 0, 13) == "_charcollider")
+				{
+					bHasCharColliderShapeMesh = true;
+				}
+
+				if (bHasNormalColliderShapeMesh && bHasCharColliderShapeMesh)
+				{
+					break;
+				}
+			}
+		}
+
+		cMaterial* pDefaultVisualMaterial = NULL;
+
+		for (int i = 0; i < pMeshEntity->GetSubMeshEntityNum(); ++i)
+		{
+			cSubMeshEntity* pCandidateEnt = pMeshEntity->GetSubMeshEntity(i);
+
+			cSubMesh* pCandidateSubMesh = pCandidateEnt->GetSubMesh();
+
+			const tString& sCandidateName = pCandidateSubMesh->GetName();
+
+			const bool bSpecialSubMesh = cString::Sub(sCandidateName, 0, 1) == "_";
+
+			if (!bSpecialSubMesh && pCandidateEnt->GetMaterial())
+			{
+				pDefaultVisualMaterial = pCandidateEnt->GetMaterial();
+
+				break;
 			}
 		}
 
@@ -1687,13 +1773,16 @@ namespace hpl {
 
             ////////////////////////////////
 			//If there are (non-char) collide shapes, do not create body from mesh! 
-			bool bCreateMeshCollider = bCollides; 
+			bool bCreateMeshCollider = bCollides;
+
 			if(bCreateMeshCollider)
 			{
 				for(int j=0; j<pSubMesh->GetColliderNum(); ++j)
 				{
-					if(pSubMesh->GetCollider(j)->mbCharCollider==false) 
+					if (pSubMesh->GetCollider(j)->mbCharCollider == false)
+					{
 						bCreateMeshCollider = false;
+					}
 				}
 			}
 
@@ -1701,42 +1790,102 @@ namespace hpl {
 			//Is this a collider shape mesh?
 			bool bIsColliderMeshShape = false;
 			bool bIsCharCollider = false;
-			{
-				//All non mesh shapes shall skip creating a collider if there is a normal collider shape.
-				if(bHasNormalColliderShapeMesh)	bCreateMeshCollider = false; 
 
-				if( cString::Sub(pSubMesh->GetName(),0,1)== "_")
-				{
-					if(cString::Sub(pSubMesh->GetName(),0,9)== "_collider")
-					{
-						bCreateMeshCollider = true;
-						bIsColliderMeshShape = true;
-					}
-					else if(cString::Sub(pSubMesh->GetName(),0,13)== "_charcollider")
-					{
-						bCreateMeshCollider = true;
-						bIsColliderMeshShape = true;
-						bIsCharCollider = true;
-					}
-				}
+			//All non mesh shapes shall skip creating a collider if there is a normal collider shape.
+			if (bHasNormalColliderShapeMesh)
+			{
+				bCreateMeshCollider = false;
 			}
 
-			//No need to create mesh since it would be non-colliding and invisible!
-			if(bCollides == false && bIsColliderMeshShape) continue;
-			
+			const tString& sSubMeshName = pSubMesh->GetName();
+
+			if (cString::Sub(sSubMeshName, 0, 9) == "_collider")
+			{
+				bCreateMeshCollider = true;
+				bIsColliderMeshShape = true;
+			}
+			else if (cString::Sub(sSubMeshName, 0, 13) == "_charcollider")
+			{
+				bCreateMeshCollider = true;
+				bIsColliderMeshShape = true;
+				bIsCharCollider = true;
+			}
+
+			if (bCollides == false)
+			{
+				bCreateMeshCollider = false;
+			}
+
+			////////////////////////////////
+			// Decide whether this collider affects characters
+			bool bCollideCharacter = true;
+
+			if (bCreateMeshCollider &&
+				bHasCharColliderShapeMesh &&
+				bIsCharCollider == false)
+			{
+				bCollideCharacter = false;
+			}
+
 			////////////////////////////////
 			//Create user data
+
 			cHplMapStaticUserData *pUserData = hplNew(cHplMapStaticUserData, ());
 			pUserData->mvScale = vScale;
 			pUserData->mbCollides = bCreateMeshCollider;
+			pUserData->mbCollidesCharacter = bCollideCharacter;
 			pUserData->mbVisible = !bIsColliderMeshShape;
 			pUserData->mbCharCollider = bIsCharCollider;
+			pUserData->msPhysicsMaterial = "";
+			pUserData->mbUseCollisionSkin = bCollides && !bHasNormalColliderShapeMesh && !bHasCharColliderShapeMesh;
 
-			//If one sided and world reflector, do not combine!
-			if(pSubMesh->GetIsOneSided() && pMaterial && pMaterial->HasWorldReflection())
-				pUserData->mbCombine = false;
+			cMaterial* pPhysicsSourceMaterial = pMaterial;
+
+			if (bIsColliderMeshShape)
+			{
+				pPhysicsSourceMaterial = pDefaultVisualMaterial;
+			}
+
+			if (pPhysicsSourceMaterial)
+			{
+				pUserData->msPhysicsMaterial = pPhysicsSourceMaterial->GetPhysicsMaterial();
+			}
 			else
+			{
+				pUserData->msPhysicsMaterial = "";
+			}
+
+			//if (bIsColliderMeshShape)
+			//{
+			//	Log("Collider '%s' inherited material '%s' from visual material '%s'\n",
+			//		pSubMesh->GetName().c_str(),
+			//		pUserData->msPhysicsMaterial.c_str(),
+			//		pPhysicsSourceMaterial
+			//		? pPhysicsSourceMaterial->GetName().c_str()
+			//		: "N/A"
+			//	);
+			//}
+
+			//No need to create mesh since it would be non-colliding and invisible!
+			if (bCollides == false && bIsColliderMeshShape)
+			{
+				pSubEnt->SetUserData(pUserData);
+				mlstTempStaticUserData.push_back(pUserData);
+				continue;
+			}
+
+			//Decide which to combine
+			if  (pSubMesh->GetIsOneSided()									||
+				(pMaterial && pMaterial->HasWorldReflection())				||
+				(pMaterial && pMaterial->GetAffectedByLightLevel())			||
+				(pMaterial && pMaterial->HasIlluminationAffectedByLightLevel()))
+			{
+				pUserData->mbCombine = false;
+			}
+			else
+			{
 				pUserData->mbCombine = true;
+			}
 
 			
 			pSubEnt->SetUserData(pUserData);
@@ -1814,7 +1963,17 @@ namespace hpl {
 			pShapeBody->m_mtxTransform = a_mtxTransform;
 			pShapeBody->mvColliders = *pColliderVec;
 			pShapeBody->mbBlocksLight = apSubEnt->GetRenderFlagBit(eRenderableFlag_ShadowCaster);
-			pShapeBody->msMaterial = apSubEnt->GetMaterial()->GetPhysicsMaterial();
+			
+			cHplMapStaticUserData* pUserData = static_cast<cHplMapStaticUserData*>( apSubEnt->GetUserData());
+
+			if (pUserData)
+			{
+				pShapeBody->msMaterial = pUserData->msPhysicsMaterial;
+			}
+			else
+			{
+				pShapeBody->msMaterial = "";
+			}
 			
 			mlstStaticShapeBodies.push_back(pShapeBody);
 
@@ -1865,11 +2024,25 @@ namespace hpl {
 		// Create Body
 		iPhysicsBody *pBody = mpCurrentPhysicsWorld->CreateBody("ShapeBody",pShape);
 		pBody->SetCollide(!apShapeBody->mbCharCollider);
-
 		pBody->SetBlocksLight(apShapeBody->mbBlocksLight);
+		pBody->SetBlocksSound(true);
 
-		iPhysicsMaterial *pPhysicsMat = mpCurrentPhysicsWorld->GetMaterialFromName(apShapeBody->msMaterial);
-		pBody->SetMaterial(pPhysicsMat);
+		iPhysicsMaterial* pPhysicsMat = NULL;
+
+		if (apShapeBody->msMaterial != "")
+		{
+			pPhysicsMat = mpCurrentPhysicsWorld->GetMaterialFromName(apShapeBody->msMaterial);
+		}
+
+		if (pPhysicsMat)
+		{
+			pBody->SetMaterial(pPhysicsMat);
+		}
+		else
+		{
+			pBody->SetUseSurfaceEffects(false);
+		}
+
 		pBody->SetMatrix(apShapeBody->m_mtxTransform);
 	}
 
@@ -1883,6 +2056,7 @@ namespace hpl {
 		cMeshEntity *pMeshEntity = NULL;
 
 		tString sType = apElement->GetValue();
+		const bool bIsPlane = (sType == "Plane");
 		tString sName = apElement->GetAttributeString("Name");
 		tString sMaterial = apElement->GetAttributeString("Material");
 		tString sMaterialName = sMaterial;
@@ -1949,6 +2123,127 @@ namespace hpl {
 			//Add the mesh entity.
 			alstMeshEntities.push_back(pMeshEntity);
 
+			bool bPlaneBoxCreated = false;
+
+			if (bIsPlane && bCollides && pMeshEntity->GetSubMeshEntityNum() > 0)
+			{
+				cSubMeshEntity* pPlaneSubEnt = pMeshEntity->GetSubMeshEntity(0);
+				iVertexBuffer* pVtxBuffer = pPlaneSubEnt->GetVertexBuffer();
+
+				if (pVtxBuffer && pVtxBuffer->GetVertexNum() >= 4)
+				{
+					float* pPositions = pVtxBuffer->GetFloatArray(eVertexBufferElement_Position);
+					const int lStride = pVtxBuffer->GetElementNum(eVertexBufferElement_Position);
+
+					if (pPositions && lStride >= 3)
+					{
+						cVector3f vVerts[4];
+
+						for (int i = 0; i < 4; ++i)
+						{
+							vVerts[i] = cVector3f(
+								pPositions[i * lStride + 0],
+								pPositions[i * lStride + 1],
+								pPositions[i * lStride + 2] );
+
+							vVerts[i].x *= vScale.x;
+							vVerts[i].y *= vScale.y;
+							vVerts[i].z *= vScale.z;
+						}
+
+						cVector3f vMin = vVerts[0];
+						cVector3f vMax = vVerts[0];
+
+						for (int i = 1; i < 4; ++i)
+						{
+							if (vVerts[i].x < vMin.x) vMin.x = vVerts[i].x;
+							if (vVerts[i].y < vMin.y) vMin.y = vVerts[i].y;
+							if (vVerts[i].z < vMin.z) vMin.z = vVerts[i].z;
+
+							if (vVerts[i].x > vMax.x) vMax.x = vVerts[i].x;
+							if (vVerts[i].y > vMax.y) vMax.y = vVerts[i].y;
+							if (vVerts[i].z > vMax.z) vMax.z = vVerts[i].z;
+						}
+
+						const cVector3f vEdge0 = vVerts[1] - vVerts[0];
+						const cVector3f vEdge1 = vVerts[2] - vVerts[0];
+
+						cVector3f vBackNormal(
+							vEdge0.y * vEdge1.z - vEdge0.z * vEdge1.y,
+							vEdge0.z * vEdge1.x - vEdge0.x * vEdge1.z,
+							vEdge0.x * vEdge1.y - vEdge0.y * vEdge1.x );
+
+						const float fNormalLengthSq =
+							vBackNormal.x * vBackNormal.x +
+							vBackNormal.y * vBackNormal.y +
+							vBackNormal.z * vBackNormal.z;
+
+						if (fNormalLengthSq > (kEpsilonf * kEpsilonf) )
+						{
+							const float fNormalLength = (float)std::sqrt(fNormalLengthSq);
+
+							vBackNormal.x /= fNormalLength;
+							vBackNormal.y /= fNormalLength;
+							vBackNormal.z /= fNormalLength;
+
+							int lNormalAxis = 0;
+
+							if (cMath::Abs(vBackNormal.y) > cMath::Abs(vBackNormal.x))
+								lNormalAxis = 1;
+
+							const float fCurrentLargest =	(lNormalAxis == 0) ?
+															cMath::Abs(vBackNormal.x):
+															cMath::Abs(vBackNormal.y);
+
+							if (cMath::Abs(vBackNormal.z) > fCurrentLargest)
+								lNormalAxis = 2;
+
+							const float fThickness = 0.01f;
+
+							cVector3f vBoxSize = vMax - vMin;
+
+							if (lNormalAxis == 0)		vBoxSize.x = fThickness;
+							else if (lNormalAxis == 1)	vBoxSize.y = fThickness;
+							else						vBoxSize.z = fThickness;
+
+							cVector3f vBoxCenter = (vMin + vMax) * 0.5f;
+							
+							vBoxCenter.x += vBackNormal.x * (fThickness * 0.5f);
+							vBoxCenter.y += vBackNormal.y * (fThickness * 0.5f);
+							vBoxCenter.z += vBackNormal.z * (fThickness * 0.5f);
+
+							cHplMapShape* pMapShape = hplNew(cHplMapShape, ());
+
+							pMapShape->mType = eCollideShapeType_Box;
+							pMapShape->mvSize = vBoxSize;
+							pMapShape->m_mtxOffset = cMatrixf::Identity;
+							pMapShape->m_mtxOffset.SetTranslation(vBoxCenter);
+
+							cHplMapShapeBody* pShapeBody = hplNew(cHplMapShapeBody, ());
+
+							pShapeBody->mbCharCollider = false;
+							pShapeBody->mbBlocksLight = bCastsShadows;
+
+							pShapeBody->m_mtxTransform = cMath::MatrixRotate( vRotation, eEulerRotationOrder_XYZ );
+
+							pShapeBody->m_mtxTransform.SetTranslation(vPosition);
+
+							cMaterial* pMaterial = pPlaneSubEnt->GetMaterial();
+
+							if (pMaterial)
+								pShapeBody->msMaterial = pMaterial->GetPhysicsMaterial();
+
+							pShapeBody->mvColliders.push_back(pMapShape);
+
+							mlstStaticShapeBodies.push_back(pShapeBody);
+							CreateShapeBody(pShapeBody);
+
+							bPlaneBoxCreated = true;
+						}
+					}
+				}
+			}
+
 			// Add all sub meshes to a new vector
 			for(int i=0; i<pMeshEntity->GetSubMeshEntityNum(); ++i)
 			{
@@ -1958,16 +2253,17 @@ namespace hpl {
 
 				cHplMapStaticUserData *pUserData = hplNew(cHplMapStaticUserData, ());
 				pUserData->mvScale = 1;
-				pUserData->mbCollides = bCollides;
+				pUserData->mbCollides = bCollides && !bPlaneBoxCreated;
+				pUserData->mbCollidesCharacter = true;
 				pUserData->mbVisible = true;
 				pUserData->mbCharCollider = false;
-				
+				pUserData->msPhysicsMaterial = pMaterial ? pMaterial->GetPhysicsMaterial() : "";
+
 				//If one sided and world reflector, do not combine!
-				if(pSubMesh->GetIsOneSided() && pMaterial->HasWorldReflection())
+				if (pSubMesh->GetIsOneSided() && pMaterial && pMaterial->HasWorldReflection())
 					pUserData->mbCombine = false;
 				else
 					pUserData->mbCombine = true;
-				
 
 				pSubEnt->SetUserData(pUserData);
 				mlstTempStaticUserData.push_back(pUserData);
@@ -2051,6 +2347,8 @@ namespace hpl {
 				pUserData->mbCollides = false;
 				pUserData->mbVisible = true;
 				pUserData->mbCharCollider = false;
+				pUserData->mbCollidesCharacter = false;
+				pUserData->msPhysicsMaterial = "";
 
 				pSubEnt->SetUserData(pUserData);
 				mlstTempStaticUserData.push_back(pUserData);

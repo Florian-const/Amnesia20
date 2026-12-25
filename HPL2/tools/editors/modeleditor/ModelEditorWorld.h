@@ -91,6 +91,9 @@ public:
 
 	void SetFile(const tString& asFile) { msFile = asFile; }
 	const tString& GetFile() { return msFile; }
+	
+	void SetClipName(const tString& asName) { msClipName = asName; }
+	const tString& GetClipName() const { return msClipName; }
 
 	void SetSpeed(float afX) { mfSpeed = afX; }
 	float GetSpeed() { return mfSpeed; }
@@ -107,6 +110,7 @@ public:
 protected:
 	tString msName;
 	tString msFile;
+	tString msClipName;
 	float mfSpeed;
 	float mfSpecialEventTime;
 
@@ -153,6 +157,8 @@ public:
 	void SaveWorldData(cXmlElement*);
 
 protected:
+
+	void BeforeSave() override;
 
 	bool CustomCategorySaver(cXmlElement*);
 	bool CustomCategoryLoader(cXmlElement*, cXmlElement*);

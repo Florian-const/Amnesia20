@@ -18,6 +18,7 @@
  */
 
 #include "graphics/Color.h"
+#include "math/MathTypes.h"
 
 namespace hpl {
 
@@ -75,7 +76,7 @@ namespace hpl {
 		b = apV[2];
 		a = apV[3];
 	}
-	
+
 	//-----------------------------------------------------------------------
 	
 	cColor cColor::operator*(float afVal) const
@@ -143,6 +144,18 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	cColor& cColor::operator+=(const cColor& aCol)
+	{
+		r += aCol.r;
+		g += aCol.g;
+		b += aCol.b;
+		a += aCol.a;
+
+		return *this;
+	}
+
+	//-----------------------------------------------------------------------
+
 	bool cColor::operator==(cColor aCol) const
 	{
 		if(r == aCol.r && g == aCol.g && b == aCol.b && a == aCol.a) 
@@ -151,14 +164,31 @@ namespace hpl {
 			return false;
 	}
 
+	bool cColor::operator!=(cColor& aCol) const
+	{
+		return !(*this == aCol);
+	}
+
 	//-----------------------------------------------------------------------
 	
-	tString cColor::ToString() const
+	tString cColor::ToString(int alDecimals) const
 	{
 		char buf[512];
-		sprintf(buf,"%f : %f : %f : %f",r,g,b,a);
-		tString str = buf;
-		return str;
+
+		if (alDecimals < 0) alDecimals = 0;
+		if (alDecimals > 9) alDecimals = 9;
+
+		snprintf(
+			buf,
+			sizeof(buf),
+			"%.*f : %.*f : %.*f : %.*f",
+			alDecimals, r,
+			alDecimals, g,
+			alDecimals, b,
+			alDecimals, a
+		);
+
+		return tString(buf);
 	}
 
 
@@ -172,6 +202,102 @@ namespace hpl {
 		return str;
 	}
 
+	//-----------------------------------------------------------------------
+
+	tString cColor::ToHex(const cColor& aCol)
+	{
+		float fR = aCol.r;
+		if		(fR > 1.0f)	fR = 1.0f;
+		else if (fR < 0.0f) fR = 0.0f;
+
+		float fG = aCol.g;
+		if		(fG > 1.0f)	fG = 1.0f;
+		else if (fG < 0.0f) fG = 0.0f;
+
+		float fB = aCol.b;
+		if		(fB > 1.0f)	fB = 1.0f;
+		else if (fB < 0.0f) fB = 0.0f;
+
+		float fA = aCol.a;
+		if		(fA > 1.0f)	fA = 1.0f;
+		else if (fA < 0.0f) fA = 0.0f;
+
+		unsigned int lR = (unsigned int)(fR * 255.0f + 0.5f);
+		unsigned int lG = (unsigned int)(fG * 255.0f + 0.5f);
+		unsigned int lB = (unsigned int)(fB * 255.0f + 0.5f);
+		unsigned int lA = (unsigned int)(fA * 255.0f + 0.5f);
+
+		char buf[9];
+		snprintf(buf, sizeof(buf), "%02x%02x%02x%02x", lR, lG, lB, lA);
+		return tString(buf);
+	}
 
 	//-----------------------------------------------------------------------
+
+	static bool IsHex(char aChar)
+	{
+		return	(aChar >= '0' && aChar <= '9') || 
+				(aChar >= 'a' && aChar <= 'f') ;
+	}
+
+	cColor cColor::FromHex(const tString& asHex)
+	{
+		tString sHex = asHex;
+		if (!sHex.empty() && sHex[0] == '#') sHex.erase(0, 1);
+
+		for (size_t i = 0; i < sHex.size(); ++i)
+		{
+			sHex[i] = (char)tolower((unsigned char)sHex[i]);
+		}
+
+		// 6 chars: set alpha to 1.0
+		if (sHex.size() == 6) 
+		{
+			unsigned int lR, lG, lB;
+
+			if (sscanf(sHex.c_str(), "%02x%02x%02x", &lR, &lG, &lB) == 3)
+			{
+				return cColor(lR / 255.0f, lG / 255.0f, lB / 255.0f, 1.0f);
+			}
+			
+			return cColor(1, 1, 1, 1);
+		}
+
+		// Autofill
+		if (!sHex.empty()) 
+		{
+			bool bAllSame = true;
+
+			for (size_t i = 1; i < sHex.size(); ++i)
+			{
+			
+				if (sHex[i] != sHex[0]) 
+				{ 
+					bAllSame = false; 
+					break; 
+				}
+			}
+			
+			if (bAllSame && IsHex(sHex[0]))
+			{
+				sHex.assign(8, sHex[0]);
+			}
+		}
+
+		if (sHex.size() != 8)
+		{
+			return cColor(1, 1, 1, 1);
+		}
+
+		unsigned int lR, lG, lB, lA;
+		if (sscanf(sHex.c_str(), "%02x%02x%02x%02x", &lR, &lG, &lB, &lA) != 4)
+		{
+			return cColor(1, 1, 1, 1);
+		}
+
+		return cColor(lR / 255.0f, lG / 255.0f, lB / 255.0f, lA / 255.0f);
+	}
+
+	//-----------------------------------------------------------------------
+
 }

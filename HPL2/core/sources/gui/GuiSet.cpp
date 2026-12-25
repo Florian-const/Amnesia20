@@ -212,8 +212,12 @@ namespace hpl {
 
 	bool cGuiGlobalShortcut::Exec()
 	{
-		if(mpWidget)
-			return mpWidget->ProcessMessage(mMessage, cGuiMessageData(), mbBypassVisibility, mbBypassEnabled);
+		if (mpWidget)
+		{
+			cGuiMessageData oData;
+			oData.mKeyPress = mKey;
+			return mpWidget->ProcessMessage(mMessage, oData, mbBypassVisibility, mbBypassEnabled);
+		}
 
 		return false;
 	}
@@ -316,7 +320,7 @@ namespace hpl {
 		SetSkin(apSkin);
 
 		mfToolTipTimer = 0;
-		mfToolTipTimeToPopUp = 0.5f;
+		mfToolTipTimeToPopUp = 0.3f;
 		mpCurrentToolTipWidget = NULL;
 
 		mpFrameToolTip = NULL;
@@ -576,6 +580,11 @@ namespace hpl {
 		m_setRenderObjects.clear();
 	}
 
+	void cGuiSet::ClearDrawData()
+	{
+		mBaseClipRegion.Clear();
+	}
+
 	//-----------------------------------------------------------------------
 	
 	void cGuiSet::DrawGfx(	cGuiGfxElement* apGfx, const cVector3f &avPos, const cVector2f &avSize,
@@ -691,7 +700,147 @@ namespace hpl {
 		DrawTextFromCharArry(gsTempTextArray, apFont,avSize,avPos,aColor,eGuiMaterial_FontNormal,eFontAlign_Left);
 	}
 
-	
+	//-----------------------------------------------------------------------
+
+	void cGuiSet::DrawFontWithGfx(iFontData* apFont,
+		const cVector3f& avPos,	const cVector2f& avSize,
+		const cColor& aColor,eFontAlign aAlign,
+		eGuiMaterial aMaterial,	const tWString& asText,
+		const std::vector<cTextInlineGfx>& avGfx)
+	{
+		if (apFont == NULL) return;
+
+		const wchar_t* pString = asText.c_str();
+		const wchar_t* pToken = L"{gfx}";
+		const int lTokenLen = 5;
+
+		size_t lGfxIndex = 0;
+		float fTotalLength = 0.0f;
+
+		/////////////////////////////////
+		// Calculate width, gfx included
+		for (int lCount = 0; pString[lCount] != 0; )
+		{
+			if (wcsncmp(&pString[lCount], pToken, lTokenLen) == 0)
+			{
+				if (lGfxIndex < avGfx.size() && avGfx[lGfxIndex].mpGfx)
+				{
+					cGuiGfxElement* pGfx = avGfx[lGfxIndex].mpGfx;
+
+					cVector2f vImageSize = pGfx->GetImageSize();
+					float fIconHeight = avSize.y;
+					float fIconWidth = fIconHeight;
+
+					if (vImageSize.y > 0.0f)
+						fIconWidth = (vImageSize.x / vImageSize.y) * fIconHeight;
+
+					fTotalLength += fIconWidth;
+				}
+
+				++lGfxIndex;
+				lCount += lTokenLen;
+				continue;
+			}
+
+			wchar_t lGlyphNum = pString[lCount];
+
+			if (lGlyphNum >= apFont->GetFirstChar() &&
+				lGlyphNum <= apFont->GetLastChar())
+			{
+				lGlyphNum -= apFont->GetFirstChar();
+
+				cGlyph* pGlyph = apFont->GetGlyph(lGlyphNum);
+				if (pGlyph)
+					fTotalLength += pGlyph->mfAdvance * avSize.x;
+			}
+
+			++lCount;
+		}
+
+		/////////////////////////////////
+		// Alignment
+		cVector3f vPos = avPos;
+
+		if (aAlign == eFontAlign_Center)
+			vPos.x -= fTotalLength * 0.5f;
+		else if (aAlign == eFontAlign_Right)
+			vPos.x -= fTotalLength;
+
+		/////////////////////////////////
+		// Draw
+		lGfxIndex = 0;
+
+		for (int lCount = 0; pString[lCount] != 0; )
+		{
+			if (wcsncmp(&pString[lCount], pToken, lTokenLen) == 0)
+			{
+				if (lGfxIndex < avGfx.size() && avGfx[lGfxIndex].mpGfx)
+				{
+					const cTextInlineGfx& gfxData = avGfx[lGfxIndex];
+					cGuiGfxElement* pGfx = gfxData.mpGfx;
+
+					cVector2f vImageSize = pGfx->GetImageSize();
+					float fIconHeight = avSize.y;
+					float fIconWidth = fIconHeight;
+
+					if (vImageSize.y > 0.0f)
+						fIconWidth = (vImageSize.x / vImageSize.y) * fIconHeight;
+
+					cVector2f vGfxSize(fIconWidth, fIconHeight);
+
+					DrawGfx(pGfx, vPos, vGfxSize, aColor, aMaterial);
+
+					if (gfxData.msOverlayText.empty() == false)
+					{
+						cVector2f vOverlaySize = avSize * 0.65f;
+						float fTextLength = apFont->GetLength(vOverlaySize, gfxData.msOverlayText.c_str());
+
+						cVector3f vOverlayPos = vPos;
+
+						vOverlayPos.x += (fIconWidth - fTextLength) * 0.5f;
+						vOverlayPos.y += (fIconHeight - vOverlaySize.y) * 0.5f - 1.0f;
+						vOverlayPos.z += 0.1f;
+
+						DrawTextFromCharArry(
+							gfxData.msOverlayText.c_str(),
+							apFont,
+							vOverlaySize,
+							vOverlayPos,
+							cColor(0, 0, 0, aColor.a),
+							aMaterial,
+							eFontAlign_Left);
+					}
+
+					vPos.x += fIconWidth;
+				}
+
+				++lGfxIndex;
+				lCount += lTokenLen;
+				continue;
+			}
+
+			wchar_t lGlyphNum = pString[lCount];
+
+			if (lGlyphNum >= apFont->GetFirstChar() &&
+				lGlyphNum <= apFont->GetLastChar())
+			{
+				lGlyphNum -= apFont->GetFirstChar();
+
+				cGlyph* pGlyph = apFont->GetGlyph(lGlyphNum);
+				if (pGlyph)
+				{
+					cVector2f vOffset(pGlyph->mvOffset * avSize);
+					cVector2f vGlyphSize(pGlyph->mvSize * avSize);
+
+					DrawGfx(pGlyph->mpGuiGfx, vPos + vOffset, vGlyphSize, aColor, aMaterial);
+					vPos.x += pGlyph->mfAdvance * avSize.x;
+				}
+			}
+
+			++lCount;
+		}
+	}
+
 	//-----------------------------------------------------------------------
 
 	cWidgetWindow* cGuiSet::CreateWidgetWindow(	tWidgetWindowButtonFlag alFlags,
@@ -1707,11 +1856,14 @@ namespace hpl {
 
 			/////////////////////////////////
 			//Clip region end
-			if(pLastClipRegion  != pClipRegion  || it == setRenderObjects.end())
+			if(pLastClipRegion)
 			{
-				if(pLastClipRegion->mRect.w >0)
+				if(pLastClipRegion  != pClipRegion  || it == setRenderObjects.end())
 				{
-					for(int i=0; i<4; ++i) pLowLevelGraphics->SetClipPlaneActive(i, false);
+					if(pLastClipRegion->mRect.w >0)
+					{
+						for(int i=0; i<4; ++i) pLowLevelGraphics->SetClipPlaneActive(i, false);
+					}
 				}
 			}
 			
@@ -2093,7 +2245,7 @@ namespace hpl {
 
 					pNewWidgetToFocus = *it;
 				}
-				while(pNewWidgetToFocus->IsVisible()==false && pNewWidgetToFocus->IsEnabled()==false);
+				while (pNewWidgetToFocus->IsVisible() == false || pNewWidgetToFocus->IsEnabled() == false);
 			}
 			
 			if(pNewWidgetToFocus && pNewWidgetToFocus->IsVisible() && pNewWidgetToFocus->IsEnabled())
@@ -2444,10 +2596,15 @@ namespace hpl {
 
 	bool cGuiSet::DrawMouse(iWidget* apWidget, const cGuiMessageData& aData)
 	{	
-		if(HasFocus() && mbDrawMouse && mpGfxCurrentPointer)
+		if(IsActive() && HasFocus() && mbDrawMouse)
 		{
-			DrawGfx(mpGfxCurrentPointer,cVector3f(mvMousePos.x,mvMousePos.y, mfMouseZ),
-				mpGfxCurrentPointer->GetImageSize(),cColor(1,1));
+			if(mpGfxCurrentPointer /*&& !mpGraphics->GetLowLevel()->GetCursorShown()*/)
+			{
+				DrawGfx(mpGfxCurrentPointer,cVector3f(mvMousePos.x,mvMousePos.y, mfMouseZ),
+					mpGfxCurrentPointer->GetImageSize(),cColor(1,1));
+			}
+
+			mpGraphics->GetLowLevel()->ShowCursor(!mpGfxCurrentPointer);
 		}
 		
 		return true;
@@ -2467,7 +2624,7 @@ namespace hpl {
 			{
 				cVector3f vPos = mpFocusedWidget->GetGlobalPosition();
 				vPos.z = mfMouseZ-1.0f;
-				DrawGfx(cGui::mpGfxRect, vPos, mpFocusedWidget->GetSize(), cColor(0.8f,0.2f));
+				DrawGfx(cGui::mpGfxRect, vPos, mpFocusedWidget->GetSize(), cColor(0.06f), eGuiMaterial_Additive);
 			}
 		}
 		
@@ -2492,6 +2649,50 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	static tWString ParseToolTipText(const tWString& asText)
+	{
+		tWString sOut;
+		sOut.reserve(asText.size());
+
+		int lColumn = 0;
+		const int lTabSize = 4;
+
+		for (size_t i = 0; i < asText.size(); ++i)
+		{
+			wchar_t c = asText[i];
+
+			if (c == L'\r')
+			{
+				if (i + 1 < asText.size() && asText[i + 1] == L'\n')
+					++i;
+
+				sOut += L'\n';
+				lColumn = 0;
+				continue;
+			}
+
+			if (c == L'\n')
+			{
+				sOut += L'\n';
+				lColumn = 0;
+				continue;
+			}
+
+			if (c == L'\t')
+			{
+				int lSpaces = lTabSize - (lColumn % lTabSize);
+				sOut.append(lSpaces, L' ');
+				lColumn += lSpaces;
+				continue;
+			}
+
+			sOut += c;
+			++lColumn;
+		}
+
+		return sOut;
+	}
+
 	void cGuiSet::UpdateToolTip(float afTimeStep)
 	{
 		if(mpSkin==NULL || mpFrameToolTip==NULL) return;
@@ -2508,28 +2709,54 @@ namespace hpl {
 		{
 			if(mfToolTipTimer>=mfToolTipTimeToPopUp)
 			{
-				if(mpFrameToolTip->IsVisible()==false)
-				{
-					const tWString& sTipText = mpCurrentToolTipWidget->GetToolTip().c_str();
-					const cVector2f& mvFontSize = mpLabelToolTip->GetDefaultFontSize();
+				/*if (mpFrameToolTip->IsVisible() == false)
+				{*/
+					tWString sTipText = ParseToolTipText(mpCurrentToolTipWidget->GetToolTip());
 
-					float fTextLength = mpLabelToolTip->GetDefaultFontType()->GetLength(mvFontSize, 
-																						sTipText.c_str()) + 3 + 3;
-					float fMaxTextLength = GetVirtualSize().x*0.4f;
+					const cVector2f& vFontSize = mpLabelToolTip->GetDefaultFontSize();
 					iFontData* pFont = mpLabelToolTip->GetDefaultFontType();
 
+					const float fPaddingX = 3 + 3;
+					const float fPaddingY = 3 + 3;
+					const float fLineHeight = vFontSize.y + 2;
+
+					float fMaxToolTipWidth = GetVirtualSize().x * 0.4f;
+					float fMaxTextWidth = cMath::Max(1.0f, fMaxToolTipWidth - fPaddingX);
+
 					tWStringVec vRows;
-					pFont->GetWordWrapRows(fMaxTextLength, mvFontSize.y+2, mvFontSize, sTipText, &vRows);
+					pFont->GetWordWrapRows(fMaxTextWidth,fLineHeight, vFontSize,sTipText,&vRows);
+
+					if (vRows.empty())
+						vRows.push_back(_W(""));
+
+					float fTextLength = 0;
+
+					for (size_t i = 0; i < vRows.size(); ++i)
+					{
+						float fRowLength = pFont->GetLength(vFontSize, vRows[i].c_str());
+						if (fRowLength > fTextLength)
+							fTextLength = fRowLength;
+					}
+
 					int lRows = (int)vRows.size();
 
-					cVector3f vPos = mvMousePos + mpGfxCurrentPointer->GetImageSize();
-					vPos.z = mfMouseZ - 2;
-
-					cVector2f vToolTipSize = cVector2f( cMath::Min(fTextLength, fMaxTextLength), 
-														lRows*(mvFontSize.y+2) -2 +3 +3);
-
+					cVector2f vToolTipSize = cVector2f(cMath::Min(fTextLength + fPaddingX, fMaxToolTipWidth),lRows * fLineHeight - 2 + fPaddingY);
 					mpLabelToolTip->SetText(sTipText);
-					mpLabelToolTip->SetSize(vToolTipSize);
+					mpLabelToolTip->SetSize(cVector2f(vToolTipSize.x - fPaddingX,vToolTipSize.y - fPaddingY));
+
+					cVector3f vPos = mvMousePos;
+					if(mpGfxCurrentPointer)
+					{
+						vPos.x += mpGfxCurrentPointer->GetImageSize().x;
+						vPos.y += mpGfxCurrentPointer->GetImageSize().y;
+					}
+					else
+					{
+						vPos.x += vFontSize.y;
+						vPos.y += vFontSize.y;
+					}
+
+					vPos.z = mfMouseZ - 2;
 
 					if(vPos.x + vToolTipSize.x > mvVirtualSize.x)
 						vPos.x = mvVirtualSize.x-vToolTipSize.x;
@@ -2539,11 +2766,14 @@ namespace hpl {
 					mpFrameToolTip->SetGlobalPosition(vPos);
 					mpFrameToolTip->SetSize(vToolTipSize);
 
-					mpFrameBGToolTip->SetSize(vToolTipSize-2);
+					mpFrameBGToolTip->SetSize(cVector2f(vToolTipSize.x - 2,	vToolTipSize.y - 2));
 
-					mpFrameToolTip->SetEnabled(true);
-					mpFrameToolTip->SetVisible(true);
-				}
+					if (mpFrameToolTip->IsVisible() == false)
+					{
+						mpFrameToolTip->SetEnabled(true);
+						mpFrameToolTip->SetVisible(true);
+					}
+				//}
 			}
 			else
 			{
@@ -2573,7 +2803,7 @@ namespace hpl {
 		mpFrameBGToolTip->SetDrawBackground(true);
 
 		mpLabelToolTip = CreateWidgetLabel(cVector3f(3,2,0.1f),0,_W(""), mpFrameToolTip);
-		mpLabelToolTip->SetDefaultFontSize(12);
+		mpLabelToolTip->SetDefaultFontSize(mpSkin->GetFont(eGuiSkinFont_Default)->mvSize);
 		mpLabelToolTip->SetWordWrap(true);
 	}
 
@@ -2595,10 +2825,14 @@ namespace hpl {
 
 	void cGuiSet::AddToTabOrder(iWidget* apWidget)
 	{
-		if(apWidget && find(mlstTabOrderWidgets.begin(), mlstTabOrderWidgets.end(), apWidget)==mlstTabOrderWidgets.end())
+		if (apWidget == NULL)
+			return;
+
+		if (find(mlstTabOrderWidgets.begin(), mlstTabOrderWidgets.end(), apWidget) == mlstTabOrderWidgets.end())
 			mlstTabOrderWidgets.push_back(apWidget);
 
-		mpTabOrderWidget = mlstTabOrderWidgets.front();
+		if (mpTabOrderWidget == NULL && mlstTabOrderWidgets.empty() == false)
+			mpTabOrderWidget = mlstTabOrderWidgets.front();
 	}
 
 	//-----------------------------------------------------------------------

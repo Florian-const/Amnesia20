@@ -214,13 +214,15 @@ bool cEntityWrapperSound::SetProperty(int alPropID, const tString& asX)
 
 //---------------------------------------------------------------------------
 
-void cEntityWrapperSound::Draw(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode,
+void cEntityWrapperSound::DrawImpl(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode,
 								bool abIsSelected, const cColor& aHighlightCol, const cColor& aDisabledCol)
 {
-	iEntityWrapper::Draw(apViewport, apFunctions, apEditMode, abIsSelected);
-
+	iEntityWrapper::DrawImpl(apViewport, apFunctions, apEditMode, abIsSelected, aHighlightCol, aDisabledCol);
+	bool bLimitRender = apViewport->GetOverMaxDepthTestRenders();
 	if(abIsSelected)
 	{
+		const float fLineScale = apViewport->GetEditor()->GetUserInterfaceScale();
+
 		float fMin = mfMinDistance;
 		float fMax = mfMaxDistance;
 
@@ -230,9 +232,35 @@ void cEntityWrapperSound::Draw(cEditorWindowViewport* apViewport, cRendererCallb
 			fMax = mpSoundEntityData->GetMaxDistance();
 		}
 
-		apFunctions->GetLowLevelGfx()->DrawSphere(mvPosition, fMin, cColor(0.6f, 1));
-		apFunctions->GetLowLevelGfx()->DrawSphere(mvPosition, fMax, cColor(0.4f, 1));
+		////////////////////
+		//Draw Min. Sphere
+		apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
+
+		cColor cCol = cColor(0.5f, 1);
+		apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+		apFunctions->GetLowLevelGfx()->DrawSphere(mvPosition, fMin, cCol, 3* fLineScale);
+
+		if (!bLimitRender)
+		{
+			cCol.a *= 0.5f;
+			apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+			apFunctions->GetLowLevelGfx()->DrawSphere(mvPosition, fMin, cCol, 1 * fLineScale);
+		}
+		////////////////////
+		//Draw Max. Sphere
+		cCol = cColor(0.25f, 1);
+		apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+		apFunctions->GetLowLevelGfx()->DrawSphere(mvPosition, fMax, cCol, 3 * fLineScale);
+
+		if (!bLimitRender)
+		{
+			cCol.a *= 0.4f;
+			apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+			apFunctions->GetLowLevelGfx()->DrawSphere(mvPosition, fMax, cCol, 1 * fLineScale);
+		}
 	}
+	apFunctions->SetBlendMode(eMaterialBlendMode_None);
+	apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
 
 	apFunctions->SetMatrix(NULL);
 }

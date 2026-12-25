@@ -67,7 +67,7 @@ cLuxPostEffect_Insanity::cLuxPostEffect_Insanity(cGraphics *apGraphics, cResourc
 	for(size_t i=0; i<mvAmpMaps.size(); ++i)
 		mvAmpMaps[i] = mpResources->GetTextureManager()->Create2D("posteffect_insanity_ampmap"+cString::ToString((int)i), false);
 
-	mpZoomMap = mpResources->GetTextureManager()->Create2D("posteffect_insanity_zoom.jpg", false);
+	mpZoomMap = mpResources->GetTextureManager()->Create2D("posteffect_insanity_zoom.png", false);
 
 	//////////////////////////////
 	// Init vars
@@ -145,6 +145,92 @@ iTexture* cLuxPostEffect_Insanity::RenderEffect(iTexture *apInputTexture, iFrame
 	return apFinalTempBuffer->GetColorBuffer(0)->ToTexture();
 }
 
+//-----------------------------------------------------------------------
+
+//////////////////////////////////////////////////////////////////////////
+// HURT
+//////////////////////////////////////////////////////////////////////////
+
+//-----------------------------------------------------------------------
+
+#define kVar_afHurtIntensity	0
+#define kVar_avLumWeights		1
+#define kVar_afHurtT			2
+
+#define kVar_afNoiseStrength	3
+#define kVar_afNoiseSize		4
+#define kVar_afNoiseUpdateFreq	5
+
+//-----------------------------------------------------------------------
+
+cLuxPostEffect_Hurt::cLuxPostEffect_Hurt(cGraphics* apGraphics, cResources* apResources) : iLuxPostEffect(apGraphics, apResources)
+{
+	cParserVarContainer vars;
+	vars.Add("UseUv");
+
+	mpProgram = mpGraphics->CreateGpuProgramFromShaders("LuxHurt", "deferred_base_vtx.glsl", "posteffect_hurt_frag.glsl", &vars);
+
+	if (mpProgram)
+	{
+		mpProgram->GetVariableAsId("afIntensity", kVar_afHurtIntensity);
+		mpProgram->GetVariableAsId("avLumWeights", kVar_avLumWeights);
+		mpProgram->GetVariableAsId("afT", kVar_afHurtT);
+
+		mpProgram->GetVariableAsId("afNoiseStrength", kVar_afNoiseStrength);
+		mpProgram->GetVariableAsId("afNoiseSize", kVar_afNoiseSize);
+		mpProgram->GetVariableAsId("afNoiseUpdateFreq", kVar_afNoiseUpdateFreq);
+	}
+
+	mfNoiseStrength = 0.015f;
+	mfNoiseSize = 16.0f;
+	mfNoiseUpdateFreq = 60.0f;
+
+	mfIntensity = 0.0f;
+	mfT = 0.0f;
+}
+
+//-----------------------------------------------------------------------
+
+cLuxPostEffect_Hurt::~cLuxPostEffect_Hurt() {}
+
+//-----------------------------------------------------------------------
+
+void cLuxPostEffect_Hurt::Update(float afTimeStep)
+{
+	mfT += afTimeStep;
+}
+
+//-----------------------------------------------------------------------
+
+iTexture* cLuxPostEffect_Hurt::RenderEffect(iTexture* apInputTexture, iFrameBuffer* apFinalTempBuffer)
+{
+	mpCurrentComposite->SetFlatProjection();
+	mpCurrentComposite->SetBlendMode(eMaterialBlendMode_None);
+	mpCurrentComposite->SetChannelMode(eMaterialChannelMode_RGBA);
+
+	SetFinalFrameBuffer(apFinalTempBuffer);
+
+	mpCurrentComposite->SetTexture(0, apInputTexture);
+	mpCurrentComposite->SetProgram(mpProgram);
+
+	if (mpProgram)
+	{
+		mpProgram->SetFloat(kVar_afHurtIntensity, mfIntensity);
+		mpProgram->SetVec3f(kVar_avLumWeights, cVector3f(kLumWeightR, kLumWeightG, kLumWeightB));
+		mpProgram->SetFloat(kVar_afHurtT, mfT);
+
+		mpProgram->SetFloat(kVar_afNoiseStrength, mfNoiseStrength);
+		mpProgram->SetFloat(kVar_afNoiseSize, mfNoiseSize);
+		mpProgram->SetFloat(kVar_afNoiseUpdateFreq, mfNoiseUpdateFreq);
+
+	}
+
+	DrawQuad(0, 1, apInputTexture, true);
+
+	mpCurrentComposite->SetTextureRange(NULL, 1);
+
+	return apFinalTempBuffer->GetColorBuffer(0)->ToTexture();
+}
 
 //-----------------------------------------------------------------------
 
@@ -161,9 +247,20 @@ cLuxPostEffectHandler::cLuxPostEffectHandler() : iLuxUpdateable("LuxPostEffectHa
 
 	///////////////////////
 	// Create post effects
+
+	unsigned int lPrio = 25;
+
+	/* Insanity
+	 */
 	mpInsanity = hplNew(cLuxPostEffect_Insanity, (pGraphics, pResources) );
-	AddEffect(mpInsanity, 25);
+	AddEffect(mpInsanity, lPrio--);
 	mpInsanity->SetActive(true);
+
+	/* Hurt
+	 */
+	mpHurt = hplNew(cLuxPostEffect_Hurt, (pGraphics, pResources));
+	AddEffect(mpHurt, lPrio--);
+	mpHurt->SetActive(false);
 }
 
 //-----------------------------------------------------------------------

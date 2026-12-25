@@ -193,6 +193,19 @@ private:
 
 	tString msSubtitleCat;
 	tString msSubtitleEntry;
+	
+	float mfTextDisplayTime;
+	float mfCharDisplaySpeed;
+	size_t mlCharsToDisplay;
+	float mfFixedTimeStep;
+	float mfAccumulatedFrameTime;
+
+	cVector2f mvFontSize;
+	iFontData* mpFont;
+	float mfRowWidth;
+	float mfTextY;
+	float mfTextPadY;
+	cColor mSubtitleColor;
 
 	std::vector<tWString> mvCurrentTextRows;
 

@@ -60,36 +60,34 @@ cEditorWindowEntityEditBoxCompound::~cEditorWindowEntityEditBoxCompound()
 void cEditorWindowEntityEditBoxCompound::Create()
 {
 	mpTabGeneral = mpTabs->AddTab(_W("General"));
+	const float fPadding = mpEditor->GetUserInterfacePadding();
 
 	////////////////////////////////////////
 	// Properties in Tab 'General'
-	cVector3f vPos = cVector3f(10,10,0.1f);
+	cVector3f vPos = cVector3f(fPadding,fPadding,0.1f);
 	AddPropertyName(mpTabGeneral);
 	
 	mpInpName->SetPosition(vPos);
-	vPos.y += mpInpName->GetSize().y+5;
+	vPos.y += mpInpName->GetSize().y+fPadding;
 
 	if(mpEntity->CanTranslate())
 	{
 		AddPropertyPosition(mpTabGeneral);
 		mpInpPosition->SetPosition(vPos);
-		vPos.y += mpInpPosition->GetSize().y+5;
+		vPos.y += mpInpPosition->GetSize().y+fPadding;
 	}
 	if(mpEntity->CanRotate())
 	{
 		AddPropertyRotation(mpTabGeneral);
 		mpInpRotation->SetPosition(vPos);
-		vPos.y += mpInpRotation->GetSize().y+5;
+		vPos.y += mpInpRotation->GetSize().y+fPadding;
 	}
 	if(mpEntity->CanScale())
 	{
 		AddPropertyScale(mpTabGeneral);
 		mpInpScale->SetPosition(vPos);
-		vPos.y += mpInpScale->GetSize().y+5;
+		vPos.y += mpInpScale->GetSize().y+fPadding;
 	}
-
-    ////////////////////////////////////////
-	// Properties in Tab 'Specific'
 }
 
 //----------------------------------------------------------------------------

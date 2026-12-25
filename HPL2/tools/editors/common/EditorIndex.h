@@ -56,6 +56,7 @@ public:
 
 	virtual void Create();
 	virtual bool Refresh();
+	bool LoadCache();
 
 	void AddFilesInDir(tWStringList& asFileList, const tWString& asFolder, const tWString& sLocalPath, bool abAddFilesInSubDirs);
 
@@ -126,7 +127,8 @@ public:
 	const tWString& GetFullPath();
 
 	bool Refresh(cXmlElement* apElement, bool abAddSubDirs);
-	
+	bool LoadFromCache(cXmlElement* apElement, bool abLoadSubDirs);
+
 	virtual bool CreateFromDir(iEditorObjectIndexDir* apParentDir, const tWString& asRelPath, bool abCreateSubCategories);
 
 	virtual iEditorObjectIndexEntry* CreateEntry()=0;
@@ -179,6 +181,7 @@ public:
 	bool CheckNeedsUpdate();
 
 	virtual void Save(cXmlElement* apElement);
+	virtual bool LoadFromCache(cXmlElement* apElement);
 
 	const tString& GetEntryName() { return msEntryName; }
 	virtual const tString& GetFileName() { return msFileName; }

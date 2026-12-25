@@ -104,6 +104,64 @@ namespace hpl {
 		EndLoad();
 		return pSound;
 	}
+	
+	//-----------------------------------------------------------------------
+
+	void cSoundManager::PreloadStream(const tString& asName)
+	{
+		if (asName.empty())
+			return;
+
+		iSoundData* pData = CreateSoundData(asName, true);
+		if (pData == NULL)
+		{
+			Warning("Could not preload stream '%s'\n", asName.c_str());
+			return;
+		}
+
+		//Log("Preloaded stream '%s' [%p]\n", asName.c_str(), pData);
+
+		m_mapPreloadedStreams[asName].push_back(pData);
+	}
+
+	iSoundData* cSoundManager::GetPreloadedStream(const tString& asName)
+	{
+		tPreloadedStreamMap::iterator it = m_mapPreloadedStreams.find(asName);
+
+		if (it == m_mapPreloadedStreams.end())
+			return NULL;
+
+		if (it->second.empty())
+		{
+			m_mapPreloadedStreams.erase(it);
+			return NULL;
+		}
+
+		iSoundData* pData = it->second.front();
+		it->second.pop_front();
+
+		if (it->second.empty())
+			m_mapPreloadedStreams.erase(it);
+
+		return pData;
+	}
+
+	void cSoundManager::ClearPreloadedStreams()
+	{
+		for (tPreloadedStreamMap::iterator it = m_mapPreloadedStreams.begin();
+			it != m_mapPreloadedStreams.end(); ++it)
+		{
+			std::list<iSoundData*>& lstData = it->second;
+
+			for (std::list<iSoundData*>::iterator dataIt = lstData.begin();
+				dataIt != lstData.end(); ++dataIt)
+			{
+				Destroy(*dataIt);
+			}
+		}
+
+		m_mapPreloadedStreams.clear();
+	}
 
 	//-----------------------------------------------------------------------
 
@@ -111,6 +169,7 @@ namespace hpl {
 	{
 
 	}
+
 	//-----------------------------------------------------------------------
 
 	void cSoundManager::Destroy(iResourceBase* apResource)
@@ -128,6 +187,8 @@ namespace hpl {
 
 	void cSoundManager::DestroyAll()
 	{
+		m_mapPreloadedStreams.clear();
+
 		/////////////////////
 		// Streams
 		for(tSoundDataListIt streamIt=mlstStreamData.begin(); streamIt != mlstStreamData.end(); ++streamIt)

@@ -47,8 +47,18 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	
-	
+	enum eSkinningWarning
+	{
+		eSkinningWarning_NoBindBuffer = 0,
+		eSkinningWarning_MissingVertexData,
+		eSkinningWarning_MissingSkinData,
+		eSkinningWarning_BufferMismatch,
+		eSkinningWarning_NegativeWeight,
+		eSkinningWarning_InvalidBone,
+		eSkinningWarning_InvalidWeight,
+
+		eSkinningWarning_LastEnum
+	};
 
 	//-----------------------------------------------------------------------
 
@@ -109,6 +119,7 @@ namespace hpl {
 
 	private:
 		void OnTransformUpdated();
+		void ShowSkinningWarning(eSkinningWarning aWarning);
 
 		cSubMesh *mpSubMesh;
 		cMeshEntity *mpMeshEntity;
@@ -129,6 +140,8 @@ namespace hpl {
 
 		char mlStaticNullMatrixCount;
 		void *mpUserData;
+
+		unsigned int mlSkinningWarnings;
 	};
 
 	typedef std::vector<cSubMeshEntity*> tSubMeshEntityVec;

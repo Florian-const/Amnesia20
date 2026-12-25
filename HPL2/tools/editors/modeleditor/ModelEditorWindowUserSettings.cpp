@@ -78,38 +78,44 @@ void cModelEditorWindowUserSettings::OnSetActive(bool abX)
 
 void cModelEditorWindowUserSettings::OnInitLayout()
 {
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fScale = mpEditor->GetUserInterfaceScale();
+	cVector2f vWinSize = cVector2f(600, 700);
+	vWinSize.x *= fScale;
+	vWinSize.y *= fScale;
+
+	///////////////////////////////////
+
 	iEditorWindowPopUp::OnInitLayout();
 	mpWindow->SetText(_W("User Defined Variables"));
+	mpWindow->SetSize(vWinSize);
 
-	cVector3f vPos = cVector3f(25,30,0.1f);
+	cVector3f vPos = cVector3f(fPadding, 30 * fScale, 0.1f);
 
-	mpLabelType = mpSet->CreateWidgetLabel(vPos,0, _W("Type"), mpWindow);
+	///////////////////////////////////
 
-	vPos.x += 50;
-	// Type ComboBox
-	mpComboBoxType = mpSet->CreateWidgetComboBox(vPos, cVector2f(150,25), _W(""), mpWindow);
-
+	mpLabelType = mpSet->CreateWidgetLabel(vPos, cVector2f(25 * fScale, 0), _W("Type"), mpWindow);
+	vPos.x += mpLabelType->GetSize().x + fPadding;
+	
+	mpComboBoxType = mpSet->CreateWidgetComboBox(vPos, cVector2f((vWinSize.x * 0.6f) - vPos.x - (fPadding * 2), -1), _W(""), mpWindow);
 	mpComboBoxType->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(TypeList_OnChange));
+	vPos.x += mpComboBoxType->GetSize().x + fPadding;
 
-	vPos.x += 160;
+	mpLabelSubType = mpSet->CreateWidgetLabel(vPos, cVector2f(48 * fScale, 0), _W("SubType"), mpWindow);
+	vPos.x += mpLabelSubType->GetSize().x + fPadding;
 
-	mpLabelSubType = mpSet->CreateWidgetLabel(vPos,0,_W("SubType"), mpWindow);
-
-
-	vPos.x += 70;
-
-	mpComboBoxSubType = mpSet->CreateWidgetComboBox(vPos, cVector2f(150,25), _W(""), mpWindow);
-
+	mpComboBoxSubType = mpSet->CreateWidgetComboBox(vPos, cVector2f(vWinSize.x - vPos.x - (fPadding *2),-1), _W(""), mpWindow);
 	mpComboBoxSubType->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(SubTypeList_OnChange));
+	vPos.x = fPadding;
+	vPos.y += mpComboBoxSubType->GetSize().y + fPadding;
 
-	vPos.x = 15;
-	vPos.y += 35; 
+	///////////////////////////////////
 
-	mpFrameVars = mpSet->CreateWidgetFrame(cVector3f(mpWindow->GetSize().x*0.025f, vPos.y, vPos.z), cVector2f(mpWindow->GetSize().x*0.95f,mpWindow->GetSize().y*0.8f), false, mpWindow, true, true);
-
-
+	mpFrameVars = mpSet->CreateWidgetFrame(cVector3f(mpWindow->GetSize().x*0.025f, vPos.y, vPos.z), cVector2f(mpWindow->GetSize().x*0.95f,mpWindow->GetSize().y- fPadding - vPos.y), false, mpWindow, true, true);
 	vPos.x = mpFrameVars->GetSize().x*0.5f-72.5f;
 	vPos.y += mpFrameVars->GetSize().y + 5;
+
+	///////////////////////////////////
 
 	PopulateTypeList();
 }

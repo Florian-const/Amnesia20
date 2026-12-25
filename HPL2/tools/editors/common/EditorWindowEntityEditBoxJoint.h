@@ -132,8 +132,8 @@ protected:
 	cWidgetLabel* mpLabelMinMoveVolume;
 	cWidgetTextBox* mpInputMinMoveVolume;
 
-	cWidgetLabel* mpLabelMaxMoveSpeed;
-	cWidgetTextBox* mpInputMaxMoveSpeed;
+	//cWidgetLabel* mpLabelMaxMoveSpeed;
+	//cWidgetTextBox* mpInputMaxMoveSpeed;
 
 	cWidgetLabel* mpLabelMaxMoveFreq;
 	cWidgetTextBox* mpInputMaxMoveFreq;

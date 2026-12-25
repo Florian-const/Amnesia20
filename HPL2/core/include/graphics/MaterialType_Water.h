@@ -44,6 +44,17 @@ namespace hpl {
 		float mfWaveSpeed;
 		float mfWaveAmplitude;
 		float mfWaveFreq;
+
+		float mfContactDecreaseReflWidth;
+		float mfContactDecreaseReflBoost;
+			  
+		float mfContactWidth;
+		float mfContactEdgeFadePow;
+		float mfFoamWaveStrength;
+		float mfFoamStrength;
+			  
+		float mfEdgeFadeWidth;
+		float mfEdgeFadePow;
 	};
 
 	//-----------------------------------------------------

@@ -442,14 +442,52 @@ namespace hpl {
 				cXmlElement *pAnimElem = animElemIt.Next()->ToElement();
 				
 				tString sFile = pAnimElem->GetAttributeString("File");
+				tString sClip = pAnimElem->GetAttributeString("Clip");
 				tString sName = pAnimElem->GetAttributeString("Name");
+
 				float fSpeed = pAnimElem->GetAttributeFloat("Speed",1.0f);
 				float fSpecialEventTime = pAnimElem->GetAttributeFloat("SpecialEventTime",0.0f);
 				
-				if(cString::GetFilePath(sFile).length() <= 1)
-					sFile = cString::SetFilePath(sFile, cString::To8Char(cString::GetFilePathW(asFullPath) ) );
+				cAnimation* pAnim = NULL;
 
-				cAnimation *pAnim = apWorld->GetResources()->GetAnimationManager()->CreateAnimation(sFile);
+				//////////////////////////////////////////
+				// Animation already embedded in this model
+				if(!sClip.empty())
+				{
+					for (int i = 0; i < mpMesh->GetAnimationNum(); ++i)
+					{
+						cAnimation* pMeshAnim = mpMesh->GetAnimation(i);
+
+						if (!pMeshAnim)
+							continue;
+
+						tString sMeshAnimName = pMeshAnim->GetAnimationName();
+
+						if (sMeshAnimName.empty())
+							sMeshAnimName = pMeshAnim->GetName();
+
+						if (sMeshAnimName == sClip)
+						{
+							pAnim = pMeshAnim;
+							break;
+						}
+					}
+
+					if (!pAnim)
+						Warning("Embedded animation clip '%s' not found in mesh '%s'\n", sClip.c_str(), mpMesh->GetName().c_str());
+				}
+
+				//////////////////////////////////////////
+				// Animation loaded from different model
+				else
+				{
+					if (cString::GetFilePath(sFile).length() <= 1)
+					{
+						sFile = cString::SetFilePath(sFile, cString::To8Char(cString::GetFilePathW(asFullPath) ) );
+					}
+
+					pAnim = apWorld->GetResources()->GetAnimationManager()->CreateAnimation(sFile);
+				}
 				
 				if(pAnim)
 				{
@@ -702,17 +740,10 @@ namespace hpl {
 			}
 
 			////////////////////////
-			//If no bones got attached to bodies, then add the entire entity to be attached. (Luis: this comment does not make much sense given the code below, not sure what the point is)
+			// If no bones got attached to bodies, then add the entire entity to be attached.
 			if(mpMesh->GetSkeleton())
 			{
-				if(mapBoneStates.size() != mpEntity->GetBoneStateNum())
-				{
-					Error("Loading entity %s: Skeletons in mesh file (%ls) and .ent file (%ls) differ! Probably caused by .ent not being up to date with mesh\n", 
-						asName.c_str(), 
-						mpMesh->GetFullPath().c_str(), 
-						static_cast<iXmlDocument*>(apRootElem)->GetPath().c_str());
-				}
-				else
+				if (mapBoneStates.size() == mpEntity->GetBoneStateNum())
 					lstTempEntities.push_back(mpEntity);
 			}
 
@@ -1016,7 +1047,7 @@ namespace hpl {
 		apBody->SetAngularDamping(apElem->GetAttributeFloat("AngularDamping"));
 		apBody->SetLinearDamping(apElem->GetAttributeFloat("LinearDamping"));
 
-		apBody->SetBlocksSound(apElem->GetAttributeBool("BlocksSound",false));
+		apBody->SetBlocksSound(apElem->GetAttributeBool("BlocksSound",true));
 		apBody->SetCollideCharacter(apElem->GetAttributeBool("CollideCharacter",true));
 		apBody->SetCollide(apElem->GetAttributeBool("CollideNonCharacter",true));
 

@@ -85,7 +85,7 @@ public:
 
 	///////////////////////////////
 	// Actions
-	void PlayAnim(const tString& asAnim, bool abLoop);
+	void PlayAnim(const tString& asAnim, bool abLoop, float afFadeTime=0.2f);
 	bool AnimOver();
 	bool CheckAnimationEvent(float afRelTime);
 
@@ -118,9 +118,11 @@ private:
 
 	void CreateHandEntity(cLuxMap *apMap);
 	void DestroyHandEntity(cLuxMap *apMap);
+	void CreateHandObjectEntity(cLuxMap* apMap, const tString& asHoName);
 	void CreateAndAttachHandObject(cLuxMap *apMap, iLuxHandObject *apHandObject);
 	void HideAllHandObjects();
 	
+	void SnapHandsToCamera();
 	void UpdatePlayerHandsPos(float afTimeStep);
 
 	iLuxHandObject* LoadHandObject(const tString& asName);
@@ -137,12 +139,34 @@ private:
 	cLuxHandObjectLoader *mpHandObjectLoader;
 
 	float mfPosAddMul;
+	cVector3f mvTremblePos;
+	float mfTrembleTimer;
+	cVector3f mvLastTremblePos;
 
-	int mlMaxCamRotations;
-	tVector3fList mlstCamRotations;
+	cVector3f mvPrevCamRot;
+	bool mbPrevCamRotOK;
+
+	float mfLeadAhead;
+	cVector3f mvHandRotLead;
+	bool mbHandRotLeadOK;
+
+	float mfRotMul;
+	cVector3f mvHandRotLag;
+	bool mbHandRotLagOK;
+
+	float mfHandRotLeadSmoothSpeed;
+	float mfHandRotLagSmoothSpeed;
+
+	float mfCrouchHandsBobRotZ;
+	float mfWalkHandsBobRotZ;
+	float mfRunHandsBobRotZ;
 
 	eLuxHandsState mHandState;
 	tString msCurrentAnim;
+
+	float mfMaxDegPerSec;
+	float mfMaxDegPerSecSound;
+	float mfFlickSoundCount;
 };
 
 //----------------------------------------------

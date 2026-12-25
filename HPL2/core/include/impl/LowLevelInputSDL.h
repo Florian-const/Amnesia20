@@ -22,12 +22,9 @@
 
 #include <list>
 #include "input/LowLevelInput.h"
+#include "input/InputTypes.h"
 
-#if USE_SDL2
 #include "SDL2/SDL_events.h"
-#else
-#include "SDL/SDL_events.h"
-#endif
 
 namespace hpl {
 
@@ -45,9 +42,6 @@ namespace hpl {
 		void BeginInputUpdate();
 		void EndInputUpdate();
 
-		void InitGamepadSupport();
-		void DropGamepadSupport();
-
 		int GetPluggedGamepadNum();
 
 		iMouse* CreateMouse();
@@ -56,14 +50,20 @@ namespace hpl {
 
 		iLowLevelGraphics* GetLowLevelGraphics() { return mpLowLevelGraphics; }
 
+		virtual eUserInputType GetLastUserInputType() const override;
+
 		bool isQuitMessagePosted();
 		void resetQuitMessagePosted();
-	public:
+
 		std::list<SDL_Event> mlstEvents;
 
 	private: 
+		void UpdateLastInputType(SDL_Event aEvent);
+
 		iLowLevelGraphics *mpLowLevelGraphics;
 		bool mbQuitMessagePosted;
+
+		eUserInputType mLastUserInputType;
 	};
 };
 #endif // HPL_LOWLEVELINPUT_SDL_H

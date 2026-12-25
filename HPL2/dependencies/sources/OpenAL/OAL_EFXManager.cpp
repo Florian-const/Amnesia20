@@ -197,11 +197,7 @@ bool cOAL_EFXManager::Initialize(int alNumSlotsHint, int alNumSends, bool abUseT
 
 		mlThreadWaitTime = 1000/alSlotUpdateFreq;
         
-#ifdef USE_SDL2
 		mpUpdaterThread = SDL_CreateThread(SlotUpdaterThread, "SlotUpdater", NULL);
-#else
-		mpUpdaterThread = SDL_CreateThread(SlotUpdaterThread, NULL);
-#endif
 	}
 	
 	LogMsg("",eOAL_LogVerbose_Medium, eOAL_LogMsg_Info, "EFX succesfully initialized.\n" );
@@ -294,13 +290,19 @@ cOAL_Filter* cOAL_EFXManager::CreateFilter()
 
 ////////////////////////////////////////////////////////////
 
-cOAL_Effect_Reverb* cOAL_EFXManager::CreateReverbEffect()
+cOAL_Effect* cOAL_EFXManager::CreateEffect(eOALEffectType aType, const string& asName)
 {
-	cOAL_Effect_Reverb* pEffect = hplNew (cOAL_Effect_Reverb, () );
+	cOAL_Effect* pEffect = NULL;
+
+	switch (aType)
+	{
+	case eOALEffectType_Reverb: pEffect = hplNew(cOAL_Effect_Reverb, ()); break;
+	}
 
 	if (pEffect && pEffect->GetStatus())
 	{
 		mplstEffectList->push_back(pEffect);
+		pEffect->SetName(asName);
 		return pEffect;
 	}
 	else
@@ -310,7 +312,6 @@ cOAL_Effect_Reverb* cOAL_EFXManager::CreateReverbEffect()
 		
 		return NULL;
 	}
-	
 }
 
 ////////////////////////////////////////////////////////////

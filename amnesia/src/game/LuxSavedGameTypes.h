@@ -176,6 +176,16 @@ public:
 	cContainerVec<cLuxVoiceData> mvVoiceData;
 	bool mbVoiceActive;
 
+	tString msScreenImage_ImageName;
+	float mfScreenImage_Alpha;
+	int mlScreenImage_Phase;
+	float mfScreenImage_Duration;
+	float mfScreenImage_FadeIn;
+	float mfScreenImage_FadeOut;
+	bool mbScreenImage_Draw;
+	cVector2f mvScreenImage_ImagePos;
+	float mfScreenImage_ImageSize;
+
 	cContainerVec<cLuxEffectHandler_SoundMul_SaveData> mvGlobalSoundVolumeMul;
 	cContainerVec<cLuxEffectHandler_SoundMul_SaveData> mvGlobalSoundSpeedMul;
 };
@@ -226,6 +236,7 @@ class cLuxJournal_DiaryCont_SaveData : public iSerializable
 {
 	kSerializableClassInit(cLuxJournal_DiaryCont_SaveData)
 public:
+	int mlNextDiaryEntryIdx;
 	tString msType;
 	cContainerVec<cLuxDiary> mvDiaries;
 };
@@ -339,12 +350,17 @@ public:
 
 	bool mbActive;
 
+	float mfHealTo;
+	float mfHealSpeed;
+
 	float mfHealth;
 	float mfTerror;
 	float mfSanity;
 	float mfLampOil;
 	int mlCoins;
 	int mlTinderboxes;
+
+	bool mbGotDetected;
 
 	bool mbIsInWater;
 	tString msWaterStepSound;
@@ -355,6 +371,9 @@ public:
 	bool mbJumpDisabled;
 	bool mbCrouchDisabled;
 	bool mbSanityDrainDisabled;
+	bool mbLeanDisabled;
+	bool mbRunDisabled;
+	bool mbLadderInteractionDisabled;
 
 	float mfInteractionMoveSpeedMul;
 	float mfEventMoveSpeedMul;
@@ -375,6 +394,9 @@ public:
 	float mfAspectMulSpeed;
 	float mfFOVMulSpeed;
 
+	float mfUserFOVMul;
+	float mfUserFOVMulGoal;
+
 	float mfRoll;
 	float mfRollGoal;
 	float mfRollSpeedMul;
@@ -386,8 +408,13 @@ public:
 	float mfCamAnimPosMaxSpeed;
 
 	cVector2f mvHeadSpinSpeed;
+	cVector2f mvHeadSpinFwSpeed;
+	cVector2f mvHeadSpinBwSpeed;
 
 	bool mbScriptShowFocusIconAndCrossHair;
+	int mFocusIconStyle;
+
+	bool mbTerrorSoundAllowed;
 
 	bool mbNoFallDamage;
 
@@ -408,13 +435,17 @@ public:
 	cContainerList<cLuxFlashbackData_SaveData> mlstFlashbackQueue;
 
 	bool mbInsanityCollapse_Active;
+	
+	int mlInsanityCollapse_GlobalCount;
+
 	int mlInsanityCollapse_State;
 	float mfInsanityCollapse_HeightAdd;
 	float mfInsanityCollapse_Roll;
 	float mfInsanityCollapse_T;
-
+	
 	float mfSanity_AtLowSanityCount;
 
+	bool mbLookAt_Disabled;
 	bool mbLookAt_Active;
 	cVector3f mvLookAt_TargetPos;
 	cVector3f mvLookAt_CurrentSpeed;
@@ -427,6 +458,11 @@ public:
 	float mfLookAt_FovMaxSpeed;
 
 	bool mfDarkness_Active;
+	float mfDarkness_TotalTime;
+
+	bool mbFearOfDark_Active;
+	float mfFearOfDark_Fear;
+	float mfFearOfDark_LightExposureTime;
 
 	cVector3f mvCameraAngles;
 	cEngineCharacterBody_SaveData mCharBody;
@@ -451,10 +487,9 @@ class cLuxSaveGame_SaveData: public iSerializable
 	kSerializableClassInit(cLuxSaveGame_SaveData)
 public:
 	cLuxSaveGame_SaveData();
-	
-	//////////////////////
-	//HARDMODE
-	bool mbHardmode;
+
+	eLuxDifficultyLevel mDifficultyLevel;
+	int mlHardModeRunId;
 
     tString msMapFolder;
 	cLuxSavedMap mMap;
@@ -468,6 +503,7 @@ public:
 	cLuxHintHandler_SaveData mHintHandler;
 	cLuxInsanityHandler_SaveData mInsanityHandler;
 	cLuxLoadScreenHandler_SaveData mLoadScreenHandler;
+	cLuxPlayTime_SaveData mPlayTime;
 
 	cLuxSavedGameMapCollection *mpSavedMaps;
 };

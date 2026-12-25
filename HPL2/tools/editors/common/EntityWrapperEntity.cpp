@@ -44,7 +44,7 @@ tString cEntityWrapperTypeEntity::msLastCheckedSubType = "";
 //---------------------------------------------------------------------------
 
 cEntityWrapperTypeEntity::cEntityWrapperTypeEntity(cEditorUserClassSubType* apType) : iEntityWrapperTypeUserDefinedEntity(eEditorEntityType_Entity, _W("Entity"), "Entity", apType)
-{
+{;
 	AddInt(eEntityInt_FileIndex, "FileIndex", -1, ePropCopyStep_PreEnt);
 	AddString(eEntityStr_Filename, "Filename", "", ePropCopyStep_PreEnt, false);
 }
@@ -269,6 +269,8 @@ iEntityWrapper* cEntityWrapperDataEntity::CreateSpecificEntity()
 cEntityWrapperEntity::cEntityWrapperEntity(iEntityWrapperData* apData) : iEntityWrapperUserDefinedEntity(apData)												
 {
 	mbAffectedByDecal = true;
+	mbShowMesh = true;
+	mbCachedShowMesh = false;
 	/*
 	if(mpMeshEntity)
 	{
@@ -380,6 +382,75 @@ bool cEntityWrapperEntity::IsAffectedByDecal(bool abAffectsStaticObject, bool ab
 		IsVisible() && IsActive() && IsCulledByClipPlanes()==false;
 }
 
+//--------------------------------------------------------------------------- 
+
+bool cEntityWrapperEntity::GetShowMesh()
+{
+	///////////////////////
+	// User-defined
+	if (!mbCachedShowMesh)
+	{
+		mbShowMesh = cString::ToLowerCase(GetUserDefinedVariable("ShowMesh")) == "false" ? false : true;
+		mbCachedShowMesh = true;
+	}
+	return mbShowMesh;
+}
+
+//--------------------------------------------------------------------------- 
+
+static cXmlElement* FindFirstElementByValue(iXmlNode* apNode, const tString& asValue)
+{
+	if (!apNode) return NULL;
+
+	if (cXmlElement* pEl = apNode->ToElement())
+	{
+		if (pEl->GetValue() == asValue) return pEl;
+	}
+
+	cXmlNodeListIterator it = apNode->GetChildIterator();
+	while (it.HasNext())
+	{
+		if (cXmlElement* pFound = FindFirstElementByValue(it.Next(), asValue))
+			return pFound;
+	}
+
+	return NULL;
+}
+
+tString cEntityWrapperEntity::GetUserDefinedVariable(const tString& asVarName)
+{
+	tString sFile = GetFilename();
+	if (sFile == "") return "";
+
+	cResources* pRes = GetEditorWorld()->GetEditor()->GetEngine()->GetResources();
+	iXmlDocument* pDoc = pRes->LoadXmlDocument(sFile);
+	if (!pDoc) return "";
+
+	tString sResult = "";
+
+	cXmlElement* pUserDefVars = FindFirstElementByValue(pDoc, "UserDefinedVariables");
+	if (pUserDefVars)
+	{
+		cXmlNodeListIterator it = pUserDefVars->GetChildIterator();
+		while (it.HasNext())
+		{
+			cXmlElement* pVar = it.Next()->ToElement();
+			if (!pVar) continue;
+
+			if (pVar->GetValue() != "Var") continue;
+
+			if (pVar->GetAttributeString("Name") == asVarName)
+			{
+				sResult = pVar->GetAttributeString("Value");
+				break;
+			}
+		}
+	}
+
+	pRes->DestroyXmlDocument(pDoc);
+	return sResult;
+}
+
 //---------------------------------------------------------------------------
 
 void cEntityWrapperEntity::UpdateEntity()
@@ -401,45 +472,93 @@ iEditorAction* cEntityWrapperEntity::CreateSetPropertyActionString(int alPropID,
 
 //---------------------------------------------------------------------------
 
+static bool GetVarValueBool(const tWString& asValue)
+{
+	return cString::ToBool(cString::To8Char(asValue).c_str(), false);
+}
+static int GetShadowResolutionValue(const tWString& asValue)
+{
+	tString sValue = cString::To8Char(asValue);
+
+	if (sValue == "Low")    return (int)eShadowMapResolution_Low;
+	if (sValue == "Medium") return (int)eShadowMapResolution_Medium;
+	if (sValue == "High")   return (int)eShadowMapResolution_High;
+	if (sValue == "Ultra")  return (int)eShadowMapResolution_Ultra;
+
+	return -1;
+}
+
+static int GetShadowSoftnessValue(const tWString& asValue)
+{
+	tString sValue = cString::To8Char(asValue);
+
+	if (sValue == "None")   return (int)eShadowMapBlurAmount_None;
+	if (sValue == "Low")    return (int)eShadowMapBlurAmount_Low;
+	if (sValue == "Medium") return (int)eShadowMapBlurAmount_Medium;
+	if (sValue == "High")   return (int)eShadowMapBlurAmount_High;
+	if (sValue == "Ultra")  return (int)eShadowMapBlurAmount_Ultra;
+
+	return -1;
+}
+
 void cEntityWrapperEntity::OnSetVar(const tWString& asName, const tWString& asValue)
 {
 	cEntityWrapperTypeEntity* pType = (cEntityWrapperTypeEntity*) mpType;
 
-	// TODO: move this to a external script.
-	// OR: check for special parameters in the class
-	cEngineEntityLoadedMeshAggregate* pEnt = (cEngineEntityLoadedMeshAggregate*)mpEngineEntity;
-	bool bValue = cString::ToBool(cString::To8Char(asValue).c_str(), false);
-
-	iEditorVar* pAffectShadows = pType->GetLinkedEditorSetupVar(_W("AffectShadowsVar"), eVariableType_Bool);
-	iEditorVar* pAffectLights = pType->GetLinkedEditorSetupVar(_W("AffectLightsVar"), eVariableType_Bool);
-	iEditorVar* pAffectParticles = pType->GetLinkedEditorSetupVar(_W("AffectParticlesVar"), eVariableType_Bool);
-	iEditorVar* pAffectBillboards = pType->GetLinkedEditorSetupVar(_W("AffectBillboardsVar"), eVariableType_Bool);
-	iEditorVar* pIsAffectedByDecal = pType->GetLinkedEditorSetupVar(_W("AffectedByDecalVar"), eVariableType_Bool);
+	iEditorVar* pAffectShadows		= pType->GetLinkedEditorSetupVar(_W("AffectShadowsVar"),	eVariableType_Bool);
+	iEditorVar* pAffectOwnShadowBlur= pType->GetLinkedEditorSetupVar(_W("AffectOwnShadowBlur"), eVariableType_Enum);
+	iEditorVar* pAffectOwnShadowRes = pType->GetLinkedEditorSetupVar(_W("AffectOwnShadowRes"),	eVariableType_Enum);
+	iEditorVar* pAffectOwnShadowCast= pType->GetLinkedEditorSetupVar(_W("AffectOwnShadowCast"),	eVariableType_Bool);
 	
+	iEditorVar* pAffectLights		= pType->GetLinkedEditorSetupVar(_W("AffectLightsVar"),		eVariableType_Bool);
+	iEditorVar* pAffectParticles	= pType->GetLinkedEditorSetupVar(_W("AffectParticlesVar"),	eVariableType_Bool);
+	iEditorVar* pAffectBillboards	= pType->GetLinkedEditorSetupVar(_W("AffectBillboardsVar"),	eVariableType_Bool);
+	
+	iEditorVar* pIsAffectedByDecal	= pType->GetLinkedEditorSetupVar(_W("AffectedByDecalVar"),	eVariableType_Bool);
+	
+	//////////////////////////////////
+
+	cEngineEntityLoadedMeshAggregate* pEnt = (cEngineEntityLoadedMeshAggregate*)mpEngineEntity;
 	bool bUpdateEnt = false;
+
 	if(pAffectShadows && asName==pAffectShadows->GetName())
 	{
 		bUpdateEnt = true;
-		pEnt->SetCastShadows(bValue);
+		pEnt->SetCastShadows(GetVarValueBool(asValue));
+	}
+	if (pAffectOwnShadowBlur && asName == pAffectOwnShadowBlur->GetName())
+	{
+		bUpdateEnt = true;
+		pEnt->SetShadowBlur(GetShadowSoftnessValue(asValue));
+	}
+	if (pAffectOwnShadowRes && asName == pAffectOwnShadowRes->GetName())
+	{
+		bUpdateEnt = true;
+		pEnt->SetShadowRes(GetShadowResolutionValue(asValue));
+	}
+	if (pAffectOwnShadowCast && asName == pAffectOwnShadowCast->GetName())
+	{
+		bUpdateEnt = true;
+		pEnt->SetOwnLightsCastShadow(GetVarValueBool(asValue));
 	}
 	if(pAffectLights && asName==pAffectLights->GetName())
 	{
 		bUpdateEnt = true;
-		pEnt->SetLightsActive(bValue);
+		pEnt->SetLightsActive(GetVarValueBool(asValue));
 	}
-	if(pAffectParticles && asName==pAffectParticles->GetName())
+	if (pAffectParticles && asName == pAffectParticles->GetName())
 	{
 		bUpdateEnt = true;
-		pEnt->SetParticlesActive(bValue);
+		pEnt->SetParticlesActive(GetVarValueBool(asValue));
 	}
-	if(pAffectBillboards && asName==pAffectBillboards->GetName())
+	if (pAffectBillboards && asName == pAffectBillboards->GetName())
 	{
 		bUpdateEnt = true;
-		pEnt->SetBillboardsActive(bValue);
+		pEnt->SetBillboardsActive(GetVarValueBool(asValue));
 	}
-	if(pIsAffectedByDecal && asName==pIsAffectedByDecal->GetName())
+	if (pIsAffectedByDecal && asName == pIsAffectedByDecal->GetName())
 	{
-		mbAffectedByDecal = bValue;
+		mbAffectedByDecal = GetVarValueBool(asValue);
 	}
 
 	if(bUpdateEnt) pEnt->Update();
@@ -456,6 +575,8 @@ void cEntityWrapperEntity::SetFilename(const tString& asX)
 {
 	if(msFilename == asX)
 		return;
+
+	mbCachedShowMesh = false;
 
 	cEditorEditModeEntities* pEditMode = (cEditorEditModeEntities*)GetEditorWorld()->GetEditor()->GetEditMode("Entities");
 	iEntityWrapperType* pType = pEditMode->GetTypeFromEntFile(asX);
@@ -474,7 +595,7 @@ void cEntityWrapperEntity::SetFilename(const tString& asX)
 
 	SetFileIndex(lFileIndex);
 
-    CreateEngineEntity();
+	CreateEngineEntity();
 }
 
 //---------------------------------------------------------------------------
@@ -503,7 +624,7 @@ iEngineEntity* cEntityWrapperEntity::CreateSpecificEngineEntity()
 		else
 			Log("Error creating Entity named %s, ID %d\n", msName.c_str(), mlID);
 	}
-	
+
 	return hplNew(cEngineEntityLoadedMeshAggregate,(this, msFilename));
 }
 
@@ -511,8 +632,10 @@ iEngineEntity* cEntityWrapperEntity::CreateSpecificEngineEntity()
 
 bool cEntityWrapperEntity::SetEntityType(iEntityWrapperType* apType)
 {
-	if(apType==NULL || 
-		apType->GetID()!=eEditorEntityType_Entity)
+	if(apType==NULL) 
+		return false;
+
+	if(apType->GetID() != eEditorEntityType_Entity) 
 		return false;
 
 	if(mpType==apType)

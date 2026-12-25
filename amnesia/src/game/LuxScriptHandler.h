@@ -51,7 +51,12 @@ private:
 
 	// Helpers
 	void InitScriptFunctions();
-	void AddFunc(const tString& asFunc, void *apFuncPtr);
+	void AddFunc(void* apFuncPtr, const cScriptFuncDefinition& aDefinition);
+	
+	// File generation
+	void CreateScriptFiles();
+	void CreateFuncDefinitionFile();
+	void CreateFuncSnippetFile();
 
 	static bool GetEntities(const tString& asName,tLuxEntityList &alstEntities, eLuxEntityType aType, int alSubType);
 	static iLuxEntity* GetEntity(const tString& asName, eLuxEntityType aType, int alSubType);
@@ -66,10 +71,21 @@ private:
 	static void __stdcall ProgLog(string& asLevel, string& asMessage);
 	static bool __stdcall ScriptDebugOn();
 
+	static cLuxAchievementHandler_Local* GetAchievementHandler() { return gpBase->mpCustomStory ? gpBase->mpAchievementHandler_Local_CustomStories : gpBase->mpAchievementHandler_Local; }
+	static void __stdcall CreateAchievement(string& asAchievement);
+	static void __stdcall UnlockAchievement(string& asAchievement);
+	static int __stdcall  GetAchievementKey(string& asAchievement);
+	static bool __stdcall GetAchievementUnlocked(string& asAchievement);
+
+	static int __stdcall GetDifficulty();
+	static string& __stdcall GetDifficultyString();
+	static void __stdcall SetDifficulty(int alDifficulty);
+	static void __stdcall SetDifficultyString(string& asDifficulty);
 
 	// General
 	static float __stdcall RandFloat(float afMin, float afMax);
 	static int __stdcall RandInt(int alMin, int alMax);
+	static void __stdcall RandSetSeed(int alSeed);
 
 	static bool __stdcall StringContains(string& asString, string& asSubString);
 	static string& __stdcall StringSub(string& asString, int alStart, int alCount);
@@ -119,7 +135,8 @@ private:
 	// Map
 	static void __stdcall ChangeMap(string& asMapName, string& asStartPos, string& asStartSound, string& asEndSound);
 	static void __stdcall ClearSavedMaps();
-	
+	static string& __stdcall GetCurrentMapName();
+
 	/**
 	 * This caches all current textures and models and they are not released until destroy is called. If there is already cached data it is destroyed.
 	 */
@@ -134,16 +151,44 @@ private:
 	static void __stdcall SetSkyBoxActive(bool abActive);
 	static void __stdcall SetSkyBoxTexture(string& asTexture);
 	static void __stdcall SetSkyBoxColor(float afR, float afG, float afB, float afA);
+	static void __stdcall SetSkyBoxColorHex(string& asHexColor);
+	static void __stdcall FadeSkyBoxColor(float afR, float afG, float afB, float afA, float afDuration);
+	static void __stdcall FadeSkyBoxColorHex(string &asHexColor, float afDuration);
+	
+	static float __stdcall GetSkyboxColorA();
+	static float __stdcall GetSkyboxColorR();
+	static float __stdcall GetSkyboxColorG();
+	static float __stdcall GetSkyboxColorB();
 
 	static void __stdcall SetFogActive(bool abActive);
 	static void __stdcall SetFogColor(float afR, float afG, float afB, float afA);
+	static void __stdcall FadeFogColor(float afR, float afG, float afB, float afA, float afDuration);
+	static void __stdcall FadeFogColorHex(string& asHexColor, float afDuration);
+	static void __stdcall SetFogColorHex(string& asHexColor);
+	static void __stdcall SetFogColorHSB(float afHue, float afSaturation, float afBrightness);
+	static void __stdcall FadeFogColorHSB(float afHue, float afSaturation, float afBrightness, float afDuration);
 	static void __stdcall SetFogProperties(float afStart, float afEnd, float afFalloffExp, bool abCulling);
-	
+	static void __stdcall FadeFogProperties(float afStart, float afEnd, float afFalloffExp, float afDuration);
+
+	static float __stdcall GetFogStart();
+	static float __stdcall GetFogEnd();
+	static float __stdcall GetFogFalloffExp();
+	static float __stdcall GetFogColorR();
+	static float __stdcall GetFogColorG();
+	static float __stdcall GetFogColorB();
+	static float __stdcall GetFogColorA();
+	static float __stdcall GetFogHue();
+	static float __stdcall GetFogSaturation();
+	static float __stdcall GetFogBrightness();
+
+	static void __stdcall FadeColorBalance(string& asTexture1D, float afStrength, float afDuration);
+
 	/**
 	 * If alRandomNum > 1, then it will randomize between 1 and alRandom for each LoadScreen giving entry the suffix XX (eg 01). If <=1 then no suffix is added
 	 */
 	static void __stdcall SetupLoadScreen(string &asTextCat, string &asTextEntry, int alRandomNum, string &asImageFile);
-	
+	 
+	static void __stdcall SetupOneShotLoadScreen(string& asTextCat, string& asTextEntry, string& asImageFile);
 	
 	// Effect
 	static void __stdcall FadeIn(float afTime);
@@ -155,7 +200,8 @@ private:
 	static void __stdcall StartEffectFlash(float afFadeIn, float afWhite, float afFadeOut);
 	static void __stdcall StartEffectEmotionFlash(string &asTextCat, string &asTextEntry, string &asSound);
 	static void __stdcall SetInDarknessEffectsActive(bool abX);
-	
+	static bool __stdcall GetPlayerInDarkness();
+
 	//This adds a voice + effect to be played. It is okay to call this many times in order to play many voices in a row. The EffectVoiceOverCallback is not called until ALL voices have finished.
 	static void __stdcall AddEffectVoice(	string& asVoiceFile, string& asEffectFile,
 											string& asTextCat, string& asTextEntry, bool abUsePostion, 
@@ -167,6 +213,8 @@ private:
 	*/
 	static void __stdcall SetEffectVoiceOverCallback(string& asFunc);
 	static bool __stdcall GetFlashbackIsActive();
+	//static void __stdcall SetFlashbacksDisabled(bool abX);
+	static bool __stdcall GetDebugFlashbacksDisabled();
 		
 	static void __stdcall StartPlayerSpawnPS(string& asSPSFile);
 	static void __stdcall StopPlayerSpawnPS();
@@ -175,6 +223,8 @@ private:
 
 	static void __stdcall StartScreenShake(float afAmount, float afTime, float afFadeInTime,float afFadeOutTime);
 	
+	static void ShowScreenImage(string& asImageName, float afX, float afY, float afScale, 
+		bool abUseRelativeCoordinates, float afDuration, float afFadeIn, float afFadeOut);
 
 	// Insanity
 	static void __stdcall SetInsanitySetEnabled(string& asSet, bool abX);
@@ -183,9 +233,6 @@ private:
 	static void __stdcall StopCurrentInsanityEvent();
 	static bool __stdcall InsanityEventIsActive();
 	
-
-	static void __stdcall UnlockAchievement(string& asName);
-
 	// Player
 	static void __stdcall SetPlayerActive(bool abActive);
 	static void __stdcall ChangePlayerStateToNormal();
@@ -193,14 +240,25 @@ private:
 	static void __stdcall AddPlayerBodyForce(float afX, float afY, float afZ, bool abUseLocalCoords);
 	static void __stdcall ShowPlayerCrossHairIcons(bool abX);
 	
+	static bool __stdcall GetPlayerCrouching();
+	static bool __stdcall GetPlayerRunning();
+	static bool __stdcall GetPlayerLeaning();
+	static bool __stdcall GetPlayerJumping();
+
 	static void __stdcall SetPlayerPos(float afX, float afY, float afZ);
 	static float __stdcall GetPlayerPosX();
 	static float __stdcall GetPlayerPosY();
 	static float __stdcall GetPlayerPosZ();
 	
+	static float __stdcall GetPlayerYaw();
+	static float __stdcall GetPlayerPitch();
+	static bool __stdcall GetPlayerYawWithinRange(float afCenter, float afMaxRange);
+
 	static void __stdcall SetPlayerSanity(float afSanity);
 	static void __stdcall AddPlayerSanity(float afSanity);
 	static float __stdcall GetPlayerSanity();
+	static int __stdcall GetPlayerSanityCollapseCount();
+
 	static void __stdcall SetPlayerHealth(float afHealth);
 	static void __stdcall AddPlayerHealth(float afHealth);
 	static float __stdcall GetPlayerHealth();
@@ -212,8 +270,11 @@ private:
 	static float __stdcall GetPlayerYSpeed();
 
 	static void __stdcall MovePlayerForward(float afAmount);
+	static void __stdcall MovePlayerRight(float afAmount);
 
 	static void __stdcall SetPlayerPermaDeathSound(string& asSound);
+	static void __stdcall SetPermaDeathActive(bool abX);
+	static bool __stdcall GetPermaDeathActive();
 
 	static void __stdcall SetSanityDrainDisabled(bool abX);
 	static void __stdcall GiveSanityBoost();
@@ -229,35 +290,71 @@ private:
 	static void __stdcall MovePlayerHeadPos(float afX, float afY, float afZ, float afSpeed, float afSlowDownDist);
 	static void __stdcall StartPlayerLookAt(string& asEntityName, float afSpeedMul, float afMaxSpeed, string &asAtTargetCallback);
 	static void __stdcall StopPlayerLookAt();
+	static void __stdcall SetPlayerLookAtDisabled(bool abX);
 	static void __stdcall SetPlayerMoveSpeedMul(float afMul);
 	static void __stdcall SetPlayerRunSpeedMul(float afMul);
 	static void __stdcall SetPlayerLookSpeedMul(float afMul);
 	static void __stdcall SetPlayerJumpForceMul(float afMul);
 	static void __stdcall SetPlayerJumpDisabled(bool abX);
 	static void __stdcall SetPlayerCrouchDisabled(bool abX);
+	static void __stdcall SetPlayerLeanDisabled(bool abX);
+	static void __stdcall SetPlayerRunDisabled(bool abX);
 	static void __stdcall TeleportPlayer(string &asStartPosName);
 	static void __stdcall SetLanternActive(bool abX, bool abUseEffects);
 	static bool __stdcall GetLanternActive();
 	static void __stdcall SetLanternDisabled(bool abX);
 	static void __stdcall SetPlayerFallDamageDisabled(bool abX);
 	/**
-	 * Syntax: MyFun(bool abLit)
+	 * Syntax: MyFunc(bool abLit)
 	 */
 	static void __stdcall SetLanternLitCallback(string &asCallback);
 	/**
 	* if time is <=0 then the life time is calculated based on string length.
 	*/
 	static void __stdcall SetMessage(string &asTextCategory, string &asTextEntry, float afTime);
+	/**
+	* Syntax: MyFunc(bool abYes)
+	*/
+	static void __stdcall StartChestMessage(string& asTextCategory, string& asTextEntry, bool abShowYesNo, string& asCallback);
 	static void __stdcall SetDeathHint(string &asTextCategory, string &asTextEntry);
 	/**
 	 * This must be called directly before player is killed! The variable as soon as player dies too.
 	 */
 	static void __stdcall DisableDeathStartSound();
 
+	static bool __stdcall GetPlayerSeenByEnemy(string& asName);
+	static bool __stdcall GetPlayerWasDetected();
+	static void __stdcall ResetPlayerWasDetected();
 
 	// Journal
 	static void __stdcall AddNote(string& asNameAndTextEntry, string& asImage);
+	static void __stdcall OpenNote(string& asNameAndTextEntry);
+	static void __stdcall RemoveNote(string& asNameAndTextEntry);
+	static void __stdcall RemoveAllNotes();
+
 	static void __stdcall AddDiary(string& asNameAndTextEntry, string& asImage);
+	static void __stdcall OpenDiary(string& asNameAndTextEntry, int alEntryIdx);
+
+	/**
+	 * Removes a diary, but advances the index. 
+	 */
+	static void __stdcall RemoveDiary(string& asNameAndTextEntry, int alIndex);
+	/**
+	 * Removes a diary and its index.
+	 */
+	static void __stdcall ResetDiary(string& asNameAndTextEntry, int alIndex);
+	/**
+	* Removes all diaries, but advances the index.
+	*/
+	static void __stdcall RemoveAllDiaries();
+	/**
+	* Removes all diaries and its index.
+	*/
+	static void __stdcall ResetAllDiaries();
+
+	static bool __stdcall HasNote(string& asNameAndTextEntry);
+	static bool __stdcall HasDiary(string& asNameAndTextEntry);
+
 	/**
 	 * Only called in the pickup diary callback! If true the journal displays the entry else not.
 	 */
@@ -267,6 +364,7 @@ private:
 	// Quest
 	static void __stdcall AddQuest(string& asName, string& asNameAndTextEntry);
 	static void __stdcall CompleteQuest(string& asName, string& asNameAndTextEntry);
+	static void __stdcall CompleteAllQuests();
 	static bool __stdcall QuestIsCompleted(string& asName);
 	static bool __stdcall QuestIsAdded(string& asName);
 	static void __stdcall SetNumberOfQuestsInMap(int alNumberOfQuests);
@@ -290,7 +388,18 @@ private:
 	
 	static void __stdcall GiveItem(string& asName, string& asType, string& asSubTypeName, string& asImageName, float afAmount);
 	static void __stdcall RemoveItem(string& asName);
+	static void __stdcall RemoveAllItems();
 	static bool __stdcall HasItem(string& asName);
+
+	static void __stdcall AddTinderboxes(int alAmount);
+	static void __stdcall SetTinderboxes(int alAmount);
+	static int __stdcall GetTinderboxes();
+	static int __stdcall GetOilPotions();
+	static int __stdcall GetHealthPotions();
+	static int __stdcall GetSanityPotions();
+	static void __stdcall AddCoins(int alAmount);
+	static void __stdcall SetCoins(int alAmount);
+	static int __stdcall GetCoins();
 
 	//This is meant to be used for debug mostly as it creates the actual item and then destroys i.
 	static void __stdcall GiveItemFromFile(string& asName, string& asFileName);
@@ -314,7 +423,24 @@ private:
 	static void __stdcall CreateParticleSystemAtEntity(string& asPSName, string& asPSFile, string& asEntity, bool abSavePS);
 	static void __stdcall CreateParticleSystemAtEntityExt(	string& asPSName, string& asPSFile, string& asEntity, bool abSavePS, float afR, float afG, float afB, float afA,
 															bool abFadeAtDistance, float afFadeMinEnd, float afFadeMinStart, float afFadeMaxStart, float afFadeMaxEnd);
+	
+	static void __stdcall SetParticleSystemColor(string& asPSName, float afR, float afG, float afB, float afA);
+	static void __stdcall SetParticleSystemColorHex(string& asPSName, string& asHexColor);
+	static float __stdcall GetParticleSystemColorR(string& asPSName);
+	static float __stdcall GetParticleSystemColorG(string& asPSName);
+	static float __stdcall GetParticleSystemColorB(string& asPSName);
+	static float __stdcall GetParticleSystemColorA(string& asPSName);
+	static string& __stdcall GetParticleSystemColorHex(string& asPSName);
+
+	static void __stdcall SetParticleSystemPosition(string& asPSName, float afX, float afY, float afZ);
+	static float __stdcall GetParticleSystemPositionX(string& asPSName);
+	static float __stdcall GetParticleSystemPositionY(string& asPSName);
+	static float __stdcall GetParticleSystemPositionZ(string& asPSName);
+
+	static void __stdcall SetParticleSystemAffectedByLightsDisabled(string& asPSName, bool abDisabled);
+
 	static void __stdcall DestroyParticleSystem(string& asName);
+	static void __stdcall DestroyParticleSystemInstantly(string& asName);
 
 	//asEntity can be "Player". If abSaveSound = true the sound is never attached to the entity! Also note that saving should on be used on looping sounds!
 	static void __stdcall PlaySoundAtEntity(string& asSoundName, string& asSoundFile, string& asEntity, float afFadeTime, bool abSaveSound);
@@ -327,23 +453,47 @@ private:
 	static void __stdcall FadeGlobalSoundVolume(float afDestVolume, float afTime);
 	static void __stdcall FadeGlobalSoundSpeed(float afDestSpeed, float afTime);
 	
+	static void __stdcall SetLightPos(string& asLightName, float afX, float afY, float afZ);
+	static float __stdcall GetLightPosX(string& asLightName);
+	static float __stdcall GetLightPosY(string& asLightName);
+	static float __stdcall GetLightPosZ(string& asLightName);
 	static void __stdcall SetLightVisible(string& asLightName, bool abVisible);
+	static bool __stdcall GetLightVisible(string& asLightName);
+	static string& __stdcall GetLightColorHex(string& asLightName);
+	static float __stdcall GetLightColorR(string& asLightName);
+	static float __stdcall GetLightColorG(string& asLightName);
+	static float __stdcall GetLightColorB(string& asLightName);
+	static float __stdcall GetLightColorA(string& asLightName);
+	static float __stdcall GetLightRadius(string& asLightName);
+	static float __stdcall GetLightHue(string& asLightName);
+	static float __stdcall GetLightSaturation(string& asLightName);
+	static float __stdcall GetLightBrightness(string& asLightName);
 	/**
 	 * -1 for color or radius means keeping the value.
 	 */
 	static void __stdcall FadeLightTo(string& asLightName, float afR, float afG, float afB, float afA, float afRadius, float afTime);
+	static void __stdcall FadeLightToHex(string& asLightName, string& asHexColor, float afRadius, float afTime);
+	static void __stdcall FadeLightToHSB(string& asLightName, float afHue, float afSaturation, float afBrightness, float afRadius, float afTime);
 	static void __stdcall SetLightFlickerActive(string& asLightName, bool abActive);
-
-
+	static void __stdcall SetLightGobo(string& asLightName, string& asTexture);
 
 	// Entity properties
 	static void __stdcall SetEntityActive(string& asName, bool abActive);
+	static bool __stdcall GetEntityActive(string& asName);
 	static void __stdcall SetEntityVisible(string& asName, bool abVisible);
+	static bool __stdcall GetEntityVisible(string& asName);
 	static bool __stdcall GetEntityExists(string& asName);
+	static int __stdcall GetEntityCount(string& asFile, bool abCheckActive);
+	static bool __stdcall GetEntitySeenByPlayer(string& asName);
 	static void __stdcall SetEntityPos(string& asName, float afX, float afY, float afZ);
+	static void __stdcall SetEntityRot(string& asName, float afX, float afY, float afZ);
 	static float __stdcall GetEntityPosX(string& asName);
 	static float __stdcall GetEntityPosY(string& asName);
 	static float __stdcall GetEntityPosZ(string& asName);
+	static float __stdcall GetEntityRotX(string& asName);
+	static float __stdcall GetEntityRotY(string& asName);
+	static float __stdcall GetEntityRotZ(string& asName);
+
 	/**
 	* CrossHair can be: Default (uses default), Grab, Push, Ignite, Pick, LevelDoor, Ladder
 	 */
@@ -351,14 +501,18 @@ private:
 	static void __stdcall CreateEntityAtArea(string& asEntityName, string& asEntityFile, string& asAreaName, bool abFullGameSave);
 	static void __stdcall ReplaceEntity(string& asName, string& asBodyName, string& asNewEntityName, string& asNewEntityFile, bool abFullGameSave);
 	static void __stdcall PlaceEntityAtEntity(string& asName, string& asTargetEntity, string& asTargetBodyName, bool abUseRotation);
+	static void __stdcall PlaceEntityAtEntityRelative(string& asName, string& asRelativeEntity, string& asRelativeBodyName, string& asTargetEntity, string& asTargetBodyName, bool abUseRotation);
 	/**
 	* Callback syntax: MyFunc(string &in entity, int alState) state: 1=looking, -1=not looking
 	*/
 	static void __stdcall SetEntityPlayerLookAtCallback(string& asName, string& asCallback, bool abRemoveWhenLookedAt);
+	static void __stdcall RemoveEntityPlayerLookAtCallback(string& asName);
 	/**
 	* Callback syntax: MyFunc(string &in entity)
 	*/
 	static void __stdcall SetEntityPlayerInteractCallback(string& asName, string& asCallback, bool abRemoveOnInteraction);
+	static void __stdcall AddEntityPlayerInteractCallback(string& asName, string& asCallback, bool abRemoveOnInteraction);
+	static void __stdcall RemoveEntityPlayerInteractCallbacks(string& asName);
 	/**
 	 * Callback syntax: MyFunc(string &in entity, string &in type). Type depends on entity type and includes: "OnPickup", "Break", "OnIgnite", etc
 	 */
@@ -368,10 +522,9 @@ private:
 	*/
 	static void __stdcall SetEntityConnectionStateChangeCallback(string& asName, string& asCallback);
 	static void __stdcall SetEntityInteractionDisabled(string& asName, bool abDisabled);
-	/**
-	 * This function does NOT support asterix!
-	 */
+	
 	static bool __stdcall GetEntitiesCollide(string& asEntityA, string& asEntityB);
+	static string& __stdcall GetPropNameCollidingWithEntity(string& asName);
 
 	static void __stdcall SetPropEffectActive(string& asName, bool abActive, bool abFadeAndPlaySounds);
 	static void __stdcall SetPropActiveAndFade(string& asName, bool abActive, float afFadeTime);
@@ -387,7 +540,9 @@ private:
 	static void __stdcall AddAttachedPropToProp(string& asPropName, string& asAttachName, string& asAttachFile, float afPosX, float afPosY, float afPosZ, float afRotX, float afRotY, float afRotZ);
 	static void __stdcall RemoveAttachedPropFromProp(string& asPropName, string& asAttachName);
 
-	
+	static void __stdcall SetSubItemTypeName(string& asName, string& asTextEntry);
+	static void __stdcall SetNoteDiaryText(string& asName, string& asTextEntry);
+
 	static void __stdcall SetLampLit(string& asName, bool abLit, bool abEffects);
 	static void __stdcall SetSwingDoorLocked(string& asName, bool abLocked, bool abEffects);
 	static void __stdcall SetSwingDoorClosed(string& asName, bool abClosed, bool abEffects);
@@ -398,6 +553,8 @@ private:
 	 * -1 = angle is close to 0, 1=angle is 70% or higher of max, 0=inbetween -1 and 1.
 	 */
 	static int __stdcall GetSwingDoorState(string &asName);
+	static float __stdcall GetSwingDoorOpenAmount(string& asName);
+	static void __stdcall SetSwingDoorOpenAmount(string& asName, float afOpenAmount);
 	static void __stdcall SetLevelDoorLocked(string& asName, bool abLocked);
 	static void __stdcall SetLevelDoorLockedSound(string& asName, string& asSound);
 	static void __stdcall SetLevelDoorLockedText(string& asName, string& asTextCat, string& asTextEntry);
@@ -407,12 +564,22 @@ private:
 	static void __stdcall SetPropObjectStuckState(string& asName, int alState);
 	
 	static void __stdcall SetWheelAngle(string& asName, float afAngle, bool abAutoMove);
+	static float __stdcall GetWheelAngle(string& asName);
+	
+	static void __stdcall SetWheelMaxLimit(string& asName, float afMaxLimit);
+	static float __stdcall GetWheelMaxLimit(string& asName);
+	static void __stdcall SetWheelMinLimit(string& asName, float afMinLimit);
+	static float __stdcall GetWheelMinLimit(string& asName);
+	
 	static void __stdcall SetWheelStuckState(string& asName, int alState, bool abEffects);
+	static int __stdcall GetWheelStuckState(string& asName);
+
 	static void __stdcall SetLeverStuckState(string& asName, int alState, bool abEffects);
 	static void __stdcall SetWheelInteractionDisablesStuck(string& asName, bool abX);
 	static void __stdcall SetLeverInteractionDisablesStuck(string& asName, bool abX);
 	static int __stdcall GetLeverState(string& asName);
-	
+	static void __stdcall MoveLeverToState(string& asName, int alState, bool abStickAtGoal, bool abEffects);
+
 	static void __stdcall SetMultiSliderStuckState(string& asName, int alStuckState, bool abEffects);
 	/**
 	 * Called when state changes Syntax: MyFunc(string &in asEntity, int alState)
@@ -427,17 +594,37 @@ private:
 	static void __stdcall SetNPCAwake(string& asName, bool abAwake, bool abEffects);
 	static void __stdcall SetNPCFollowPlayer(string& asName, bool abX);
 
+	static void __stdcall SetEnemyAgitation(string& asName, float afX);
+	static float __stdcall GetEnemyAgitation(string& asName);
+	static void __stdcall SetEnemyMapLeaveDespawnDisabled(string& asName, bool abDisabled, bool abFullGameSave);
+	static void __stdcall SetEnemyAutoRemoveAtPathEndDisabled(string& asName, bool abDisabled);
+	static void __stdcall SetEnemyAutoRemoveOutOfRangeDisabled(string& asName, bool abDisabled);
+	static void __stdcall SetEnemyActivationDistance(string& asName, float afDistance);
 	static void __stdcall SetEnemyDisabled(string& asName, bool abDisabled);
+	static void __stdcall SetEnemyActive(string& asName, bool abActive, bool abEnabledSound);
+	static void __stdcall SetEnemyActiveExt(string& asName, bool abActive, bool abTriggers,
+											bool abHallucination, bool abEnabledSound, float afEnabledSoundMinDist,
+											float afEnabledSoundMaxDist, bool abDespawnAtPathEnd, bool abDespawnOutOfRange,
+											bool abDespawnOnMapLeave, bool abTerrorSound, bool abSearchMusic, bool abHuntMusic, bool abDangerMusic);
+	static void __stdcall SetEnemyEnabledSoundDisabled(string& asName, bool abDisabled);
+	static void __stdcall SetEnemyEnabledSoundMinMaxDist(string& asName, float afMin, float afMax);
+	static void __stdcall SetEnemyHuntMusicDisabled(string& asName, bool abDisabled);
+	static void __stdcall SetEnemySearchMusicDisabled(string& asName, bool abDisabled);
+	static void __stdcall SetEnemyDangerMusicDisabled(string& asName, bool abDisabled);
+	static void __stdcall SetEnemyTerrorSoundDisabled(string& asName, bool abDisabled);
 	static void __stdcall SetEnemyIsHallucination(string& asName, bool abX);
 	static void __stdcall FadeEnemyToSmoke(string& asName, bool abPlaySound);
 	static void __stdcall ShowEnemyPlayerPosition(string& asName);
 	static void __stdcall AlertEnemyOfPlayerPresence(string& asName);
 	static void __stdcall SetEnemyDisableTriggers(string& asName, bool abX);
 	static void __stdcall AddEnemyPatrolNode(string& asName, string& asNodeName, float afWaitTime, string& asAnimation);
+	static void __stdcall ClearEnemyMemory(string& asName);
 	static void __stdcall ClearEnemyPatrolNodes(string& asEnemyName);
 	static void __stdcall SetEnemySanityDecreaseActive(string& asName, bool abX);
 	static void __stdcall TeleportEnemyToNode(string & asEnemyName, string & asNodeName, bool abChangeY);
 	static void __stdcall TeleportEnemyToEntity(string & asName, string & asTargetEntity, string & asTargetBody, bool abChangeY);
+	static void __stdcall StartEnemyLookAt(string& asName, string& asEntityName, float afMaxDistance, float afDuration);
+	static void __stdcall StopEnemyLookAt(string& asName);
 
 	/**
 	 * Pose can be "Biped" or "Quadruped"
@@ -450,6 +637,7 @@ private:
 	static void __stdcall ForceTeslaPigSighting(string& asName);
 
 	static string& __stdcall GetEnemyStateName(string& asName);
+	static bool __stdcall GetEnemySeenByPlayer(string& asName, bool abRawVisibility);
 
 	static void __stdcall SetPropHealth(string& asName, float afHealth);
 	static void __stdcall AddPropHealth(string& asName, float afHealth);
@@ -467,7 +655,6 @@ private:
 	static void __stdcall SetMoveObjectState(string& asName, float afState);
 	static void __stdcall SetMoveObjectStateExt(string& asName, float afState, float afAcc, float afMaxSpeed, float afSlowdownDist, bool abResetSpeed);
 
-
 	static void __stdcall AddPropForce(string& asName, float afX, float afY, float afZ, string& asCoordSystem);
 	static void __stdcall AddPropImpulse(string& asName, float afX, float afY, float afZ, string& asCoordSystem);
 	static void __stdcall AddBodyForce(string& asName, float afX, float afY, float afZ, string& asCoordSystem);
@@ -478,12 +665,23 @@ private:
 	static void __stdcall BreakJoint(string& asName);
 	static void __stdcall SetBodyMass(string& asName, float afMass);
 	static float __stdcall GetBodyMass(string& asName);
+	static void __stdcall SetBodyRot(string& asName, float afX, float afY, float afZ);
+	static float __stdcall GetBodyRotX(string& asName);
+	static float __stdcall GetBodyRotY(string& asName);
+	static float __stdcall GetBodyRotZ(string& asName);
+	static void __stdcall SetBodyPos(string& asName, float afX, float afY, float afZ);
+	static float __stdcall GetBodyPosX(string& asName);
+	static float __stdcall GetBodyPosY(string& asName);
+	static float __stdcall GetBodyPosZ(string& asName);
 
-	// Parent can have asterix in name but mot child! Entity callbacks alStates = 1=only enter, -1=only leave 0=both. Syntax: void Func(string &in asParent, string &in asChild, int alState). alState: 1=enter, -1=leave.
+	// Parent can have asterix in name but not child! Entity callbacks alStates = 1=only enter, -1=only leave 0=both. Syntax: void Func(string &in asParent, string &in asChild, int alState). alState: 1=enter, -1=leave.
 	static void __stdcall AddEntityCollideCallback(string& asParentName, string& asChildName, string& asFunction, bool abDeleteOnCollide, int alStates);
-	// Parent can have asterix in name but mot child!
+	// Parent can have asterix in name but not child!
 	static void __stdcall RemoveEntityCollideCallback(string& asParentName, string& asChildName);
 
+	// Rope
+	static void __stdcall MoveRopeToLength(string& asRopeName, float afLength, float afSpeedMul, float afMinSpeed, float afMaxSpeed);
+	static void __stdcall MoveRopeToState(string& asRopeName, float afState, float afSpeedMul, float afMinSpeed, float afMaxSpeed);
 
     // Entity connections
 	static void __stdcall InteractConnectPropWithRope(	string& asName, string& asPropName, string& asRopeName, bool abInteractOnly,
@@ -528,12 +726,41 @@ private:
 	static float __stdcall ScriptMax(float afA, float afB);
 	static float __stdcall ScriptClamp(float afX, float afMin, float afMax);
 	static float __stdcall ScriptAbs(float afX);
+	static float __stdcall ScriptDist3D(float afX1, float afY1, float afZ1, float afX2, float afY2, float afZ2);
+	static float __stdcall ScriptDist2D(float afX1, float afY1, float afX2, float afY2);
+	static float __stdcall ScriptDist3DSqr(float afX1, float afY1, float afZ1, float afX2, float afY2, float afZ2);
+	static float __stdcall ScriptDist2DSqr(float afX1, float afY1, float afX2, float afY2);
+	static float __stdcall ScriptDegToRad(float afX);
+	static float __stdcall ScriptRadToDeg(float afX);
+
+	static float __stdcall GetYawFromTwoPoints(float afStartX, float afStartZ, float afTargetX, float afTargetZ);
+	static float __stdcall GetPitchFromTwoPoints(float afStartX, float afStartY, float afStartZ, float afTargetX, float afTargetY, float afTargetZ);
 
 	//////////////////////////////
 	// Parsing
 	static int __stdcall ScriptStringToInt(string& asString);
 	static float __stdcall ScriptStringToFloat(string& asString);
 	static bool __stdcall ScriptStringToBool(string& asString);
+
+	//////////////////////////////
+	// Platform
+	static bool __stdcall IsKeyDown(string& asKey);
+	static float __stdcall GetPlayTime();
+	static int __stdcall GetLocalTimeSeconds();
+	static int __stdcall GetLocalTimeMinutes();
+	static int __stdcall GetLocalTimeHours();
+
+	//////////////////////////////
+	// Color
+	static float __stdcall ColorHexToRed(string& asHexColor);
+	static float __stdcall ColorHexToGreen(string& asHexColor);
+	static float __stdcall ColorHexToBlue(string& asHexColor);
+	static float __stdcall ColorHexToAlpha(string& asHexColor);
+
+	static string& __stdcall ColorToHexRGBA(float afR, float afG, float afB, float afA);
+	static string& __stdcall ColorToHexRGB(float afR, float afG, float afB);
+	static string& __stdcall FloatToHexRGBA(float afX);
+	static string& __stdcall FloatToHexRGB(float afX);
 };
 
 //----------------------------------------------

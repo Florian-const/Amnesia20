@@ -41,7 +41,7 @@
 #define PERSONAL_RELATIVEPIECES _W("Library"), _W("Library/Application Support"), _W("Library/Application Support/Frictional Games"),
 #define PERSONAL_RELATIVEPIECES_COUNT 3
 #endif
-#define PERSONAL_RELATIVEGAME_PARENT _W("Amnesia/")
+#define PERSONAL_RELATIVEGAME_PARENT _W("frictionalgames/Amnesia2.0/")
 #define PERSONAL_RESOURCES _W("local_resources/")
 namespace hpl {
 inline void SetupBaseDirs(tWStringVec& vDirs, const tWString& asRelativeParent = _W(""), const tWString& asMainFolder = _W(""),
@@ -76,13 +76,14 @@ inline void SetupBaseDirs(tWStringVec& vDirs, const tWString& asRelativeParent =
 
 inline void CreateBaseDirs(const tWStringVec& vDirs, const tWString& asRoot)
 {
-	//Check if directories exist and if not create
-    for(tWStringVec::const_iterator it = vDirs.begin(); it != vDirs.end(); ++it)
-	{
-		tWString sDir = asRoot + (*it);
-		if(cPlatform::FolderExists(sDir)) continue;
+    const tWString sRoot = cString::AddSlashAtEndW(asRoot);
 
-		cPlatform::CreateFolder(sDir);
-	}
+    for (tWStringVec::const_iterator it = vDirs.begin(); it != vDirs.end(); ++it)
+    {
+        const tWString sDir = sRoot + (*it);
+
+        if (!cPlatform::FolderExists(sDir))
+            cPlatform::CreateDirectories(sDir);
+    }
 }
 }

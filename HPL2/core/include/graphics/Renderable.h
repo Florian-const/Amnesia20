@@ -85,11 +85,32 @@ namespace hpl {
 		virtual void SetIlluminationAmount(float afX){ mfIlluminationAmount = afX;}
 		inline float GetIlluminationAmount()const { return mfIlluminationAmount;}
 		
+		virtual void SetEnvMapStrength(float afX) { mfEnvMapStrength = afX; }
+		inline float GetEnvMapStrength() const { return mfEnvMapStrength;}
+
 		void SetCoverageAmount(float afX);
 		inline float GetCoverageAmount()const { return mfCoverageAmount;}
 
 		void SetLargePlaneSurfacePlacement(int alX){ mlLargePlaneSurfacePlacement = alX;};
 		inline int GetLargePlaneSurfacePlacement(){ return mlLargePlaneSurfacePlacement;};
+
+		////////////////////////
+		// Light level stuff
+		void UpdateLightSample(float afStep) { mfLightLevelUpdateTimer += afStep; }
+
+		float GetLightLevelUpdateTimer() const { return mfLightLevelUpdateTimer; }
+		void ResetLightLevelUpdateTimer() { mfLightLevelUpdateTimer = 0.0f; }
+
+		const cColor& GetLightLevelColor() const { return mLightLevelColor; }
+		void SetLightLevelColor(const cColor& aColor) { mLightLevelColor = aColor; }
+
+		const cColor& GetLightLevelStartColor() const { return mLightLevelStartColor; }
+		void SetLightLevelStartColor(const cColor& aColor) { mLightLevelStartColor = aColor; }
+
+		const cColor& GetLightLevelTargetColor() const { return mLightLevelTargetColor; }
+		void SetLightLevelTargetColor(const cColor& aColor) { mLightLevelTargetColor = aColor; }
+
+		virtual bool GetAffectedByLightLevel() const { return true; }
 
 		/**
 		 * Should return a different number each time the renderable model matrix is updated. never -1
@@ -127,6 +148,8 @@ namespace hpl {
 		void SetRenderableUserData(void* apData) { mpRenderableUserData = apData; }
 		void* GetRenderableUserData() { return mpRenderableUserData; }
 
+		void OnSetUniqueID() override;
+
 	protected:
 		cMatrixf m_mtxInvModel;
 		cMatrixf m_mtxPrevious;
@@ -157,7 +180,13 @@ namespace hpl {
 		float mfViewSpaceZ;
 
 		float mfIlluminationAmount;
+		float mfEnvMapStrength;
 		float mfCoverageAmount;
+
+		float mfLightLevelUpdateTimer;
+		cColor mLightLevelColor;
+		cColor mLightLevelStartColor;
+		cColor mLightLevelTargetColor;
 
 		iRenderableContainerNode *mpRenderContainerNode;
 

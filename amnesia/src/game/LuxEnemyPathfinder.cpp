@@ -68,16 +68,25 @@ void cLuxEnemyPathfinder::SetupAfterLoad(cWorld *apWorld)
 void cLuxEnemyPathfinder::AfterWorldLoad()
 {
 	cWorld *pWorld = mpEnemy->mpMap->GetWorld();
-
 	tString sType = cString::SetFileExt(cString::GetFileName(mpEnemy->msFileName),"");
-	mpNodeContainer = pWorld->CreateAINodeContainer( sType, "Default", mpEnemy->mpCharBody->GetSize(), false, 2 , 6 , 5.0f,0.41f);
-	if(mpNodeContainer==NULL)
+	
+	mpNodeContainer = pWorld->CreateAINodeContainer(sType, "Default", 
+		mpEnemy->mpCharBody->GetSize(), 
+		false, 2 , 6 , 5.0f, 0.41f, 3.5f, mpEnemy->mpCharBody->GetMaxNoSlideSlopeAngle());
+	
+	if (mpNodeContainer == NULL)
+	{
 		Error("No node container found for enemy '%s'\n", mpEnemy->GetName().c_str());
+	}
 
-	if(mpNodeContainer)
+	if (mpNodeContainer)
+	{
 		mpAStar = pWorld->CreateAStarHandler(mpNodeContainer);
+	}
 	else
+	{
 		mpAStar = NULL;
+	}
 }
 
 //-----------------------------------------------------------------------
@@ -103,7 +112,6 @@ bool cLuxEnemyPathfinder::MoveTo(const cVector3f& avPos)
 	{
 		return false;
 	}
-	
 
 	//If node is not at center, the nodes are assumed to be at feet, adjust for this!
 	if(mpNodeContainer==NULL || mpNodeContainer->GetNodeIsAtCenter()==false)
@@ -115,15 +123,14 @@ bool cLuxEnemyPathfinder::MoveTo(const cVector3f& avPos)
 
 	/////////////////////////////////
 	//Get the nodes of the path
-	bool bRet = mpAStar->GetPath(vStartPos,mvMoveGoalPos,&mlstPathNodes);
+	bool bRet = mpAStar->GetPath(vStartPos, mvMoveGoalPos, &mlstPathNodes);
 
-	if(bRet==false)
+	if (bRet == false)
 	{
 		//Log("Could not find path!\n");
 		//TODO: Debug output
 	}
 
-	
 	return bRet;
 }
 
@@ -142,10 +149,15 @@ cAINode* cLuxEnemyPathfinder::GetNodeAtPos(const cVector3f &avPos,float afMinDis
 											int alFreePathRayNum, tAIFreePathFlag alFreePathFlags,
 											bool abSkipUsedNodes)
 {
+	
+
 	if(mpNodeContainer==NULL) return NULL;	
 
-	float fMaxDistSqr = afMaxDistance * afMaxDistance;
-	float fMinDistSqr = afMinDistance * afMinDistance;
+	float fMax = cMath::Max(afMinDistance,afMaxDistance);
+	float fMin = cMath::Min(afMinDistance,afMaxDistance);
+
+	float fMaxDistSqr = fMax * fMax;
+	float fMinDistSqr = fMin * fMin;
 
 	int i = cMath::RandRectl(0, mpNodeContainer->GetNodeNum()-1);
 	int lCount=0;
@@ -192,7 +204,7 @@ cAINode* cLuxEnemyPathfinder::GetNodeAtPos(const cVector3f &avPos,float afMinDis
 		///////////////////////////////////
 		//Check if there is a free path from pos to node
 		if(	abPosToNodeFreePathCheck &&
-			mpNodeContainer->FreePath(avPos, pNode->GetPosition(),alFreePathRayNum, alFreePathRayNum)==false)
+			mpNodeContainer->FreePath(avPos, pNode->GetPosition(),alFreePathRayNum, alFreePathFlags)==false)
 		{
 			//Log("Not free path from pps!\n");
 			continue;
@@ -201,7 +213,7 @@ cAINode* cLuxEnemyPathfinder::GetNodeAtPos(const cVector3f &avPos,float afMinDis
 		///////////////////////////////////
 		//Check if there is a free path from pos to node
 		if(	abEnemyToNodeFreePathCheck &&
-			mpNodeContainer->FreePath(mpEnemy->mpCharBody->GetPosition(), pNode->GetPosition(),alFreePathRayNum, alFreePathRayNum)==false)
+			mpNodeContainer->FreePath(mpEnemy->mpCharBody->GetPosition(), pNode->GetPosition(),alFreePathRayNum, alFreePathFlags)==false)
 		{
 			//Log("Not free path from enemy!\n");
 			continue;
@@ -325,6 +337,29 @@ const cVector3f& cLuxEnemyPathfinder::GetFinalGoalPos()
 
 //-----------------------------------------------------------------------
 
+bool cLuxEnemyPathfinder::GetFinalGoalDist(float& afDistance)
+{
+	if (!mbMoving || !mlstPathNodes.empty())
+		return false;
+
+	iCharacterBody* pCharBody = mpEnemy->mpCharBody;
+
+	cVector3f vDelta = mvMoveGoalPos - pCharBody->GetPosition();
+
+	float fBodyHeight = pCharBody->GetSize().y;
+
+	if (cMath::Abs(vDelta.y + fBodyHeight * 0.1f) > (fBodyHeight * 1.2f + 0.45f) * 0.5f)
+		return false;
+
+	vDelta.y = 0.0f;
+
+	afDistance = vDelta.Length();
+
+	return true;
+}
+
+//-----------------------------------------------------------------------
+
 //////////////////////////////////////////////////////////////////////////
 // PRIVATE METHODS
 //////////////////////////////////////////////////////////////////////////
@@ -343,7 +378,7 @@ void cLuxEnemyPathfinder::UpdateMoving(float afTimeStep)
 
 	cBoundingVolume tempBV; //= *pCharBody->GetCurrentBody()->GetBoundingVolume();
 	cVector3f vBodySize = pCharBody->GetSize();
-	tempBV.SetSize(cVector3f(vBodySize.x*1.3f, vBodySize.y*1.2f+0.45f, vBodySize.z*1.3f));
+	tempBV.SetSize(cVector3f(vBodySize.x*0.25f, vBodySize.y*1.2f+0.45f, vBodySize.z*0.25f));
 	tempBV.SetPosition(pCharBody->GetPosition() - cVector3f(0,vBodySize.y*0.1f,0));
 
 	/////////////////////////////////////////
@@ -352,13 +387,23 @@ void cLuxEnemyPathfinder::UpdateMoving(float afTimeStep)
 	{
 		vGoal = mvMoveGoalPos;
 	}
-	else{
+	else
+	{
 		pCurrentNode = mlstPathNodes.back();
 		vGoal = pCurrentNode->GetPosition();
 	}
 
 	////////////////////////////////
 	// Move to the position
+	if (mlstPathNodes.empty() && cMath::CheckPointInBVIntersection(vGoal, tempBV))
+	{
+		Stop();
+
+		mpEnemy->SendMessage(eLuxEnemyMessage_EndOfPath);
+
+		return;
+	}
+
 	mpMover->MoveToPos(vGoal);
 	
 	////////////////////////////////

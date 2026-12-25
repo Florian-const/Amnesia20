@@ -56,6 +56,8 @@
 #include "scene/FogArea.h"
 #include "scene/MeshEntity.h"
 
+#include "GL/glew.h"
+
 #include <algorithm>
 
 namespace hpl {
@@ -65,21 +67,26 @@ namespace hpl {
 	//////////////////////////////////////////////////////////////////////////
 
 	eDeferredGBuffer cRendererDeferred::mGBufferType = eDeferredGBuffer_32Bit;
-	int cRendererDeferred::mlNumOfGBufferTextures = 4;
+	int cRendererDeferred::mlNumOfGBufferTextures = 5;
 	bool cRendererDeferred::mbDepthCullLights = true;
 
-	bool cRendererDeferred::mbSSAOLoaded = false;
-	int cRendererDeferred::mlSSAONumOfSamples = 8;
-	int cRendererDeferred::mlSSAOBufferSizeDiv = 2;
+	///////////////////
+	// SSAO vars
+	bool cRendererDeferred::mbSSAOLoaded			= false;
+	bool cRendererDeferred::mbSSAORangeCheck		= true;
+	int cRendererDeferred::mlSSAONumOfSamples		= 8;
 	float cRendererDeferred::mfSSAOScatterLengthMul = 0.2f;
 	float cRendererDeferred::mfSSAOScatterLengthMin = 0.015f;
 	float cRendererDeferred::mfSSAOScatterLengthMax = 0.13f;
-	float cRendererDeferred::mfSSAODepthDiffMul = 1.5f;
-	float cRendererDeferred::mfSSAOSkipEdgeLimit = 3.0f;
-	eDeferredSSAO cRendererDeferred::mSSAOType = eDeferredSSAO_OnColorBuffer;
-	bool cRendererDeferred::mbEdgeSmoothLoaded = false;
-	
-	//debug
+	float cRendererDeferred::mfSSAODepthDiffMul		= 1.5f;
+	float cRendererDeferred::mfSSAOSkipEdgeLimit	= 3.0f;
+	float cRendererDeferred::mfDepthDiffThreshold	= 0.13f;
+	float cRendererDeferred::mfDepthTransition		= 0.28f;
+	float cRendererDeferred::mfSSAOExp				= 3.0f;
+	float cRendererDeferred::mfSSAOIntensity		= 4.0f;
+
+	///////////////////
+	// Debug
 	bool cRendererDeferred::mbOcclusionTestLargeLights = true;
 	bool cRendererDeferred::mbDebugRenderFrameBuffers = false;
 
@@ -108,8 +115,10 @@ namespace hpl {
 	#define eFeature_Light_Gobo				eFlagBit_4
 	#define eFeature_Light_DivideInFrag		eFlagBit_5
 	#define eFeature_Light_ShadowMap		eFlagBit_6
-	
-	#define kLightFeatureNum 7
+	#define eFeature_Light_AttenuationMap	eFlagBit_7
+	#define eFeature_Light_SpotFalloffMap	eFlagBit_8
+
+	#define kLightFeatureNum 9
 
 	cProgramComboFeature gvLightFeatureVec[] =
 	{
@@ -120,6 +129,8 @@ namespace hpl {
 		cProgramComboFeature("UseGobo", kPC_FragmentBit),
 		cProgramComboFeature("DivideInFrag", kPC_FragmentBit | kPC_VertexBit),
 		cProgramComboFeature("UseShadowMap", kPC_FragmentBit, eFeature_Light_SpotLight),
+		cProgramComboFeature("UseAttenuationMap", kPC_FragmentBit),
+		cProgramComboFeature("UseSpotFalloffMap", kPC_FragmentBit, eFeature_Light_SpotLight)
 	};
 
 	//////////////////////////////////////////////////////////////////////////
@@ -157,13 +168,31 @@ namespace hpl {
 	#define kVar_avScatterLengthLimits				13
 	#define kVar_avFogStartAndLength				14
 	#define kVar_avFogColor							15
-	#define kVar_avRayCastStart						16
-	#define kVar_a_mtxBoxInvViewModelRotation		17
-	#define kVar_avNegPlaneDistNeg					18
-	#define kVar_avNegPlaneDistPos					19
-	#define kVar_afFalloffExp						20
-	#define kVar_afDepthDiffMul						21
-	#define kVar_afSkipEdgeLimit					22
+	#define kVar_afFogDitherScale					16
+	#define kVar_avFogNoiseParams					17
+	#define kVar_avFogNoiseOffset					18
+	#define kVar_avFogAnimSpeed						19
+	#define kVar_afFogFalloffExp					20
+	#define kVar_avRayCastStart						21
+	#define kVar_a_mtxBoxInvViewModelRotation		22
+	#define kVar_avNegPlaneDistNeg					23
+	#define kVar_avNegPlaneDistPos					24
+	#define kVar_afDepthDiffMul						25
+	#define kVar_afSkipEdgeLimit					26
+	#define kVar_avViewPos							27
+	#define kVar_a_mtxInvViewProj					28
+	#define kVar_a_mtxViewProj						29
+	#define kVar_afDepthDiffThreshold				30
+	#define kVar_afDepthTransition					31
+	#define kVar_afSSAOExp							32
+	#define kVar_afSSAOIntensity					33
+	#define kVar_avSkyBoxColor						34	
+	#define kVar_abSkyBoxTexture					35	
+	#define kVar_a_mtxInvProjection					36
+	#define kVar_a_mtxViewToBox						37
+	#define kVar_afBoxFadeDistance					38
+	#define kVar_afBoxReplaceMode					39
+	#define kVar_avBoxLightViewportRect				40
 
 
 	//////////////////////////////////////////////////////////////////////////
@@ -215,37 +244,38 @@ namespace hpl {
 	
 	bool cRendererDeferred::LoadData()
 	{
-		cVector2l vRelfectionSize = cVector2l(mvScreenSize.x/mlReflectionSizeDiv, mvScreenSize.y/mlReflectionSizeDiv);
+
+		cVector2l vRelfectionSize = cVector2l(mvScreenSize.x / mlReflectionSizeDiv, mvScreenSize.y / mlReflectionSizeDiv);
 
 		Log("Setting up G-Bugger: type: %d texturenum: %d\n", mGBufferType, mlNumOfGBufferTextures);
 		////////////////////////////////////
 		//Create G-Buffer textures
-		for(int i=0; i<mlNumOfGBufferTextures; ++i)
+		for (int i = 0; i < mlNumOfGBufferTextures; ++i)
 		{
 			ePixelFormat pixelFormat = mGBufferType == eDeferredGBuffer_32Bit ? ePixelFormat_RGBA : ePixelFormat_RGBA16;
-			//ePixelFormat pixelFormat = ePixelFormat_RGBA16;
 
-			tString sName = "G-BufferTexure"+cString::ToString(i);
-			mpGBufferTexture[0][i] = CreateRenderTexture(sName, mvScreenSize,pixelFormat,eTextureFilter_Nearest);
-			mpGBufferTexture[1][i] = CreateRenderTexture(sName+"_Reflection", vRelfectionSize, pixelFormat,eTextureFilter_Nearest);
+			tString sName = "G-BufferTexure" + cString::ToString(i);
+			mpGBufferTexture[0][i] = CreateRenderTexture(sName, mvScreenSize, pixelFormat, eTextureFilter_Nearest);
+			mpGBufferTexture[1][i] = CreateRenderTexture(sName + "_Reflection", vRelfectionSize, pixelFormat, eTextureFilter_Nearest);
 		}
 
 		////////////////////////////////////
 		//Create Depth and stencil
-		mpDepthStencil[0] = mpGraphics->CreateDepthStencilBuffer(mvScreenSize,24,8, false);
-		mpDepthStencil[1] = mpGraphics->CreateDepthStencilBuffer(vRelfectionSize, 24,8, false);
-		
+
+		mpDepthStencil[0] = mpGraphics->CreateDepthStencilBuffer(mvScreenSize, 24, 8, false);
+		mpDepthStencil[1] = mpGraphics->CreateDepthStencilBuffer(vRelfectionSize, 24, 8, false);
+
 		////////////////////////////////////
 		//Create Frame buffers
-		for(int type=0; type<2; ++type)
+		for (int type = 0; type < 2; ++type)
 		{
 			mpGBuffer[type][eGBufferComponents_Full] = mpGraphics->CreateFrameBuffer("Deferred_GBuffer_Main");
-			for(int i=0;i<mlNumOfGBufferTextures; ++i) 
+			for (int i = 0; i < mlNumOfGBufferTextures; ++i)
 			{
-				mpGBuffer[type][eGBufferComponents_Full]->SetTexture2D(i,mpGBufferTexture[type][i]);
+				mpGBuffer[type][eGBufferComponents_Full]->SetTexture2D(i, mpGBufferTexture[type][i]);
 			}
 			mpGBuffer[type][eGBufferComponents_Full]->SetDepthStencilBuffer(mpDepthStencil[type]);
-			if(mpGBuffer[type][eGBufferComponents_Full]->CompileAndValidate()==false)
+			if (mpGBuffer[type][eGBufferComponents_Full]->CompileAndValidate() == false)
 			{
 				Error("Could not create frame buffer for Deferred renderer type: %d!\n", type);
 				return false;
@@ -254,8 +284,8 @@ namespace hpl {
 			/////////////////////////
 			//Frame buffer with only color
 			mpGBuffer[type][eGBufferComponents_Color] = mpGraphics->CreateFrameBuffer("Deferred_GBuffer_ColorDepth");
-			mpGBuffer[type][eGBufferComponents_Color]->SetTexture2D(0,mpGBufferTexture[type][0]);
-			if(mpGBuffer[type][eGBufferComponents_Color]->CompileAndValidate()==false)
+			mpGBuffer[type][eGBufferComponents_Color]->SetTexture2D(0, mpGBufferTexture[type][0]);
+			if (mpGBuffer[type][eGBufferComponents_Color]->CompileAndValidate() == false)
 			{
 				Error("Could not create frame buffer with only color Deferred renderer type: %d!\n", type);
 				return false;
@@ -265,18 +295,18 @@ namespace hpl {
 			//Frame buffer with only depth
 			mpGBuffer[type][eGBufferComponents_Depth] = mpGraphics->CreateFrameBuffer("Deferred_GBuffer_Depth");
 			mpGBuffer[type][eGBufferComponents_Depth]->SetDepthStencilBuffer(mpDepthStencil[type]);
-			if(mpGBuffer[type][eGBufferComponents_Depth]->CompileAndValidate()==false)
+			if (mpGBuffer[type][eGBufferComponents_Depth]->CompileAndValidate() == false)
 			{
 				Error("Could not create frame buffer with only depth for Deferred renderer type: %d!\n", type);
 				return false;
 			}
-			
+
 			/////////////////////////
 			//Frame buffer with only depth and color
 			mpGBuffer[type][eGBufferComponents_ColorAndDepth] = mpGraphics->CreateFrameBuffer("Deferred_GBuffer_ColorDepth");
-			mpGBuffer[type][eGBufferComponents_ColorAndDepth]->SetTexture2D(0,mpGBufferTexture[type][0]);
+			mpGBuffer[type][eGBufferComponents_ColorAndDepth]->SetTexture2D(0, mpGBufferTexture[type][0]);
 			mpGBuffer[type][eGBufferComponents_ColorAndDepth]->SetDepthStencilBuffer(mpDepthStencil[type]);
-			if(mpGBuffer[type][eGBufferComponents_ColorAndDepth]->CompileAndValidate()==false)
+			if (mpGBuffer[type][eGBufferComponents_ColorAndDepth]->CompileAndValidate() == false)
 			{
 				Error("Could not create frame buffer with only color and depth for Deferred renderer type: %d!\n", type);
 				return false;
@@ -285,8 +315,8 @@ namespace hpl {
 			/////////////////////////
 			//Frame buffer with only normals
 			mpGBuffer[type][eGBufferComponents_Normals] = mpGraphics->CreateFrameBuffer("Deferred_GBuffer_Normals");
-			mpGBuffer[type][eGBufferComponents_Normals]->SetTexture2D(0,mpGBufferTexture[type][1]);
-			if(mpGBuffer[type][eGBufferComponents_Normals]->CompileAndValidate()==false)
+			mpGBuffer[type][eGBufferComponents_Normals]->SetTexture2D(0, mpGBufferTexture[type][1]);
+			if (mpGBuffer[type][eGBufferComponents_Normals]->CompileAndValidate() == false)
 			{
 				Error("Could not create frame buffer with only normals for Deferred renderer type: %d!\n", type);
 				return false;
@@ -295,78 +325,142 @@ namespace hpl {
 			/////////////////////////
 			//Frame buffer with only linear depth
 			mpGBuffer[type][eGBufferComponents_LinearDepth] = mpGraphics->CreateFrameBuffer("Deferred_GBuffer_LinearDepth");
-			mpGBuffer[type][eGBufferComponents_LinearDepth]->SetTexture2D(0,mpGBufferTexture[type][2]);
-			if(mpGBuffer[type][eGBufferComponents_LinearDepth]->CompileAndValidate()==false)
+			mpGBuffer[type][eGBufferComponents_LinearDepth]->SetTexture2D(0, mpGBufferTexture[type][2]);
+			if (mpGBuffer[type][eGBufferComponents_LinearDepth]->CompileAndValidate() == false)
 			{
 				Error("Could not create frame buffer with only linear depth for Deferred renderer type: %d!\n", type);
 				return false;
 			}
 		}
-		
+
 		////////////////////////////////////
 		//Create Accumulation texture
-		mpAccumBufferTexture = mpGraphics->CreateTexture("AccumBiffer",eTextureType_Rect,eTextureUsage_RenderTarget);
-		mpAccumBufferTexture->CreateFromRawData(cVector3l(mvScreenSize.x, mvScreenSize.y,0),ePixelFormat_RGBA, NULL);
+		mpAccumBufferTexture = mpGraphics->CreateTexture("AccumBiffer", eTextureType_Rect, eTextureUsage_RenderTarget);
+		mpAccumBufferTexture->CreateFromRawData(cVector3l(mvScreenSize.x, mvScreenSize.y, 0), ePixelFormat_RGBA16, NULL);
 		mpAccumBufferTexture->SetWrapSTR(eTextureWrap_ClampToEdge);
 
 		////////////////////////////////////
 		//Create Accumulation buffer
 		mpAccumBuffer = mpGraphics->CreateFrameBuffer("Deferred_Accumulation");
-		mpAccumBuffer->SetTexture2D(0,mpAccumBufferTexture);
+		mpAccumBuffer->SetTexture2D(0, mpAccumBufferTexture);
 		mpAccumBuffer->SetDepthStencilBuffer(mpDepthStencil[0]);
 
 		mpAccumBuffer->CompileAndValidate();
 
 		////////////////////////////////////
 		//Create Refraction texture
-		mpRefractionTexture = mpGraphics->GetTempFrameBuffer(mvScreenSize,ePixelFormat_RGBA,0)->GetColorBuffer(0)->ToTexture();
+		mpRefractionTexture = mpGraphics->GetTempFrameBuffer(mvScreenSize, ePixelFormat_RGBA16, 0)->GetColorBuffer(0)->ToTexture();
 		mpRefractionTexture->SetWrapSTR(eTextureWrap_ClampToEdge);
 
 		////////////////////////////////////
 		//Create Reflection texture
-		mpReflectionTexture = CreateRenderTexture("ReflectionTexture",vRelfectionSize,ePixelFormat_RGBA);
-		
+		mpReflectionTexture = CreateRenderTexture("ReflectionTexture", vRelfectionSize, ePixelFormat_RGBA16);
+
 		////////////////////////////////////
 		//Create Reflection buffer
 		mpReflectionBuffer = mpGraphics->CreateFrameBuffer("Deferred_Reflection");
-		mpReflectionBuffer->SetTexture2D(0,mpReflectionTexture);
+		mpReflectionBuffer->SetTexture2D(0, mpReflectionTexture);
 		mpReflectionBuffer->SetDepthStencilBuffer(mpDepthStencil[1]);
 		mpReflectionBuffer->CompileAndValidate();
-		
-		
+
+		////////////////////////////////////
+		//Create depth
+		cVector2l vLinearDepthSize = mvScreenSize / GetDepthSizeDiv();
+		mpLinearDepthTexture = CreateRenderTexture("LinearDepth", vLinearDepthSize, ePixelFormat_RGB16);
+		mpLinearDepthBuffer = mpGraphics->CreateFrameBuffer("LinearDepth");
+		mpLinearDepthBuffer->SetTexture2D(0, mpLinearDepthTexture);
+		if (mpLinearDepthBuffer->CompileAndValidate() == false)
+		{
+			Error("Could not create linear depth buffer!\n");
+			return false;
+		}
+
+		cParserVarContainer programVars;
+
+		//Program for unpacking depth to a lower resolution texture
+		if (mGBufferType == eDeferredGBuffer_32Bit)	programVars.Add("Deferred_32bit");
+		else										programVars.Add("Deferred_64bit");
+		programVars.Add("UseUv");
+		mpUnpackDepthProgram = mpGraphics->CreateGpuProgramFromShaders("UnpackDepth", "deferred_base_vtx.glsl", "deferred_unpack_depth_frag.glsl", &programVars);
+		if (mpUnpackDepthProgram)
+		{
+			mpUnpackDepthProgram->GetVariableAsId("afNegInvFarPlane", kVar_afNegInvFarPlane);
+		}
+		programVars.Clear();
+
 		////////////////////////////////////
 		//Create Shadow Textures
 		cVector3l vShadowSize[] = {
-									cVector3l(128, 128,1),
-									cVector3l(256, 256,1),
-									cVector3l(256, 256,1),
-									cVector3l(512, 512,1),
-									cVector3l(1024, 1024,1)
+									cVector3l(64,	64,		1), 
+									cVector3l(128,	128,	1), 
+									cVector3l(256,	256,	1),	//~low
+									cVector3l(512,	512,	1),	//~medium
+									cVector3l(1024, 1024,	1), //~high
+									cVector3l(4096, 4096,	1)	//~ultra
 		};
 		int lStartSize = 2;
-		if(mShadowMapResolution == eShadowMapResolution_Medium)		lStartSize = 1;
-		else if(mShadowMapResolution == eShadowMapResolution_Low)	lStartSize = 0;
+		if (mShadowMapResolution == eShadowMapResolution_Medium)	lStartSize = 1;
+		else if (mShadowMapResolution == eShadowMapResolution_Low)	lStartSize = 0;
 
-        for(int i=0; i<1; ++i)
-			CreateAndAddShadowMap(eShadowMapResolution_High, vShadowSize[lStartSize + eShadowMapResolution_High],ePixelFormat_Depth16);
-		for(int i=0; i<4; ++i)
-			CreateAndAddShadowMap(eShadowMapResolution_Medium, vShadowSize[lStartSize + eShadowMapResolution_Medium],ePixelFormat_Depth16);
-		for(int i=0; i<6; ++i)
-			CreateAndAddShadowMap(eShadowMapResolution_Low, vShadowSize[lStartSize + eShadowMapResolution_Low],ePixelFormat_Depth16);
-		
-		
+		for (int i = 0; i < 1; ++i)
+			CreateAndAddShadowMap(eShadowMapResolution_High, vShadowSize[lStartSize + eShadowMapResolution_High], ePixelFormat_Depth16);
+		for (int i = 0; i < 4; ++i)
+			CreateAndAddShadowMap(eShadowMapResolution_Medium, vShadowSize[lStartSize + eShadowMapResolution_Medium], ePixelFormat_Depth16);
+		for (int i = 0; i < 6; ++i)
+			CreateAndAddShadowMap(eShadowMapResolution_Low, vShadowSize[lStartSize + eShadowMapResolution_Low], ePixelFormat_Depth16);
+		for (int i = 0; i < 1; ++i)
+			CreateAndAddShadowMap(eShadowMapResolution_Ultra, vShadowSize[lStartSize + eShadowMapResolution_Ultra], ePixelFormat_Depth16);
+
 		// Select samples depending quality and shader model (if dynamic branching is supported)
-        if(mpLowLevelGraphics->GetCaps(eGraphicCaps_ShaderModel_4))
-		{
+		if (mpLowLevelGraphics->GetCaps(eGraphicCaps_ShaderModel_4))
+		{	
 			//High
-			if(mShadowMapQuality == eShadowMapQuality_High)	{
-				mlShadowJitterSize = 32;
-				mlShadowJitterSamples = 32;	//64 here instead? I mean, ATI has to deal with medium has max? or different max for ATI?
+			if (mShadowMapQuality == eShadowMapQuality_High) 
+			{
+				switch (mShadowMapResolution)
+				{
+				case eShadowMapResolution_Low:
+					mlShadowJitterSize = 64;
+					mlShadowJitterSamples = 32;
+					break;
+				case eShadowMapResolution_Medium:
+					mlShadowJitterSize = 32;
+					mlShadowJitterSamples = 16;
+					break;
+				case eShadowMapResolution_High:
+					mlShadowJitterSize = 32;
+					mlShadowJitterSamples = 8;
+					break;
+				case eShadowMapResolution_Ultra:
+					mlShadowJitterSize = 16;
+					mlShadowJitterSamples = 4;
+					break;
+				default: break;
+				}
 			}
 			//Medium
-			else if(mShadowMapQuality == eShadowMapQuality_Medium) {
-				mlShadowJitterSize = 32;
-				mlShadowJitterSamples = 16;
+			else if (mShadowMapQuality == eShadowMapQuality_Medium) 
+			{
+				switch (mShadowMapResolution)
+				{
+				case eShadowMapResolution_Low:
+					mlShadowJitterSize = 32;
+					mlShadowJitterSamples = 16;
+					break;
+				case eShadowMapResolution_Medium:
+					mlShadowJitterSize = 32;
+					mlShadowJitterSamples = 8;
+					break;
+				case eShadowMapResolution_High:
+					mlShadowJitterSize = 32;
+					mlShadowJitterSamples = 4;
+					break;
+				case eShadowMapResolution_Ultra:
+					mlShadowJitterSize = 16;
+					mlShadowJitterSamples = 4;
+					break;
+				default: break;
+				}
 			}
 			//Low
 			else {
@@ -378,12 +472,12 @@ namespace hpl {
 		else
 		{
 			//High
-			if(mShadowMapQuality == eShadowMapQuality_High)	{
+			if (mShadowMapQuality == eShadowMapQuality_High) {
 				mlShadowJitterSize = 32;
 				mlShadowJitterSamples = 16;
 			}
 			//Medium
-			else if(mShadowMapQuality == eShadowMapQuality_Medium)	{
+			else if (mShadowMapQuality == eShadowMapQuality_Medium) {
 				mlShadowJitterSize = 32;
 				mlShadowJitterSamples = 4;
 			}
@@ -393,11 +487,11 @@ namespace hpl {
 				mlShadowJitterSamples = 0;
 			}
 		}
-		
-		if(mShadowMapQuality != eShadowMapQuality_Low)
+
+		if (mShadowMapQuality != eShadowMapQuality_Low)
 		{
 			mpShadowJitterTexture = mpGraphics->CreateTexture("ShadowOffset", eTextureType_2D, eTextureUsage_Normal);
-			mpGraphics->GetTextureCreator()->GenerateScatterDiskMap2D(mpShadowJitterTexture,mlShadowJitterSize,mlShadowJitterSamples, true);
+			mpGraphics->GetTextureCreator()->GenerateScatterDiskMap2D(mpShadowJitterTexture, mlShadowJitterSize, mlShadowJitterSamples, true);
 		}
 		else
 		{
@@ -405,39 +499,68 @@ namespace hpl {
 		}
 
 		////////////////////////////////////
+		//Create Env map program
+		{
+			cParserVarContainer vars;
+			iGpuShader* pVtxShader = mpShaderManager->CreateShader("deferred_base_vtx.glsl", eGpuShaderType_Vertex, &vars);
+			iGpuShader* pFragShader = mpShaderManager->CreateShader("deferred_envmap_composite_frag.glsl", eGpuShaderType_Fragment, &vars);
+
+			mpEnvMapCompositeProgram = mpGraphics->CreateGpuProgram("DeferredEnvMap");
+			mpEnvMapCompositeProgram->SetShader(eGpuShaderType_Vertex, pVtxShader);
+			mpEnvMapCompositeProgram->SetShader(eGpuShaderType_Fragment, pFragShader);
+			mpEnvMapCompositeProgram->Link();
+		}
+
+
+		////////////////////////////////////
 		//Create Sky box program
 		{
 			cParserVarContainer vars;
 			vars.Add("UseUv");
-			iGpuShader *pVtxShader = mpShaderManager->CreateShader("deferred_base_vtx.glsl",eGpuShaderType_Vertex,&vars);
-			iGpuShader *pFragShader = mpShaderManager->CreateShader("deferred_gbuffer_skybox_frag.glsl", eGpuShaderType_Fragment,&vars);
+				iGpuShader *pVtxShader = mpShaderManager->CreateShader("deferred_base_vtx.glsl",eGpuShaderType_Vertex,&vars);
+				iGpuShader *pFragShader = mpShaderManager->CreateShader("deferred_skybox_frag.glsl", eGpuShaderType_Fragment,&vars);
 
 			mpSkyBoxProgram = mpGraphics->CreateGpuProgram("DeferredSkyBox");
 			mpSkyBoxProgram->SetShader(eGpuShaderType_Vertex, pVtxShader);
 			mpSkyBoxProgram->SetShader(eGpuShaderType_Fragment, pFragShader);
 			mpSkyBoxProgram->Link();
+
+			mpSkyBoxProgram->GetVariableAsId("avSkyBoxColor",	kVar_avSkyBoxColor);
+			mpSkyBoxProgram->GetVariableAsId("abTexture",		kVar_abSkyBoxTexture);
 		}
 		
 		
 		////////////////////////////////////
 		//Create Fog program
 		{
+			mpFogLFNoiseTex = mpResources->GetTextureManager()->Create2D("core_fog_clouds", false);
+
 			cParserVarContainer vars;
-			if(GetGBufferType() == eDeferredGBuffer_32Bit)	vars.Add("PackedDepth");
-			
+			if (GetGBufferType() == eDeferredGBuffer_32Bit)
+			{
+				vars.Add("PackedDepth");
+			}
+
 			mpFogProgramManager = hplNew(	cProgramComboManager, ("FogArea", mpGraphics, mpResources, 1));
 
 			mpFogProgramManager->SetupGenerateProgramData(0,"Fog","deferred_fog_vtx.glsl","deferred_fog_frag.glsl",gvFogAreaFeatureVec,kFogAreaFeatureNum,vars);
 
-			if(GetGBufferType() == eDeferredGBuffer_32Bit)
+			if (GetGBufferType() == eDeferredGBuffer_32Bit)
+			{
 					mpFogProgramManager->AddGenerateProgramVariableId("afNegFarPlane", kVar_afNegFarPlane,0);
-			mpFogProgramManager->AddGenerateProgramVariableId("avFogStartAndLength", kVar_avFogStartAndLength,0);
-			mpFogProgramManager->AddGenerateProgramVariableId("avFogColor", kVar_avFogColor,0);
-			mpFogProgramManager->AddGenerateProgramVariableId("avRayCastStart", kVar_avRayCastStart,0);
-			mpFogProgramManager->AddGenerateProgramVariableId("a_mtxBoxInvViewModelRotation", kVar_a_mtxBoxInvViewModelRotation,0);
-			mpFogProgramManager->AddGenerateProgramVariableId("avNegPlaneDistNeg",kVar_avNegPlaneDistNeg,0);
-			mpFogProgramManager->AddGenerateProgramVariableId("avNegPlaneDistPos",kVar_avNegPlaneDistPos,0);
-			mpFogProgramManager->AddGenerateProgramVariableId("afFalloffExp",kVar_afFalloffExp,0);
+			}
+
+			mpFogProgramManager->AddGenerateProgramVariableId("avFogStartAndLength",			kVar_avFogStartAndLength,0);
+			mpFogProgramManager->AddGenerateProgramVariableId("avFogColor",						kVar_avFogColor,0);
+			mpFogProgramManager->AddGenerateProgramVariableId("avRayCastStart",					kVar_avRayCastStart,0);
+			mpFogProgramManager->AddGenerateProgramVariableId("a_mtxBoxInvViewModelRotation",	kVar_a_mtxBoxInvViewModelRotation,0);
+			mpFogProgramManager->AddGenerateProgramVariableId("avNegPlaneDistNeg",				kVar_avNegPlaneDistNeg,0);
+			mpFogProgramManager->AddGenerateProgramVariableId("avNegPlaneDistPos",				kVar_avNegPlaneDistPos,0);
+			mpFogProgramManager->AddGenerateProgramVariableId("afFalloffExp",					kVar_afFogFalloffExp,0);
+			mpFogProgramManager->AddGenerateProgramVariableId("afDitherScale",					kVar_afFogDitherScale,0);
+			mpFogProgramManager->AddGenerateProgramVariableId("avFogNoiseParams",				kVar_avFogNoiseParams,0);
+			mpFogProgramManager->AddGenerateProgramVariableId("avFogNoiseOffset",				kVar_avFogNoiseOffset,0);
+			mpFogProgramManager->AddGenerateProgramVariableId("avFogAnimSpeed",					kVar_avFogAnimSpeed,0);
 		}
 		
 		////////////////////////////////////
@@ -457,19 +580,19 @@ namespace hpl {
 
 				//////////////
 				//Light box
-				for(int i=0;i<2; ++i)
+				mpLightBoxProgram = mpProgramManager->CreateProgramFromShaders("LightBoxNormal",
+																				"deferred_base_vtx.glsl",
+																				"deferred_light_box_frag.glsl",
+																				&vars,true);
+				vars.Clear();
+				if(mpLightBoxProgram)
 				{
-					if(i==1) vars.Add("UseSSAO");
-					mpLightBoxProgram[i] = mpProgramManager->CreateProgramFromShaders("LightBoxNormal",
-																					"deferred_base_vtx.glsl",
-																					"deferred_light_box_frag.glsl",
-																					&vars,true);
-
-					vars.Clear();
-					if(mpLightBoxProgram[i])
-					{
-						mpLightBoxProgram[i]->GetVariableAsId("avLightColor",kVar_avLightColor);
-					}
+					mpLightBoxProgram->GetVariableAsId("avLightColor",				kVar_avLightColor);
+					mpLightBoxProgram->GetVariableAsId("a_mtxInvProjection",		kVar_a_mtxInvProjection);
+					mpLightBoxProgram->GetVariableAsId("a_mtxViewToBox",			kVar_a_mtxViewToBox);
+					mpLightBoxProgram->GetVariableAsId("afBoxFadeDistance",			kVar_afBoxFadeDistance);
+					mpLightBoxProgram->GetVariableAsId("afReplaceMode",				kVar_afBoxReplaceMode);
+					mpLightBoxProgram->GetVariableAsId("avViewportRect",			kVar_avBoxLightViewportRect);
 				}
 			}
 			
@@ -494,8 +617,8 @@ namespace hpl {
 				if(mGBufferType == eDeferredGBuffer_32Bit)	defaultVars.Add("Deferred_32bit","");
 				else										defaultVars.Add("Deferred_64bit","");
 				
-				if(mlNumOfGBufferTextures == 4)				defaultVars.Add("RenderTargets_4","");
-				else										defaultVars.Add("RenderTargets_3","");
+				if (mlNumOfGBufferTextures >= 4) defaultVars.Add("RenderTargets_4", "");
+				else                             defaultVars.Add("RenderTargets_3", "");
 
 				mpProgramManager->SetupGenerateProgramData(	eDefferredProgramMode_Lights,"Lights", "deferred_base_vtx.glsl", "deferred_light_frag.glsl",gvLightFeatureVec,
 													kLightFeatureNum,defaultVars);
@@ -511,6 +634,11 @@ namespace hpl {
 				mpProgramManager->AddGenerateProgramVariableId("a_mtxSpotViewProj", kVar_a_mtxSpotViewProj, eDefferredProgramMode_Lights);
 				mpProgramManager->AddGenerateProgramVariableId("a_mtxInvViewRotation", kVar_a_mtxInvViewRotation, eDefferredProgramMode_Lights);
 				mpProgramManager->AddGenerateProgramVariableId("avShadowMapOffsetMul", kVar_avShadowMapOffsetMul, eDefferredProgramMode_Lights);
+				mpProgramManager->AddGenerateProgramVariableId("avViewPos", kVar_avViewPos, eDefferredProgramMode_Lights);
+				mpProgramManager->AddGenerateProgramVariableId("avScreenSize", kVar_avScreenSize, eDefferredProgramMode_Lights);
+				mpProgramManager->AddGenerateProgramVariableId("a_mtxInvViewProj", kVar_a_mtxInvViewProj, eDefferredProgramMode_Lights);
+				mpProgramManager->AddGenerateProgramVariableId("a_mtxViewProj", kVar_a_mtxViewProj, eDefferredProgramMode_Lights);
+
 			}
 
 			//////////////////////////////
@@ -528,20 +656,14 @@ namespace hpl {
 		}
 		if(mbSSAOLoaded)
 		{
-			cVector2l vSSAOSize = mvScreenSize / mlSSAOBufferSizeDiv;
+			cVector2l vSSAOSize = mvScreenSize / GetDepthSizeDiv();
 			
 			/////////////////////////////////////
 			// Textures and frame buffers
 
 			// Textures
-			mpLinearDepthTexture = CreateRenderTexture("LinearDepth", vSSAOSize,ePixelFormat_RGB16);
 			mpSSAOTexture = CreateRenderTexture("SSAO", vSSAOSize,ePixelFormat_RGB);
 			mpSSAOBlurTexture = CreateRenderTexture("SSAOBlur", vSSAOSize,ePixelFormat_RGB);
-
-			//Frame buffers
-			mpLinearDepthBuffer = mpGraphics->CreateFrameBuffer("LinearDepth");
-			mpLinearDepthBuffer->SetTexture2D(0,mpLinearDepthTexture);
-			mpLinearDepthBuffer->CompileAndValidate();
 
 			mpSSAOBuffer = mpGraphics->CreateFrameBuffer("SSAO");
 			mpSSAOBuffer->SetTexture2D(0,mpSSAOTexture);
@@ -553,23 +675,12 @@ namespace hpl {
 
 			//Scatter disk
 			mpSSAOScatterDisk = mpGraphics->CreateTexture("SSAOScatterDisk", eTextureType_2D,eTextureUsage_Normal);
-			mpGraphics->GetTextureCreator()->GenerateScatterDiskMap2D(mpSSAOScatterDisk,4, mlSSAONumOfSamples, false);
+			mpGraphics->GetTextureCreator()->GenerateScatterDiskMap2D(mpSSAOScatterDisk, 4, mlSSAONumOfSamples, false);
 			
 			
 			/////////////////////////////////////
 			// Programs
 			cParserVarContainer programVars;
-
-			//Program for unpacking depth to a lower resolution texture
-			if(mGBufferType == eDeferredGBuffer_32Bit)	programVars.Add("Deferred_32bit");
-			else										programVars.Add("Deferred_64bit");
-			programVars.Add("UseUv");
-			mpUnpackDepthProgram = mpGraphics->CreateGpuProgramFromShaders("UnpackDepth","deferred_base_vtx.glsl", "deferred_unpack_depth_frag.glsl",&programVars);
-			if(mpUnpackDepthProgram)
-			{
-				mpUnpackDepthProgram->GetVariableAsId("afNegInvFarPlane",kVar_afNegInvFarPlane);
-			}
-			programVars.Clear();
 			
 			//SSAO Blur programs (vertical and horizontal)
 			programVars.Add("BlurHorisontal");
@@ -586,6 +697,8 @@ namespace hpl {
 			}
 			
 			//SSAO Rendering
+			if (mbSSAORangeCheck)
+				programVars.Add("RangeCheck");
 			programVars.Add("SampleNumDiv2", mlSSAONumOfSamples / 2);
 			mpSSAORenderProgram = mpGraphics->CreateGpuProgramFromShaders(	"SSAORender","deferred_ssao_render_vtx.glsl", 
 																			"deferred_ssao_render_frag.glsl",&programVars);
@@ -597,52 +710,11 @@ namespace hpl {
 				mpSSAORenderProgram->GetVariableAsId("avScreenSize", kVar_avScreenSize);
 				mpSSAORenderProgram->GetVariableAsId("afDepthDiffMul", kVar_afDepthDiffMul);
 				mpSSAORenderProgram->GetVariableAsId("afSkipEdgeLimit", kVar_afSkipEdgeLimit);
-			}
-		}
 
-		////////////////////////////////////
-		//Create Smooth Edge and textures
-		if(mbEdgeSmoothLoaded && mpLowLevelGraphics->GetCaps(eGraphicCaps_TextureFloat)==0)
-		{
-			mbEdgeSmoothLoaded = false;
-			Warning("System does not support float textures! Edge smooth is disabled.\n");
-		}
-		if(mbEdgeSmoothLoaded)
-		{
-			/////////////////////////////////////
-			// Textures and frame buffers
-
-			// Textures
-			mpEdgeSmooth_LinearDepthTexture = CreateRenderTexture("EdgeSmoothLinearDepth", mvScreenSize,ePixelFormat_RGB16);
-			mpEdgeSmooth_TempAccum = mpGraphics->GetTempFrameBuffer(mvScreenSize,ePixelFormat_RGBA,0)->GetColorBuffer(0)->ToTexture();
-
-			//Frame buffers
-			mpEdgeSmooth_LinearDepthBuffer = mpGraphics->CreateFrameBuffer("EdgeSmoothLinearDepth");
-			mpEdgeSmooth_LinearDepthBuffer->SetTexture2D(0,mpEdgeSmooth_LinearDepthTexture);
-			mpEdgeSmooth_LinearDepthBuffer->CompileAndValidate();
-
-			/////////////////////////////////////
-			// Programs
-
-			cParserVarContainer programVars;
-
-			//Program for unpacking depth
-			if(mGBufferType == eDeferredGBuffer_32Bit)	programVars.Add("Deferred_32bit");
-			else										programVars.Add("Deferred_64bit");
-			programVars.Add("UseUv");
-			mpEdgeSmooth_UnpackDepthProgram = mpGraphics->CreateGpuProgramFromShaders("EdgeSmoothUnpackDepth","deferred_base_vtx.glsl", "deferred_unpack_depth_frag.glsl",&programVars);
-			if(mpEdgeSmooth_UnpackDepthProgram)
-			{
-				mpEdgeSmooth_UnpackDepthProgram->GetVariableAsId("afNegInvFarPlane",kVar_afNegInvFarPlane);
-			}
-			programVars.Clear();
-
-			//Program for edge smoothing
-			programVars.Add("UseUv");
-			mpEdgeSmooth_RenderProgram =  mpGraphics->CreateGpuProgramFromShaders("EdgeSmoothRender","deferred_base_vtx.glsl", "deferred_edge_smooth_frag.glsl",&programVars);
-			if(mpEdgeSmooth_RenderProgram)
-			{
-				mpEdgeSmooth_RenderProgram->GetVariableAsId("afFarPlane",kVar_afFarPlane);
+				mpSSAORenderProgram->GetVariableAsId("afDepthDiffThreshold", kVar_afDepthDiffThreshold);
+				mpSSAORenderProgram->GetVariableAsId("afDepthTransition", kVar_afDepthTransition);
+				mpSSAORenderProgram->GetVariableAsId("afSSAOExp", kVar_afSSAOExp);
+				mpSSAORenderProgram->GetVariableAsId("afSSAOIntensity", kVar_afSSAOIntensity);
 			}
 		}
 
@@ -733,35 +805,33 @@ namespace hpl {
 		//SSAO textures and programs
 		if(mbSSAOLoaded)
 		{
-			mpGraphics->DestroyTexture(mpLinearDepthTexture);
 			mpGraphics->DestroyTexture(mpSSAOTexture);
 			mpGraphics->DestroyTexture(mpSSAOBlurTexture);
 			mpGraphics->DestroyTexture(mpSSAOScatterDisk);
 
-			mpGraphics->DestroyFrameBuffer(mpLinearDepthBuffer);
 			mpGraphics->DestroyFrameBuffer(mpSSAOBuffer);
 			mpGraphics->DestroyFrameBuffer(mpSSAOBlurBuffer);
 
-			mpGraphics->DestroyGpuProgram(mpUnpackDepthProgram);
 			for(int i=0;i<2; ++i)
 				mpGraphics->DestroyGpuProgram(mpSSAOBlurProgram[i]);
 			mpGraphics->DestroyGpuProgram(mpSSAORenderProgram);
 		}
 
-		/////////////////////////////
-		// Edge smooth
-		if(mbEdgeSmoothLoaded)
-		{
-			mpGraphics->DestroyTexture(mpEdgeSmooth_LinearDepthTexture);
-			mpGraphics->DestroyFrameBuffer(mpEdgeSmooth_LinearDepthBuffer);
-			
-			mpGraphics->DestroyGpuProgram(mpEdgeSmooth_UnpackDepthProgram);
-			mpGraphics->DestroyGpuProgram(mpEdgeSmooth_RenderProgram);
-		}
-		
+		/////////////////////////
+		//Depth
+		if (mpLinearDepthTexture)
+			mpGraphics->DestroyTexture(mpLinearDepthTexture);
+
+		if (mpLinearDepthBuffer)
+			mpGraphics->DestroyFrameBuffer(mpLinearDepthBuffer);
+
+		if (mpUnpackDepthProgram)
+			mpGraphics->DestroyGpuProgram(mpUnpackDepthProgram);
+
 		/////////////////////////
 		//Gpu programs
-		mpGraphics->DestroyGpuProgram(mpSkyBoxProgram);
+		if(mpEnvMapCompositeProgram)mpGraphics->DestroyGpuProgram(mpEnvMapCompositeProgram);
+		if(mpSkyBoxProgram)mpGraphics->DestroyGpuProgram(mpSkyBoxProgram);
 
 		mpProgramManager->DestroyShadersAndPrograms();
 	}
@@ -832,7 +902,7 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 	
-	void cRendererDeferred::SetupRenderList()
+	void cRendererDeferred::SetupRenderList() 
 	{
 		mpCurrentRenderList->Setup(mfCurrentFrameTime,mpCurrentFrustum);
 	}
@@ -891,17 +961,18 @@ namespace hpl {
 		}
 		
 		RenderGbuffer();
+
+		RenderLinearDepth();
+
 		if(mbDebugRenderFrameBuffers)
 		{
 			RenderGbufferContent();
 			return;
 		}
-		
+
 		RenderDecals();
 
 		RunCallback(eRendererMessage_PostGBuffer);
-
-		//RenderDeferredSkyBox();
 
 		/*if(mpCurrentSettings->mbIsReflection)
 		{
@@ -914,17 +985,12 @@ namespace hpl {
 		//RenderSSAO();
 		//return;
 
-
+		RenderEnvMap();
 		RenderIllumination();
 
 		RenderFog();
 		RenderFullScreenFog();
-
-		RenderEdgeSmooth();
-
-		#ifndef kDebug_RenderLightData
-		RenderBasicSkyBox();
-		#endif
+		RenderDeferredSkyBox();
 
 		RunCallback(eRendererMessage_PostSolid);
 		
@@ -932,7 +998,7 @@ namespace hpl {
 
 		RunCallback(eRendererMessage_PostTranslucent);
 
-		if(mbOcclusionTestLargeLights)
+		if (mbOcclusionTestLargeLights && !mpCurrentSettings->mbIsReflection)
 			RetrieveAllLightOcclusionPair(false); //false = we do not stop and wait.
 
 		//Debug for testing reflection!
@@ -948,13 +1014,20 @@ namespace hpl {
 	void cRendererDeferred::SetupGBuffer()
 	{
 		START_RENDER_PASS(GBufferSetup);
+
+		/////////////////////////////
+		// Clear linear depth target to far
+		SetGBuffer(eGBufferComponents_LinearDepth);
+		mpLowLevelGraphics->SetClearColor(cColor(1, 0, 0, 1));
+		ClearFrameBuffer(eClearFrameBufferFlag_Color, true);
+		mpLowLevelGraphics->SetClearColor(mpCurrentSettings->mClearColor);
+
 		/////////////////////////////
 		// Set G-Buffer as frame buffer (need to set something with color else textures will not be used and alpha will not work!)
 		SetGBuffer(eGBufferComponents_Full);
 
 		/////////////////////////////
 		// Clear depth (no need to clear any of the textures!)
-		
 		mpLowLevelGraphics->SetClearDepth(1);
 		ClearFrameBuffer(eClearFrameBufferFlag_Depth, true);
 		END_RENDER_PASS();
@@ -971,6 +1044,8 @@ namespace hpl {
 		mfFarBottom = -mfFarTop;
 		mfFarRight = mfFarBottom * mpCurrentFrustum->GetAspect(); 
 		mfFarLeft = -mfFarRight;
+
+		m_mtxInvProjection = cMath::MatrixInverse(mpCurrentFrustum->GetProjectionMatrix());
 	}
 	
 	//-----------------------------------------------------------------------
@@ -1083,64 +1158,28 @@ namespace hpl {
 
 	void cRendererDeferred::RenderSSAO()
 	{
-		//If not active or loaded, return.
-		if(mbSSAOLoaded==false || mpCurrentSettings->mbSSAOActive==false) return;
-		
-		//Check so any box lights are to be rendered, else return
-		if(mSSAOType == eDeferredSSAO_InBoxLight)
-		{
-			if(	mvSortedLights[eDeferredLightList_Box_StencilFront_RenderBack].empty() &&
-				mvSortedLights[eDeferredLightList_Box_RenderBack].empty())
-			{
-				return;
-			}
-		}
+		if (mbSSAOLoaded == false || mpCurrentSettings->mbSSAOActive == false) return;
+		if (mpSSAOTexture == NULL || mpSSAOBlurTexture == NULL || mpSSAOBuffer == NULL) return;
+		if (mpSSAOBlurBuffer == NULL || mpSSAOScatterDisk == NULL || mpSSAORenderProgram == NULL) return;
 
 		START_RENDER_PASS(SSAO);
 
-		//////////////////////////////
-		// Set up variables
-		cVector3f vQuadPos = cVector3f(mfFarLeft,mfFarBottom,-mfFarPlane);
-		cVector2f vQuadSize = cVector2f(mfFarRight*2,mfFarTop*2);
+		cVector3f vQuadPos = cVector3f(mfFarLeft, mfFarBottom, -mfFarPlane);
+		cVector2f vQuadSize = cVector2f(mfFarRight * 2, mfFarTop * 2);
+		cVector2f vSSAOSize = cVector2f((float)mpSSAOTexture->GetWidth(),(float)mpSSAOTexture->GetHeight());
 
-		iTexture *pGBufferDepthTexture = GetBufferTexture(2);
-		
-		cVector2f vGBufferDepthSize = cVector2f((float)pGBufferDepthTexture->GetWidth(), (float)pGBufferDepthTexture->GetHeight());
-		cVector2f vSSAOSize = cVector2f((float)mpSSAOTexture->GetWidth(), (float)mpSSAOTexture->GetHeight());
-
-		//////////////////////////////
-		// Set up render states
 		SetChannelMode(eMaterialChannelMode_RGBA);
 		SetTextureRange(NULL, 1);
 		SetAlphaMode(eMaterialAlphaMode_Solid);
 		SetBlendMode(eMaterialBlendMode_None);
 		SetDepthWrite(false);
 		SetDepthTest(false);
-		
-		SetFlatProjectionMinMax(cVector3f(mfFarLeft,mfFarBottom,-mfFarPlane*1.5f),cVector3f(mfFarRight,mfFarTop,mfFarPlane*1.5f));
-		
-		
-		//////////////////////////////
-		// Render linear depth
-		SetFrameBuffer(mpLinearDepthBuffer);
 
-		if(mGBufferType == eDeferredGBuffer_64Bit)
-		{
-			if(mpUnpackDepthProgram)
-				mpUnpackDepthProgram->SetFloat(kVar_afNegInvFarPlane, -1.0f / mfFarPlane);
-		}
-		SetProgram(mpUnpackDepthProgram);
-		SetTexture(0, pGBufferDepthTexture);	//Set G-buffer depth texture
-		
-		DrawQuad(vQuadPos, vQuadSize,0, vGBufferDepthSize,true);
+		SetFlatProjectionMinMax(cVector3f(mfFarLeft, mfFarBottom, -mfFarPlane * 1.5f),cVector3f(mfFarRight, mfFarTop, mfFarPlane * 1.5f));
 
-
-		//////////////////////////////
-		// Render SSAO
 		SetFrameBuffer(mpSSAOBuffer);
 		SetTexture(0,mpLinearDepthTexture);
 		SetTexture(1,mpSSAOScatterDisk);
-
 
 		if(mpSSAORenderProgram)
 		{
@@ -1150,6 +1189,12 @@ namespace hpl {
 			mpSSAORenderProgram->SetVec2f(kVar_avScreenSize,vSSAOSize);
 			mpSSAORenderProgram->SetFloat(kVar_afDepthDiffMul, mfSSAODepthDiffMul);
 			mpSSAORenderProgram->SetFloat(kVar_afSkipEdgeLimit, mfSSAOSkipEdgeLimit);
+			
+			mpSSAORenderProgram->SetFloat(kVar_afDepthDiffThreshold, mfDepthDiffThreshold);
+			mpSSAORenderProgram->SetFloat(kVar_afDepthTransition, mfDepthTransition);
+			mpSSAORenderProgram->SetFloat(kVar_afSSAOExp, mfSSAOExp);
+			mpSSAORenderProgram->SetFloat(kVar_afSSAOIntensity, mfSSAOIntensity);
+
 		}
 
 		SetProgram(mpSSAORenderProgram);
@@ -1159,7 +1204,6 @@ namespace hpl {
 
 		//////////////////////////////
 		// Blur SSAO
-		//if(false)
 		{
 			//Horizontal
 			SetFrameBuffer(mpSSAOBlurBuffer);
@@ -1203,23 +1247,20 @@ namespace hpl {
 		}
 
 		/////////////////////////////
-		// Render SSAO to color if correct mode is set.
-		if(mSSAOType == eDeferredSSAO_OnColorBuffer)
-		{
-			SetChannelMode(eMaterialChannelMode_RGB);
-			SetGBuffer(eGBufferComponents_Color);
+		// Render SSAO to color
+		SetChannelMode(eMaterialChannelMode_RGB);
+		SetGBuffer(eGBufferComponents_Color);
 			
-			SetFlatProjection();
-			SetProgram(NULL);
+		SetFlatProjection();
+		SetProgram(NULL);
 
-			SetBlendMode(eMaterialBlendMode_Mul);
+		SetBlendMode(eMaterialBlendMode_Mul);
 
-			SetTexture(0,mpSSAOTexture);
-			SetTexture(1,NULL);
+		SetTexture(0,mpSSAOTexture);
+		SetTexture(1,NULL);
 
-			DrawQuad(0,1, 0,vSSAOSize, true);
-			SetChannelMode(eMaterialChannelMode_RGBA);
-		}
+		DrawQuad(0,1, 0,vSSAOSize, true);
+		SetChannelMode(eMaterialChannelMode_RGBA);
 		
 		/////////////////////////////
 		// Set render states back to normal
@@ -1230,21 +1271,19 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	void cRendererDeferred::RenderEdgeSmooth()
+	void cRendererDeferred::RenderLinearDepth()
 	{
-		if(mbEdgeSmoothLoaded==false || mpCurrentSettings->mbUseEdgeSmooth==false) return;
-		//if(mbEdgeSmoothLoaded==false) return;
+		if (mpCurrentSettings->mbIsReflection) return;
 
-		START_RENDER_PASS(EdgeSmooth);
+		START_RENDER_PASS(LinearDepth);
 
-		//////////////////////////////
-		// Set up variables
-		cVector3f vQuadPos = cVector3f(mfFarLeft,mfFarBottom,-mfFarPlane);
-		cVector2f vQuadSize = cVector2f(mfFarRight*2,mfFarTop*2);
+		cVector3f vQuadPos = cVector3f(mfFarLeft, mfFarBottom, -mfFarPlane);
+		cVector2f vQuadSize = cVector2f(mfFarRight * 2, mfFarTop * 2);
 
-		iTexture *pGBufferDepthTexture = GetBufferTexture(2);
-		iTexture *pGBufferNormalTexture = GetBufferTexture(1);
-		
+		iTexture* pGBufferDepthTexture = GetBufferTexture(2);
+
+		cVector2f vGBufferDepthSize = cVector2f((float)pGBufferDepthTexture->GetWidth(),(float)pGBufferDepthTexture->GetHeight());
+
 		//////////////////////////////
 		// Set up render states
 		SetChannelMode(eMaterialChannelMode_RGBA);
@@ -1254,49 +1293,30 @@ namespace hpl {
 		SetDepthWrite(false);
 		SetDepthTest(false);
 
-		SetFlatProjectionMinMax(cVector3f(mfFarLeft,mfFarBottom,-mfFarPlane*1.5f),cVector3f(mfFarRight,mfFarTop,mfFarPlane*1.5f));
+		SetFlatProjectionMinMax(cVector3f(mfFarLeft, mfFarBottom, -mfFarPlane * 1.5f), cVector3f(mfFarRight, mfFarTop, mfFarPlane * 1.5f));
 
-		////////////////////////////////////////////
-		// Render linear depth to texture
-		SetFrameBuffer(mpEdgeSmooth_LinearDepthBuffer);
-
-		if(mGBufferType == eDeferredGBuffer_64Bit)
-		{
-			mpEdgeSmooth_UnpackDepthProgram->SetFloat(kVar_afNegInvFarPlane, -1.0f / mfFarPlane);
-		}
-		SetProgram(mpEdgeSmooth_UnpackDepthProgram);
-		SetTexture(0, pGBufferDepthTexture);	//Set G-buffer depth texture
-
-		DrawQuad(vQuadPos, vQuadSize,0, mvScreenSizeFloat,true);
-
-		////////////////////////////////////////////
-		// Copy the screen to temp texture
-		SetAccumulationBuffer();
-		CopyFrameBufferToTexure(mpEdgeSmooth_TempAccum,0,mvScreenSize,0, true);
 
 		//////////////////////////////
-		// Render Edge smoothing
-		SetTexture(0,mpEdgeSmooth_TempAccum);
-		SetTexture(1,mpEdgeSmooth_LinearDepthTexture);
-		SetTexture(2,pGBufferNormalTexture);
+		// Render linear depth
+		SetFrameBuffer(mpLinearDepthBuffer);
 
-		SetProgram(mpEdgeSmooth_RenderProgram);
-		if(mpEdgeSmooth_RenderProgram)
+		if (mGBufferType == eDeferredGBuffer_64Bit)
 		{
-			mpEdgeSmooth_RenderProgram->SetFloat(kVar_afFarPlane, mfFarPlane);
+			if (mpUnpackDepthProgram)
+				mpUnpackDepthProgram->SetFloat(kVar_afNegInvFarPlane, -1.0f / mfFarPlane);
 		}
+		SetProgram(mpUnpackDepthProgram);
+		SetTexture(0, pGBufferDepthTexture);	//Set G-buffer depth texture
 
-		DrawQuad(vQuadPos, vQuadSize,0, mvScreenSizeFloat,true);
+		DrawQuad(vQuadPos, vQuadSize, 0, vGBufferDepthSize, true);
 
-		/////////////////////////////
-		// Set render states back to normal
 		SetNormalFrustumProjection();
-		
+
 		END_RENDER_PASS();
 	}
 
 	//-----------------------------------------------------------------------
-	
+
 	//Definitions used when rendering lights
 	#define kLightRadiusMul_High		1.08f
 	#define kLightRadiusMul_Medium		1.12f
@@ -1340,17 +1360,57 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	static float GetShadowMapBlurAmount(eShadowMapBlurAmount aSoftness, eShadowMapResolution aRes)
+	{
+		float fFinalBlurAmount = 0.0f;
+
+		switch (aSoftness)
+		{
+		case eShadowMapBlurAmount_Low:		fFinalBlurAmount = 2.0f;  break;
+		case eShadowMapBlurAmount_Medium:	fFinalBlurAmount = 4.0f;  break;
+		case eShadowMapBlurAmount_High:		fFinalBlurAmount = 8.0f;  break;
+		case eShadowMapBlurAmount_Ultra:	fFinalBlurAmount = 16.0f; break;
+		}
+		
+		float fBlurMultiplier = 1.0f;
+
+		if (fFinalBlurAmount > 0)
+		{
+			switch (aRes)
+			{
+				case eShadowMapResolution_Medium: fBlurMultiplier *=2; break;
+				case eShadowMapResolution_High:	  fBlurMultiplier *=4; break;
+				case eShadowMapResolution_Ultra:  fBlurMultiplier *=8; break;
+			}
+		}
+		return fFinalBlurAmount * fBlurMultiplier;
+	}
+
+	//-----------------------------------------------------------------------
+
 	void cRendererDeferred::SetupLightProgramVariables(	iGpuProgram *apProgram,cDeferredLight* apLightData)
 	{
 		iLight *pLight = apLightData->mpLight;
 
 		if(apProgram==NULL) return;
 
-		///////////////////////
+		 ///////////////////////
 		// General variables
 		apProgram->SetVec3f(kVar_avLightPos, apLightData->m_mtxViewSpaceRender.GetTranslation());
 		apProgram->SetColor4f(kVar_avLightColor, pLight->GetDiffuseColor());
 		apProgram->SetFloat(kVar_afInvLightRadius, 1.0f / pLight->GetRadius());
+		apProgram->SetVec3f(kVar_avViewPos, GetCurrentFrustum()->GetOrigin());
+		apProgram->SetVec2f(kVar_avScreenSize, mpGraphics->GetLowLevel()->GetScreenSizeFloat());
+		cMatrixf mtxView = GetCurrentFrustum()->GetViewMatrix();
+		cMatrixf mtxProj = GetCurrentFrustum()->GetProjectionMatrix();
+		cMatrixf mtxViewProj = cMath::MatrixMul(mtxProj, mtxView);
+		cMatrixf mtxInvViewProj = cMath::MatrixInverse(mtxViewProj);
+		apProgram->SetMatrixf(kVar_a_mtxInvViewProj, mtxInvViewProj);
+
+		cMatrixf mtxViewNormal = GetCurrentFrustum()->GetViewMatrix();
+		cMatrixf mtxProjNormal = GetCurrentFrustum()->GetProjectionMatrix();
+		cMatrixf mtxViewProjNormal = cMath::MatrixMul(mtxProjNormal, mtxViewNormal);
+		apProgram->SetMatrixf(kVar_a_mtxViewProj, mtxViewProjNormal);
 
 		////////////////////////
 		// Point light specific
@@ -1377,13 +1437,60 @@ namespace hpl {
 			apProgram->SetFloat(kVar_afOneMinusCosHalfSpotFOV,  1 - pLightSpot->GetCosHalfFOV());
 
 			//If a shadow, set up shadow variables and then clear shadow map
-            if(apLightData->mpShadowTexture)
+			if (apLightData->mpShadowTexture)
 			{
-				cVector2f vInvShadowMapSize(1.0f / (float)apLightData->mpShadowTexture->GetWidth(),
-											1.0f / (float)apLightData->mpShadowTexture->GetHeight());
-				
-				if(mpShadowJitterTexture)
-					apProgram->SetVec2f(kVar_avShadowMapOffsetMul, vInvShadowMapSize * pLight->GetShadowMapBlurAmount());
+				cVector2f vInvShadowMapSize(
+					1.0f / (float)apLightData->mpShadowTexture->GetWidth(),
+					1.0f / (float)apLightData->mpShadowTexture->GetHeight());
+
+				////////////////////////////////
+				// Shadow Softness
+				cVector2f vBlurSize(0.0f);
+
+				if (mpShadowJitterTexture)
+				{
+					const float fBaseBlurAmount = GetShadowMapBlurAmount(apLightData->mShadowMapSoftness, apLightData->mShadowResolution);
+
+					cVector3f vCamPos = GetCurrentFrustum()->GetOrigin();
+					cVector3f vLightPos = pLight->GetWorldMatrix().GetTranslation();
+					cVector3f vD = vLightPos - vCamPos;
+
+					const float fDistSq =
+						vD.x * vD.x +
+						vD.y * vD.y +
+						vD.z * vD.z;
+
+					const float fDist = sqrtf(fDistSq);
+					const float fRadius = pLight->GetRadius();
+
+					// Full blur when near, fade out when far
+					const float fFadeStart = cMath::Max(0.0f, fRadius * 0.5f);
+					const float fFadeEnd = fRadius * 1.5f;
+
+					float fFadeT = 1.0f;
+					if (fFadeEnd > fFadeStart + kEpsilonf)
+					{
+						fFadeT = cMath::Clamp((fDist - fFadeStart) / (fFadeEnd - fFadeStart), 0.0f, 1.0f);
+					}
+
+					const float fBlurAmount = fBaseBlurAmount * (1.0f - fFadeT);
+
+					// Below this the blur is too small to matter
+					const float fMinBlurAmount = GetShadowMapBlurAmount(eShadowMapBlurAmount_Low, eShadowMapResolution_LastEnum) * .5f;
+
+					if (fBlurAmount >= fMinBlurAmount)
+					{
+						vBlurSize = vInvShadowMapSize * fBlurAmount;
+					}
+					else
+					{
+						vBlurSize = cVector2f(0.0f);
+					}
+				}
+
+				apProgram->SetVec2f(kVar_avShadowMapOffsetMul, vBlurSize);
+				// Shadow Softness
+				////////////////////////////////
 
 				apLightData->mpShadowTexture = NULL;
 			}
@@ -1420,14 +1527,24 @@ namespace hpl {
 		tFlag lFlags = alExtraFlags;
 		if(pLight->GetDiffuseColor().a > 0)	lFlags |= eFeature_Light_Specular;
 		if(pLight->GetGoboTexture())		lFlags |= eFeature_Light_Gobo;
-		
+		if(pLight->GetFalloffMap())			lFlags |= eFeature_Light_AttenuationMap;
+
 		//Spotlight specifics
 		if(lightType == eLightType_Spot)
 		{
 			lFlags |= eFeature_Light_SpotLight;
-			if(lFlags & eFeature_Light_LightShapes) lFlags |= eFeature_Light_DivideInFrag;
+
+			cLightSpot* pLightSpot = static_cast<cLightSpot*>(pLight);
+			if (pLight->GetGoboTexture() == NULL && pLightSpot->GetSpotFalloffMap())
+			{
+				lFlags |= eFeature_Light_SpotFalloffMap;
+			}
+
+			if (lFlags & eFeature_Light_LightShapes)
+			{
+				lFlags |= eFeature_Light_DivideInFrag;
+			}
 			
-			//Only spot lights can cast shadows (for now)
 			if(apLightData->mbCastShadows && apLightData->mpShadowTexture)
 			{
 				lFlags |= eFeature_Light_ShadowMap;
@@ -1445,7 +1562,10 @@ namespace hpl {
 		
 		/////////////////////////
 		//Textures
-		SetTexture(4,pLight->GetFalloffMap());
+		if (pLight->GetFalloffMap())
+		{
+			SetTexture(4,pLight->GetFalloffMap());
+		}
 		
 		if(pLight->GetGoboTexture())		SetTexture(5, pLight->GetGoboTexture());
 		
@@ -1460,18 +1580,26 @@ namespace hpl {
 		else if(lightType == eLightType_Spot)
 		{
 			cLightSpot *pLightSpot = static_cast<cLightSpot*>(pLight);
-			
+			float fBlurAmount = GetShadowMapBlurAmount(
+				apLightData->mShadowMapSoftness,
+				apLightData->mShadowResolution);
+
 			//Shadow stuff
 			if(apLightData->mpShadowTexture)
 			{
 				SetTexture(6, apLightData->mpShadowTexture);
 				
-				if(mpShadowJitterTexture) SetTexture(7, mpShadowJitterTexture);
+				if (mpShadowJitterTexture && fBlurAmount > kEpsilonf)
+				{
+					SetTexture(7, mpShadowJitterTexture);
+				}
 			}
 
 			//Spot fall off
-			if(pLight->GetGoboTexture()==NULL)
-				SetTexture(5,pLightSpot->GetSpotFalloffMap());
+			if (pLight->GetGoboTexture() == NULL && pLightSpot->GetSpotFalloffMap())
+			{
+				SetTexture(5, pLightSpot->GetSpotFalloffMap());
+			}
 
 		}
 
@@ -1591,21 +1719,43 @@ namespace hpl {
 
 		//////////////////////////
 		//Attenuation
-		if(pLightA->GetFalloffMap() != pLightB->GetFalloffMap())
+		bool bHasAttenuationMapA = pLightA->GetFalloffMap() != NULL;
+		bool bHasAttenuationMapB = pLightB->GetFalloffMap() != NULL;
+
+		if (bHasAttenuationMapA != bHasAttenuationMapB)
 		{
-			return pLightA->GetFalloffMap() < pLightB->GetFalloffMap();
+			return bHasAttenuationMapA < bHasAttenuationMapB;
+		}
+
+		if (bHasAttenuationMapA)
+		{
+			if (pLightA->GetFalloffMap() != pLightB->GetFalloffMap())
+			{
+				return pLightA->GetFalloffMap() < pLightB->GetFalloffMap();
+			}
 		}
 
 		//////////////////////////
 		//Spot falloff
-		if(pLightA->GetLightType() == eLightType_Spot)
+		if (pLightA->GetLightType() == eLightType_Spot && pLightA->GetGoboTexture() == NULL)
 		{
-			cLightSpot *pLightSpotA = static_cast<cLightSpot*>(pLightA);
-			cLightSpot *pLightSpotB = static_cast<cLightSpot*>(pLightB);
-			
-			if(pLightSpotA->GetSpotFalloffMap() != pLightSpotB->GetSpotFalloffMap())
+			cLightSpot* pLightSpotA = static_cast<cLightSpot*>(pLightA);
+			cLightSpot* pLightSpotB = static_cast<cLightSpot*>(pLightB);
+
+			bool bHasSpotFalloffMapA = pLightSpotA->GetSpotFalloffMap() != NULL;
+			bool bHasSpotFalloffMapB = pLightSpotB->GetSpotFalloffMap() != NULL;
+
+			if (bHasSpotFalloffMapA != bHasSpotFalloffMapB)
 			{
-				return pLightSpotA->GetSpotFalloffMap() < pLightSpotB->GetSpotFalloffMap();
+				return bHasSpotFalloffMapA < bHasSpotFalloffMapB;
+			}
+
+			if (bHasSpotFalloffMapA)
+			{
+				if (pLightSpotA->GetSpotFalloffMap() != pLightSpotB->GetSpotFalloffMap())
+				{
+					return pLightSpotA->GetSpotFalloffMap() < pLightSpotB->GetSpotFalloffMap();
+				}
 			}
 		}
 		
@@ -1659,10 +1809,11 @@ namespace hpl {
 
 		////////////////////////////////
 		// Set up variables
+		bool bLightQueries = false;
+		
 		float fScreenArea = (float)(mvRenderTargetSize.x*mvRenderTargetSize.y);
-		
 		mlMinLargeLightArea =	(int)(mfMinLargeLightNormalizedArea * fScreenArea);
-		
+
 		///////////////////////////////
 		//Set up render states
 		SetDepthTest(true);
@@ -1745,9 +1896,10 @@ namespace hpl {
 				{
 					pLightData->mbCastShadows = true;
 					pLightData->mShadowResolution = GetShadowMapResolution(pLight->GetShadowMapResolution(), mpCurrentSettings->mMaxShadowMapResolution);
+					pLightData->mShadowMapSoftness = pLight->GetShadowMapBlurAmount();
 				}
 				////////////////////////
-				//Outside near plane, calculate distance and chose resolution
+				//Outside near plane, calculate distance and choose resolution
 				else
 				{
 					cVector3f vIntersection = pLightSpot->GetFrustum()->GetOrigin();
@@ -1757,10 +1909,11 @@ namespace hpl {
 					
 					pLightData->mbCastShadows = true;
 					pLightData->mShadowResolution = GetShadowMapResolution(pLight->GetShadowMapResolution(), mpCurrentSettings->mMaxShadowMapResolution);
-					
+					pLightData->mShadowMapSoftness = pLight->GetShadowMapBlurAmount();
+
 					///////////////////////
 					//Skip shadow
-					if(fDistToLight > mfShadowDistanceNone)
+					if((fDistToLight > mfShadowDistanceNone) || (mpCurrentSettings->mbIsReflection && fDistToLight > mfShadowDistanceLow))
 					{
 						pLightData->mbCastShadows = false;
 					}
@@ -1782,7 +1935,13 @@ namespace hpl {
 							pLightData->mShadowResolution = eShadowMapResolution_Low;
 					}
 				}
-				
+				////////////////////////
+				//Low quality in reflection
+				if (mpCurrentSettings->mbIsReflection)
+				{
+					pLightData->mShadowResolution = eShadowMapResolution_Low;
+					pLightData->mShadowMapSoftness = eShadowMapBlurAmount_None;
+				}
 			}
 
 
@@ -1790,7 +1949,12 @@ namespace hpl {
 			// Render Query
 			
 			//If not doing occlusion testing on large light, might as well just skip here
-			if(mbOcclusionTestLargeLights==false || mpCurrentSettings->mbUseOcclusionCulling==false) continue;
+			if (mbOcclusionTestLargeLights == false ||
+				mpCurrentSettings->mbUseOcclusionCulling == false ||
+				mpCurrentSettings->mbIsReflection)
+			{
+				continue;
+			}
 
 			// If inside near plane or too small on screen skip queries
 			if(pLightData->mbInsideNearPlane || pLightData->mlArea < mlMinLargeLightArea) continue;
@@ -1814,9 +1978,10 @@ namespace hpl {
 			pLightData->mpQuery->Begin();
 			DrawCurrent();
 			pLightData->mpQuery->End();
+			bLightQueries = true;
 		}
 
-		if(mbOcclusionTestLargeLights) 
+		if (bLightQueries)
 		{
 			mpLowLevelGraphics->FlushRendering();
 		}
@@ -1830,7 +1995,6 @@ namespace hpl {
 		/////////////////////////////////
 		// Get the inverse view matrix
 		m_mtxInvView = cMath::MatrixInverse(mpCurrentFrustum->GetViewMatrix());
-
 
 		//////////////////////////////
 		//Setup quad vertex buffers
@@ -2363,33 +2527,54 @@ namespace hpl {
 
 	void cRendererDeferred::RenderBoxLight(cDeferredLight* apLightData)
 	{
-		iLight *pLight = apLightData->mpLight;
-		if(mbLog)Log(" Rendering light: '%s' / %d\n",pLight->GetName().c_str(), pLight);
+		iLight* pLight = apLightData->mpLight;
 
-		cLightBox *pLightBox = static_cast<cLightBox*>(pLight);
-
-		//Get correct program, depending if ssao is used or not.
-		int lProgramNum =	(mbSSAOLoaded && mpCurrentSettings->mbSSAOActive && mSSAOType == eDeferredSSAO_InBoxLight) ? 1 :0;
-
-		//Set up texture
-		if(lProgramNum == 1) SetTexture(5, mpSSAOTexture);
-
-		//Set up program
-		SetProgram(mpLightBoxProgram[lProgramNum]);
-
-		//Set up Light specific variables
-		if(mpLightBoxProgram[lProgramNum])
+		if (mbLog)
 		{
-			mpLightBoxProgram[lProgramNum]->SetColor4f(kVar_avLightColor,pLight->GetDiffuseColor());
+			Log(" Rendering light: '%s' / %d\n", pLight->GetName().c_str(), pLight);
 		}
 
-		//Blend mode
-		switch(pLightBox->GetBlendFunc())
+		SetProgram(mpLightBoxProgram);
+
+		if (mpLightBoxProgram == NULL)
 		{
-		case eLightBoxBlendFunc_Add:
-			SetBlendMode(eMaterialBlendMode_Add); break;
-		case eLightBoxBlendFunc_Replace:
-			SetBlendMode(eMaterialBlendMode_None); break;
+			return;
+		}
+		
+		cLightBox* pLightBox = static_cast<cLightBox*>(pLight);
+
+		float fFadeDistance = 0.0f;
+		
+		if (mpCurrentSettings->mbIsReflection == false && mpLinearDepthTexture != NULL)
+		{
+			fFadeDistance = pLightBox->GetFadeDistance();
+		}
+
+		SetTexture(5, (fFadeDistance > 0.0f) ? mpLinearDepthTexture : NULL);
+
+		mpLightBoxProgram->SetColor4f(kVar_avLightColor,	pLight->GetDiffuseColor());
+		mpLightBoxProgram->SetFloat(kVar_afBoxFadeDistance, fFadeDistance);
+		mpLightBoxProgram->SetFloat(kVar_afBoxReplaceMode,	(pLightBox->GetBlendFunc() == eLightBoxBlendFunc_Replace) ? 1.0f : 0.0f);
+
+		cVector2l vViewportPos;
+		cVector2l vViewportSize;
+		mpLowLevelGraphics->GetViewport(vViewportPos, vViewportSize);
+		mpLightBoxProgram->SetVec4f(kVar_avBoxLightViewportRect, (float)vViewportPos.x,(float)vViewportPos.y,(float)vViewportSize.x,(float)vViewportSize.y);
+
+		if (fFadeDistance > 0.0f)
+		{
+			mpLightBoxProgram->SetMatrixf(kVar_a_mtxViewToBox,			cMath::MatrixInverse(apLightData->m_mtxViewSpaceRender));
+			mpLightBoxProgram->SetMatrixf(kVar_a_mtxInvProjection,		m_mtxInvProjection);
+		}
+
+		SetChannelMode(eMaterialChannelMode_RGB);
+
+		switch (pLightBox->GetBlendFunc())
+		{
+		case eLightBoxBlendFunc_Add: SetBlendMode(eMaterialBlendMode_Add); 
+			break;
+		case eLightBoxBlendFunc_Replace: SetBlendMode(eMaterialBlendMode_Alpha); 
+			break;
 		}
 
 		//Set up matrix
@@ -2492,7 +2677,8 @@ namespace hpl {
 		// Reset things needed
 		mbStencilNeedClearing = true;
 		SetBlendMode(eMaterialBlendMode_Add);
-		
+		SetChannelMode(eMaterialChannelMode_RGBA);;	
+
 		if(mbLog) Log("Rendering Lights Box_StencilFront_RenderBack End\n---\n");
 	}
 
@@ -2527,6 +2713,7 @@ namespace hpl {
 
 		//Reset what is needed.
 		SetBlendMode(eMaterialBlendMode_Add);
+		SetChannelMode(eMaterialChannelMode_RGBA);
 
 		if(mbLog) Log("Rendering Lights Box_RenderBack End\n---\n");
 	}
@@ -2631,7 +2818,38 @@ namespace hpl {
 		END_RENDER_PASS();
 	}
 
-	//-----------------------------------------------------------------------
+	//------------------------------------------------------------------------------
+
+	void cRendererDeferred::RenderEnvMap()
+	{
+		if (mlNumOfGBufferTextures < 5) return;
+		if (mpEnvMapCompositeProgram == NULL) return;
+
+		START_RENDER_PASS(EnvMap);
+
+		SetAccumulationBuffer();
+
+		SetDepthTest(false);
+		SetDepthWrite(false);
+		SetBlendMode(eMaterialBlendMode_Add);
+		SetAlphaMode(eMaterialAlphaMode_Solid);
+		SetChannelMode(eMaterialChannelMode_RGBA);
+
+		SetFlatProjection();
+
+		SetProgram(mpEnvMapCompositeProgram);
+
+		SetTexture(0, GetBufferTexture(4));
+		SetTextureRange(NULL, 1);
+
+		DrawQuad(cVector2f(0, 0),1,cVector2f(0, 0),mvScreenSizeFloat,true);
+
+		SetNormalFrustumProjection();
+
+		END_RENDER_PASS();
+	}
+
+	//------------------------------------------------------------------------------
 
 	void cRendererDeferred::RenderIllumination()
 	{
@@ -2738,7 +2956,8 @@ namespace hpl {
 		SetBlendMode(eMaterialBlendMode_Alpha);
 
 		SetTexture(0, GetGbufferTexture(2)); //depth!
-		SetTextureRange(NULL, 1);
+		SetTexture(1, mpFogLFNoiseTex);
+		SetTextureRange(NULL, 2);
 
 		SetMatrix(NULL);
 		
@@ -2751,13 +2970,29 @@ namespace hpl {
         
 		if(pProgram)
 		{
-			if(GetGBufferType() == eDeferredGBuffer_32Bit)
+			if (GetGBufferType() == eDeferredGBuffer_32Bit)
+			{
 				pProgram->SetFloat(kVar_afNegFarPlane, -mpCurrentFrustum->GetFarPlane());
-			pProgram->SetVec2f(kVar_avFogStartAndLength, cVector2f(mpCurrentWorld->GetFogStart(), mpCurrentWorld->GetFogEnd() - mpCurrentWorld->GetFogStart()));
-			pProgram->SetColor4f(kVar_avFogColor, mpCurrentWorld->GetFogColor());
-			pProgram->SetFloat(kVar_afFalloffExp, mpCurrentWorld->GetFogFalloffExp());
-		}
+			}
 
+			pProgram->SetVec2f(		kVar_avFogStartAndLength,	cVector2f(mpCurrentWorld->GetFogStart(), mpCurrentWorld->GetFogEnd() - mpCurrentWorld->GetFogStart()));
+			pProgram->SetColor4f(	kVar_avFogColor,			mpCurrentWorld->GetFogColor());
+			pProgram->SetFloat(		kVar_afFogFalloffExp,		mpCurrentWorld->GetFogFalloffExp());
+
+			pProgram->SetFloat(		kVar_afFogDitherScale,		(mpCurrentSettings->mbFogQuantization) ? mpCurrentSettings->mfFogDitherScale : 0.0f);
+			pProgram->SetVec4f(		kVar_avFogNoiseParams,		GetTimeCount(), 
+																mpCurrentSettings->mvFogLFNoiseParams.x, 
+																(mpCurrentSettings->mbFogModulation) ? mpCurrentSettings->mvFogLFNoiseParams.y : 0.0f,
+																(mpCurrentSettings->mbFogModulation) ? mpCurrentSettings->mvFogLFNoiseParams.z : 0.0f);
+			pProgram->SetVec2f(		kVar_avFogAnimSpeed,		mpCurrentSettings->mvFogLFNoiseAnimSpeed);
+
+			cVector3f vForward = mpCurrentFrustum->GetForward();
+			vForward.Normalize();
+			cVector2f vOffset;
+			vOffset.x = atan2f(vForward.x, vForward.z) * mpCurrentSettings->mfLFNoiseCamRotScale;
+			vOffset.y = asinf(cMath::Clamp(vForward.y, -1.0f, 1.0f)) * mpCurrentSettings->mfLFNoiseCamRotScale;
+			pProgram->SetVec2f(		kVar_avFogNoiseOffset, vOffset);
+		}
 
 		//////////////////////////
 		// Set up flat project
@@ -2798,7 +3033,8 @@ namespace hpl {
 		SetBlendMode(eMaterialBlendMode_Alpha);
 		
 		SetTexture(0, GetGbufferTexture(2)); //depth!
-		SetTextureRange(NULL, 1);
+		SetTexture(1, mpFogLFNoiseTex);
+		SetTextureRange(NULL, 2);
 
 		
 		for(size_t i=0; i<mpCurrentSettings->mvFogRenderData.size(); ++i)
@@ -2826,12 +3062,29 @@ namespace hpl {
 			// Setup program
 			SetProgram(pProgram);
 			
-			if(GetGBufferType() == eDeferredGBuffer_32Bit)
+			if (GetGBufferType() == eDeferredGBuffer_32Bit)
+			{
 					pProgram->SetFloat(kVar_afNegFarPlane, -mpCurrentFrustum->GetFarPlane());
-			pProgram->SetVec2f(kVar_avFogStartAndLength, cVector2f(pFogArea->GetStart(), pFogArea->GetEnd() - pFogArea->GetStart()));
-			pProgram->SetColor4f(kVar_avFogColor, pFogArea->GetColor());
-			pProgram->SetFloat(kVar_afFalloffExp, pFogArea->GetFalloffExp());
-		
+			}
+
+			pProgram->SetVec2f(		kVar_avFogStartAndLength,	cVector2f(pFogArea->GetStart(), pFogArea->GetEnd() - pFogArea->GetStart()));
+			pProgram->SetColor4f(	kVar_avFogColor,			pFogArea->GetColor());
+			pProgram->SetFloat(		kVar_afFogFalloffExp,		pFogArea->GetFalloffExp());
+			
+			pProgram->SetFloat(		kVar_afFogDitherScale,		(mpCurrentSettings->mbFogQuantization) ? mpCurrentSettings->mfFogDitherScale : 0.0f);
+			pProgram->SetVec4f(		kVar_avFogNoiseParams,		GetTimeCount(),
+																mpCurrentSettings->mvFogLFNoiseParams.x,
+																(mpCurrentSettings->mbFogModulation) ? mpCurrentSettings->mvFogLFNoiseParams.y : 0.0f,
+																(mpCurrentSettings->mbFogModulation) ? mpCurrentSettings->mvFogLFNoiseParams.z : 0.0f);
+			pProgram->SetVec2f(		kVar_avFogAnimSpeed,		mpCurrentSettings->mvFogLFNoiseAnimSpeed);
+
+			cVector3f vForward = mpCurrentFrustum->GetForward();
+			vForward.Normalize();
+			cVector2f vOffset;
+			vOffset.x = atan2f(vForward.x, vForward.z) * mpCurrentSettings->mfLFNoiseCamRotScale;
+			vOffset.y = asinf(cMath::Clamp(vForward.y, -1.0f, 1.0f)) * mpCurrentSettings->mfLFNoiseCamRotScale;
+			pProgram->SetVec2f(		kVar_avFogNoiseOffset, vOffset);
+
 			/////////////////////////////////////////////
 			//Outside of box setup
 			if(fogData.mbInsideNearFrustum==false)
@@ -2901,23 +3154,64 @@ namespace hpl {
 			iRenderable *pObject = transIt.Next();
 			cMaterial *pMaterial = pObject->GetMaterial();
 
-			eMaterialRenderMode renderMode = mpCurrentWorld->GetFogActive() ? eMaterialRenderMode_DiffuseFog : eMaterialRenderMode_Diffuse;
-			if(pMaterial->GetAffectedByFog()==false) renderMode = eMaterialRenderMode_Diffuse;
+			eMaterialRenderMode renderMode = eMaterialRenderMode_Diffuse;
+
+			//if(pMaterial->GetAffectedByFog()==false) renderMode = eMaterialRenderMode_Diffuse;
 
 			//No world reflections in a reflection!
-			if(mpCurrentSettings->mbIsReflection && pMaterial->HasWorldReflection()) continue;
+			if(mpCurrentSettings->mbIsReflection &&
+				(pMaterial->HasWorldReflection() || pMaterial->GetAffectedByLightLevel())) continue;
 
-			////////////////////////////////////////
-			// Check the fog area alpha
+			bool bGlobalFog = mpCurrentWorld->GetFogActive();
+			mpTempFogArea = NULL;
 			mfTempAlpha = 1;
-			if(pMaterial->GetAffectedByFog())
+
+			if (pMaterial->GetAffectedByFog())
 			{
-				for(size_t i=0; i<mpCurrentSettings->mvFogRenderData.size(); ++i)
+				// Global Fog
+				if (bGlobalFog)
+					renderMode = eMaterialRenderMode_DiffuseFog;
+
+				cBoundingVolume* pObjBV = pObject->GetBoundingVolume();
+
+				const bool bUseFogPoint =
+					pObject->GetRenderType() == eRenderableType_Billboard ||
+					pObject->GetRenderType() == eRenderableType_ParticleEmitter ||
+					cMath::Vector3Abs(pObjBV->GetSize()).Length() < kEpsilonf;
+
+				const cVector3f vFogTestPos = pObject->GetWorldPosition();
+
+				for (size_t i = 0; i < mpCurrentSettings->mvFogRenderData.size(); ++i)
 				{
-					mfTempAlpha *= GetFogAreaVisibilityForObject(&mpCurrentSettings->mvFogRenderData[i], pObject);
+					cFogAreaRenderData* pFogRenderData = &mpCurrentSettings->mvFogRenderData[i];
+
+					mfTempAlpha *= GetFogAreaVisibilityForObject(pFogRenderData, pObject);
+
+					cFogArea* pFogArea = pFogRenderData->mpFogArea;
+					cBoundingVolume* pFogBV = pFogArea->GetBoundingVolume();
+
+					bool bInsideFog;
+
+					if (bUseFogPoint)
+					{
+						bInsideFog = cMath::CheckPointInBVIntersection(vFogTestPos, *pFogBV);
+					}
+					else
+					{
+						bInsideFog = cMath::CheckBVIntersection(*pFogBV, *pObjBV);
+					}
+
+					if (bInsideFog)
+					{
+						if ((renderMode == eMaterialRenderMode_Diffuse) ||
+							(bGlobalFog && pFogArea->GetEnd() < mpCurrentWorld->GetFogEnd() && pFogArea->GetColor().a > mpCurrentWorld->GetFogColor().a))
+						{
+							renderMode = eMaterialRenderMode_DiffuseFog;
+							mpTempFogArea = pFogArea;
+						}
+					}
 				}
 			}
-			
 			
 			////////////////////////////////////////
 			// Update object, need to do this here since otherwise the reflection rendering might reset it!
@@ -2944,19 +3238,33 @@ namespace hpl {
 				///////////////////////////////////
 				//Retrieve all occlusion queries before rendering new scene. 
 				//  Otherwise it will lead to problems on some cards.
-				WaitAndRetrieveAllOcclusionQueries();	//Queires for halos and such
+
+				//Queries for halos and such
+				if (mpCurrentSettings->mpReflectionSettings->mbUseOcclusionCulling)
+					WaitAndRetrieveAllOcclusionQueries();	
+				
+				//Queries for light visibility (false = no stop and wait!)
 				if(mbOcclusionTestLargeLights)
-					RetrieveAllLightOcclusionPair(false);	//Queries for light visibility (false = no stop and wait!)
+					RetrieveAllLightOcclusionPair(false);	
+
+				// 1) reflection runs nested render pass,
+				// take a snapshot here to avoid problems
+				cFogArea* pPreReflectionFogArea = mpTempFogArea;
+				float fPreReflectionTempAlpha = mfTempAlpha;
 
 				///////////////////////////////////
-				//Render the reflection
+				// 2) Render the reflection
 				cSubMeshEntity *pReflectSubMeshEnt = static_cast<cSubMeshEntity*>(pObject);
 				RenderReflection(pReflectSubMeshEnt);
+
+				// 3) reset back
+				mpTempFogArea = pPreReflectionFogArea;
+				mfTempAlpha = fPreReflectionTempAlpha;
 			}
 
 			////////////////////////////////////////
 			// Refraction set up
-			if(pMaterial->HasRefraction())
+			if(pMaterial->HasRefraction() && mpCurrentSettings->mbIsReflection==false)
 			{
 				if(CheckRenderablePlaneIsVisible(pObject, mpCurrentFrustum)==false) continue;
 				
@@ -3005,11 +3313,11 @@ namespace hpl {
 				
 				////////////////////////////////////
 				// Copy frame buffer to texture
-				CopyFrameBufferToTexure(mpRefractionTexture, 
-										cVector2l(clipRect.x, clipRect.y), 
-										cVector2l(clipRect.w, clipRect.h), 
-										cVector2l(clipRect.x, clipRect.y),
-										true);
+				CopyFrameBufferToTexure(mpRefractionTexture,
+					cVector2l(0, 0),
+					mvRenderTargetSize,
+					cVector2l(0, 0),
+					true);
 				
 			}
 			
@@ -3051,8 +3359,6 @@ namespace hpl {
 
 		SetAlphaMode(eMaterialAlphaMode_Solid);
 		SetAlphaLimit(mfDefaultAlphaLimit);
-
-		
 
 		END_RENDER_PASS();
 	}
@@ -3137,7 +3443,7 @@ namespace hpl {
 		//Setup settings
 		mpCurrentSettings->SetupReflectionSettings();
 
-		mpCurrentSettings->mpReflectionSettings->mbUseOcclusionCulling = pRelfMaterial->GetWorldReflectionOcclusionTest();
+		mpCurrentSettings->mpReflectionSettings->mbUseOcclusionCulling = false;
 
 		///////////////////////////////////
 		//Reflection texture is not cleared!
@@ -3397,62 +3703,56 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-
 	void cRendererDeferred::RenderDeferredSkyBox()
 	{
-		if(mpCurrentWorld==NULL || mpCurrentWorld->GetSkyBoxActive()==false) return;
+		if (mpCurrentWorld == NULL || mpCurrentWorld->GetSkyBoxActive() == false) return;
+
 		START_RENDER_PASS(DeferredSkyBox);
 
-		SetGBuffer(eGBufferComponents_ColorAndDepth);
-		
-
-		//Debug, leave in for Luis or someone to test.
-		//int lTargets1[] = {0,3};
-		//mpLowLevelGraphics->SetFrameBufferDrawTargets(lTargets1,2);
+		SetAccumulationBuffer();
 
 		SetDepthTest(true);
+		SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
 		SetDepthWrite(false);
+
 		SetBlendMode(eMaterialBlendMode_None);
 		SetAlphaMode(eMaterialAlphaMode_Solid);
 		SetChannelMode(eMaterialChannelMode_RGBA);
 
-		/////////////////////////
-		//Calculate and set matrix
 		m_mtxSkyBox = cMatrixf::Identity;
 
 		float fFarClip = mpCurrentFrustum->GetFarPlane();
+		float fSide = sqrt((fFarClip * fFarClip) / 3.0f) * 0.95f;
 
-		float fSide = sqrt((fFarClip*fFarClip) / 3) *0.95f;
 		m_mtxSkyBox.m[0][0] = fSide;
 		m_mtxSkyBox.m[1][1] = fSide;
 		m_mtxSkyBox.m[2][2] = fSide;
-
 		m_mtxSkyBox.SetTranslation(mpCurrentFrustum->GetOrigin());
 
 		SetMatrix(&m_mtxSkyBox);
 
-		/////////////////////////
-		//Program
-		SetProgram(NULL);//mpSkyBoxProgram);
+		SetProgram(mpSkyBoxProgram);
 
-		/////////////////////////
-		//Texture and vertex buffer
-		SetTexture(0,mpCurrentWorld->GetSkyBoxTexture());
-		SetTextureRange(NULL,1);
+		if (mpSkyBoxProgram)
+		{
+			mpSkyBoxProgram->SetColor4f(kVar_avSkyBoxColor,		mpCurrentWorld->GetSkyBoxColor());
+			mpSkyBoxProgram->SetInt(	kVar_abSkyBoxTexture,	mpCurrentWorld->GetSkyBoxTexture() ? 1 : 0);
+		}
+
+		SetTexture(0, mpCurrentWorld->GetSkyBoxTexture());
+		SetTextureRange(NULL, 1);
 
 		SetVertexBuffer(mpCurrentWorld->GetSkyBoxVertexBuffer());
 
 		DrawCurrent();
 
-		//Debug, leave in for Luis or someone to test.
-		//int lTargets2[] = {0,1,2,3};
-		//mpLowLevelGraphics->SetFrameBufferDrawTargets(lTargets2,4);
+		SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+		SetNormalFrustumProjection();
 
 		END_RENDER_PASS();
 	}
 
 	//-----------------------------------------------------------------------
-
 
 	void cRendererDeferred::RenderGbufferContent()
 	{
@@ -3513,7 +3813,6 @@ namespace hpl {
 
 		SetTexture(0,mpReflectionTexture);
 		DrawQuad(cVector2f(0,0),cVector2f(1,1), 0, mvScreenSizeFloat / (float)mlReflectionSizeDiv, true);
-		
 
 		SetNormalFrustumProjection();
 		END_RENDER_PASS();

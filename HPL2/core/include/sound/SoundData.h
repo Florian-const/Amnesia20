@@ -39,7 +39,6 @@ namespace hpl {
 		virtual bool CreateFromFile(const tWString &asFile)=0;
 
 		virtual iSoundChannel* CreateChannel(int alPriority)=0;
-		
 
 		virtual bool IsStereo()=0;
 

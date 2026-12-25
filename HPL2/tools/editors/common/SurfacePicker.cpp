@@ -80,8 +80,8 @@ void cSurfacePicker::OnDraw(cRendererCallbackFunctions* apFunctions)
 
 	if(HasPickedSurface())
 	{
-		apFunctions->GetLowLevelGfx()->DrawSphere(mvIntersection, 0.005f, cColor(0,0,1,1));
-		//apFunctions->GetLowLevelGfx()->DrawLine(mvIntersection, mvIntersection+mvTriangleNormal, cColor(0,1,0,1));
+		//apFunctions->GetLowLevelGfx()->DrawSphere(mvIntersection, 0.005f, cColor(0,0,1,1));
+		//apFunctions->GetLowLevelGfx()->DrawLine(mvIntersection, mvIntersection+mvTriangleNormal, cColor(1,1,1,1));
 		//apFunctions->GetLowLevelGfx()->DrawLine(mvIntersection, mvIntersection+mvAverageUp, cColor(0,1,1,1));
 		//apFunctions->GetLowLevelGfx()->DrawLine(mvIntersection, mvIntersection+mvRight, cColor(1,0,0,1));
 		//apFunctions->GetLowLevelGfx()->DrawLine(mvIntersection, mvIntersection+mvForward, cColor(0,0,1,1));

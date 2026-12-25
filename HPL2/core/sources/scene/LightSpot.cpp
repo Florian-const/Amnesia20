@@ -53,6 +53,8 @@ namespace hpl {
 		mbViewProjUpdated = true;
 		mbFrustumUpdated = true;
 		
+		mbContributionTransformUpdated = true;
+
         mLightType = eLightType_Spot;
 
 		mpFrustum = hplNew( cFrustum, () );
@@ -64,7 +66,7 @@ namespace hpl {
 		mfFOV = cMath::ToRad(60.0f);
 		mfAspect = 1.0f;
 		mfNearClipPlane = 0.1f;
-		mfRadius = 100.0f;
+		SetRadius(1.0f);
 
 		mfTanHalfFOV = tan(mfFOV*0.5f);
 		mfCosHalfFOV = cos(mfFOV*0.5f);
@@ -75,9 +77,7 @@ namespace hpl {
 		m_mtxViewProj = cMatrixf::Identity;
 		m_mtxProjection = cMatrixf::Identity;
 
-		mpSpotFalloffMap = mpTextureManager->Create1D("core_falloff_linear",false);
-		mpSpotFalloffMap->SetWrapS(eTextureWrap_ClampToEdge);
-		mpSpotFalloffMap->SetWrapT(eTextureWrap_ClampToEdge);
+		mpSpotFalloffMap = NULL;
 
 		UpdateBoundingVolume();
 	}
@@ -99,7 +99,11 @@ namespace hpl {
 
 	void cLightSpot::SetRadius(float afX)
 	{ 
+		if (mfRadius == afX) return;
+
 		mfRadius = afX;
+		mfRadiusSq = mfRadius * mfRadius;
+		mfInvRadiusSq = mfRadiusSq > 0.0f ? 1.0f / mfRadiusSq : 0.0f;
 
 		UpdateBoundingVolume();
 
@@ -209,13 +213,21 @@ namespace hpl {
 
 	void cLightSpot::SetSpotFalloffMap(iTexture* apTexture)
 	{
-		if(mpSpotFalloffMap) mpTextureManager->Destroy(mpSpotFalloffMap);
+		if (mpSpotFalloffMap)
+		{
+			mpTextureManager->Destroy(mpSpotFalloffMap);
+			mpSpotFalloffMap = NULL;
+		}
 
+		mvSpotFalloffCache.clear();
 		mpSpotFalloffMap = apTexture;
-		if(mpSpotFalloffMap)
+
+		if (mpSpotFalloffMap)
 		{
 			mpSpotFalloffMap->SetWrapS(eTextureWrap_ClampToEdge);
 			mpSpotFalloffMap->SetWrapT(eTextureWrap_ClampToEdge);
+
+			BuildFalloffCache(mpSpotFalloffMap, mvSpotFalloffCache);
 		}
 	}
 
@@ -238,10 +250,58 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	cColor cLightSpot::GetContributionAtPoint(const cVector3f& avPoint)
+	{
+		if (!mbIsVisible) return cColor(0);
+		if (mfRadiusSq <= 0.0f) return cColor(0);
+
+		if (mbContributionTransformUpdated)
+		{
+			mvContributionForward = cVector3f(0, 0, 1);
+			mvContributionForward = cMath::MatrixMul3x3(GetWorldMatrix(), mvContributionForward);
+			mvContributionForward.Normalize();
+
+			mbContributionTransformUpdated = false;
+		}
+
+		const cVector3f vDelta = GetWorldPosition() - avPoint;
+
+		const float fDistSq = cMath::Vector3Dot(vDelta, vDelta);
+
+		if (fDistSq >= mfRadiusSq) return cColor(0);
+
+		const float fDistSq01 = fDistSq * mfInvRadiusSq;
+		const float fRadialFalloff = GetRadialFalloff(fDistSq01);
+
+		cVector3f vLightDir = vDelta;
+		vLightDir.Normalize();
+
+		const float fOneMinusCos = 1.0f - cMath::Vector3Dot(vLightDir, mvContributionForward);
+		const float fOneMinusCosHalfSpotFOV = 1.0f - GetCosHalfFOV();
+
+		float fSpotFalloffCoord = 0.0f;
+
+		if (fOneMinusCosHalfSpotFOV > 0.0f)
+		{
+			fSpotFalloffCoord = cMath::Clamp(fOneMinusCos / fOneMinusCosHalfSpotFOV, 0.0f, 1.0f);
+		}
+
+		return mDiffuseColor * (fRadialFalloff * GetConeFalloff(fSpotFalloffCoord));
+	}
+
+	//-----------------------------------------------------------------------
+
 	//////////////////////////////////////////////////////////////////////////
 	// PRIVATE METHODS
 	//////////////////////////////////////////////////////////////////////////
 	
+	//-----------------------------------------------------------------------
+	
+	void cLightSpot::OnTransformUpdated()
+	{
+		mbContributionTransformUpdated = true;
+	}
+
 	//-----------------------------------------------------------------------
 
 	
@@ -289,6 +349,15 @@ namespace hpl {
 	void cLightSpot::UpdateBoundingVolume()
 	{
 		mBoundingVolume = GetFrustum()->GetBoundingVolume();
+	}
+
+	//-----------------------------------------------------------------------
+
+	float cLightSpot::GetConeFalloff(float afSpotFalloffCoord)
+	{
+		if (mvSpotFalloffCache.empty()) return cMath::Clamp(1.0f - afSpotFalloffCoord, 0.0f, 1.0f);
+
+		return SampleFalloffCache(mvSpotFalloffCache, afSpotFalloffCoord);
 	}
 
 	//-----------------------------------------------------------------------

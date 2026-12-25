@@ -64,6 +64,7 @@ using namespace hpl;
 
 #include "LevelEditorWindowGroup.h"
 #include "LevelEditorWindowLevelSettings.h"
+#include "LevelEditorWindowModCreator.h"
 #include "LevelEditorWorld.h"
 #include "LevelEditorActions.h"
 
@@ -126,8 +127,9 @@ void cLevelEditorGroup::SetVisibility(bool abX)
 
 //--------------------------------------------------------------------
 
-cLevelEditor::cLevelEditor() : iEditorBase(_W("Maps"), _W("*.map"))
+cLevelEditor::cLevelEditor() : iEditorBase(_W("Maps"), _W("*.map"), eEditor_Level, "LevelEditor")
 {
+	
 }
 
 cLevelEditor::~cLevelEditor()
@@ -308,6 +310,18 @@ bool cLevelEditor::MainMenu_ItemClick(iWidget* apWidget, const cGuiMessageData& 
 		Command_Export();
 	}
 	///////////////////////////////////////////////
+	// Menu Item "File.OpenFolder"
+	else if (apWidget == mpMainMenuProjectDir)
+	{
+		Command_OpenProjectDir();
+	}
+	///////////////////////////////////////////////
+	// Menu Item "File.Backups"
+	else if (apWidget == mpMainMenuBackup)
+	{
+		Command_Backups();
+	}
+	///////////////////////////////////////////////
 	// Menu Item "File.Exit"
 	else if(apWidget==mpMainMenuExit)
 	{
@@ -346,8 +360,136 @@ bool cLevelEditor::MainMenu_ItemClick(iWidget* apWidget, const cGuiMessageData& 
 		mpWindowOptions->SetActive(true);
 		AddWindow(mpWindowOptions);
 	}
+	///////////////////////////////////////////////
+	// Menu Item "Run.StartMap"
+	else if (apWidget == mpMainMenuStartMap)
+	{
+		Log("\n///////////////////////////////////////////////////////\n");
+		Log("//STARTING GAME FROM EDITOR////////////////////////////\n\n");
 
+		tWString sFile = GetProjectFileName();
+		if (sFile.empty())
+		{
+			tWString sError = _W("No map loaded");
+			Error("%s\n", cString::To8Char(sError).c_str());
+			mpSet->CreatePopUpMessageBox(_W("Error"), sError, _W("OK"), _W(""), NULL, NULL);
 
+			return true;
+		}
+
+		const tWString vExeNames[2] = { _W("AmnesiaR2.0.exe"), _W("Lux.exe") };
+		tWString sExePath;
+
+		for (const tWString& sExeName : vExeNames)
+		{
+			sExePath = cPlatform::FindExecutableByOriginalName(sExeName, GetWorkingDir());
+
+			if (!sExePath.empty())
+				break;
+		}
+
+		if (!sExePath.empty())
+		{
+			if (cPlatform::RunProgram(sExePath, cString::SetFileExtW(sFile, _W("map"))))
+			{
+				Log("Success!\n");
+			}
+			else
+			{
+				tWString sError = _W("Could open game executable!");
+				Error("%s\n", cString::To8Char(sError).c_str());
+				mpSet->CreatePopUpMessageBox(_W("Error"), sError, _W("OK"), _W(""), NULL, NULL);
+			}
+
+		}
+		else
+		{
+			tWString sError = _W("Could not find exe path!");
+			Error("%s\n", cString::To8Char(sError).c_str());
+			mpSet->CreatePopUpMessageBox(_W("Error"), sError, _W("OK"), _W(""), NULL, NULL);
+		}
+
+		Log("\n///////////////////////////////////////////////////////\n\n");
+
+		return true;
+	}
+	///////////////////////////////////////////////
+	// Menu Item "Run.ViewMap"
+	else if (apWidget == mpMainMenuViewMap)
+	{
+		tWString sFile = GetProjectFileName();
+		if (sFile.empty())
+		{
+			tWString sError = _W("No map loaded");
+			Error("%s\n", cString::To8Char(sError).c_str());
+			mpSet->CreatePopUpMessageBox(_W("Error"), sError, _W("OK"), _W(""), NULL, NULL);
+			return true;
+		}
+
+		const tWString vExeNames[2] = { _W("HPL2.0_LevelViewer.exe"), _W("MapView.exe") };
+		tWString sExePath;
+
+		for (const tWString& sExeName : vExeNames)
+		{
+			sExePath = cPlatform::FindExecutableByOriginalName(sExeName, cPlatform::GetWorkingDir());
+			if (!sExePath.empty())
+				break;
+		}
+
+		if (!sExePath.empty())
+			cPlatform::RunProgram(sExePath, cString::SetFileExtW(sFile, _W("map")));
+
+		return true;
+	}
+	///////////////////////////////////////////////
+	// Menu Item "Run.EditScript"
+	else if (apWidget == mpMainMenuEditScript)
+	{
+		tWString sFile = GetProjectFileName();
+		if (sFile.empty())
+		{
+			tWString sError = _W("No map loaded");
+			Error("%s\n", cString::To8Char(sError).c_str());
+			mpSet->CreatePopUpMessageBox(_W("Error"), sError, _W("OK"), _W(""), NULL, NULL);
+			return true;
+		}
+
+		const tWString sHPSFile = cString::SetFileExtW(sFile, _W("hps"));
+		
+		if (!cPlatform::FileExists(sHPSFile)) return true;
+
+		cPlatform::OpenFileOnShell(sHPSFile, false);
+	}
+	///////////////////////////////////////////////
+	// Menu Item "Run.CreateMod"
+	else if (apWidget == mpMainMenuCreateMod)
+	{
+		iEditorWindow* pWindow = hplNew(cLevelEditorWindowModCreator, (this));
+		pWindow->Init();
+		pWindow->SetActive(true);
+		AddWindow(pWindow);
+	}
+	///////////////////////////////////////////////
+	// Menu Item "Run.CreateEnt"
+	else if (apWidget == mpMainMenuCreateEnt)
+	{
+		cEditorHelper::OpenEditor(eEditor_Entity, _W(""));
+		return true;
+	}
+	///////////////////////////////////////////////
+	// Menu Item "Create.CreateMat"
+	else if (apWidget == mpMainMenuCreateMat)
+	{
+		cEditorHelper::OpenEditor(eEditor_Material, _W(""));
+		return true;
+	}
+	///////////////////////////////////////////////
+	// Menu Item "Create.CreatePS"
+	else if(apWidget == mpMainMenuCreatePS)
+	{
+		cEditorHelper::OpenEditor(eEditor_Particle, _W(""));
+		return true;
+	}
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cLevelEditor, MainMenu_ItemClick);
@@ -517,6 +659,7 @@ void cLevelEditor::OnInit()
 		const tWString& sExtraDir = mvExtraEntDirs[i];
 		mpEngine->GetResources()->AddResourceDir(sExtraDir, true);
 	}
+
 	///////////////////////////////////////////////////
 	// Add EditModes here!
 	mpEngine->GetPhysics()->LoadSurfaceData("materials.cfg");
@@ -545,22 +688,40 @@ void cLevelEditor::OnInitLayout()
 
     ///////////////////////////////////
 	// Lower Toolbar
-	mpLowerToolbar->SetPosition(cVector3f(GetLayoutVec3f(eLayoutVec3_ViewportAreaPos).x, mvScreenSize.y-50,1));
-	cVector3f vHandlePos = cVector3f(5,5,0.1f);
+	mpLowerToolbar->SetPosition(cVector3f(
+		GetLayoutVec3f(eLayoutVec3_ViewportAreaPos).x, 
+		GetLayoutVec3f(eLayoutVec3_ViewportAreaPos).y + GetLayoutVec2f(eLayoutVec2_ViewportAreaSize).y, 
+		1));
+	
+	//Pos
+	const float fPadding = mpEditorWorld->GetEditor()->GetUserInterfacePadding();
+	cVector3f vPos = cVector3f(fPadding, fPadding, 0.1f);
+	
+	//grid
 	iWidget* pHandle = mpLowerToolbar->AddGridControls();
-	pHandle->SetPosition(vHandlePos);
-	vHandlePos = vHandlePos + cVector3f(pHandle->GetSize().x+10,0,0);
+	pHandle->SetPosition(vPos);
+	vPos.x += pHandle->GetSize().x + fPadding;
+	
+	//vp
 	pHandle = mpLowerToolbar->AddViewportControls();
-	pHandle->SetPosition(vHandlePos);
-	vHandlePos = vHandlePos + cVector3f(pHandle->GetSize().x+10,0,0);
+	pHandle->SetPosition(vPos);
+	vPos.x += pHandle->GetSize().x + fPadding;
+
+	//light
+	const float fButtonPadding = fPadding * 0.25f;
+
 	pHandle = mpLowerToolbar->AddLightingControls();
-	pHandle->SetPosition(vHandlePos);
-	vHandlePos += cVector3f(pHandle->GetSize().x+10, 0, 0);
+	pHandle->SetPosition(vPos);
+	vPos.x += pHandle->GetSize().x + fButtonPadding;
+
+	//cam
 	pHandle = mpLowerToolbar->AddCameraControls();
-	pHandle->SetPosition(vHandlePos);
-	vHandlePos += cVector3f(pHandle->GetSize().x+10, 0, 0);
+	pHandle->SetPosition(vPos);
+	vPos.x += pHandle->GetSize().x + fPadding;
+	
+	//clip
 	pHandle = mpLowerToolbar->AddClipPlaneControls();
-	pHandle->SetPosition(vHandlePos);
+	pHandle->SetPosition(vPos);
 
 	////////////////////////////////////
 	// Search Window
@@ -610,21 +771,32 @@ void cLevelEditor::OnPostUpdateLayout()
 	///////////////////////////////////////
 	// Update Recent Files
 	mpMainMenuRecent->ClearMenuItems();
-	mpMainMenuRecent->SetEnabled(mlstRecentFiles.empty()==false);
-	for(tWStringListIt it=mlstRecentFiles.begin(); it!=mlstRecentFiles.end();++it)
-	{
-		tWString sRecent = *it;
+	mpMainMenuRecent->SetEnabled(!mlstRecentFiles.empty());
 
-		if(sRecent==_W(""))
-			break;
-		
-		if(cPlatform::FileExists(sRecent))
-		{
-			cWidgetMenuItem* pItem = mpMainMenuRecent->AddMenuItem(sRecent);
-			pItem->AddCallback(eGuiMessage_ButtonPressed,this, kGuiCallback(RecentFileCallback));
-		}
+	int lItemIndex = 0;
+	for (tWStringListRevIt it = mlstRecentFiles.rbegin(); it != mlstRecentFiles.rend(); ++it, ++lItemIndex)
+	{
+		tWString& sRecent = *it;
+		if(sRecent==_W("")) continue;
+		if (!cPlatform::FileExists(sRecent)) continue;
+
+		cWidgetMenuItem* pItem = mpMainMenuRecent->AddMenuItem(sRecent);
+		pItem->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(RecentFileCallback));
+
+		int iKeyCode = (int)eKey_1 + lItemIndex;
+		if (iKeyCode <= (int)eKey_9) 
+		pItem->AddShortcut(eKeyModifier_Ctrl, (eKey)iKeyCode);
+		else 
+		break;
 	}
 	UpdateEditMenu();
+}
+
+//--------------------------------------------------------------------
+
+void cLevelEditor::OnSave()
+{
+	GenerateScriptFile(GetProjectFileName());
 }
 
 //--------------------------------------------------------------------
@@ -642,19 +814,21 @@ void cLevelEditor::OnLoadConfig()
 	//////////////////////////////////////////////////////////////
 	// Set up loading stuff that is specific to this editor, 
 	// and stuff like log filename (this is done pre engine creation)
-	tWString sConfigFile = GetHomeDir() + _W("LevelEditor.cfg");
+	tWString sConfigFile = GetHomeDir() + cString::To16Char(GetCurrentEditorName()) + _W(".cfg");
 
 	mpLocalConfig = hplNew(cConfigFile, ( sConfigFile));
 	mpLocalConfig->Load();
 
-	SetSettingValue("ScreenWidth", mpLocalConfig->GetString("Screen","Width","1024"));
-	SetSettingValue("ScreenHeight", mpLocalConfig->GetString("Screen","Height","768"));
-	SetSettingValue("FullScreen", mpLocalConfig->GetString("Screen","Fullscreen","false"));
+	SetSettingValue("ScreenWidth", mpLocalConfig->GetString("Screen","Width","1820"));
+	SetSettingValue("ScreenHeight", mpLocalConfig->GetString("Screen","Height","980"));
+	SetSettingValue("Fullscreen", mpLocalConfig->GetString("Screen","Fullscreen","false"));
+
+	SetSettingValue("UIScale", mpLocalConfig->GetString("Screen", "UIScale", "100"));
 
 	SetSettingValue("TexQuality", mpLocalConfig->GetString("Screen", "TexQuality", "0"));
 
 	 // Set Input config
-	SetSettingValue("TumbleFactor", mpLocalConfig->GetString("Input", "TumbleSpeed", "0.005"));
+	SetSettingValue("TumbleFactor", mpLocalConfig->GetString("Input", "TumbleFactor", "0.005"));
 	SetSettingValue("TrackFactor", mpLocalConfig->GetString("Input", "TrackFactor", "0.01"));
 	SetSettingValue("ZoomFactor", mpLocalConfig->GetString("Input", "ZoomFactor", "0.001"));
 	SetSettingValue("MouseWheelZoom", mpLocalConfig->GetString("Input", "MouseWheelZoom", "0.1"));
@@ -665,9 +839,31 @@ void cLevelEditor::OnLoadConfig()
 	mpActionHandler->SetMaxUndoSize(mpLocalConfig->GetInt("Options","UndoStackSize", 50));
 	iEngineEntityMesh::SetDisabledCoverage(mpLocalConfig->GetFloat("Options", "DisabledCoverage", 0.5f));
 
+	SetAutoSaveIntervalMinutes(mpLocalConfig->GetInt("Options", "AutoSaveIntervalMinutes", 15));
+	SetMaxAutoSaves(mpLocalConfig->GetInt("Options", "MaxAutoSaves", 5));
+
+	/////////////////////////////////
+	// Skin and Gui Icons
+	
+	SetSettingValue("BGColor", mpLocalConfig->GetColor("Personalization", "BGColor", cColor(-1)).ToFileString());
+	SetSettingValue("GridColor", mpLocalConfig->GetColor("Personalization", "GridColor", cColor(0.6f, 0.3f)).ToFileString());
+	SetSettingValue("GridSize", cString::ToString(mpLocalConfig->GetFloat("Personalization", "GridSize", 40.0f)));
+	SetSettingValue("GridThickness", cString::ToString(mpLocalConfig->GetFloat("Personalization", "GridThickness", 1.0f)));
+
+	{
+		tString sSkin = mpLocalConfig->GetString("Personalization", "Skin", "gui_default_2.0.skin");
+		sSkin = cString::RemoveSlashAtEnd(sSkin);
+
+		tString sSkinSetting = cString::SetFileExt(sSkin, "skin");
+		tString sSkinGuiFolder = cString::GetFileName(cString::SetFileExt(sSkin, ""));
+
+		SetSettingValue("Skin", sSkinSetting);
+		msEditorGuiFolder = cString::To16Char("editor/" + sSkinGuiFolder);
+	}
+
 	/////////////////////////////////
 	// Recent files setup
-	for(int i=0;i<10;++i)
+	for (int i = 0; i < iEditorBase::kMaxRecentFiles; ++i)
 	{
 		tWString sRecent = mpLocalConfig->GetStringW("RecentUsedFiles", "RecentFile" + cString::ToString(i+1), _W(""));
 
@@ -685,7 +881,7 @@ void cLevelEditor::OnLoadConfig()
 	}
 
 	// Window caption
-	msCaption = "HPL Level Editor";
+	msCaption = "HPL2.0 Level Editor";
 	
 	SetLogFile(GetHomeDir() + _W("LevelEditor.log"));
 
@@ -742,6 +938,8 @@ void cLevelEditor::OnSaveConfig()
 	mpLocalConfig->SetString("Screen","Height", GetSetting("ScreenHeight"));
 	mpLocalConfig->SetString("Screen","Fullscreen", GetSetting("Fullscreen"));
 
+	mpLocalConfig->SetString("Screen", "UIScale", GetSetting("UIScale"));
+
 	mpLocalConfig->SetString("Screen","TexQuality", GetSetting("TexQuality"));
 
 	mpLocalConfig->SetString("Input", "TumbleFactor", GetSetting("TumbleFactor"));
@@ -754,6 +952,15 @@ void cLevelEditor::OnSaveConfig()
 
 	mpLocalConfig->SetInt("Options","UndoStackSize",(int)mpActionHandler->GetMaxUndoSize());
 	mpLocalConfig->SetFloat("Options", "DisabledCoverage", iEngineEntityMesh::GetDisabledCoverage());
+
+	mpLocalConfig->SetString("Personalization", "Skin", GetSetting("Skin"));
+	mpLocalConfig->SetColor("Personalization", "BGColor", cString::ToColor(GetSetting("BGColor").c_str(), cColor(-1)));
+	mpLocalConfig->SetColor("Personalization", "GridColor", cString::ToColor(GetSetting("GridColor").c_str(), cColor(0.6f, 0.3f)));
+	mpLocalConfig->SetFloat("Personalization", "GridSize", cString::ToFloat(GetSetting("GridSize").c_str(), 40.0f));
+	mpLocalConfig->SetFloat("Personalization", "GridThickness", cString::ToFloat(GetSetting("GridThickness").c_str(), 1.0f));
+
+	mpLocalConfig->SetInt("Options", "AutoSaveIntervalMinutes", GetAutoSaveIntervalMinutes());
+	mpLocalConfig->SetInt("Options", "MaxAutoSaves", GetMaxAutoSaves());
 
 	// Save recent file names
 	int i=0;
@@ -801,17 +1008,23 @@ cWidgetMainMenu* cLevelEditor::CreateMainMenu()
     
 	mpMainMenu = mpSet->CreateWidgetMainMenu(mpBGFrame);
 
+	///////////////////////////////////////////
+
+	///////////////////////////////////////////
 	//File menu
 	pItem = mpMainMenu->AddMenuItem(_W("File"));
 	// New
 	mpMainMenuNew = pItem->AddMenuItem(_W("New"));
 	mpMainMenuNew->AddCallback(eGuiMessage_ButtonPressed,this,kGuiCallback(MainMenu_ItemClick));
+	mpMainMenuNew->AddShortcut(eKeyModifier_Ctrl, eKey_N);
 
 	pItem->AddSeparator();
 
 	// Open
 	mpMainMenuLoad = pItem->AddMenuItem(_W("Open"));
 	mpMainMenuLoad->AddCallback(eGuiMessage_ButtonPressed,this,kGuiCallback(MainMenu_ItemClick));
+	mpMainMenuLoad->AddShortcut(eKeyModifier_Ctrl, eKey_O);
+
 
 	pItem->AddSeparator();
 	// Save
@@ -822,6 +1035,7 @@ cWidgetMainMenu* cLevelEditor::CreateMainMenu()
 	// Save As
 	mpMainMenuSaveAs = pItem->AddMenuItem(_W("Save as"));
 	mpMainMenuSaveAs->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+	mpMainMenuSaveAs->AddShortcut(eKeyModifier_Shift, eKey_S);
 
 	pItem->AddSeparator();
 
@@ -833,16 +1047,29 @@ cWidgetMainMenu* cLevelEditor::CreateMainMenu()
 	// Import
 	mpMainMenuImport = pItem->AddMenuItem(_W("Import objects"));
 	mpMainMenuImport->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
-	
+	mpMainMenuImport->AddShortcut(eKeyModifier_Ctrl, eKey_I);
+
 	// Export
 	mpMainMenuExport = pItem->AddMenuItem(_W("Export selection"));
 	mpMainMenuExport->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+	mpMainMenuExport->AddShortcut(eKeyModifier_Shift, eKey_I);
+
+	pItem->AddSeparator();
+	
+	// Project Dir
+	mpMainMenuProjectDir = pItem->AddMenuItem(_W("Open folder"));
+	mpMainMenuProjectDir->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+
+	// Backup
+	mpMainMenuBackup = pItem->AddMenuItem(_W("Backups"));
+	mpMainMenuBackup->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
 
 	pItem->AddSeparator();
 
 	// Quit
 	mpMainMenuExit = pItem->AddMenuItem(_W("Quit"));
 	mpMainMenuExit->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+	mpMainMenuExit->AddShortcut(eKeyModifier_None, eKey_Escape);
 #if defined(_WIN32)
 	mpMainMenuExit->AddShortcut(eKeyModifier_Alt, eKey_F4);
 #elif defined(__linux__)
@@ -851,6 +1078,9 @@ cWidgetMainMenu* cLevelEditor::CreateMainMenu()
 	mpMainMenuExit->AddShortcut(eKeyModifier_Ctrl, eKey_Q);
 #endif
     
+	///////////////////////////////////////////
+
+	///////////////////////////////////////////
 	//Edit menu
 	pItem = mpMainMenu->AddMenuItem(_W("Edit"));
 	// Undo
@@ -885,23 +1115,102 @@ cWidgetMainMenu* cLevelEditor::CreateMainMenu()
 	mpMainMenuSearch->AddCallback(eGuiMessage_ButtonPressed,this,kGuiCallback(MainMenu_ItemClick));
 	mpMainMenuSearch->AddShortcut(eKeyModifier_Ctrl, eKey_F);
 
+#if 0
 	// Groups
 	mpMainMenuGroup = pItem->AddMenuItem(_W("Browse groups"));
 	mpMainMenuGroup->AddCallback(eGuiMessage_ButtonPressed,this,kGuiCallback(MainMenu_ItemClick));
+	mpMainMenuGroup->AddShortcut(eKeyModifier_Ctrl, eKey_B);
 
 	pItem->AddSeparator();
+#endif
 
 	// Level settings
 	mpMainMenuLevelSettings = pItem->AddMenuItem(_W("Level settings"));
 	mpMainMenuLevelSettings->AddCallback(eGuiMessage_ButtonPressed,this,kGuiCallback(MainMenu_ItemClick));
+	mpMainMenuLevelSettings->AddShortcut(eKeyModifier_Ctrl, eKey_L);
 
 	pItem->AddSeparator();
 
 	// Options
 	mpMainMenuOptions = pItem->AddMenuItem(_W("Options"));
 	mpMainMenuOptions->AddCallback(eGuiMessage_ButtonPressed,this,kGuiCallback(MainMenu_ItemClick));
+	mpMainMenuOptions->AddShortcut(0, eKey_SemiColon);
+
+	///////////////////////////////////////////
+
+	///////////////////////////////////////////
+	//Run menu
+	pItem = mpMainMenu->AddMenuItem(_W("Run"));
+
+	//Start Map
+	mpMainMenuStartMap = pItem->AddMenuItem(_W("Start Map"));
+	mpMainMenuStartMap->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+	mpMainMenuStartMap->AddShortcut(0, eKey_F5);
+
+	//View Map
+	mpMainMenuViewMap = pItem->AddMenuItem(_W("View Map"));
+	mpMainMenuViewMap->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+	mpMainMenuViewMap->AddShortcut(0, eKey_F1);
+
+	pItem->AddSeparator();
+
+	//Edit Script
+	mpMainMenuEditScript = pItem->AddMenuItem(_W("Edit Script"));
+	mpMainMenuEditScript->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+	mpMainMenuEditScript->AddShortcut(0, eKey_F3);
+
+	///////////////////////////////////////////
+	//Create menu
+	pItem = mpMainMenu->AddMenuItem(_W("Create"));
+
+	//Create mod
+	mpMainMenuCreateMod = pItem->AddMenuItem(_W("New Project"));
+	mpMainMenuCreateMod->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+
+	pItem->AddSeparator();
+
+	//Create new entity
+	mpMainMenuCreateEnt = pItem->AddMenuItem(_W("New Entity"));
+	mpMainMenuCreateEnt->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+
+	//Create new material
+	mpMainMenuCreateMat = pItem->AddMenuItem(_W("New Material"));
+	mpMainMenuCreateMat->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+
+	//Create new particle system
+	mpMainMenuCreatePS = pItem->AddMenuItem(_W("New Particle System"));
+	mpMainMenuCreatePS->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+
 
 	return mpMainMenu;
+}
+//--------------------------------------------------------------------
+
+bool cLevelEditor::GenerateScriptFile(const tWString& asMapFilePath)
+{
+	if (asMapFilePath.empty())
+	{
+		Error("Could not create script file: path is empty.\n");
+		return false;
+	}
+
+	tWString sFilePath = cString::SetFileExtW(asMapFilePath, _W("hps"));
+
+	if (cPlatform::FileExists(sFilePath))
+	{
+		Log("Script file already exists: '%s'\n", cString::To8Char(sFilePath).c_str());
+		return true;
+	}
+
+	tWString sTemplatePath = cPlatform::GetWorkingDir() + _W("/shared/templates/script_map.tpl");
+
+	if (cPlatform::CloneFile(sTemplatePath, sFilePath, true) == false)
+	{
+		Error("Could not copy script template '%s' to '%s'\n", cString::To8Char(sTemplatePath).c_str(), cString::To8Char(sFilePath).c_str());
+		return false;
+	}
+
+	return true;
 }
 
 //--------------------------------------------------------------------

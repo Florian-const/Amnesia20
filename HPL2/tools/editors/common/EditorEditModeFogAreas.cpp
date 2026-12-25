@@ -39,6 +39,7 @@ cEditorEditModeFogAreas::cEditorEditModeFogAreas(iEditorBase* apEditor,
 {
 }
 
+
 //-----------------------------------------------------------------
 
 //-----------------------------------------------------------------
@@ -48,6 +49,40 @@ cEditorEditModeFogAreas::cEditorEditModeFogAreas(iEditorBase* apEditor,
 ///////////////////////////////////////////////////////////////////
 
 //-----------------------------------------------------------------
+
+void cEditorEditModeFogAreas::DrawObjectPreview(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, const cMatrixf& amtxTransform, bool abPreCreationActive)
+{
+	cEditorEditModeFogAreas* pWin = (cEditorEditModeFogAreas*)mpWindow;
+
+	apFunctions->SetMatrix(NULL);
+	apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
+	apFunctions->SetTextureRange(NULL, 0);
+	apFunctions->SetProgram(NULL);
+
+	apFunctions->SetDepthTest(true);
+	apFunctions->SetDepthWrite(false);
+
+	//SetDrawEditModeRings(!abPreCreationActive);
+
+	cVector3f vMousePos = mpEditor->GetPosOnGridFromMousePos();
+
+	//////////////////////
+	//Draw Bounding Volume
+	const cVector3f& vBVMin = vMousePos -0.5;
+	const cVector3f& vBVMax = vMousePos +0.5;
+
+	cColor colFront = abPreCreationActive ? cColor(1, 1, 1, 0.35f) : cColor(1, 1, 1, 0.8f);
+	cColor colBack = abPreCreationActive ? cColor(1, 0.5, 0.5, 0.5f) : cColor(1, 0.9f, 0.9f, 0.3f);
+
+	apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+	apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vBVMin, vBVMax, colBack);
+
+	apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+	apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vBVMin, vBVMax, colFront, 2);
+
+	apFunctions->SetBlendMode(eMaterialBlendMode_None);
+	apFunctions->SetMatrix(NULL);
+}
 
 //-----------------------------------------------------------------
 

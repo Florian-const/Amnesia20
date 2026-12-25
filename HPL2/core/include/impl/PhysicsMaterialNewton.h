@@ -66,6 +66,7 @@ namespace hpl {
 		void UpdateMaterials();
 
 		int GetId(){ return mlMaterialId;}
+		int GetSkinMaterialId(){ return mlSkinMaterialId; }
 	private:
 		float Combine(ePhysicsMaterialCombMode aMode, float afX, float afY);
 
@@ -87,6 +88,7 @@ namespace hpl {
        	NewtonWorld *mpNewtonWorld;
 
 		int mlMaterialId;
+		int mlSkinMaterialId;
 
 		ePhysicsMaterialCombMode mFrictionMode;
 		ePhysicsMaterialCombMode mElasticityMode;

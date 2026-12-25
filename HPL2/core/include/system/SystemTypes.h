@@ -98,6 +98,7 @@ namespace hpl {
 	typedef std::wstring tWString;
 	typedef std::list<tWString> tWStringList;
 	typedef tWStringList::iterator tWStringListIt;
+	typedef tWStringList::reverse_iterator tWStringListRevIt;
 
 	typedef std::vector<tWString> tWStringVec;
 	typedef tWStringVec::iterator tWStringVecIt;
@@ -125,6 +126,9 @@ namespace hpl {
 
 	typedef std::list<float> tFloatList;
 	typedef tFloatList::iterator tFloatListIt;
+
+	typedef std::set<float> tFloatSet;
+	typedef tFloatSet::iterator tFloatSetIt;
 
 	typedef std::vector<double> tDoubleVec;
 	typedef tDoubleVec::iterator tDoubleVecIt;

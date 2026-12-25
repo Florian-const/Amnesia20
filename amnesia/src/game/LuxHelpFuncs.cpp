@@ -131,6 +131,13 @@ cLuxHelpFuncs::cLuxHelpFuncs() : iLuxUpdateable("LuxHelpFuncs")
 	mfTextDuration_MinTime = gpBase->mpMenuCfg->GetFloat("General", "TextDuration_MinTime",0);
 	mfTextDuration_CharTime = gpBase->mpMenuCfg->GetFloat("General", "TextDuration_CharTime",0);
 
+	mpBlurProgram[0] = NULL;
+	mpBlurProgram[1] = NULL;
+	mpScreenTexture = NULL;
+	mpScreenGfx = NULL;
+	mpScreenBlurTexture = NULL;
+	mpScreenBlurGfx = NULL;
+
 	Reset();
 }
 
@@ -138,6 +145,13 @@ cLuxHelpFuncs::cLuxHelpFuncs() : iLuxUpdateable("LuxHelpFuncs")
 
 cLuxHelpFuncs::~cLuxHelpFuncs()
 {
+	DestroyScreenCaptures();
+
+	if (mpBlurProgram[0]) gpBase->mpEngine->GetGraphics()->DestroyGpuProgram(mpBlurProgram[0]);
+	if (mpBlurProgram[1]) gpBase->mpEngine->GetGraphics()->DestroyGpuProgram(mpBlurProgram[1]);
+
+	mpBlurProgram[0] = NULL;
+	mpBlurProgram[1] = NULL;
 }
 
 //-----------------------------------------------------------------------
@@ -155,7 +169,7 @@ void cLuxHelpFuncs::LoadFonts()
 
 //-----------------------------------------------------------------------
 
-bool cLuxHelpFuncs::PlayGuiSoundData(const tString& asName,eSoundEntryType aDestType, float afVolMul, eSoundEntityType aSoundType, bool abSkipPreviousRandom,
+bool cLuxHelpFuncs::PlayGuiSoundData(const tString& asName,eSoundEntryType aDestType, bool abAllowReverb, float afVolMul, eSoundEntityType aSoundType, bool abSkipPreviousRandom,
 									cLuxSoundExtraData *apOutputData)
 {
 	if(asName=="") return false;
@@ -167,7 +181,10 @@ bool cLuxHelpFuncs::PlayGuiSoundData(const tString& asName,eSoundEntryType aDest
 	if(pSoundData == NULL) return false;
 	
 	tString sSoundName = pSoundData->GetRandomSoundName(aSoundType, abSkipPreviousRandom);
-	cSoundEntry *pSound = pSoundHandler->PlayGui(sSoundName, false, pSoundData->GetVolume()*afVolMul,cVector3f(0,0,1),aDestType);
+	const bool bReverberate = (abAllowReverb && pSoundData->GetReverberate());
+
+	cSoundEntry *pSound = pSoundHandler->PlayGui(sSoundName, bReverberate, false, pSoundData->GetVolume()*afVolMul,
+		pSoundData->GetMinDistance(), pSoundData->GetMaxDistance(), cVector3f(0,0,1),aDestType);
 
 	if(apOutputData)
 	{
@@ -266,11 +283,496 @@ tWString cLuxHelpFuncs::ParseString(const tWString& asInput)
 
 //-----------------------------------------------------------------------
 
+void cLuxHelpFuncs::ParseStringWithInputGfx(const tWString& asInput, tWString& asOutText, std::vector<cTextInlineGfx>& avOutGfx)
+{
+	asOutText = _W("");
+	avOutGfx.clear();
+
+	tWString sCommand = _W("");
+	bool bParseVar = false;
+
+	for (size_t i = 0; i < asInput.size(); ++i)
+	{
+		wchar_t lChar = asInput[i];
+
+		if (bParseVar)
+		{
+			if ((lChar >= 'a' && lChar <= 'z') || (lChar >= 'A' && lChar <= 'Z'))
+			{
+				sCommand += lChar;
+			}
+			else
+			{
+				ParseStringCommandWithInputGfx(sCommand, asOutText, avOutGfx);
+				asOutText += lChar;
+				bParseVar = false;
+			}
+		}
+		else
+		{
+			if (lChar == '$')
+			{
+				bParseVar = true;
+				sCommand = _W("");
+			}
+			else
+			{
+				asOutText += lChar;
+			}
+		}
+	}
+
+	if (bParseVar)
+	{
+		ParseStringCommandWithInputGfx(sCommand, asOutText, avOutGfx);
+	}
+}
+
+void cLuxHelpFuncs::ParseStringCommandWithInputGfx(const tWString& asCommand, tWString& asOutText, std::vector<cTextInlineGfx>& avOutGfx)
+{
+	tWString sPrefix = cString::SubW(asCommand, 0, 3);
+
+	///////////////
+	// But[Action]
+	if (sPrefix == _W("But"))
+	{
+		tString sAction = cString::To8Char(cString::SubW(asCommand, 3));
+
+		cAction* pAction = gpBase->mpEngine->GetInput()->GetAction(sAction);
+		if (pAction == NULL || pAction->GetSubActionNum() == 0)
+		{
+			Error("String parser could not find action '%s' invalid!\n", sAction.c_str());
+			asOutText += _W("BADACTION");
+			return;
+		}
+
+		///////////////
+		// Get the appropriate action, and button gfx
+		tString sType = "";
+		tString sName = "";
+
+		bool bWantGamepad = gpBase->mpInputHandler->IsGamepadPresent() && gpBase->mpInputHandler->GetLastUserInputType() == eUserInputType_Gamepad;
+		bool bFoundPreferredInput = false;
+
+		if (pAction->GetSubActionNum() > 0)
+		{
+			iSubAction* pSubAction = pAction->GetSubAction(0);
+			sType = pSubAction->GetInputType();
+			sName = pSubAction->GetInputName();
+
+			for (size_t i = 0; i < pAction->GetSubActionNum(); ++i)
+			{
+				iSubAction* pSubAction = pAction->GetSubAction(i);
+
+				tString sCandidateType = pSubAction->GetInputType();
+				tString sCandidateName = pSubAction->GetInputName();
+
+				bool bGamepadInput = (cString::GetFirstStringPos(sCandidateType, "Gamepad") != -1);
+
+				if ((bWantGamepad && bGamepadInput) || (!bWantGamepad && !bGamepadInput))
+				{
+					sType = sCandidateType;
+					sName = sCandidateName;
+					bFoundPreferredInput = true;
+					break;
+				}
+			}
+		}
+
+		//////////////////////////////
+		// Gamepad Buttons
+		if (sType == "GamepadButton")
+		{
+			eGamepadButton button = iGamepad::StringToButton(sName);
+			cGuiGfxElement* pIcon = gpBase->mpInputHandler->GetGamepadButtonIcon(button);
+
+			if (pIcon)
+			{
+				asOutText += _W("{gfx}");
+				avOutGfx.push_back(pIcon);
+			}
+			else
+			{
+				asOutText += kTranslate("ButtonNames", sName);
+			}
+		}
+		else if (sType == "GamepadHat")
+		{
+			eGamepadHatState state = iGamepad::StringToHatState(sName);
+			cGuiGfxElement* pIcon = gpBase->mpInputHandler->GetGamepadHatIcon(state);
+
+			if (pIcon)
+			{
+				asOutText += _W("{gfx}");
+				avOutGfx.push_back(pIcon);
+			}
+			else
+			{
+				asOutText += kTranslate("ButtonNames", sName);
+			}
+		}
+		else if (sType == "GamepadAxis")
+		{
+			eGamepadAxis axis = eGamepadAxis_LastEnum;
+			eGamepadAxisRange range = eGamepadAxisRange_Positive;
+
+			if (sName == "LeftTrigger" || cString::GetFirstStringPos(sName, "LeftTrigger") != -1)
+				axis = eGamepadAxis_LeftTrigger;
+			else if (sName == "RightTrigger" || cString::GetFirstStringPos(sName, "RightTrigger") != -1)
+				axis = eGamepadAxis_RightTrigger;
+
+			if (axis != eGamepadAxis_LastEnum)
+			{
+				cGuiGfxElement* pIcon = gpBase->mpInputHandler->GetGamepadAxisIcon(axis, range);
+
+				if (pIcon)
+				{
+					asOutText += _W("{gfx}");
+					avOutGfx.push_back(pIcon);
+				}
+				else
+				{
+					asOutText += kTranslate("ButtonNames", sName);
+				}
+			}
+			else
+			{
+				asOutText += kTranslate("ButtonNames", sName);
+			}
+		}
+		else
+
+		//////////////////////////////
+		// Mouse Buttons
+		if (sType == "MouseButton")
+		{
+			eMouseButton mouseButton = gpBase->mpEngine->GetInput()->GetMouse()->StringToButton(sName);
+
+			if (mouseButton != eMouseButton_LastEnum)
+			{
+				cGuiGfxElement* pIcon = gpBase->mpInputHandler->GetMouseButtonIcon(mouseButton);
+
+				if (pIcon)
+				{
+					asOutText += _W("{gfx}");
+					avOutGfx.push_back(pIcon);
+				}
+				else
+				{
+					asOutText += kTranslate("ButtonNames", sName);
+				}
+			}
+			else
+			{
+				asOutText += kTranslate("ButtonNames", sName);
+			}
+		}
+
+		//////////////////////////////
+		// Keyboard Buttons
+		else if (sType == "Keyboard")
+		{
+			eKey key = gpBase->mpEngine->GetInput()->GetKeyboard()->StringToKey(sName);
+
+			if (key != eKey_LastEnum)
+			{
+				cGuiGfxElement* pFallbackIcon = gpBase->mpInputHandler->GetKeyboardButtonIcon(eKey_None);
+				cGuiGfxElement* pIcon = gpBase->mpInputHandler->GetKeyboardButtonIcon(key);
+				const bool bUsedFallback = (pIcon == pFallbackIcon);
+
+				if (pIcon)
+				{
+					asOutText += _W("{gfx}");
+
+					if (bUsedFallback)
+						avOutGfx.push_back(cTextInlineGfx(pIcon, kTranslate("ButtonNames", sName)));
+					else
+						avOutGfx.push_back(cTextInlineGfx(pIcon));
+				}
+				else
+				{
+					asOutText += kTranslate("ButtonNames", sName);
+				}
+			}
+			else
+			{
+				asOutText += kTranslate("ButtonNames", sName);
+			}
+		}
+
+		return;
+	}
+	//////////////////////////////
+	// Special
+	else if (asCommand == _W("Rotate"))
+	{
+		const eGamepadButton vDpadButtons[4] =
+		{
+			eGamepadButton_DpadUp,
+			eGamepadButton_DpadDown,
+			eGamepadButton_DpadLeft,
+			eGamepadButton_DpadRight
+		};
+
+		bool bFoundIcon = false;
+
+		for (int i = 0; i < 4; ++i)
+		{
+			cGuiGfxElement* pIcon = gpBase->mpInputHandler->GetGamepadButtonIcon(vDpadButtons[i]);
+
+			if (pIcon)
+			{
+				asOutText += _W("{gfx}");
+				avOutGfx.push_back(pIcon);
+				bFoundIcon = true;
+			}
+		}
+
+		if (!bFoundIcon)
+		{
+			asOutText += kTranslate("Hints", "Dpad");
+		}
+		return;
+	}
+	else if (asCommand == _W("Look"))
+	{
+	bool bWantGamepad = gpBase->mpInputHandler->IsGamepadPresent() &&
+	gpBase->mpInputHandler->GetLastUserInputType() == eUserInputType_Gamepad;
+
+		if (bWantGamepad)
+		{
+			cGuiGfxElement* pIcon = gpBase->mpInputHandler->GetGamepadButtonIcon(eGamepadButton_RightStick);
+
+			if (pIcon)
+			{
+				asOutText += _W("{gfx}");
+				avOutGfx.push_back(pIcon);
+			} 
+			else
+			{
+				asOutText += kTranslate("Hints", "Thumbstick");
+			}
+		}
+		else
+		{
+			cGuiGfxElement* pIcon = gpBase->mpInputHandler->GetMouseButtonIcon(eMouseButton_None);
+
+			if (pIcon)
+			{
+				asOutText += _W("{gfx}");
+				avOutGfx.push_back(pIcon);
+			}
+			else
+			{
+				asOutText += kTranslate("Hints", "Mouse");
+			}
+		}
+
+	return;
+	}
+	else if (asCommand == _W("Move"))
+	{
+	bool bWantGamepad = gpBase->mpInputHandler->IsGamepadPresent() &&
+		gpBase->mpInputHandler->GetLastUserInputType() == eUserInputType_Gamepad;
+
+	if (bWantGamepad)
+	{
+		cGuiGfxElement* pIcon = gpBase->mpInputHandler->GetGamepadButtonIcon(eGamepadButton_LeftStick);
+
+		if (pIcon)
+		{
+			asOutText += _W("{gfx}");
+			avOutGfx.push_back(pIcon);
+		}
+		else
+		{
+			asOutText += kTranslate("Hints", "Thumbstick");
+		}
+	}
+	else
+	{
+		tString sMoveButName[4];
+		cGuiGfxElement* vMoveIcons[4];
+		cGuiGfxElement* pFallbackIcon = gpBase->mpInputHandler->GetKeyboardButtonIcon(eKey_None);
+
+		sMoveButName[0] = gpBase->mpEngine->GetInput()->GetAction("Forward")->GetSubAction(eInputDeviceType_Keyboard)->GetInputName();
+		vMoveIcons[0] = gpBase->mpInputHandler->GetKeyboardButtonIcon(gpBase->mpEngine->GetInput()->GetKeyboard()->StringToKey(sMoveButName[0]));
+
+		sMoveButName[1] = gpBase->mpEngine->GetInput()->GetAction("Left")->GetSubAction(eInputDeviceType_Keyboard)->GetInputName();
+		vMoveIcons[1] = gpBase->mpInputHandler->GetKeyboardButtonIcon(gpBase->mpEngine->GetInput()->GetKeyboard()->StringToKey(sMoveButName[1]));
+
+		sMoveButName[2] = gpBase->mpEngine->GetInput()->GetAction("Backward")->GetSubAction(eInputDeviceType_Keyboard)->GetInputName();
+		vMoveIcons[2] = gpBase->mpInputHandler->GetKeyboardButtonIcon(gpBase->mpEngine->GetInput()->GetKeyboard()->StringToKey(sMoveButName[2]));
+
+		sMoveButName[3] = gpBase->mpEngine->GetInput()->GetAction("Right")->GetSubAction(eInputDeviceType_Keyboard)->GetInputName();
+		vMoveIcons[3] = gpBase->mpInputHandler->GetKeyboardButtonIcon(gpBase->mpEngine->GetInput()->GetKeyboard()->StringToKey(sMoveButName[3]));
+
+		for (int i = 0; i < 4; i++)
+		{
+			if (vMoveIcons[i])
+			{
+				asOutText += _W("{gfx}");
+
+				if (vMoveIcons[i] == pFallbackIcon)
+					avOutGfx.push_back(cTextInlineGfx(vMoveIcons[i], kTranslate("ButtonNames", sMoveButName[i])));
+				else											
+					avOutGfx.push_back(cTextInlineGfx(vMoveIcons[i]));
+			}
+			else
+			{
+				asOutText += kTranslate("ButtonNames", sMoveButName[i]);
+			}
+		}
+	}
+
+	return;
+	}
+
+	Error("String parser command prefix '%s' in command '%s' invalid!\n", cString::To8Char(sPrefix).c_str(), cString::To8Char(asCommand).c_str());
+
+	asOutText += _W("BADCOMMAND");
+}
+
+//-----------------------------------------------------------------------
+
 float cLuxHelpFuncs::GetStringDuration(const tWString& asStr)
 {
 	float fTime = mfTextDuration_StartTime + (float)asStr.length() * mfTextDuration_CharTime;
 	if(fTime < mfTextDuration_MinTime) fTime = mfTextDuration_MinTime;
 	return fTime;
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxHelpFuncs::CreateAndBlurScreenCapture(bool abDrawFullHUD)
+{
+	iLowLevelGraphics* pLowGfx = gpBase->mpEngine->GetGraphics()->GetLowLevel();
+	cVector3l vTexSize = pLowGfx->GetScreenSizeInt();
+	vTexSize.z = 0;
+
+	mpScreenTexture = gpBase->mpEngine->GetGraphics()->CreateTexture("Screen", eTextureType_Rect, eTextureUsage_RenderTarget);
+	mpScreenTexture->CreateFromRawData(vTexSize, ePixelFormat_RGBA, NULL);
+	mpScreenTexture->SetWrapSTR(eTextureWrap_ClampToEdge);
+
+	mpScreenBlurTexture = gpBase->mpEngine->GetGraphics()->CreateTexture("ScreenBlur", eTextureType_Rect, eTextureUsage_RenderTarget);
+	mpScreenBlurTexture->CreateFromRawData(vTexSize, ePixelFormat_RGBA, NULL);
+
+	mpScreenGfx = gpBase->mpEngine->GetGui()->CreateGfxTexture(mpScreenTexture, false, eGuiMaterial_Diffuse);
+	mpScreenBlurGfx = gpBase->mpEngine->GetGui()->CreateGfxTexture(mpScreenBlurTexture, false, eGuiMaterial_Alpha);
+
+	RenderBackgroundScreen(abDrawFullHUD);
+	RenderBlurTexture();
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxHelpFuncs::DestroyScreenCaptures()
+{
+	cGui* pGui = gpBase->mpEngine->GetGui();
+	cGraphics* pGraphics = gpBase->mpEngine->GetGraphics();
+
+	if (mpScreenGfx) pGui->DestroyGfx(mpScreenGfx);
+	if (mpScreenTexture) pGraphics->DestroyTexture(mpScreenTexture);
+	if (mpScreenBlurGfx) pGui->DestroyGfx(mpScreenBlurGfx);
+	if (mpScreenBlurTexture) pGraphics->DestroyTexture(mpScreenBlurTexture);
+
+	mpScreenGfx = NULL;
+	mpScreenTexture = NULL;
+	mpScreenBlurTexture = NULL;
+	mpScreenBlurGfx = NULL;
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxHelpFuncs::RenderBlurTexture()
+{
+	iLowLevelGraphics* pLowGfx = gpBase->mpEngine->GetGraphics()->GetLowLevel();
+	cVector2f vScreenSize = pLowGfx->GetScreenSizeFloat();
+
+	//////////////////////////////
+	// Create frame buffers
+	iTexture* pTempBlurTexture = gpBase->mpEngine->GetGraphics()->CreateTexture("TempBlur", eTextureType_Rect, eTextureUsage_RenderTarget);
+	pTempBlurTexture->CreateFromRawData(cVector3l((int)vScreenSize.x, (int)vScreenSize.y, 0), ePixelFormat_RGBA, NULL);
+	pTempBlurTexture->SetWrapSTR(eTextureWrap_ClampToEdge);
+
+	iFrameBuffer* pBlurBuffer[2];
+	for (int i = 0; i < 2; ++i)
+	{
+		pBlurBuffer[i] = gpBase->mpEngine->GetGraphics()->CreateFrameBuffer("MainMenuBlurBuffer" + cString::ToString(i));
+		if (i == 0) pBlurBuffer[i]->SetTexture2D(0, pTempBlurTexture);
+		else	pBlurBuffer[i]->SetTexture2D(0, mpScreenBlurTexture);
+
+		pBlurBuffer[i]->CompileAndValidate();
+	}
+
+	//////////////////////////////
+	// Render
+	//Set up main states
+	pLowGfx->SetBlendActive(false);
+	pLowGfx->SetDepthTestActive(false);
+	pLowGfx->SetDepthWriteActive(false);
+
+	pLowGfx->SetOrthoProjection(vScreenSize, -1000, 1000);
+	pLowGfx->SetIdentityMatrix(eMatrix_ModelView);
+
+	//Copy screen to screen texture
+	pLowGfx->CopyFrameBufferToTexure(mpScreenTexture, 0, pLowGfx->GetScreenSizeInt(), 0);
+
+	RenderBlur(mpScreenTexture, pTempBlurTexture, pBlurBuffer);
+
+	for (int i = 0; i < 6; ++i)
+		RenderBlur(mpScreenBlurTexture, pTempBlurTexture, pBlurBuffer);
+
+	///////////////////////
+	// Exit
+
+	//Render states
+	pLowGfx->SetTexture(0, NULL);
+	pLowGfx->SetCurrentFrameBuffer(NULL);
+	pLowGfx->SetDepthTestActive(true);
+
+	//Flush the rendering
+	pLowGfx->FlushRendering();
+	pLowGfx->WaitAndFinishRendering();
+
+	//Destroy data
+	gpBase->mpEngine->GetGraphics()->DestroyTexture(pTempBlurTexture);
+	for (int i = 0; i < 2; ++i)
+	{
+		gpBase->mpEngine->GetGraphics()->DestroyFrameBuffer(pBlurBuffer[i]);
+	}
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxHelpFuncs::RenderBlur(iTexture* apInputTexture, iTexture* apTempTexture, iFrameBuffer** apBlurBuffers)
+{
+	InitBlurPrograms();
+
+	iLowLevelGraphics* pLowGfx = gpBase->mpEngine->GetGraphics()->GetLowLevel();
+
+	cVector2f vInputSize((float)apInputTexture->GetSize().x, (float)apInputTexture->GetSize().y);
+	cVector2f vBlurSize((float)apTempTexture->GetSize().x,(float)apTempTexture->GetSize().y);
+
+	pLowGfx->SetBlendActive(false);
+	pLowGfx->SetDepthTestActive(false);
+	pLowGfx->SetDepthWriteActive(false);
+
+	pLowGfx->SetOrthoProjection(vBlurSize, -1000, 1000);
+	pLowGfx->SetIdentityMatrix(eMatrix_ModelView);
+
+	mpBlurProgram[0]->Bind();
+	pLowGfx->SetCurrentFrameBuffer(apBlurBuffers[0]);
+	pLowGfx->SetTexture(0, apInputTexture);
+	pLowGfx->DrawQuad(0, vBlurSize, cVector2f(0, vInputSize.y), cVector2f(vInputSize.x, 0), cColor(1, 1));
+	mpBlurProgram[0]->UnBind();
+
+	mpBlurProgram[1]->Bind();
+	pLowGfx->SetCurrentFrameBuffer(apBlurBuffers[1]);
+	pLowGfx->SetTexture(0, apTempTexture);
+	pLowGfx->DrawQuad(0, vBlurSize, cVector2f(0, vBlurSize.y), cVector2f(vBlurSize.x, 0), cColor(1, 1));
+
+	mpBlurProgram[1]->UnBind();
 }
 
 //-----------------------------------------------------------------------
@@ -304,6 +806,24 @@ void cLuxHelpFuncs::RenderBackgroundScreen(bool abDrawFullHUD)
 
 //-----------------------------------------------------------------------
 
+void cLuxHelpFuncs::InitBlurPrograms()
+{
+	for (int i = 0; i < 2; ++i)
+	{
+		if (mpBlurProgram[i] == NULL)
+		{
+			cParserVarContainer vars;
+			vars.Add("UseUv");
+
+			if (i == 0) vars.Add("BlurHorizontal");
+
+			mpBlurProgram[i] = gpBase->mpEngine->GetGraphics()->CreateGpuProgramFromShaders("HelpFuncBlur" + cString::ToString(i), 
+				"deferred_base_vtx.glsl", "posteffect_gaussian_blur_frag.glsl", &vars);
+		}
+	}
+}
+
+//-----------------------------------------------------------------------
 
 //////////////////////////////////////////////////////////////////////////
 // PRIVATE METHODS
@@ -339,7 +859,7 @@ tWString cLuxHelpFuncs::ParseStringCommand(const tWString& asCommand)
 			iSubAction *pSubAction = pAction->GetSubAction(i);
 			if(i!=0) sOutput += _W(" / ");
 
-#ifdef USE_GAMEPAD
+
 			tString sType = pSubAction->GetInputType();
 			////////////
 			// 
@@ -379,9 +899,6 @@ tWString cLuxHelpFuncs::ParseStringCommand(const tWString& asCommand)
 			{
 				sOutput += kTranslate("ButtonNames", pSubAction->GetInputName());
 			}
-#else
-			sOutput += kTranslate("ButtonNames", pSubAction->GetInputName());
-#endif
 		}
 
 
@@ -390,16 +907,12 @@ tWString cLuxHelpFuncs::ParseStringCommand(const tWString& asCommand)
 	else if(asCommand == _W("Look"))
 	{
 		tWString sOutput = _W("");
-#ifdef USE_GAMEPAD
 		sOutput += kTranslate("Hints", "Mouse");
 
 		if(gpBase->mpInputHandler->IsGamepadPresent())
 		{
 			sOutput += +_W(" / ")+kTranslate("Hints", "Thumbstick");
 		}
-#else
-		sOutput += kTranslate("Hints", "Mouse");
-#endif
 		return sOutput;
 	}
 

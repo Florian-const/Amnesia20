@@ -81,7 +81,7 @@ namespace hpl {
 
 		///////////////////////////////
 		// Skins
-		cGuiSkin* CreateSkin(const tString& asFile);
+		cGuiSkin* CreateSkin(const tString& asFile, float afScale);
 		
 		eGuiSkinGfx GetSkinGfxFromString(const tString& asType);
 		eGuiSkinFont GetSkinFontFromString(const tString& asType);
@@ -102,6 +102,8 @@ namespace hpl {
 
 		///////////////////////////////
 		// Graphics creation
+		void SetSystemCursor(eSystemCursorType aType);
+
 		cGuiGfxElement* CreateGfxFilledRect(const cColor& aColor, eGuiMaterial aMaterial, bool abAddToList=true);
 		
 		cGuiGfxElement* CreateGfxImage(	const tString &asFile,eGuiMaterial aMaterial,
@@ -126,11 +128,13 @@ namespace hpl {
 												bool abCreateAnimation=true,
 												const cColor& aColor=cColor(1,1), bool abAddToList=true);
 		
+		cGuiGfxElement* CreateSkinSpecificGfx(const tString& asFileName, const tWString& asSkinSpecificFolder, eGuiMaterial aMaterial, bool& abInvertable);
+
 		void DestroyGfx(cGuiGfxElement* apGfx);
 		
 		///////////////////////////////
 		// Input sending TODO (need some other way to pass key modifiers, but this will do now)
-		bool SendMousePos(const cVector2l &avPos, const cVector2l &avRel);
+		bool SendMousePos(const cVector2l &avPos, const cVector2f &avRel);
 		bool SendMouseClickDown(eGuiMouseButton aButton, int alKeyModifiers=0);
 		bool SendMouseClickUp(eGuiMouseButton aButton, int alKeyModifiers=0);
 		bool SendMouseDoubleClick(eGuiMouseButton aButton, int alKeyModifiers=0);
@@ -154,8 +158,6 @@ namespace hpl {
 		// Properties
 		cResources* GetResources(){ return mpResources;}
 		cInput*	GetInput() { return mpInput; }
-
-
 
 		static cGuiGfxElement* mpGfxRect;
 

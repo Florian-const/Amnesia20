@@ -35,6 +35,8 @@ public:
 		DEF_FUNC_NAME("cOAL_Effect_Reverb::cOAL_Effect_Reverb");
 		FUNC_USES_AL;
 
+		mType = eOALEffectType_Reverb;
+
 		mfReflectionsPan[0] = 0.0f;
 		mfReflectionsPan[1] = 0.0f;
 		mfReflectionsPan[2] = 0.0f;
@@ -134,7 +136,6 @@ private:
 	ALboolean mbDecayHFLimit;
 
 	bool mbEAXReverb;
-
 };
 
 

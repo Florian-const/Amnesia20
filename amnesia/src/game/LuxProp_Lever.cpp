@@ -61,7 +61,7 @@ void cLuxPropLoader_Lever::LoadVariables(iLuxProp *apProp, cXmlElement *apRootEl
 	// General
 	pLever->mLeverData.mfMoveMaxSpeed = GetVarFloat("MoveMaxSpeed", 13.5f);
 	pLever->mLeverData.mfMoveSlowDownFactor = GetVarFloat("MoveSlowDownFactor", 3.0f);
-	pLever->mLeverData.mfMoveSpeedFactor = GetVarFloat("MoveSpeedFactor", 1.0f);
+	pLever->mLeverData.mfMoveSpeedFactor = GetVarFloat("MoveSpeedFactor", 1.0f) * 4;
 	pLever->mLeverData.mfMoveThrowImpulse = GetVarFloat("MoveThrowImpulse", 6.0f);
 
 	pLever->mbCanInteractWithStaticBody = GetVarBool("CanInteractWithStaticBody", true);
@@ -125,8 +125,8 @@ void cLuxPropLoader_Lever::LoadInstanceVariables(iLuxProp *apProp, cResourceVars
 
 cLuxProp_Lever::cLuxProp_Lever(const tString &asName, int alID, cLuxMap *apMap) : iLuxProp(asName,alID,apMap, eLuxPropType_Lever)
 {
-	mlCurrentState  = 0; //-1 = min, 1=max, 0= middle
-	mlStuckState = 0;//-1 = min, 1=max, 0= not stuck
+	mlCurrentState  = 0;	//-1 = min, 1=max, 0= middle
+	mlStuckState = 0;		//-1 = min, 1=max, 0= not stuck
 	mbInteractionDisablesStuck = false;
 
 	mfStuckSoundTimer =0;
@@ -135,6 +135,10 @@ cLuxProp_Lever::cLuxProp_Lever(const tString &asName, int alID, cLuxMap *apMap) 
 	mRotatePid.p = 10.0f;
 	mRotatePid.i = 0.0f;
 	mRotatePid.d = 1.0f;
+
+	mbStickAfterAutoMove = false;
+	mbAutoMoveGoalEffects = false;
+	mbScriptAutoMove = false;
 }
 
 //-----------------------------------------------------------------------
@@ -194,7 +198,7 @@ bool cLuxProp_Lever::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
 void cLuxProp_Lever::OnSetupAfterLoad(cWorld *apWorld)
 {
 	int lNum=0;
-	iPhysicsJoint *pJoint = mvJoints[0];
+	iPhysicsJoint* pJoint = mvJoints[0];;
 	if(pJoint->GetType() != ePhysicsJointType_Hinge)
 	{
 		Error("Lever %s does not have a hinge joint!\n", msName.c_str());
@@ -255,6 +259,7 @@ eLuxFocusCrosshair cLuxProp_Lever::GetFocusCrosshair(iPhysicsBody *apBody, const
 {
 	if(apBody->GetMass()==0 && mbCanInteractWithStaticBody==false) return eLuxFocusCrosshair_Default;
 
+	if (mCustomFocusCrossHair) return mCustomFocusCrossHair;
 	return eLuxFocusCrosshair_Grab;
 }
 
@@ -300,8 +305,27 @@ void cLuxProp_Lever::OnConnectionStateChange(iLuxEntity *apEntity, int alState)
 	else			SetStuckState(0, true);
 }
 
+
 //-----------------------------------------------------------------------
 
+void cLuxProp_Lever::MoveToState(int alState, bool abStickAtGoal, bool abEffects)
+{
+	if (alState < -1 || alState > 1)
+		return;
+
+	if (mlStuckState != 0)
+		SetStuckState(0, false);
+
+	mlAutoMoveGoal = alState;
+
+	mbScriptAutoMove = true;
+	mbStickAfterAutoMove = abStickAtGoal && alState != 0;
+	mbAutoMoveGoalEffects = abEffects;
+
+	mRotatePid.Reset();
+}
+
+//-----------------------------------------------------------------------
 
 //////////////////////////////////////////////////////////////////////////
 // PRIVATE METHODS
@@ -368,15 +392,49 @@ void cLuxProp_Lever::UpdateCheckLimit(float afAngle, float afTimeStep)
 
 void cLuxProp_Lever::UpdateAutoMove(float afAngle, float afTimeStep)
 {
-	if(IsInteractedWith() || mbAutoMoveToAngle==false || mlStuckState!=0) return;
+	if (IsInteractedWith() || (mbAutoMoveToAngle == false && mbScriptAutoMove == false) || mlStuckState != 0)
+	{
+		return;
+	}
 
 	///////////////////////////
-	// Get the wanted speed
+	// Get the wanted angle
     float fGoalAngle = 0;
 	if(mlAutoMoveGoal == 0) fGoalAngle = mfMiddleAngle;
 	else if(mlAutoMoveGoal == -1)	fGoalAngle = mfDefaultMinAngle + mfMinLimitRange/2.0f;
 	else if(mlAutoMoveGoal == 1)	fGoalAngle = mfDefaultMaxAngle - mfMaxLimitRange/2.0f;
-	
+
+	///////////////////////////
+	// Reached auto-move goal
+	if (mbStickAfterAutoMove)
+	{
+		float fDistance = cMath::Abs(afAngle - fGoalAngle);
+
+		if (fDistance < cMath::ToRad(1.0f))
+		{
+			if (mbStickAfterAutoMove)
+			{
+				int lGoal = mlAutoMoveGoal;
+				bool bEffects = mbAutoMoveGoalEffects;
+
+				mbStickAfterAutoMove = false;
+				mbAutoMoveGoalEffects = false;
+				mbScriptAutoMove = false;
+
+				SetStuckState(lGoal, bEffects);
+			}
+			else if (mbScriptAutoMove)
+			{
+				mbScriptAutoMove = false;
+				mpLeverBody->SetAngularVelocity(cVector3f(0));
+			}
+
+			return;
+		}
+	}
+
+	///////////////////////////
+	// Get the wanted speed
 	float fWantedSpeed = mfAutoMoveSpeedFactor * (afAngle - fGoalAngle);
 	
 	if(fWantedSpeed > mfAutoMoveMaxSpeed)	fWantedSpeed = mfAutoMoveMaxSpeed;
@@ -457,8 +515,13 @@ kSerializeVar(mlStuckState, eSerializeType_Int32)
 kSerializeVar(mbInteractionDisablesStuck, eSerializeType_Bool)
 kSerializeVar(mfMiddleAngleAmount, eSerializeType_Float32)
 kSerializeVar(mbAutoMoveToAngle, eSerializeType_Bool)
+kSerializeVar(mbScriptAutoMove, eSerializeType_Bool)
+kSerializeVar(mbStickAfterAutoMove, eSerializeType_Bool)
+kSerializeVar(mbAutoMoveGoalEffects, eSerializeType_Bool)
 kSerializeVar(mlAutoMoveGoal, eSerializeType_Int32)
 kEndSerialize()
+
+
 
 //-----------------------------------------------------------------------
 
@@ -484,6 +547,9 @@ void cLuxProp_Lever::SaveToSaveData(iLuxEntity_SaveData* apSaveData)
 	kCopyToVar(pData,mfMiddleAngleAmount);
 	kCopyToVar(pData,mbAutoMoveToAngle);
 	kCopyToVar(pData,mlAutoMoveGoal);
+	kCopyToVar(pData,mbScriptAutoMove);
+	kCopyToVar(pData,mbStickAfterAutoMove);
+	kCopyToVar(pData,mbAutoMoveGoalEffects);
 }
 
 //-----------------------------------------------------------------------
@@ -503,6 +569,9 @@ void cLuxProp_Lever::LoadFromSaveData(iLuxEntity_SaveData* apSaveData)
 	kCopyFromVar(pData,mfMiddleAngleAmount);
 	kCopyFromVar(pData,mbAutoMoveToAngle);
 	kCopyFromVar(pData,mlAutoMoveGoal);
+	kCopyFromVar(pData, mbScriptAutoMove);
+	kCopyFromVar(pData, mbStickAfterAutoMove);
+	kCopyFromVar(pData, mbAutoMoveGoalEffects);
 }
 
 //-----------------------------------------------------------------------

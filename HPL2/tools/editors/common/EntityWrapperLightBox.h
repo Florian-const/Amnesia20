@@ -50,6 +50,13 @@ enum eLightBoxVec3f
 	eLightBoxVec3f_LastEnum
 };
 
+enum eLightBoxFloat
+{
+	eLightBoxFloat_FadeDistance = LightBoxPropIdStart,
+
+	eLightBoxFloat_LastEnum
+};
+
 //---------------------------------------------------------------------
 
 class cEntityWrapperTypeLightBox : public iEntityWrapperTypeLight
@@ -81,15 +88,20 @@ public:
 
 	bool SetProperty(int, const int&);
 	bool SetProperty(int, const cVector3f&);
+	bool SetProperty(int, const float&);
 
 	bool GetProperty(int, int&);
 	bool GetProperty(int, cVector3f&);
+	bool GetProperty(int, float&);
 
 	void SetSize(const cVector3f& avSize);
 	cVector3f& GetSize() { return mvSize; }
 
 	void SetBlendFunc(eLightBoxBlendFunc aeFunc);
 	eLightBoxBlendFunc GetBlendFunc() { return mBlendFunc; }
+
+	void SetFadeDistance(const float& afX);
+	float& GetFadeDistance() { return mfFadeDistance; }
 
 	void SetAbsScale(const cVector3f& avScale, int alAxis=-1);
 
@@ -104,6 +116,7 @@ protected:
 	// Data
 	cVector3f mvSize;
 	eLightBoxBlendFunc mBlendFunc;
+	float mfFadeDistance;
 };
 
 //---------------------------------------------------------------------

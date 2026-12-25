@@ -30,7 +30,7 @@
 #include "LuxCompletionCountHandler.h"
 #include "LuxHelpFuncs.h"
 #include "LuxHintHandler.h"
-
+#include "LuxEffectHandler.h"
 
 //////////////////////////////////////////////////////////////////////////
 // INTERFACE
@@ -44,6 +44,12 @@ iLuxItemType::iLuxItemType(const tString& asName, eLuxItemType aType)
 	mType = aType;
 	mbHasCount = false;
 	mbShowPickUpMessage = true;
+
+	mlMaxCount = 999;
+	mlDifficultyMaxCount = mlMaxCount;
+
+	const int lMaxCountDiff = gpBase->mpGameCfg->GetInt("Inventory", "ItemMaxCount_MinDifficulty", (int)eLuxDifficultyLevel_LastEnum);
+	mMaxCountMinDifficulty = (eLuxDifficultyLevel)cMath::Clamp(lMaxCountDiff, (int)eLuxDifficultyLevel_None, (int)eLuxDifficultyLevel_LastEnum-1);
 }
 
 //-----------------------------------------------------------------------
@@ -51,6 +57,39 @@ iLuxItemType::iLuxItemType(const tString& asName, eLuxItemType aType)
 iLuxItemType::~iLuxItemType()
 {
 	
+}
+
+//-----------------------------------------------------------------------
+
+int iLuxItemType::GetMaxCount()
+{
+	if (gpBase->GetDifficulty() >= mMaxCountMinDifficulty)
+		return mlDifficultyMaxCount;
+
+	return mlMaxCount;
+}
+
+//-----------------------------------------------------------------------
+
+void iLuxItemType::SetupMaxCount(int alMaxCount)
+{
+	mbHasCount = true;
+	mlMaxCount = alMaxCount;
+
+	mlDifficultyMaxCount = gpBase->mpGameCfg->GetInt("Inventory", msName + "_MaxAmount", alMaxCount);
+}
+
+//-----------------------------------------------------------------------
+
+void iLuxItemType::OnUse(cLuxInventory_Item* apItem, int alSlotIndex)
+{
+	tString sItemName = apItem ? apItem->GetName() : "";
+	if (sItemName == "") return;
+
+	if (OnUseImpl(apItem, alSlotIndex) == false) return;
+
+	if (cLuxMap* pMap = gpBase->mpMapHandler->GetCurrentMap())
+		pMap->RunItemActionScript(sItemName);
 }
 
 //-----------------------------------------------------------------------
@@ -87,7 +126,7 @@ bool cLuxItemType_Puzzle::BeforeAddItem(cLuxInventory_Item *apItem)
 	return false;
 }
 
-void cLuxItemType_Puzzle::OnUse(cLuxInventory_Item *apItem, int alSlotIndex)
+bool cLuxItemType_Puzzle::OnUseImpl(cLuxInventory_Item *apItem, int alSlotIndex)
 {
 	if(gpBase->mpPlayer->GetCurrentState()==eLuxPlayerState_UseItem)
 	{
@@ -99,6 +138,8 @@ void cLuxItemType_Puzzle::OnUse(cLuxInventory_Item *apItem, int alSlotIndex)
 	gpBase->mpPlayer->ChangeState(eLuxPlayerState_UseItem);
 
 	gpBase->mpInventory->ExitPressed();
+
+	return true;
 }
 
 
@@ -128,9 +169,9 @@ bool cLuxItemType_Coins::BeforeAddItem(cLuxInventory_Item *apItem)
 
 //-----------------------------------------------------------------------
 
-void cLuxItemType_Coins::OnUse(cLuxInventory_Item *apItem, int alSlotIndex)
+bool cLuxItemType_Coins::OnUseImpl(cLuxInventory_Item *apItem, int alSlotIndex)
 {
-
+	return false;
 }
 
 //-----------------------------------------------------------------------
@@ -157,7 +198,7 @@ bool cLuxItemType_Note::BeforeAddItem(cLuxInventory_Item *apItem)
 
 	if(apItem->GetAmount() > 0)
 	{
-		gpBase->mpEngine->GetUpdater()->SetContainer("Journal");
+		gpBase->SetContainer("Journal");
 		gpBase->mpJournal->SetForceInstantExit(true);
 		if(apItem->GetAmount() >= 2)
 			gpBase->mpJournal->OpenNote(pNote, true);
@@ -172,9 +213,9 @@ bool cLuxItemType_Note::BeforeAddItem(cLuxInventory_Item *apItem)
 
 //-----------------------------------------------------------------------
 
-void cLuxItemType_Note::OnUse(cLuxInventory_Item *apItem, int alSlotIndex)
+bool cLuxItemType_Note::OnUseImpl(cLuxInventory_Item *apItem, int alSlotIndex)
 {
-
+	return false;
 }
 
 //-----------------------------------------------------------------------
@@ -215,9 +256,9 @@ bool cLuxItemType_Diary::BeforeAddItem(cLuxInventory_Item *apItem)
 
 	if(mbShowJournalOnPickup)
 	{
-		gpBase->mpEngine->GetUpdater()->SetContainer("Journal");
+		gpBase->SetContainer("Journal");
 		gpBase->mpJournal->SetForceInstantExit(true);
-		gpBase->mpJournal->OpenDiary(pDiary, true);
+		gpBase->mpJournal->OpenDiary(pDiary, apItem->GetAmount() >= 2.0f);
 	}
 	else
 	{
@@ -231,9 +272,9 @@ bool cLuxItemType_Diary::BeforeAddItem(cLuxInventory_Item *apItem)
 
 //-----------------------------------------------------------------------
 
-void cLuxItemType_Diary::OnUse(cLuxInventory_Item *apItem, int alSlotIndex)
+bool cLuxItemType_Diary::OnUseImpl(cLuxInventory_Item *apItem, int alSlotIndex)
 {
-
+	return false;
 }
 
 //-----------------------------------------------------------------------
@@ -262,10 +303,15 @@ bool cLuxItemType_Lantern::BeforeAddItem(cLuxInventory_Item *apItem)
 
 //-----------------------------------------------------------------------
 
-void cLuxItemType_Lantern::OnUse(cLuxInventory_Item *apItem, int alSlotIndex)
+bool cLuxItemType_Lantern::OnUseImpl(cLuxInventory_Item *apItem, int alSlotIndex)
 {
-	cLuxPlayerLantern *pLantern = gpBase->mpPlayer->GetHelperLantern();
-	pLantern->SetActive(!pLantern->IsActive(), true);
+	if (cLuxPlayerLantern* pLantern = gpBase->mpPlayer->GetHelperLantern())
+	{
+		pLantern->ForceSetActive(!pLantern->IsActive());
+
+		return true;
+	}
+	return false;
 }
 
 //-----------------------------------------------------------------------
@@ -287,8 +333,8 @@ tWString cLuxItemType_Lantern::GetDisplayedNameAdd(cLuxInventory_Item *apItem)
 
 cLuxItemType_Health::cLuxItemType_Health() : iLuxItemType("Health", eLuxItemType_Health)
 {
-	mbHasCount = true;
-	mlMaxCount = 99;
+	mUseEffectColor = gpBase->mpGameCfg->GetColor("Player_General", "HealthGain_Color", cColor(0.3f, 0.4f, 0.3f, 1.0f));
+	SetupMaxCount(99);
 }
 
 bool cLuxItemType_Health::BeforeAddItem(cLuxInventory_Item *apItem)
@@ -298,21 +344,42 @@ bool cLuxItemType_Health::BeforeAddItem(cLuxInventory_Item *apItem)
 	return false;
 }
 
-void cLuxItemType_Health::OnUse(cLuxInventory_Item *apItem, int alSlotIndex)
+bool cLuxItemType_Health::OnUseImpl(cLuxInventory_Item *apItem, int alSlotIndex)
 {
+	bool bHard = gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard;
 	float fHealth = gpBase->mpPlayer->GetHealth();
-	if(fHealth >= 100) return;
+	
+	if(fHealth >= 100 && !bHard) return false;
+
+	if (gpBase->GetDifficulty() == eLuxDifficultyLevel_Easy && 
+		fHealth + apItem->GetAmount() > 100.0f) return false;
 
 	fHealth += apItem->GetAmount();
 	if(fHealth > 100) fHealth = 100;
-	gpBase->mpPlayer->SetHealth(fHealth);
-	gpBase->mpInventory->RemoveItem(apItem);
+	
+	if (!bHard)
+	{
+		gpBase->mpPlayer->SetHealth(fHealth);
+		gpBase->mpPlayer->GiveSanityBoost(eLuxPlayerSanityBoost_Healed);
+	}
+	else
+		gpBase->mpPlayer->HealTo(fHealth);
 
-	gpBase->mpHelpFuncs->PlayGuiSoundData("ui_use_health", eSoundEntryType_Gui);
+	gpBase->mpInventory->RemoveItem(apItem);
+	gpBase->mpHelpFuncs->PlayGuiSoundData("ui_use_health", eSoundEntryType_Gui, true);
+
+	cLuxEffect_Flash* pFlash = gpBase->mpEffectHandler->GetFlash();
+	pFlash->DrawVignette(true);
+	pFlash->SetColor(mUseEffectColor);
+	pFlash->Start(
+		bHard ? 3.5f : 0.5f, 
+		1.0f, 
+		bHard ? 7.0f : 2.0f + (1.0f + apItem->GetAmount() * 0.01f));
+
+	return true;
 }
 
 //-----------------------------------------------------------------------
-
 
 //////////////////////////////////////////////////////////////////////////
 // SANITY
@@ -322,8 +389,7 @@ void cLuxItemType_Health::OnUse(cLuxInventory_Item *apItem, int alSlotIndex)
 
 cLuxItemType_Sanity::cLuxItemType_Sanity() : iLuxItemType("Sanity", eLuxItemType_Sanity)
 {
-	mbHasCount = true;
-	mlMaxCount = 99;
+	SetupMaxCount(99);
 }
 
 bool cLuxItemType_Sanity::BeforeAddItem(cLuxInventory_Item *apItem)
@@ -333,15 +399,17 @@ bool cLuxItemType_Sanity::BeforeAddItem(cLuxInventory_Item *apItem)
 	return false;
 }
 
-void cLuxItemType_Sanity::OnUse(cLuxInventory_Item *apItem, int alSlotIndex)
+bool cLuxItemType_Sanity::OnUseImpl(cLuxInventory_Item *apItem, int alSlotIndex)
 {
 	float fSanity = gpBase->mpPlayer->GetSanity();
-	if(fSanity >= 100) return;
+	if(fSanity >= 100) return false;
 
 	gpBase->mpPlayer->AddSanity(apItem->GetAmount());
 	gpBase->mpInventory->RemoveItem(apItem);
 
-	gpBase->mpHelpFuncs->PlayGuiSoundData("ui_use_sanity", eSoundEntryType_Gui);
+	gpBase->mpHelpFuncs->PlayGuiSoundData("ui_use_sanity", eSoundEntryType_Gui, true);
+
+	return true;
 }
 
 //-----------------------------------------------------------------------
@@ -354,8 +422,7 @@ void cLuxItemType_Sanity::OnUse(cLuxInventory_Item *apItem, int alSlotIndex)
 
 cLuxItemType_LampOil::cLuxItemType_LampOil()  : iLuxItemType("LampOil", eLuxItemType_LampOil)
 {
-	mbHasCount = true;
-	mlMaxCount = 99;
+	SetupMaxCount(99);
 }
 
 bool cLuxItemType_LampOil::BeforeAddItem(cLuxInventory_Item *apItem)
@@ -365,24 +432,43 @@ bool cLuxItemType_LampOil::BeforeAddItem(cLuxInventory_Item *apItem)
 	return false;
 }
 
-void cLuxItemType_LampOil::OnUse(cLuxInventory_Item *apItem, int alSlotIndex)
+bool cLuxItemType_LampOil::OnUseImpl(cLuxInventory_Item *apItem, int alSlotIndex)
 {
 	cLuxInventory *pInventory = gpBase->mpInventory;
 	if(pInventory->HasItemOfType(eLuxItemType_Lantern)==false)
 	{
 		pInventory->SetMessageText(kTranslate("Inventory","OilNeedsLantern"),0);
-		return;
+		return false;
 	}
 
 	float fLampOil = gpBase->mpPlayer->GetLampOil();
-	if(fLampOil >= 100) return;
+	bool bTooMuchOil =
+		gpBase->GetDifficulty() == eLuxDifficultyLevel_Easy ?
+		fLampOil + apItem->GetAmount() > 100 :
+		fLampOil >= 100;
+
+	if(bTooMuchOil && gpBase->GetDifficulty() != eLuxDifficultyLevel_Hard)
+	{
+		return false;
+	}
+
+	if (!bTooMuchOil)
+	{
+		gpBase->mpPlayer->GiveSanityBoost(eLuxPlayerSanityBoost_LanternRefill);
+	}
 
 	fLampOil += apItem->GetAmount();
-	if(fLampOil > 100) fLampOil = 100;
+	if (fLampOil > 100)
+	{
+		fLampOil = 100;
+	}
+
 	gpBase->mpPlayer->SetLampOil(fLampOil);
 	pInventory->RemoveItem(apItem);
 
-	gpBase->mpHelpFuncs->PlayGuiSoundData("ui_use_oil", eSoundEntryType_Gui);
+	gpBase->mpHelpFuncs->PlayGuiSoundData("ui_use_oil", eSoundEntryType_Gui, true);
+
+	return true;
 }
 
 //-----------------------------------------------------------------------
@@ -395,14 +481,15 @@ void cLuxItemType_LampOil::OnUse(cLuxInventory_Item *apItem, int alSlotIndex)
 
 cLuxItemType_Tinderbox::cLuxItemType_Tinderbox()  : iLuxItemType("Tinderbox", eLuxItemType_Tinderbox)
 {
-	mbHasCount = true;
-	mlMaxCount = 99;
+	SetupMaxCount(999);
 }
 
 bool cLuxItemType_Tinderbox::GetHasMaxAmount()
 {
-	//if(gpBase->mpPlayer->GetTinderboxes()>=10) return true;
-	return false;
+	if (gpBase->GetDifficulty() < mMaxCountMinDifficulty)
+		return false;
+
+	return gpBase->mpPlayer->GetTinderboxes() >= GetMaxCount();
 }
 
 bool cLuxItemType_Tinderbox::BeforeAddItem(cLuxInventory_Item *apItem)
@@ -414,13 +501,15 @@ bool cLuxItemType_Tinderbox::BeforeAddItem(cLuxInventory_Item *apItem)
 	return true;
 }
 
-void cLuxItemType_Tinderbox::OnUse(cLuxInventory_Item *apItem, int alSlotIndex)
+bool cLuxItemType_Tinderbox::OnUseImpl(cLuxInventory_Item *apItem, int alSlotIndex)
 {
     cLuxPlayerStateVars::SetupUseItem(apItem);
 
 	gpBase->mpPlayer->ChangeState(eLuxPlayerState_UseItem);
 
 	gpBase->mpInventory->ExitPressed();
+
+	return false; // not used through the inventory
 }
 
 //-----------------------------------------------------------------------
@@ -450,9 +539,9 @@ bool cLuxItemType_HandObject::BeforeAddItem(cLuxInventory_Item *apItem)
 
 //-----------------------------------------------------------------------
 
-void cLuxItemType_HandObject::OnUse(cLuxInventory_Item *apItem, int alSlotIndex)
+bool cLuxItemType_HandObject::OnUseImpl(cLuxInventory_Item *apItem, int alSlotIndex)
 {
-	gpBase->mpInventory->SetEquippedHandItem(apItem);
+	return gpBase->mpInventory->SetEquippedHandItem(apItem);
 }
 
 //-----------------------------------------------------------------------

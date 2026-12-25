@@ -125,7 +125,7 @@ namespace hpl {
 
 		cPhysicsMaterialNewton* pNewtonMat = static_cast<cPhysicsMaterialNewton*>(mpMaterial);
 
-		NewtonBodySetMaterialGroupID(mpNewtonBody, pNewtonMat->GetId());
+		NewtonBodySetMaterialGroupID(mpNewtonBody, mbUseCollisionSkin ? pNewtonMat->GetSkinMaterialId() : pNewtonMat->GetId());
 	}
 
 	//-----------------------------------------------------------------------
@@ -158,13 +158,16 @@ namespace hpl {
 
 	void cPhysicsBodyNewton::SetLinearDamping(float afDamping)
 	{
-		if(afDamping < 0.001f)afDamping = 0.001f;
+		if (afDamping < 0.001f)afDamping = 0.001f;
 
-		NewtonBodySetLinearDamping(mpNewtonBody,afDamping);
+		mfLinearDamping = afDamping;
+		//NewtonBodySetLinearDamping(mpNewtonBody,0);
+		//NewtonBodySetLinearDamping(mpNewtonBody,afDamping);
 	}
 	float cPhysicsBodyNewton::GetLinearDamping() const
 	{
-		return NewtonBodyGetLinearDamping(mpNewtonBody);
+		return mfLinearDamping;
+		//return NewtonBodyGetLinearDamping(mpNewtonBody);
 	}
 	
 	//-----------------------------------------------------------------------
@@ -270,7 +273,7 @@ namespace hpl {
 	}
 	
 	//-----------------------------------------------------------------------
-	
+
 	void cPhysicsBodyNewton::AddForce(const cVector3f &avForce)
 	{
 		mvTotalForce += avForce;
@@ -311,6 +314,7 @@ namespace hpl {
 
 	void cPhysicsBodyNewton::AddImpulse(const cVector3f &avImpulse)
 	{
+
 		cVector3f vMassCentre = GetMassCentre();
 		if(vMassCentre != cVector3f(0,0,0))
 		{
@@ -406,6 +410,20 @@ namespace hpl {
 	
 	//-----------------------------------------------------------------------
 
+	void cPhysicsBodyNewton::SetUseCollisionSkin(bool abX)
+	{
+		mbUseCollisionSkin = abX;
+
+		cPhysicsMaterialNewton* pMat = static_cast<cPhysicsMaterialNewton*>(mpMaterial);
+
+		if (pMat == NULL)
+			return;
+
+		NewtonBodySetMaterialGroupID(mpNewtonBody, mbUseCollisionSkin ? pMat->GetSkinMaterialId() : pMat->GetId());
+	}
+	
+	//-----------------------------------------------------------------------
+
 	void cPhysicsBodyNewton::SetGravity(bool abEnabled)
 	{
 		mbGravity = abEnabled;	
@@ -420,9 +438,9 @@ namespace hpl {
 
 	////////////////////////////////////////////
 
-	void cPhysicsBodyNewton::RenderDebugGeometry(iLowLevelGraphics *apLowLevel,const cColor &aColor)
+	void cPhysicsBodyNewton::RenderDebugGeometry(iLowLevelGraphics *apLowLevel,const cColor &aColor, float afLineThickness)
 	{
-		mpWorld->RenderShapeDebugGeometry(mpShape,GetLocalMatrix(),apLowLevel, aColor);
+		mpWorld->RenderShapeDebugGeometry(mpShape,GetLocalMatrix(),apLowLevel, aColor, afLineThickness);
 	}
 	
 	//-----------------------------------------------------------------------
@@ -546,6 +564,27 @@ namespace hpl {
 				vVel = (vVel / sqrtf(fSqrSpeed)) * pRigidBody->mfMaxAngularSpeed;
 				pRigidBody->SetAngularVelocity(vVel);
 			}
+		}
+		// Linear Damping (can't get newton's to work)
+		if (pRigidBody->GetLinearDamping() > 1)
+		{
+			float fDamping = pRigidBody->GetLinearDamping() * 0.37f; // magic number to adjust
+			cVector3f vVel = pRigidBody->GetLinearVelocity();
+
+			if (vVel.Length() > 1.0f)
+			{
+				// Apply damping
+				if (vVel.x > 0)	vVel.x -= fDamping * afTimestep;
+				else			vVel.x += fDamping * afTimestep;
+
+				if (vVel.y > 0) vVel.y -= fDamping * afTimestep;
+				else			vVel.y += fDamping * afTimestep;
+
+				if (vVel.z > 0) vVel.z -= fDamping * afTimestep;
+				else			vVel.z += fDamping * afTimestep;
+			}
+
+			pRigidBody->SetLinearVelocity(vVel);
 		}
 
 		//cVector3f vForce;

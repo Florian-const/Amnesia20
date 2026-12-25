@@ -20,9 +20,9 @@ class cOAL_Init_Params
 public:
 	cOAL_Init_Params() :  msDeviceName("NULL"), mlMajorVersionReq(1), mlMinorVersionReq(0), 
 						mlOutputFreq(44100), mbUseThread(true), mlUpdateFreq(10), 
-						mlNumSourcesHint(32), mbVoiceManagement(true), mlMinMonoSourcesHint(0),
+						mlNumSourcesHint(64), mbVoiceManagement(true), mlMinMonoSourcesHint(0),
 						mlMinStereoSourcesHint(0), mlStreamingBufferSize(1), mlStreamingBufferCount(4),
-						mbUseEFX(false), mlNumSlotsHint(4), mlNumSendsHint(4), mlSlotUpdateFreq(15)
+						mbUseEFX(false), mlNumSlotsHint(4), mlNumSendsHint(4), mlSlotUpdateFreq(15), mbUseHRTF(false)
 	{
 	}
 
@@ -44,6 +44,7 @@ public:
 	int		mlNumSlotsHint;
 	int		mlNumSendsHint;
 	int		mlSlotUpdateFreq;
+	bool	mbUseHRTF;
 };
 
 /////////////////////////////////////////
@@ -69,6 +70,8 @@ const char*	OAL_Info_GetRendererName();
 const int	OAL_Info_GetMajorVersion();
 const int	OAL_Info_GetMinorVersion();
 const int	OAL_Info_GetNumSources();
+const int	OAL_Info_GetNumSlots();
+const int	OAL_Info_GetNumSends();
 const bool	OAL_Info_IsEFXActive();
 int OAL_Info_GetStreamBufferCount();
 int OAL_Info_GetStreamBufferSize();

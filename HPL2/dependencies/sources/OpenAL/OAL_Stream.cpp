@@ -59,19 +59,30 @@ void cOAL_Stream::Update()
 		for(int i=0;i<lQueuedBuffers;++i)
 			mpBoundSource->Unqueue();
 
-		for(int i=0;i<(int)mvBuffers.size();++i)
+		int lBuffersUsed = 0;
+
+		for (size_t i = 0; i < mvBuffers.size(); ++i)
 		{
 			cOAL_Buffer* pBuffer = mvBuffers[i];
-			if(Stream(pBuffer))
+
+			if (Stream(pBuffer))
 			{
-				++mlBuffersUsed;
 				mpBoundSource->Queue(pBuffer);
+				++lBuffersUsed;
 			}
 		}
-		if(mlBuffersUsed!=0)
+
+		mlBuffersUsed = lBuffersUsed;
+
+		if (mlBuffersUsed != 0)
+		{
 			mbNeedsRebuffering = false;
-		if(bPlaying && bPaused==false)
+			mpBoundSource->LowLevelRewind();
+		}
+		if (bPlaying && bPaused == false)
+		{
 			mpBoundSource->LowLevelPlay();
+		}
 
 		//lTimeToRebuffer = hpl::cPlatform::GetApplicationTime()-lTimeStart;
 		//hpl::Log("Stream rebuffering took %d ms\n", lTimeToRebuffer);
@@ -99,8 +110,11 @@ void cOAL_Stream::Update()
             if(mbEOF && (mbLoop || mpBoundSource->mbLoop))
 			{
 				Seek(0, false);
-				Stream(pBuffer);
-				mpBoundSource->Queue(pBuffer);
+
+				bool bRefilled = Stream(pBuffer);
+
+				if (bRefilled)
+					mpBoundSource->Queue(pBuffer);
 			}
 		}
 		lProcessedBuffers--;
@@ -120,22 +134,23 @@ void cOAL_Stream::DoBuffering()
 
 bool cOAL_Stream::HasBufferUnderrun()
 {
-	if(mpBoundSource==NULL)
+	if (mpBoundSource == NULL)
 		return false;
 
-	if(IsEOF()==false)
-	{
-		//hpl::Log("Have not reached end of file\n");
+	if (mbLoop || mpBoundSource->mbLoop)
 		return true;
-	}
 
-	if(mpBoundSource->GetQueuedBuffers()>0)
-	{
-		//hpl::Log("Source still has %d buffers to play\n", mpBoundSource->GetQueuedBuffers());
+	if (!IsEOF())
 		return true;
-	}
 
-	return false;
+	return mpBoundSource->GetQueuedBuffers() > 0;
+}
+
+//-----------------------------------------------------------------------------------
+
+bool cOAL_Stream::ShouldLoop() const
+{
+	return mbLoop || (mpBoundSource && mpBoundSource->mbLoop);
 }
 
 //-----------------------------------------------------------------------------------

@@ -80,6 +80,7 @@ protected:
 
 	cGuiGfxElement* mvGfxTypes[2];
 	cGuiGfxElement* mvGfxButtons[2];
+	bool mvGfxButtonsInvAbility[2];
 
 	cWidgetButton* mpBPlayStop;
 	cWidgetButton* mvButtons[2];

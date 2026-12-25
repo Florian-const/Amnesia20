@@ -53,11 +53,11 @@ class cLuxClosestEntityCallback : public iPhysicsRayCallback
 public:
 	void Reset();
 
-	bool BeforeIntersect(iPhysicsBody *apBody);
-	bool OnIntersect(iPhysicsBody *apBody,cPhysicsRayParams *apParams);
-	
+	bool BeforeIntersect(iPhysicsBody* apBody);
+	bool OnIntersect(iPhysicsBody* apBody, cPhysicsRayParams* apParams);
+
 	float mfClosestDist;
-	iPhysicsBody *mpClosestBody;
+	iPhysicsBody* mpClosestBody;
 	int mlCheckCount;
 };
 
@@ -114,13 +114,16 @@ public:
 	bool GetClosestEntity(	const cVector3f& avStart,const cVector3f& avDir, float afRayLength,
 							float *afDistance, iPhysicsBody** apBody, iLuxEntity **apEntity);
 
+	void GetEntitiesInBV(cBoundingVolume* apBV, std::vector<iLuxEntity*>* apEntities);
+
 	bool GetClosestCharCollider(const cVector3f& avStart,const cVector3f& avDir, float afRayLength,
 								float *afDistance, cVector3f *avNormal, iPhysicsBody** apBody);
+
+	bool GetClosestPropAtCameraCenter(cCamera* apCam, cBoundingVolume* aSearchBV, eLuxPropType aPropType, float afBVEnlarge, float afRayLength, cVector3f* apTarget);
 
 	float GetLightLevelAtPos(const cVector3f& avPos, std::vector<iLight*>* apSkipLightsVec=NULL, float afRadiusAdd=0);
 
 private:
-	void GetLightsAtNode(iRenderableContainerNode *apNode, tLightList &alstLights, const cVector3f& avPos);	
 
 	cLuxLineOfSightCallback mLineOfSightCallback;
 	cLuxClosestEntityCallback mClosestEntityCallback;

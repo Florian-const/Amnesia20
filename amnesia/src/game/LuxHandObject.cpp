@@ -105,6 +105,7 @@ void cLuxHandObjectLoader::AfterLoad(cXmlElement *apRootElem, const cMatrixf &a_
 			iLight *pLight = mvLights[i];
 			cMatrixf mtxLocal = cMath::MatrixMul(mtxInvModel, pLight->GetLocalMatrix());
 			pLight->SetMatrix(mtxLocal);
+			pLight->SetShadowMapBlurAmount(eShadowMapBlurAmount_None);
 
 			mpEntity->AddChild(pLight);
 		}
@@ -149,7 +150,6 @@ void iLuxHandObject::LoadSettings(cXmlElement *apVarsElem)
 
 	//Bone that object attaches to
 	msAttachBoneName =	apVarsElem->GetAttributeString("AttachBoneName", "attachpoint");
-	
 
 	/////////////////////////////
 	//Load implemented vars
@@ -160,21 +160,28 @@ void iLuxHandObject::LoadSettings(cXmlElement *apVarsElem)
 
 void iLuxHandObject::CreateEntity(cLuxMap *apMap)
 {
-	if(mpMeshEntity) return;
+	if (mpMeshEntity)
+	{
+		//Log("Reusing preloaded hand object '%s'\n", msName.c_str());
+		return;
+	}
 
 	///////////////////////
 	// Load the entity
 	tString sFile = "models/player/"+msName+"/"+ msModelFile;
 	apMap->GetWorld()->CreateEntity("PlayerHands", cMatrixf::Identity, sFile);
 	
+	if (mpMeshEntity == NULL)
+	{
+		Error("Could not create hand object entity '%s' from '%s'\n",msName.c_str(),sFile.c_str());
+		return;
+	}
+
 	///////////////////////
 	// Set up the mesh
-	if(mpMeshEntity)
-	{
-		mpMeshEntity->SetMatrix(m_mtxOffset);
-		mpMeshEntity->SetRenderFlagBit(eRenderableFlag_ShadowCaster,false);
-		mpMeshEntity->SetRenderFlagBit(eRenderableFlag_VisibleInReflection,false);
-	}
+	mpMeshEntity->SetMatrix(m_mtxOffset);
+	mpMeshEntity->SetRenderFlagBit(eRenderableFlag_ShadowCaster,false);
+	mpMeshEntity->SetRenderFlagBit(eRenderableFlag_VisibleInReflection,false);
 
 	ImplementedCreateEntity(apMap);
 }
@@ -184,6 +191,9 @@ void iLuxHandObject::CreateEntity(cLuxMap *apMap)
 void iLuxHandObject::DestroyEntity(cLuxMap *apMap)
 {
 	cWorld *pWorld = apMap->GetWorld();
+
+	ImplementedBeforeDestroyEntity(apMap);
+
 	if(mpMeshEntity)
 	{
 		pWorld->DestroyMeshEntity(mpMeshEntity);

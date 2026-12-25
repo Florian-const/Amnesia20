@@ -43,8 +43,6 @@ protected:
 
 	////////////////////////
 	// Layout stuff
-
-
 	cEditorInputBool* mpInpSkyboxActive;
 	cEditorInputFile* mpInpSkyboxTexture;
 	cEditorInputColorFrame* mpInpSkyboxColor;
@@ -55,6 +53,9 @@ protected:
 	cEditorInputNumber* mpInpFogEnd;
 	cEditorInputNumber* mpInpFogFallOffExp;
 	cEditorInputColorFrame* mpInpFogColor;
+
+	cEditorInputFile* mpInpColorBalanceTexture;
+	cEditorInputNumber* mpInpColorBalanceStrength;
 
 	cEditorInputNumber* mpInpGlobalMaxDecalTris;
 	cWidgetButton*	mpBResetDecals;

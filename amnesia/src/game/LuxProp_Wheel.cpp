@@ -61,7 +61,7 @@ void cLuxPropLoader_Wheel::LoadVariables(iLuxProp *apProp, cXmlElement *apRootEl
 	// General
 	pWheel->mWheelData.mfMoveMaxSpeed = GetVarFloat("MoveMaxSpeed", 13.5f);
 	pWheel->mWheelData.mfMoveSlowDownFactor = GetVarFloat("MoveSlowDownFactor", 3.0f);
-	pWheel->mWheelData.mfMoveSpeedFactor = GetVarFloat("MoveSpeedFactor", 1.0f);
+	pWheel->mWheelData.mfMoveSpeedFactor = GetVarFloat("MoveSpeedFactor", 1.0f) * 4;
 	pWheel->mWheelData.mfMoveThrowImpulse = GetVarFloat("MoveThrowImpulse", 6.0f);
 
 	pWheel->mbCanInteractWithStaticBody = GetVarBool("CanInteractWithStaticBody", true);
@@ -258,17 +258,22 @@ eLuxFocusCrosshair cLuxProp_Wheel::GetFocusCrosshair(iPhysicsBody *apBody, const
 {
 	if(apBody->GetMass()==0 && mbCanInteractWithStaticBody==false) return eLuxFocusCrosshair_Default;
 
+	if (mCustomFocusCrossHair) return mCustomFocusCrossHair;
 	return eLuxFocusCrosshair_Grab;
 }
 
 //-----------------------------------------------------------------------
 
-float cLuxProp_Wheel::OnInteractDebugDraw(cGuiSet *apSet,iFontData *apFont, float afStartY)
+float cLuxProp_Wheel::OnInteractDebugDraw(	cGuiSet* apSet, iFontData* apFont, cVector2f& avFontSize, cColor& aFontColor, float afStartY)
 {
-	apSet->DrawFont(apFont,cVector3f(5,afStartY,5),12,cColor(1,1),_W("WheelAngle: %f, Max: %f, Min: %f"),cMath::ToDeg(mfAngle),
-						cMath::ToDeg(mfMaxLimit),cMath::ToDeg(mfMinLimit)); 
-	afStartY += 13.0f;
-	
+	apSet->DrawFont(apFont, cVector3f(5 * apSet->GetSkin()->GetScale(), afStartY, 5), avFontSize, aFontColor,
+					_W("WheelAngle: %f, Max: %f, Min: %f"),
+					cMath::ToDeg(mfAngle),
+					cMath::ToDeg(mfMaxLimit),
+					cMath::ToDeg(mfMinLimit));
+
+	afStartY += avFontSize.y * 1.05f;
+
 	return afStartY;
 }
 
@@ -590,20 +595,18 @@ void cLuxProp_Wheel::ChangeState(int alState, bool abEffects)
 	
 	tString sSound = "";
 	
-	/////////////////
-	//Max
-	if(mlCurrentState == 1)
-	{
+	///////////////////////
+	// Min
+	if (mlCurrentState == 1) {
 		sSound = msMaxLimitSound;
-		ConnectionStateChange(1);
 	}
-	/////////////////
-	//Min
-	else if(mlCurrentState == -1)
-	{
+	///////////////////////
+	// Max
+	else if (mlCurrentState == -1) {
 		sSound = msMinLimitSound;
-		ConnectionStateChange(-1);
 	}
+
+	ConnectionStateChange(mlCurrentState);
 
 	///////////////////////
 	//Play sound

@@ -88,6 +88,13 @@ private:
 	// Variables
 	bool mbAmountCalculated;
 	float mfOilAmount;
+
+	float mfUpdateCount;
+
+	iPhysicsBody* mpTap;
+	iPhysicsJoint* mpTapJoint;
+	cVector3f mvPullInwardsDir;
+	bool mbPulledTap;
 };
 
 //----------------------------------------------

@@ -167,6 +167,8 @@ namespace hpl {
 
 		cPhysicsRopeAttachment mvAttachedBody[2];
 
+		float mfPrevTimeStep;
+
 		bool mbCollideAttachments;
 
 		int mlUniqueID;
@@ -201,6 +203,8 @@ namespace hpl {
 		float mfStiffness;
 		
 		bool mbHasUpdated;
+
+		float mfRopeTimeAccumulator;
 	};
 };
 #endif // HPL_PHYSICS_ROPE_H

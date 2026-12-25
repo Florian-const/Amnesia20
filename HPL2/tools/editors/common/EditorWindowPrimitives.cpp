@@ -81,14 +81,14 @@ const tString& cEditorWindowPrimitives::GetMaterial()
 
 //-------------------------------------------------------------------
 
-cVector3f cEditorWindowPrimitives::GetTileAmount()
+cVector2f cEditorWindowPrimitives::GetTileAmount()
 {
 	return mpInputTileAmount->GetValue();
 }
 
 //-------------------------------------------------------------------
 
-cVector3f cEditorWindowPrimitives::GetTileOffset()
+cVector2f cEditorWindowPrimitives::GetTileOffset()
 {
 	return mpInputTileOffset->GetValue();
 }
@@ -132,54 +132,63 @@ bool cEditorWindowPrimitives::GetCastShadows()
 
 void cEditorWindowPrimitives::OnInitLayout()
 {
-	//////////////////////
-	// Set up layout
-    mpBGFrame->SetSize(cVector2f(200,600));
+	const float fPadding = mpEditor->GetUserInterfacePadding();
 
-	cVector3f vPos = cVector3f(5,5,1);
-	cVector2f vSize;
+	/////////////////////
+	// Frame
+	cVector2f vScreenSize = mpEditor->GetEngine()->GetGraphics()->GetLowLevel()->GetScreenSizeFloat();
+	cVector2f vFrameSize;
+	vFrameSize.x = vScreenSize.x - (mpEditor->GetLayoutVec3f(eLayoutVec3_ViewportAreaPos).x + mpEditor->GetLayoutVec2f(eLayoutVec2_ViewportAreaSize).x);
+	vFrameSize.y = 100;
 
-	///////////////////////////////////////////////////
-	// Primitive Selection
-	mpInpPrimitiveType = CreateInputEnum(vPos, _W("Type"), "", tWStringList(), mpBGFrame);
+	mpBGFrame->SetSize(vFrameSize);
+	mpBGFrame->SetClipActive(false);
 
-	//mpPrimitiveSelection = mpSet->CreateWidgetComboBox(vPos,cVector2f(190,13),_W(""), mpBGFrame);
+	/////////////////////
+	// Group
+	cVector2f vGroupSize;
+	vGroupSize.x = vFrameSize.x - (fPadding * 2);
+	vGroupSize.y = vFrameSize.y - (fPadding * 2);
+	mpBGGroup = mpSet->CreateWidgetGroup(cVector3f(fPadding, fPadding, 0.1f), vGroupSize, _W("Primitives"), mpBGFrame);
+
+	/////////////////////
+	// Input
+	cVector3f vPos = cVector3f(fPadding, fPadding, 0.1f);
+	const float fInputWidth = mpBGGroup->GetSize().x - (fPadding * 2);
+
+	mpInpPrimitiveType = CreateInputEnum(vPos, _W("Primitive Type"), "", tWStringList(), mpBGGroup, fInputWidth);
 	cEditorEditModePrimitives* pEditMode = (cEditorEditModePrimitives*)mpEditMode;
+	
 	for(int i=0; i<pEditMode->GetTypeNum(); ++i)
 	{
 		iEntityWrapperType* pType = pEditMode->GetType(i);
 		mpInpPrimitiveType->AddValue(cString::To16Char(pType->GetXmlElementName()));
 	}
 
-	vPos.y += mpInpPrimitiveType->GetSize().y + 15;
+	vPos.y += mpInpPrimitiveType->GetSize().y + fPadding;
 
-	mpInputMaterial = CreateInputFile(vPos, _W("Material"), "InputMaterial", mpBGFrame);
+	mpInputMaterial = CreateInputFile(vPos, _W("Primitive Material"), "InputMaterial", mpBGGroup, fInputWidth);
 	mpInputMaterial->SetBrowserType(eEditorResourceType_Material);
+	vPos.y += mpInputMaterial->GetSize().y + fPadding;
 
-	vPos.y += mpInputMaterial->GetSize().y + 15;
+	tWStringList lstNull;
+	mpInputTileAmount = CreateInputVec2(vPos, _W("Primitive Texture Tiling"), "InputTileAmount", mpBGGroup, fInputWidth/* * (2.0f / 3.0f)*/, lstNull, eEditorInputLayoutStyle_RowLabelOnTop, 0.01f);
+	vPos.y += mpInputTileAmount->GetSize().y + fPadding;
 
-	mpInputTileAmount = CreateInputVec3(vPos, _W("Tile Amount"), "InputTileAmount", mpBGFrame);
-	
-	vPos.y += mpInputTileAmount->GetSize().y + 15;
+	mpInputTileOffset = CreateInputVec2(vPos, _W("Primitive Texture Offset"), "InputTileOffset", mpBGGroup, fInputWidth/* * (2.0f / 3.0f)*/, lstNull, eEditorInputLayoutStyle_RowLabelOnTop, 0.01f);
+	vPos.y += mpInputTileOffset->GetSize().y + fPadding;
 
-	mpInputTileOffset = CreateInputVec3(vPos, _W("Tile Offset"), "InputTileOffset", mpBGFrame);
-	
-	vPos.y += mpInputTileOffset->GetSize().y + 15;
+	mpInpTextureAngle = CreateInputNumber(vPos, _W("Primitive Texture Angle"), "", mpBGGroup, fInputWidth, 15);
+	vPos.y += mpInpTextureAngle->GetSize().y + fPadding;
 
-	mpInpTextureAngle = CreateInputNumber(vPos, _W("Texture Angle"), "", mpBGFrame, 50, 15);
+	mpInputAlignToWorld = CreateInputBool(vPos, _W("Primitive Texture Align to World"), "InputAlignToWorld", mpBGGroup);
+	vPos.y += mpInputAlignToWorld->GetSize().y + fPadding;
 
-	vPos.y += mpInpTextureAngle->GetSize().y + 15;
+	mpInputCastShadows = CreateInputBool(vPos, _W("Primitive Cast Shadows"), "InputCastShadows", mpBGGroup);
+	vPos.y += mpInputCastShadows->GetSize().y + fPadding;
 
-	mpInputAlignToWorld = CreateInputBool(vPos, _W("Align to World Coordinates"), "InputAlignToWorld", mpBGFrame);
-	
-	vPos.y += mpInputAlignToWorld->GetSize().y + 15;
-
-	mpInputCastShadows = CreateInputBool(vPos, _W("Cast Shadows"), "InputCastShadows", mpBGFrame);
-	
-	vPos.y += mpInputCastShadows->GetSize().y + 15;
-
-	mpInpCollides = CreateInputBool(vPos, _W("Collides"), "", mpBGFrame);
-
+	mpInpCollides = CreateInputBool(vPos, _W("Primitive Collision"), "", mpBGGroup);
+	vPos.y += mpInpCollides->GetSize().y + fPadding;
 
 	mpInpPrimitiveType->SetValue(0);
 	mpInputMaterial->SetValue(_W(""),false);
@@ -189,6 +198,11 @@ void cEditorWindowPrimitives::OnInitLayout()
 	mpInputAlignToWorld->SetValue(false,false,true);
 	mpInputCastShadows->SetValue(false,false,true);
 	mpInpCollides->SetValue(true,false,true);
+
+	/////////////////////
+	// Expand bg
+	mpBGGroup->SetSize(cVector2f(mpBGGroup->GetSize().x, vPos.y));
+	mpBGFrame->SetSize(cVector2f(mpBGFrame->GetSize().x, mpBGGroup->GetSize().y + mpBGGroup->GetLocalPosition().y + fPadding));
 }
 
 void cEditorWindowPrimitives::OnSetActive(bool abX)

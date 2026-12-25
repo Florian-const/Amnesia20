@@ -30,6 +30,7 @@
 #include "graphics/GPUShader.h"
 #include "graphics/GPUProgram.h"
 #include "graphics/MaterialType.h"
+#include "graphics/MaterialType_BasicTranslucent.h"
 
 #include "math/Math.h"
 
@@ -61,6 +62,8 @@ namespace hpl {
 		mbHasRefraction = false;
 		mlRefractionTextureUnit =0;
 		mbUseRefractionEdgeCheck = false;
+		mfRefractionColorShiftAmount = 0;
+		mfRefractionMaxColorShiftAmount = 0;
 
 		mbHasWorldReflection = false;
 		mlWorldReflectionTextureUnit =0;
@@ -68,6 +71,10 @@ namespace hpl {
 		mfMaxReflectionDistance = 0;
 
 		mbHasTranslucentIllumination = false; //If the material is translucent and also need an extra additive pass.
+
+		mbHasIlluminationAffectedByLightLevel = false;
+		
+		mbAffectedByLightLevel = false;
 
 		mbLargeTransperantSurface = false;
 
@@ -255,6 +262,34 @@ namespace hpl {
 		if(mpType->IsTranslucent()==false) return;
 
 		mbDepthTest = abDepthTest;
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cMaterial::IsTranslucentShadowCaster()
+	{
+		if (GetType() == NULL) return false;
+		
+		if (GetType()->IsTranslucent() == false) return false;
+		
+		cMaterialType_Translucent_Vars* pVars = static_cast<cMaterialType_Translucent_Vars*>(GetVars());
+	
+		if (pVars == NULL) return false;
+		
+		return pVars->mbTranslucentShadowCaster;
+	}
+
+	bool cMaterial::GetAffectedByLightLevel()
+	{
+		if (GetType() == NULL) return false;
+
+		if (GetType()->IsTranslucent() == false) return false;
+
+		cMaterialType_Translucent_Vars* pVars = static_cast<cMaterialType_Translucent_Vars*>(GetVars());
+
+		if (pVars == NULL) return false;
+
+		return pVars->mbAffectedByLightLevel;
 	}
 
 	//-----------------------------------------------------------------------

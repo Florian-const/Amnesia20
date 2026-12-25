@@ -38,7 +38,7 @@ namespace hpl {
 		 * \param alUpdatesPerSec Frequency of the timer.
 		 * \return 
 		 */
-		cLogicTimer * CreateLogicTimer(unsigned int alUpdatesPerSec);
+		cLogicTimer * CreateLogicTimer(float afMaxStep);
 	
 	private:
         iLowLevelSystem *mpLowLevelSystem;

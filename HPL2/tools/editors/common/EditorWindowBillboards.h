@@ -48,8 +48,6 @@ protected:
 	cEditorEditModeBillboards* mpEditMode;
 
 	// Layout stuff
-	cWidgetGroup* mpGroupTypeSelector;
-
 	cEditorInputFile* mpInpMaterial;
 	cEditorInputColorFrame* mpInpColor;
 };

@@ -34,6 +34,7 @@ namespace hpl {
 	//-------------------------------------------------
 
 	enum eMouseButton {
+		eMouseButton_None,
 		eMouseButton_Left,
 		eMouseButton_Middle,
 		eMouseButton_Right,
@@ -383,7 +384,7 @@ namespace hpl {
 		eGamepadAxis_9,
 				
 		eGamepadAxis_LastEnum,
-        // Pretty symbosl for SDL2
+        // Pretty symbols for SDL2
         eGamepadAxis_LeftX = eGamepadAxis_0,
         eGamepadAxis_LeftY = eGamepadAxis_1,
         eGamepadAxis_RightX = eGamepadAxis_2,
@@ -457,6 +458,16 @@ namespace hpl {
 		eGamepadInputType mInputType;
 		int mlInputId;
 		float mfInputValue;
+	};
+
+	//-------------------------------------------------
+
+	enum eUserInputType
+	{
+		eUserInputType_None,
+		eUserInputType_Keyboard,
+		eUserInputType_Mouse,
+		eUserInputType_Gamepad
 	};
 
 	//-------------------------------------------------

@@ -54,37 +54,46 @@ cEditorWindowEntityEditBoxStaticObject::~cEditorWindowEntityEditBoxStaticObject(
 
 void cEditorWindowEntityEditBoxStaticObject::Create()
 {
-	mpTabGeneral = mpTabs->AddTab(_W("General"));
-	mpTabStaticObject = mpTabs->AddTab(_W("Static Object"));
-
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fTabLabelWidth = (mpTabs->GetSize().x - (fPadding * 2)) / 2;
+	
 	////////////////////////////////////////
 	// Properties in Tab 'General'
+	mpTabGeneral = mpTabs->AddTab(_W("General"));
+	mpTabGeneral->GetTabLabel()->SetSize(cVector2f(fTabLabelWidth, mpTabGeneral->GetTabLabel()->GetSize().y));
+
 	AddPropertyName(mpTabGeneral);
 	AddPropertyPosition(mpTabGeneral);
 	AddPropertyRotation(mpTabGeneral);
 	AddPropertyScale(mpTabGeneral);
 	
-	cVector3f vPos = cVector3f(10,10,0.1f);
+	cVector3f vPos = cVector3f(fPadding, fPadding, 0.1f);
 	mpInpName->SetPosition(vPos);
-	vPos.y += mpInpName->GetSize().y+5;
+	vPos.y += mpInpName->GetSize().y + fPadding;
 	mpInpPosition->SetPosition(vPos);
-	vPos.y += mpInpPosition->GetSize().y+5;
+	vPos.y += mpInpPosition->GetSize().y + fPadding;
 	mpInpRotation->SetPosition(vPos);
-	vPos.y += mpInpRotation->GetSize().y+5;
+	vPos.y += mpInpRotation->GetSize().y + fPadding;
 	mpInpScale->SetPosition(vPos);
-	vPos.y += mpInpScale->GetSize().y+5;
+	vPos.y += mpInpScale->GetSize().y + fPadding * 2;
 
-	mpInpMeshFile = CreateInputFile(vPos, _W("Mesh"), "", mpTabGeneral, 100);
+	const float fTextInputWidthReserve = (mpEditor->GetUserInterfacePadding() * 2) + mpSkin->GetAttribute(eGuiSkinAttribute_SliderButtonSize).x;
+	const float fInputWidth = mpTabGeneral->GetSize().x - fTextInputWidthReserve;
+
+	mpInpMeshFile = CreateInputFile(vPos, _W("Mesh"), "", mpTabGeneral, fInputWidth);
 	mpInpMeshFile->SetBrowserType(eEditorResourceType_Model);
 
     ////////////////////////////////////////
 	// Properties in Tab 'Specific'
+	mpTabStaticObject = mpTabs->AddTab(_W("Static Object"));
+	mpTabStaticObject->GetTabLabel()->SetSize(cVector2f(fTabLabelWidth, mpTabStaticObject->GetTabLabel()->GetSize().y));
 	AddPropertySetStaticObject(mpTabStaticObject);
-
-	vPos = cVector3f(10,10,0.1f);
+	
+	vPos = cVector3f(fPadding, fPadding, 0.1f);
 
 	mpInpCastShadows->SetPosition(vPos);
-	vPos.y += mpInpCastShadows->GetSize().y+5;
+	vPos.y += mpInpCastShadows->GetSize().y + fPadding*0.5f;
+
 	mpInpCollides->SetPosition(vPos);
 }
 

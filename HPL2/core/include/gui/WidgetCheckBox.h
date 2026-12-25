@@ -35,11 +35,14 @@ namespace hpl {
 
 		void SetChecked(bool abX, bool abGenCallback=true);
 		bool IsChecked(){return mbChecked;}
+		void SetInputEnabled(bool abX) {mbEnableInput = abX;}
 
 		void SetDefaultFontType(iFontData *apFont);
 		void SetDefaultFontColor(const cColor& aColor);
 		void SetDefaultFontSize(const cVector2f& avSize);
 	
+		cGuiGfxElement* GetCheckBoxGraphic(bool abEnabled, bool abChecked) { return mvGfxBox[abEnabled][abChecked]; }
+		cWidgetLabel* GetLabelWidget() { return mpLabel; }
 	protected:
 		/////////////////////////
 		// Own functions
@@ -72,13 +75,16 @@ namespace hpl {
 		// Data
 		bool mbChecked;
 		bool mbPressed;
+		bool mbEnableInput;
 
 		cGuiGfxElement *mvGfxBox[2][2];
-
 		cVector2f mvBoxSize;
 
 		cWidgetLabel	*mpLabel;
-		
+		float mfCheckBoxLabelPadding;
+
+	private:
+		void UpdateLabelLayout();
 	};
 
 };

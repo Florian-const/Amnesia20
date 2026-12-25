@@ -54,19 +54,20 @@ iEditorWorld::iEditorWorld(iEditorBase* apEditor, const tString& asElementName)
 
 	//////////////////////////////////////////////
 	// Global light creation
-	mpGlobalAmbientLight = mpWorld->CreateLightBox("GlobalAmbient");
+	mpGlobalAmbientLight = mpWorld->CreateLightBox("GlobalAmbient", false);
 	mpGlobalAmbientLight->SetPosition(0);
-	mpGlobalAmbientLight->SetDiffuseColor(cColor(0.4f,1));
 	mpGlobalAmbientLight->SetSize(500);
 	mpGlobalAmbientLight->SetBlendFunc(eLightBoxBlendFunc_Add);
 	mpGlobalAmbientLight->SetBoxLightPrio(1);
 
-	mpGlobalPointLight = mpWorld->CreateLightPoint("GlobalPoint");
+	mpGlobalPointLight = mpWorld->CreateLightPoint("GlobalPoint", "", false);
 	mpGlobalPointLight->SetPosition(cVector3f(0,100,0));
 	mpGlobalPointLight->SetRadius(500);
-	mpGlobalPointLight->SetDiffuseColor(cColor(1,1));
+
+	UpdateGlobalLightColor();
 
 	mbVisibilityUpdated = true;
+	mbShowInvisibleMeshes = true;
 
 	mvMinPos = -10000;
 	mvMaxPos = 10000;
@@ -116,7 +117,7 @@ void iEditorWorld::OnEditorUpdate()
 
 void iEditorWorld::Reset()
 {
-	SetBGDefaultColor(cColor(0.2f,1));
+	SetBGDefaultColor(mpEditor->GetBGColor());
 
 	ClearEntities();
 
@@ -128,10 +129,11 @@ void iEditorWorld::Reset()
 	mlLastSavedModification = 0;
 
 	///////////////////////////////////////
-	// Global Lighting
-	SetGlobalAmbientLightEnabled(true);
-	SetGlobalPointLightEnabled(true);
-	
+	// Flags
+	mpEditor->SetFlags(eEditorFlag_AmbientLightLit, true);
+	mpEditor->SetFlags(eEditorFlag_PointLightLit, true);
+	mpEditor->SetFlags(eEditorFlag_LockedToGrid, true);
+
 	for(int i=0;i<GetEntityTypeNum();++i)
 	{
 		iEntityWrapperType* pType = GetEntityType(i);
@@ -268,6 +270,8 @@ void iEditorWorld::SetGlobalAmbientLightEnabled(bool abX)
 {
 	if(mpGlobalAmbientLight)
 		mpGlobalAmbientLight->SetVisible(abX);
+
+	UpdateGlobalLightColor();
 }
 
 //--------------------------------------------------------------------
@@ -276,8 +280,9 @@ void iEditorWorld::SetGlobalPointLightEnabled(bool abX)
 {
 	if(mpGlobalPointLight)
 		mpGlobalPointLight->SetVisible(abX);
-}
 
+	UpdateGlobalLightColor();
+}
 
 //--------------------------------------------------------------------
 
@@ -299,6 +304,34 @@ bool iEditorWorld::GetGlobalPointLightEnabled()
 	return false;
 }
 
+//----------------------------------------------------------------------------
+
+void iEditorWorld::SetGlobalLightPosition(const cVector3f& avPos)
+{
+	if (mpGlobalAmbientLight)
+		mpGlobalAmbientLight->SetPosition(avPos);
+
+	if (mpGlobalPointLight)
+		mpGlobalPointLight->SetPosition(avPos);
+}
+
+//----------------------------------------------------------------------------
+
+void iEditorWorld::UpdateGlobalLightColor()
+{
+	bool bPoint = GetGlobalPointLightEnabled();
+	bool bBox   = GetGlobalAmbientLightEnabled();
+	
+	if (mpGlobalAmbientLight)
+	{
+		mpGlobalAmbientLight->SetDiffuseColor(cColor(0.53f * (bPoint ? 0.75f : 1.0f), 1.0f));
+	}
+	
+	if (mpGlobalPointLight)
+	{
+		mpGlobalPointLight->SetDiffuseColor(cColor(1.33f * (bBox ? 0.75f : 1.0f), 0.6f));
+	}
+}
 
 //----------------------------------------------------------------------------
 
@@ -394,6 +427,8 @@ void iEditorWorld::LoadWorldObjects(cXmlElement* apWorldObjectsElement)
 
 bool iEditorWorld::Save(iXmlDocument* apDoc)
 {
+	BeforeSave();
+
 	apDoc->SetValue(msElementName);
 	cXmlElement* pXmlWorldData = CreateWorldDataElement(apDoc);
 	if(pXmlWorldData==NULL) return true;
@@ -782,6 +817,17 @@ bool iEditorWorld::GetTypeActive(int alTypeID)
 	if(pType) return pType->IsActive();
 
 	return false;
+}
+
+//----------------------------------------------------------------------------
+
+void iEditorWorld::SetShowInvisibleMeshes(bool abX)
+{
+	mbShowInvisibleMeshes = abX;
+	SetTypeVisibility(eEditorEntityType_Body, mbShowInvisibleMeshes);
+	SetTypeVisibility(eEditorEntityType_BodyShape, mbShowInvisibleMeshes);
+	SetVisibilityUpdated();
+	UpdateVisibility();
 }
 
 //----------------------------------------------------------------------------
@@ -1175,13 +1221,14 @@ void iEditorWorld::UpdateSkybox()
 		iTexture* pTex = NULL;
 		cEditorHelper::LoadTextureResource(eEditorTextureResourceType_CubeMap, msSkyboxTexture, &pTex);
 		mpWorld->SetSkyBox(pTex, true);
-		mpWorld->SetSkyBoxColor(mSkyboxColor);	
+		mpWorld->SetSkyBoxColor(mSkyboxColor);
 	}
 	else
 	{
 		mpWorld->SetSkyBox(NULL,true);
 		mpWorld->SetSkyBoxColor(mBGDefaultColor);
 	}
+	
 }
 
 //----------------------------------------------------------------------------
@@ -1189,7 +1236,15 @@ void iEditorWorld::UpdateSkybox()
 void iEditorWorld::SetShowFog(bool abX)
 {
 	mbShowFog = abX;
-	SetFogActive(GetFogActive());
+
+	mpWorld->SetFogActive(mbFogActive && mbShowFog);
+
+	cFogAreaIterator it = mpWorld->GetFogAreaIterator();
+	while (it.HasNext())
+	{
+		cFogArea* pFogArea = it.Next();
+		pFogArea->SetVisible(mbShowFog);
+	}
 }
 
 //----------------------------------------------------------------------------
@@ -1197,7 +1252,7 @@ void iEditorWorld::SetShowFog(bool abX)
 void iEditorWorld::SetFogActive(bool abX)
 {
 	mbFogActive = abX;
-	mpWorld->SetFogActive(abX && mbShowFog);
+	mpWorld->SetFogActive(mbFogActive && mbShowFog);
 }
 
 //----------------------------------------------------------------------------
@@ -1271,6 +1326,26 @@ const cColor& iEditorWorld::GetFogColor()
 }
 
 //----------------------------------------------------------------------------
+
+void iEditorWorld::SetColorBalance(const tString& asTextureFile, float afStrength)
+{
+	mpWorld->FadeColorBalanceTo(asTextureFile, afStrength, 0.0f);
+}
+
+//----------------------------------------------------------------------------
+
+const tString& iEditorWorld::GetColorBalanceTexture()
+{
+	return mpWorld->GetColorBalanceTexture();
+}
+
+//----------------------------------------------------------------------------
+
+float iEditorWorld::GetColorBalanceStrength()
+{
+	return mpWorld->GetColorBalanceStrength();
+}
+
 //----------------------------------------------------------------------------
 
 tString iEditorWorld::GenerateName(const tString& asName)

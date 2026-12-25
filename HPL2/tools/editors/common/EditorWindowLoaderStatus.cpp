@@ -54,32 +54,70 @@ void cEditorWindowLoaderStatus::SetCaption(const tWString& asCaption)
 
 void cEditorWindowLoaderStatus::SetStatusString(const tWString& asStatus)
 {
-	if(mpLabelCurrentStatus) mpLabelCurrentStatus->SetText(asStatus);
+	if (!mpLabelCurrentStatus)
+		return;
+
+	const float fScale = mpEditor->GetUserInterfaceScale();
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+
+	const float fWidth = mpWindow->GetSize().x - (fPadding * 2);
+
+	tWStringVec vRows;
+
+	cVector2f vFontSize = mpLabelCurrentStatus->GetDefaultFontSize();
+	iFontData* pFont = mpLabelCurrentStatus->GetDefaultFontType();
+
+	pFont->GetWordWrapRows(fWidth, vFontSize.y, vFontSize, asStatus, &vRows);
+
+	const float fLineHeight = vFontSize.y + 2;
+	const float fTextHeight = fLineHeight * vRows.size();
+
+	mpLabelCurrentStatus->SetSize(cVector2f(fWidth, fTextHeight));
+
+	mpWindow->SetSize(cVector2f(mpWindow->GetSize().x, 40 * fScale + fTextHeight + fPadding));
+
+	mpLabelCurrentStatus->SetText(asStatus);
+
+	cVector3f vPos = (mpSet->GetVirtualSize() - mpWindow->GetSize()) * 0.5f;
+
+	vPos.z = 100;
+	mpWindow->SetPosition(vPos);
 }
+
+//--------------------------------------------------------------------------
 
 void cEditorWindowLoaderStatus::Draw()
 {
-/*	SetEnabled(true);
-	SetVisible(true);
+		SetEnabled(true);
+		SetVisible(true);
 
-	cGuiClipRegion clipRegion;
-	iLowLevelGraphics* pGfx = mpEditor->GetEngine()->GetGraphics()->GetLowLevel();
+		cGuiClipRegion clipRegion;
+		iLowLevelGraphics* pGfx = mpEditor->GetEngine()->GetGraphics()->GetLowLevel();
 
-	iFrameBuffer* pFB = pGfx->GetCurrentFrameBuffer();
-	pGfx->SetCurrentFrameBuffer(NULL);
-	pGfx->ClearFrameBuffer(eClearFrameBufferFlag_Color);
+		iFrameBuffer* pFB = pGfx->GetCurrentFrameBuffer();
+		pGfx->SetCurrentFrameBuffer(NULL);
+		pGfx->ClearFrameBuffer(eClearFrameBufferFlag_Color);
 
-	mpEditor->GetEngine()->GetScene()->Render(0,0);
-	mpSet->DrawAll(0);
-	mpSet->Render(NULL);
+		mpEditor->GetEngine()->GetScene()->Render(0,0);
+		mpSet->DrawAll(0);
+		mpSet->Render(NULL);
 
-	pGfx->WaitAndFinishRendering();
-	pGfx->SwapBuffers();
+		pGfx->WaitAndFinishRendering();
+		pGfx->SwapBuffers();
+		mpEditor->GetEngine()->GetGui()->OnPostBufferSwap();
 
+		SetEnabled(false);
+		SetVisible(false);
+
+		pGfx->SetCurrentFrameBuffer(pFB);
+}
+
+//--------------------------------------------------------------------------
+
+void cEditorWindowLoaderStatus::Hide()
+{
 	SetEnabled(false);
 	SetVisible(false);
-
-	pGfx->SetCurrentFrameBuffer(pFB);*/
 }
 
 //--------------------------------------------------------------------------
@@ -92,17 +130,28 @@ void cEditorWindowLoaderStatus::Draw()
 
 void cEditorWindowLoaderStatus::OnInitLayout()
 {
-	iEditorWindowPopUp::OnInitLayout();
+	mpBGFrame->SetClipActive(false);
+	mpBGFrame->SetSize(0);
 
-	mpWindow->SetSize(cVector2f(320,200));
+	const float fScale = mpEditor->GetUserInterfaceScale();
+	const float fPadding = mpEditor->GetUserInterfacePadding();
 
-	cVector3f vPos = (mpSet->GetVirtualSize() - mpWindow->GetSize())*0.5f;
+	mpWindow = mpSet->CreateWidgetWindow(eWidgetWindowButtonFlag_None, 0, cVector2f(320 * fScale, 200 * fScale), _W(""), mpBGFrame);
+	mpWindow->SetEscapeKeyClosesWindow(false);
+
+	cVector3f vPos = (mpSet->GetVirtualSize() - mpWindow->GetSize()) * 0.5f;
 	vPos.z = 100;
 	mpWindow->SetPosition(vPos);
 
-	mpLabelStatusHeader = mpSet->CreateWidgetLabel(cVector3f(20,40,0.1f),0, _W("Current Status:"), mpWindow);
+	const float fY = 40 * fScale;
 
-	mpLabelCurrentStatus = mpSet->CreateWidgetLabel(cVector3f(120,40,0.1f), 0, _W(""), mpWindow);
+	cVector2f vSize;
+	vSize.x = mpWindow->GetSize().x - (fPadding * 2);
+	vSize.y = mpWindow->GetSize().y - fY - fPadding;
+
+	mpLabelCurrentStatus = mpSet->CreateWidgetLabel(cVector3f(fPadding, fY, 0.1f), vSize,_W(""), mpWindow);
+
+	mpLabelCurrentStatus->SetWordWrap(true);
 }
 
 //--------------------------------------------------------------------------

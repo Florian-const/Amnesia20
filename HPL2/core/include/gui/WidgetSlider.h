@@ -94,6 +94,7 @@ namespace hpl {
 		bool mbPressed;
 
 		float mfButtonSize;
+		cVector3f mvButtonHoverArrowSetColor;
 
 		int mlValue;
 		int mlMaxValue;

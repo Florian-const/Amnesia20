@@ -23,6 +23,7 @@
 #include "gui/Widget.h"
 #include "gui/WidgetListBoxBase.h"
 #include "gui/WidgetBaseClasses.h"
+#include "gui/WidgetCheckBox.h"
 
 namespace hpl {
 
@@ -35,19 +36,20 @@ namespace hpl {
 	public:
 		cWidgetListBox(cGuiSet *apSet, cGuiSkin *apSkin);
 		virtual ~cWidgetListBox();
+
+		void SetDrawCheckBoxes(bool abX) { mbDrawCheckBoxes = abX;}
+		void SetItemImage(int lIdx, cGuiGfxElement* apIcon);
+
+		void SetRowHeight(float afHeight) { mfRowHeight = afHeight; }
+		float GetRowHeight() const override { return (mfRowHeight > 0.f) ? mfRowHeight : mvDefaultFontSize.y; }
+		float GetItemRowHeight(int lIdx) const override;
 	protected:
-		/////////////////////////
-		// Own functions
-			
-		/////////////////////////
-		// Implemented iWidgetListBoxBase functions
 		void DrawItems(float afTimeStep, cGuiClipRegion* apClipRegion);
-		/////////////////////////
-		// Implemented functions
+
+		bool mbDrawCheckBoxes;
+		cWidgetCheckBox* mpCheckBox;
 	
-			
-		/////////////////////////
-		// Data
+		float mfRowHeight;
 	};
 
 };

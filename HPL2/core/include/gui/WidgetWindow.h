@@ -41,13 +41,22 @@ namespace hpl {
 		bool GetStatic(){return mbStatic;}
 
 		void SetDrawLabel(bool abX);
+		cVector2f GetDefaultLabelFontSize();
 		
+		cVector3f GetLabelOffset() { return mvLabelTextOffset; }
+		void SetLabelTextOffset(const cVector2f& avOffset) { mvLabelTextCustomOffset = avOffset; }
+		const cVector2f& GetLabelTextOffset() const { return mvLabelTextCustomOffset; }
+
 		void SetCloseButtonDisablesWindow(bool abX){mbCloseButtonDisablesWindow = abX;}
 		bool GetCloseButtonDisablesWindow(){ return mbCloseButtonDisablesWindow;}
 
 		void SetEscapeKeyClosesWindow(bool abX) { mbCloseOnEscapeKey = abX; }
 		bool GetEscapeKeyClosesWindow() { return mbCloseOnEscapeKey; }
-		
+
+		cVector3f GetCloseButtonLocalPosition();
+		cVector2f GetCloseButtonSize();
+	
+		cRect2f GetLabelRect(bool abGlobal);
 	protected:
 
 		/////////////////////////
@@ -94,6 +103,7 @@ namespace hpl {
 		cGuiGfxElement *mpGfxButtonCross;
 
 		cVector3f mvLabelTextOffset;
+		cVector2f mvLabelTextCustomOffset;
 
 		tWidgetWindowButtonFlag mlFlags;
 
@@ -102,6 +112,9 @@ namespace hpl {
 		bool mbCloseOnEscapeKey;
 
 		bool mbDrawLabel;
+		
+		cColor mWindowCrossHoverSetColor;
+
 		bool mbFocused;
 
 		cVector3f mvRelMousePos;

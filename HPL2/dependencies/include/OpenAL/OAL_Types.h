@@ -13,22 +13,54 @@
 
 ////////////////////////////////
 // Extension stuff
+#define NUM_EXTENSIONS					17
+#define NUM_ALC_EXTENSIONS				5
 
-#define NUM_EXTENSIONS 13
-#define NUM_ALC_EXTENSIONS 4
-//#define NUM_AL_EXTENSIONS 9
+#define OAL_ALC_EXT_CAPTURE				0
+#define OAL_ALC_EXT_EFX					1
+#define OAL_ALC_EXT_HRTF_SOFT			2
+#define OAL_ALC_ENUMERATION_EXT			3
+#define OAL_ALC_ENUMERATE_ALL_EXT		4
 
-#define OAL_ALC_EXT_CAPTURE 0
-#define OAL_ALC_EXT_EFX 1
-#define OAL_AL_EXT_OFFSET 2
-#define OAL_AL_EXT_LINEAR_DISTANCE 3
-#define OAL_AL_EXT_EXPONENT_DISTANCE 4
-#define OAL_EAX 5
-#define OAL_EAX2_0 6
-#define OAL_EAX3_0 7
-#define OAL_EAX4_0 8
-#define OAL_EAX5_0 9
-#define OAL_EAX_RAM 10
+#define OAL_AL_EXT_OFFSET				5
+#define OAL_AL_EXT_LINEAR_DISTANCE		6
+#define OAL_AL_EXT_EXPONENT_DISTANCE	7
+#define OAL_EAX							8
+#define OAL_EAX2_0						9
+#define OAL_EAX3_0						10
+#define OAL_EAX4_0						11
+#define OAL_EAX5_0						12
+#define OAL_EAX_RAM						13
+#define OAL_AL_SOFT_DIRECT_CHANNELS     14
+#define OAL_AL_SOFT_SOURCE_SPATIALIZE   15
+
+////////////////////////////////
+// HRTF
+#ifndef ALC_HRTF_SOFT
+	#define ALC_HRTF_SOFT 0x1992
+#endif
+
+#ifndef ALC_HRTF_STATUS_SOFT
+	#define ALC_HRTF_STATUS_SOFT   0x1993
+	#define ALC_HRTF_ENABLED_SOFT  0x1994
+	#define ALC_HRTF_DISABLED_SOFT 0x1995
+	#define ALC_HRTF_DENIED_SOFT   0x1996
+	#define ALC_HRTF_REQUIRED_SOFT 0x1997
+#endif
+
+////////////////////////////////
+// Direct Channels
+#ifndef AL_DIRECT_CHANNELS_SOFT
+	#define AL_DIRECT_CHANNELS_SOFT 0x1033
+#endif
+
+#ifndef AL_SOURCE_SPATIALIZE_SOFT
+	#define AL_SOURCE_SPATIALIZE_SOFT 0x1214
+#endif
+
+#ifndef AL_AUTO_SOFT
+	#define AL_AUTO_SOFT 0x0002
+#endif
 
 ////////////////////////////////////////////////////
 // Specifies the size of the memory unit in streaming ( currently 4 KB ) 
@@ -187,5 +219,10 @@ typedef enum _eOALFilterType
 	eOALFilterType_Null,
 } eOALFilterType;
 
+typedef enum _eOALEffectType
+{
+	eOALEffectType_Reverb,
+	eOALEffectType_Null,
+} eOALEffectType;
 
 #endif	// _OAL_TYPES_H

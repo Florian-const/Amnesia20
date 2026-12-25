@@ -38,16 +38,19 @@ protected:
 
 	bool WindowSpecificInputCallback(iEditorInput* apInput);
 
+	bool PressApplyToAll(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PressApplyToAll);
 
 	///////////////////////////////////
 	// Layout
 	// General
 	cEditorInputNumber* mpInpUndoStackSize;
-
+	cEditorInputNumber* mpInpUIScale;
 	cEditorInputVec2* mpInpResolution;
-	
-	cEditorInputColorFrame* mpInpBackgroundColor;
+	cEditorInputNumber* mpInpMaxAutoSaves;
+	cEditorInputNumber* mpInpAutoSaveIntervalMinutes;
 	cEditorInputNumber* mpInpDisabledCoverage;
+	cWidgetButton * mpButtonApplyToAllEditors;
 
 	// Input
 	cEditorInputNumber* mpInpTumbleFactor;
@@ -59,6 +62,7 @@ protected:
 	cEditorInputNumber* mpInpScaleSnap;
 
 	// Performance
+	cEditorInputBool* mpInpRenderInvisible;
 	cEditorInputBool* mpInpLightsActive;
 	cEditorInputBool* mpInpPSActive;
 	cEditorInputBool* mpInpWorldReflection;
@@ -69,6 +73,13 @@ protected:
 	cEditorInputEnum* mpInpTextureQuality;
 
 	cEditorInputVec2* mpInpCamPlanes;
+
+	// Personalization
+	cEditorInputFile* mpInpSkin;
+	cEditorInputColorFrame* mpInpBackgroundColor;
+	cEditorInputColorFrame* mpInpGridColor;
+	cEditorInputNumber* mpInpGridSize;
+	cEditorInputNumber* mpInpGridThickness;
 };
 
 //------------------------------------------------------------

@@ -23,6 +23,7 @@
 //----------------------------------------------
 
 #include "LuxPlayerState.h"
+#include "LuxPlayer.h"
 
 //----------------------------------------------
 
@@ -60,10 +61,15 @@ public:
 protected:
 	void SetupInteractVars();
 	void ResetInteractVars();
+	bool CheckFrustumIntersection();
 
+	eLuxPlayerState mCurrentState;
 	iPhysicsBody *mpCurrentBody;
 	iLuxProp *mpCurrentProp;
 	cVector3f mvCurrentFocusPos;
+
+	float mfThrowActionRollAmount;
+	float mfThrowActionRollSpeed;
 };
 
 //----------------------------------------------

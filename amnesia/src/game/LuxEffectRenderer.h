@@ -36,6 +36,22 @@ public:
 
 //----------------------------------------------
 
+class cFlashObject
+{
+public:
+	cFlashObject() {}
+	cFlashObject(iRenderable* apObject, float afAlpha,float afSurfaceGlowMul, float afEdgeGlowMul) :	mpObject(apObject),
+																										mfAlpha(afAlpha),
+																										mfSurfaceGlowMul(afSurfaceGlowMul),
+																										mfEdgeGlowMul(afEdgeGlowMul) {}
+	iRenderable* mpObject;
+	float mfAlpha;
+	float mfSurfaceGlowMul;
+	float mfEdgeGlowMul;
+};
+
+//----------------------------------------------
+
 class cLuxEffectRenderer : public iLuxUpdateable
 {
 public:	
@@ -51,40 +67,20 @@ public:
 	void RenderSolid(cRendererCallbackFunctions* apFunctions);
 	void RenderTrans(cRendererCallbackFunctions* apFunctions);
 
-	void AddOutlineObject(iRenderable *apObject);
-	void ClearOutlineObjects();
-
-	void AddFlashObject(iRenderable *apObject, float afAlpha);
+	void AddFlashObject(iRenderable* apObject, float afAlpha, float afSurfaceGlowMul, float afEdgeGlowMul);
 	void AddEnemyGlow(iRenderable *apObject, float afAlpha);
 
 private:
 	void RenderFlashObjects(cRendererCallbackFunctions* apFunctions);
 	void RenderEnemyGlow(cRendererCallbackFunctions* apFunctions);
-	
-	void RenderOutline(cRendererCallbackFunctions* apFunctions);
-	void RenderOutlineBlur(cRendererCallbackFunctions* apFunctions, iTexture *apInputTex);
-		
-	std::vector<cGlowObject> mvFlashObjects;
+
+	std::vector<cFlashObject> mvFlashObjects;
 	std::vector<cGlowObject> mvEnemyGlowObjects;
-	
 	std::vector<iRenderable*> mvOutlineObjects;
 
-	iFrameBuffer *mpDeferredAccumBuffer;
-	iFrameBuffer *mpFrameBufferColor;
-
-	int mlBlurSizeDiv;
-	iGpuProgram *mpBlurProgram[2];
-	iFrameBuffer *mpBlurBuffer[2];
-	iTexture *mpBlurTexture[2];
-
-	iTexture *mpOutlineColorTexture;
-
-	iGpuProgram *mpOutlineColorProgram[2];
-	iGpuProgram *mpOutlineStencilProgram;
-	iGpuProgram *mpOutlineStencilAlphaProgram;
-
 	iGpuProgram *mpFlashProgram;
-	cLinearOscillation mFlashOscill;
+	float mfBaseSurfaceGlow;
+	float mfBaseEdgeGlow;
 
 	iGpuProgram *mpEnemyGlowProgram;
 

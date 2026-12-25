@@ -34,15 +34,17 @@
 #include "LuxHintHandler.h"
 #include "LuxCompletionCountHandler.h"
 #include "LuxInputHandler.h"
-#include "LuxSaveHandler.h"
 #include "LuxPlayerHands.h"
 #include "LuxPostEffects.h"
 #include "LuxProgressLogHandler.h"
 #include "LuxDebugHandler.h"
+#include "LuxConfigHandler.h"
 #include "LuxPlayerState.h"
 #include "LuxLoadScreenHandler.h"
 #include "LuxMainMenu.h"
-
+#include "LuxHandObject_LightSource.h"
+#include "LuxSaveHandler.h"
+#include "LuxAchievementHandler_Local.h"
 
 //-----------------------------------------------------------------------
 
@@ -54,28 +56,30 @@
 
 cLuxPlayerInsanityCollapse::cLuxPlayerInsanityCollapse(cLuxPlayer *apPlayer) : iLuxPlayerHelper(apPlayer, "LuxPlayerInsanityCollapse")
 {
-	mfHeightAddGoal = gpBase->mpGameCfg->GetFloat("Player_General","InsanityCollapse_HeightAddGoal",0);
+	mfHeightAddGoal = gpBase->mpGameCfg->GetFloat("Player_General","InsanityCollapse_HeightAddGoal",-0.8f);
 	
-	mfHeightAddCollapseSpeed = gpBase->mpGameCfg->GetFloat("Player_General","InsanityCollapse_HeightAddCollapseSpeed",0);
-	mfHeightAddAwakeSpeed = gpBase->mpGameCfg->GetFloat("Player_General","InsanityCollapse_HeightAddAwakeSpeed",0);
-	mfRollCollapseSpeed = gpBase->mpGameCfg->GetFloat("Player_General","InsanityCollapse_RollCollapseSpeed",0);
-	mfRollAwakeSpeed = gpBase->mpGameCfg->GetFloat("Player_General","InsanityCollapse_RollAwakeSpeed",0);
+	mfCollapseEventSpeedMul = gpBase->mpGameCfg->GetFloat("Player_General", "InsanityCollapse_EventSpeedMul", 0.65f);
 
-	mfSleepTime = gpBase->mpGameCfg->GetFloat("Player_General","InsanityCollapse_SleepTime",0);
+	mfHeightAddCollapseSpeed = gpBase->mpGameCfg->GetFloat("Player_General","InsanityCollapse_HeightAddCollapseSpeed",0.9f);
+	mfHeightAddAwakeSpeed = gpBase->mpGameCfg->GetFloat("Player_General","InsanityCollapse_HeightAddAwakeSpeed",0.4f);
+	mfRollCollapseSpeed = gpBase->mpGameCfg->GetFloat("Player_General","InsanityCollapse_RollCollapseSpeed",15);
+	mfRollAwakeSpeed = gpBase->mpGameCfg->GetFloat("Player_General","InsanityCollapse_RollAwakeSpeed",10);
 
-	mfSleepSpeedMul = gpBase->mpGameCfg->GetFloat("Player_General","InsanityCollapse_SleepSpeedMul",0);
-	mfWakeUpSpeedMul = gpBase->mpGameCfg->GetFloat("Player_General","InsanityCollapse_WakeUpSpeedMul",0);
+	mfSleepTime = gpBase->mpGameCfg->GetFloat("Player_General","InsanityCollapse_SleepTime",12);
 
-	msStartSound = gpBase->mpGameCfg->GetString("Player_General","InsanityCollapse_StartSound", "");
-	msAwakenSound = gpBase->mpGameCfg->GetString("Player_General","InsanityCollapse_AwakenSound", "");
-	msSleepLoopSound = gpBase->mpGameCfg->GetString("Player_General","InsanityCollapse_SleepLoopSound", "");
-	mfSleepLoopSoundVolume = gpBase->mpGameCfg->GetFloat("Player_General","InsanityCollapse_SleepLoopSoundVolume", 0);
+	mfSleepSpeedMul = gpBase->mpGameCfg->GetFloat("Player_General","InsanityCollapse_SleepSpeedMul",0.2f);
+	mfWakeUpSpeedMul = gpBase->mpGameCfg->GetFloat("Player_General","InsanityCollapse_WakeUpSpeedMul",0.5f);
 
-	msSleepRandomSound = gpBase->mpGameCfg->GetString("Player_General","InsanityCollapse_SleepRandomSound", "");
-	mfSleepRandomMinTime = gpBase->mpGameCfg->GetFloat("Player_General","InsanityCollapse_SleepRandomMinTime", 0);
-	mfSleepRandomMaxTime = gpBase->mpGameCfg->GetFloat("Player_General","InsanityCollapse_SleepRandomMaxTime", 0);
+	msStartSound = gpBase->mpGameCfg->GetString("Player_General","InsanityCollapse_StartSound", "player_bodyfall");
+	msAwakenSound = gpBase->mpGameCfg->GetString("Player_General","InsanityCollapse_AwakenSound", "player_stand");
+	msSleepLoopSound = gpBase->mpGameCfg->GetString("Player_General","InsanityCollapse_SleepLoopSound", "insanity_ear_ring.ogg");
+	mfSleepLoopSoundVolume = gpBase->mpGameCfg->GetFloat("Player_General","InsanityCollapse_SleepLoopSoundVolume", 0.7f);
 
-	mfAwakenSanity = gpBase->mpGameCfg->GetFloat("Player_General","InsanityCollapse_AwakenSanity", 0);
+	msSleepRandomSound = gpBase->mpGameCfg->GetString("Player_General","InsanityCollapse_SleepRandomSound", "step_sneak_rock_rev.snt");
+	mfSleepRandomMinTime = gpBase->mpGameCfg->GetFloat("Player_General","InsanityCollapse_SleepRandomMinTime", 1);
+	mfSleepRandomMaxTime = gpBase->mpGameCfg->GetFloat("Player_General","InsanityCollapse_SleepRandomMaxTime", 3);
+
+	mfAwakenSanity = gpBase->mpGameCfg->GetFloat("Player_General","InsanityCollapse_AwakenSanity", 37);
 
 	//Init sound var here
 	mpLoopSound = NULL;
@@ -94,8 +98,15 @@ void cLuxPlayerInsanityCollapse::Reset()
 	mlState =0;
 	mfHeightAdd =0;
 	mfRoll =0;
+	mfLayRoll = 0;
 	mfT=0;
 	mfRandomCount=0;
+	mbPlayedSound = false;
+	mbAllowFade = false;
+	mbUpdateView = false;
+	mlGlobalSanityCollapseCounter = 0;
+
+	mpPlayer->GetHelperLantern()->SetDisabled(false);
 
 	if(mpLoopSound && gpBase->mpEngine->GetSound()->GetSoundHandler()->IsValid(mpLoopSound, mlLoopSoundID))
 	{
@@ -109,17 +120,35 @@ void cLuxPlayerInsanityCollapse::Reset()
 void cLuxPlayerInsanityCollapse::Start()
 {
 	if(mbActive) return;
+	
+	mpPlayer->ResetRun();
+
+	////////////////
+	// Stat
+	mlGlobalSanityCollapseCounter++;
+
+	if (!gpBase->mpCustomStory && !gpBase->mbGameFullConversion)
+	{
+		gpBase->UnlockAchievement("Bedlamite");
+	}
 
 	/////////////////
-	//Play sound
-	gpBase->mpHelpFuncs->PlayGuiSoundData(msStartSound, eSoundEntryType_World);
+	// Sound
+	mbPlayedSound = false;
+	
+	/////////////////
+	// Fade
+	mbAllowFade = true;
+	
+	/////////////////
+	// Cam
+	mbUpdateView = true;
+	mfLayRoll = cMath::RandRectl(1, 2) == 1 ? -35.0f : 35.0f;
 
 	/////////////////
 	// Setup player
 	mpPlayer->ChangeState(eLuxPlayerState_Normal);
 	mpPlayer->ChangeMoveState(eLuxMoveState_Normal);
-	mpPlayer->GetHelperLantern()->SetActive(false,false, false);
-	mpPlayer->SetCurrentHandObjectDrawn(false);
 	mpPlayer->SetInsanityCollapseSpeedMul(mfSleepSpeedMul);
 	
 	/////////////////
@@ -130,7 +159,7 @@ void cLuxPlayerInsanityCollapse::Start()
 
 	/////////////////
 	//Loop sound
-	mpLoopSound = pSoundHandler->PlayGui(msSleepLoopSound,true,1.0f);
+	mpLoopSound = pSoundHandler->PlayGui(msSleepLoopSound, false, true,1.0f);
 	if(mpLoopSound)
 	{
 		mpLoopSound->FadeIn(mfSleepLoopSoundVolume, 0.2f);
@@ -144,7 +173,7 @@ void cLuxPlayerInsanityCollapse::Start()
 	while(enemyIt.HasNext())
 	{
 		iLuxEnemy *pEnemy = enemyIt.Next();
-        if(pEnemy->IsActive()) pEnemy->AlertOfPlayerPresence();
+		if (pEnemy->IsActive()) pEnemy->ForcePlayerAwareness(false);
 	}
 
 	/////////////////
@@ -183,6 +212,7 @@ void cLuxPlayerInsanityCollapse::Stop()
 	mfHeightAdd=0;
 	mpPlayer->FadeRollTo(0, 10,10);
 	mpPlayer->MoveHeadPosAdd(eLuxHeadPosAdd_InsanityCollapse, cVector3f(0,0,0),1, 0.1f);
+	mpPlayer->GetHelperLantern()->SetDisabled(false);
 }
 
 //-----------------------------------------------------------------------
@@ -190,43 +220,176 @@ void cLuxPlayerInsanityCollapse::Stop()
 void cLuxPlayerInsanityCollapse::Update(float afTimeStep)
 {
 	if(mbActive==false) return;
-	
+
 	////////////////////////
-	// Collapse
-	if(mlState == 0 || mlState == 1)
+	// Vars
+	const float fInsanityCollapseSpeedMul = mfCollapseEventSpeedMul + kEpsilonf;
+
+	float fTime = 0.0f;
+	float fAddCamMul = 0.11f;
+
+	float fHeightAddSpeed = mfHeightAddCollapseSpeed;
+	cVector3f vHeadPosGoal = 0;
+	float fHeightSlowDownDist = 0;
+	
+	float fRollSpeed = mfRollCollapseSpeed;
+	float fRollMaxSpeed = 0;
+	float fRollTo = 0;
+
+	////////////////////////
+	// Collapse (1/4)
+	if(mlState == 0)
 	{
-		//////////////////////
-		// Height add
-		if(mfHeightAdd > mfHeightAddGoal)
+		mfT += afTimeStep;
+		fTime = 0.15f / fInsanityCollapseSpeedMul;
+
+		vHeadPosGoal = cVector3f(0.02f, mfHeightAddGoal * 0.95f, -0.03f);
+		fHeightSlowDownDist = vHeadPosGoal.y *0.9f;
+	
+		mpPlayer->GetCamera()->AddPitch(afTimeStep * fAddCamMul);
+		mpPlayer->GetCamera()->AddYaw(afTimeStep * fAddCamMul * 2);
+
+		if(mbUpdateView)
 		{
-			mfHeightAdd-= mfHeightAddCollapseSpeed*afTimeStep;
-			if(mfHeightAdd < mfHeightAddGoal)
-			{
-				mfHeightAdd = mfHeightAddGoal;
-				mlState = 1;
-			}
-			mpPlayer->SetHeadPosAdd(eLuxHeadPosAdd_InsanityCollapse, cVector3f(0,mfHeightAdd,0));
+			mpPlayer->MoveHeadPosAdd(eLuxHeadPosAdd_InsanityCollapse, vHeadPosGoal, fHeightAddSpeed, fHeightSlowDownDist);
+			mbUpdateView = false;
 		}
+		if(mbAllowFade)
+		{
+			gpBase->mpEffectHandler->GetFade()->FadeOut(fTime *4.0f);
+			mbAllowFade = false;
+		}
+		if (mfT >= fTime)
+		{
+			mfT = 0;
+			mlState = 1;
+			mbAllowFade = true;
+			mbUpdateView = true;
+		}
+	}
+	////////////////////////
+	// Collapse (2/4)
+	if (mlState == 1)
+	{
+		mfT += afTimeStep;
+		fTime = 0.18f / fInsanityCollapseSpeedMul;
 
-		//////////////////////
-		// Roll
-		mfRoll += cMath::ToRad(mfRollCollapseSpeed)*afTimeStep;
-		if(mfRoll > cMath::ToRad(35.0f)) mfRoll = cMath::ToRad(35.0f);
+		fRollTo = cMath::ToRad(mfLayRoll) * 0.07f;
+		fRollSpeed = mfRollCollapseSpeed;
+		fRollMaxSpeed = 0.29f;
 
-		mpPlayer->FadeRollTo(mfRoll, 10,10);
+		mpPlayer->GetCamera()->AddPitch(-afTimeStep * fAddCamMul);
+		mpPlayer->GetCamera()->AddYaw(-afTimeStep * fAddCamMul);
+
+		if (mbUpdateView)
+		{
+			mpPlayer->FadeRollTo(fRollTo, mfRollCollapseSpeed, fRollMaxSpeed);
+			mbUpdateView = false;
+		}
+		if (mfT >= fTime)
+		{
+			mfT = 0;
+			mlState = 2;
+			mbUpdateView = true;
+		}
+	}
+	////////////////////////
+	// Collapse (3/4)
+	if (mlState == 2)
+	{
+		vHeadPosGoal = cVector3f(0, mfHeightAddGoal, 0);
+		fHeightSlowDownDist = mfHeightAddGoal * 0.9f;
+
+		mpPlayer->GetCamera()->AddPitch(afTimeStep * fAddCamMul);
+		mpPlayer->GetCamera()->AddYaw(-afTimeStep * fAddCamMul);
+
+		if (mbUpdateView)
+		{
+			mpPlayer->MoveHeadPosAdd(eLuxHeadPosAdd_InsanityCollapse, vHeadPosGoal, fHeightAddSpeed, fHeightSlowDownDist);
+			mbUpdateView = false;
+		}
+		if (mbAllowFade)
+		{
+			gpBase->mpEffectHandler->GetFade()->FadeIn(2.0f);
+			mbAllowFade = false;
+		}
+		if (fabs(mpPlayer->GetHeadPosAdd(eLuxHeadPosAdd_InsanityCollapse).y - vHeadPosGoal.y)
+			<= (0.25f * fInsanityCollapseSpeedMul) * fabs(vHeadPosGoal.y))
+		{
+			mlState = 3;
+			mbUpdateView = true;
+		}
+	}
+	////////////////////////
+	// Collapse (4/4)
+	if (mlState == 3 || mlState == 4)
+	{
+		if(mlState == 3)
+		mfT += afTimeStep;
+
+		fTime = 0.25f / fInsanityCollapseSpeedMul;
+
+		fRollTo =  cMath::ToRad(mfLayRoll);
+		fRollSpeed = mfRollCollapseSpeed;
+		fRollMaxSpeed = 1.35f;
+
+		if (!mbPlayedSound)
+		{
+			gpBase->mpHelpFuncs->PlayGuiSoundData(msStartSound, eSoundEntryType_World, true);
+			mbPlayedSound = true;
+
+			mpPlayer->GetHelperLantern()->SetActive(false, false, false);
+			mpPlayer->GetHelperLantern()->SetDisabled(true);
+			mpPlayer->SetCurrentHandObjectDrawn(false);
+			gpBase->mpEffectHandler->GetScreenShake()->Start(0.01f, fTime, 0, 0.01f);
+		}
+		if (mbUpdateView)
+		{
+			mpPlayer->FadeRollTo(fRollTo, mfRollCollapseSpeed, fRollMaxSpeed);
+			mbUpdateView = false;
+		}
+		if(mbAllowFade)
+		{
+			gpBase->mpEffectHandler->GetFade()->FadeOut(fTime * 1.2f);
+			mbAllowFade = false;
+		}
+		if (mfT >= fTime && mlState == 3)
+		{
+			mfT = 0;
+			mlState = 4;
+			mbAllowFade = true;
+			mbUpdateView = true;
+		}
 	}
 	////////////////////////
 	// Sleep
-	if(mlState == 1)
+	if(mlState == 4)
 	{
-        mfT += afTimeStep;
+		if (mbAllowFade)
+		{
+			gpBase->mpEffectHandler->GetFade()->FadeIn(mfSleepTime * 0.5f);
+			mbAllowFade = false;
+		}
+
+		////////////////////////
+		// Sanity collapse damage
+		if (gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard)
+		{
+			const float fDamagePerSecond = 100.0f / cMath::Max(mfSleepTime, kEpsilonf);
+			const float fTimeLeft = cMath::Max(mfSleepTime - mfT, 0.0f);
+			const float fDamageTime = cMath::Min(afTimeStep, fTimeLeft);
+
+			mpPlayer->AddHealth(-(fDamagePerSecond * fDamageTime));
+		}
+
+		mfT += afTimeStep;
 
 		////////////////////////
 		// Random sounds
 		mfRandomCount -= afTimeStep;
 		if(mfRandomCount <0)
 		{
-			gpBase->mpHelpFuncs->PlayGuiSoundData(msSleepRandomSound, eSoundEntryType_Gui);
+			gpBase->mpHelpFuncs->PlayGuiSoundData(msSleepRandomSound, eSoundEntryType_Gui, true);
 			mfRandomCount = cMath::RandRectf(mfSleepRandomMinTime, mfSleepRandomMaxTime);
 		}
 
@@ -249,28 +412,35 @@ void cLuxPlayerInsanityCollapse::Update(float afTimeStep)
 
 			mpPlayer->SetSanity(mfAwakenSanity);
 
-			gpBase->mpHelpFuncs->PlayGuiSoundData(msAwakenSound, eSoundEntryType_World);
-			mlState =2;
+			mpPlayer->GetHelperLantern()->SetDisabled(false);
+			gpBase->mpHelpFuncs->PlayGuiSoundData(msAwakenSound, eSoundEntryType_World, true);
+			mlState =5;
+			mbUpdateView = true;
 		}
 	}
 	////////////////////////
 	// Awake
-	else if(mlState == 2)
+	else if(mlState == 5)
 	{
-		//////////////////////
-		// Height add
-		if(mfHeightAdd < 0)
+		float fHeightAdd = mpPlayer->GetHeadPosAdd(eLuxHeadPosAdd_InsanityCollapse).y;
+
+		if (fHeightAdd < 0)
 		{
-			mfHeightAdd += mfHeightAddAwakeSpeed*afTimeStep;
-			if(mfHeightAdd > 0)
+			if(mbUpdateView)
 			{
-				mfHeightAdd = 0;
+				mpPlayer->MoveHeadPosAdd(eLuxHeadPosAdd_InsanityCollapse, cVector3f(0, 0, 0), mfHeightAddAwakeSpeed, fabs(fHeightAdd) * 0.1f);
+				mbUpdateView = false;
+			}
+
+			fHeightAdd = mpPlayer->GetHeadPosAdd(eLuxHeadPosAdd_InsanityCollapse).y;
+
+			if (fabs(fHeightAdd) <= 0.1f)
+			{
 				mbActive = false;
 				mpPlayer->SetInsanityCollapseSpeedMul(1.0f);
 				mpPlayer->SetCrouchDisabled(false);
 				mpPlayer->SetJumpDisabled(false);
 			}
-			mpPlayer->SetHeadPosAdd(eLuxHeadPosAdd_InsanityCollapse, cVector3f(0,mfHeightAdd,0));
 		}
 	}
 }
@@ -469,6 +639,7 @@ void cLuxPlayerSpawnPS::Start(const tString& asFileName)
 void cLuxPlayerSpawnPS::Stop()
 {
 	mbActive = false;
+	DestroyAllSpawnPoints();
 }
 
 //-----------------------------------------------------------------------
@@ -641,37 +812,29 @@ bool cLuxPlayerSpawnPS::LoadSpawnPSFile(const tString& asFileName)
 
 //-----------------------------------------------------------------------
 
-
 //////////////////////////////////////////////////////////////////////////
 // PLAYER HURT
 //////////////////////////////////////////////////////////////////////////
 
 //-----------------------------------------------------------------------
 
-cLuxPlayerHurt::cLuxPlayerHurt(cLuxPlayer *apPlayer) : iLuxPlayerHelper(apPlayer, "LuxPlayerHurt")
+cLuxPlayerHurt::cLuxPlayerHurt(cLuxPlayer* apPlayer) : iLuxPlayerHelper(apPlayer, "LuxPlayerHurt")
 {
-	mfEffectStartHealth =  gpBase->mpGameCfg->GetFloat("Player_General","Hurt_EffectStartHealth",0);
-	mfMinMoveMul =  gpBase->mpGameCfg->GetFloat("Player_General","Hurt_MinSpeedMul",0);
+	mfEffectStartHealth = gpBase->mpGameCfg->GetFloat("Player_General", "Hurt_EffectStartHealth", 0);
+	mfMinMoveMul = gpBase->mpGameCfg->GetFloat("Player_General", "Hurt_MinSpeedMul", 0);
 
-	mfMaxPantCount =  gpBase->mpGameCfg->GetFloat("Player_General","Hurt_MaxPantCount",0);
-	mfPantSpeed =  gpBase->mpGameCfg->GetFloat("Player_General","Hurt_PantSpeed",0);
-	mfPantSize =  gpBase->mpGameCfg->GetFloat("Player_General","Hurt_PantSize",0);
+	mfMaxPantCount = gpBase->mpGameCfg->GetFloat("Player_General", "Hurt_MaxPantCount", 0);
+	mfPantSpeed = gpBase->mpGameCfg->GetFloat("Player_General", "Hurt_PantSpeed", 0);
+	mfPantSize = gpBase->mpGameCfg->GetFloat("Player_General", "Hurt_PantSize", 0);
 
-	mfHealthRegainSpeed =  gpBase->mpGameCfg->GetFloat("Player_General","HealthRegainSpeed",0);
-	mfHealthRegainLimit =  gpBase->mpGameCfg->GetFloat("Player_General","HealthRegainLimit",0);
+	mfHealthRegainSpeed = gpBase->mpGameCfg->GetFloat("Player_General", "HealthRegainSpeed", 0);
+	mfHealthRegainLimit = gpBase->mpGameCfg->GetFloat("Player_General", "HealthRegainLimit", 0);
 
-	mfNoiseAlpha =  gpBase->mpGameCfg->GetFloat("Player_General","Hurt_NoiseAlpha",0);
-	mfNoiseFreq =  gpBase->mpGameCfg->GetFloat("Player_General","Hurt_NoiseFreq",0);
-	mNoiseColor =  gpBase->mpGameCfg->GetColor("Player_General","Hurt_NoiseColor",cColor(0));
+	mfVignetteStartHealth = gpBase->mpMenuCfg->GetFloat("PlayerHudEffect", "HurtVignetteStartHealth", 55);
+	mHurtFinalColor = gpBase->mpMenuCfg->GetColor("PlayerHudEffect", "HurtVignetteFinalColor", cColor(0.5, 0, 0, 1));
+	mpHurtGfx = gpBase->mpEngine->GetGui()->CreateGfxImage("hud_corner_demi_vignette.jpg", eGuiMaterial_Additive, cColor(1, 1));
 
-	cGui *pGui = gpBase->mpEngine->GetGui();
-	mvNoiseGfx.resize(8);
-	for(size_t i=0; i<mvNoiseGfx.size(); ++i)
-	{
-		mvNoiseGfx[i] = pGui->CreateGfxTexture("hud_hurt_noise0"+cString::ToString((int)i)+".dds", eGuiMaterial_Modulative,eTextureType_2D);
-	}
-	
-	//mpWhiteGfx = gpBase->mpEngine->GetGui()->CreateGfxFilledRect(cColor(1,1),eGuiMaterial_Modulative);
+	mHurtOscill.SetUp(0, 1, 0, 0.5f, 0.5f);
 }
 
 cLuxPlayerHurt::~cLuxPlayerHurt()
@@ -688,8 +851,11 @@ void cLuxPlayerHurt::Reset()
 	mfPantPosAdd = 0;
 	mfPantPosAddVel = 0;
 	mfPantPosAddDir = 1.0f;
-	mlCurrentNoise = 0;
-	mfNoiseUpdateCount =0;
+	mfHurtAlpha = 0;
+
+	cLuxPostEffect_Hurt* pHurtEffect = gpBase->mpPostEffectHandler->GetHurt();
+	pHurtEffect->SetIntensity(0.0f);
+	pHurtEffect->SetActive(false);
 }
 
 //-----------------------------------------------------------------------
@@ -700,17 +866,26 @@ void cLuxPlayerHurt::Update(float afTimeStep)
 	// Health regain
 	if(mpPlayer->GetHealth() < mfHealthRegainLimit)
 	{
+		if( !(gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard && mpPlayer->GetInsanityCollapse()->IsActive()) )
 		mpPlayer->AddHealth(mfHealthRegainSpeed * afTimeStep);
 	}
 
+	const float fHealth = mpPlayer->GetHealth();
+
 	////////////////////////////
 	// Check if update is needed
-	if(mfAlpha <=0 && mpPlayer->GetHealth() > mfEffectStartHealth) return;
-	if(mpPlayer->IsDead()) return;
+	if ((mfAlpha <= 0 && fHealth > mfEffectStartHealth) || mpPlayer->IsDead())
+	{
+		mfHurtAlpha = 0;
 
-	float fWantedAlpha = 1 - (mpPlayer->GetHealth() / mfEffectStartHealth);
-	if(fWantedAlpha > 1) fWantedAlpha = 1;
-	if(fWantedAlpha < 0) fWantedAlpha = 0;
+		cLuxPostEffect_Hurt* pHurtEffect = gpBase->mpPostEffectHandler->GetHurt();
+		pHurtEffect->SetIntensity(0.0f);
+		pHurtEffect->SetActive(false);
+		return;
+	}
+
+	float fWantedAlpha = 1.0f - (fHealth / mfEffectStartHealth);
+	fWantedAlpha = cMath::Clamp(fWantedAlpha, 0.0f, 1.0f);
 
 	//////////////////////////////
 	// Alpha
@@ -726,17 +901,26 @@ void cLuxPlayerHurt::Update(float afTimeStep)
 	}
 
 	mpPlayer->SetHurtMoveSpeedMul(mfMinMoveMul*mfAlpha + (1-mfAlpha) );
-	
-	//////////////////////////////
-	// Noise
-	mfNoiseUpdateCount -= afTimeStep;
-	if(mfNoiseUpdateCount<=0)
-	{
-		int lNoiseMax = (int)mvNoiseGfx.size()-1;
-		mlCurrentNoise += cMath::RandRectl(1, lNoiseMax);
-		if(mlCurrentNoise>lNoiseMax) mlCurrentNoise -= lNoiseMax+1;
 
-		mfNoiseUpdateCount = 1.0f / mfNoiseFreq;
+	//////////////////////////////
+	//Vignette Alpha
+	mHurtOscill.Update(afTimeStep);
+
+	if (mHurtOscill.val <= kEpsilonf)
+	{
+		float fOscil = 0.25f + (fabsf(fHealth - mfEffectStartHealth) / mfEffectStartHealth) * 1.75f;
+		mHurtOscill.SetUp(0, 1, 0, fOscil, fOscil * 0.25f);
+	}
+
+	if (fHealth >= mfVignetteStartHealth * 0.9f)
+	{
+		if (mfHurtAlpha > 0.0f) mfHurtAlpha -= afTimeStep;
+		else					mfHurtAlpha = 0.0f;
+	}
+	else
+	{
+		if (mfHurtAlpha < 1.0f) mfHurtAlpha += afTimeStep * 3.0f;
+		else					mfHurtAlpha = 1.0f;
 	}
 
 	//////////////////////////////
@@ -764,12 +948,13 @@ void cLuxPlayerHurt::Update(float afTimeStep)
 	if(mfPantCount > 0 && fSpeed < 0.05f)
 	{
 		mfPantPosAddVel += mfPantPosAddDir * afTimeStep;
-		mfPantPosAddVel = cMath::Clamp(mfPantPosAddVel, -1, 1);
+		mfPantPosAddVel = cMath::Clamp(mfPantPosAddVel, -1.0f, 1.0f);
 
 		mfPantPosAdd += afTimeStep * mfPantPosAddVel * mfPantSpeed;
 		if(mfPantPosAddDir > 0)
 		{
-			if(mfPantPosAdd > mfPantSize){
+			if(mfPantPosAdd > mfPantSize)
+			{
 				mfPantPosAddDir = -mfPantPosAddDir;
 				gpBase->mpHelpFuncs->PlayGuiSoundData("hurt_pant",eSoundEntryType_Gui, cMath::Min(mfAlpha+0.3f, 1.0f) );
 			}
@@ -799,8 +984,14 @@ void cLuxPlayerHurt::Update(float afTimeStep)
 		}
 	}
 
-
 	mpPlayer->SetHeadPosAdd(eLuxHeadPosAdd_Hurt, cVector3f(0,mfPantPosAdd,0));
+
+	/* New hurt shader
+	 */
+	cLuxPostEffect_Hurt* pHurtEffect = gpBase->mpPostEffectHandler->GetHurt();
+
+	pHurtEffect->SetIntensity(mfAlpha);
+	pHurtEffect->SetActive(mfAlpha > 0.001f);
 
 }
 
@@ -808,26 +999,23 @@ void cLuxPlayerHurt::Update(float afTimeStep)
 
 void cLuxPlayerHurt::OnDraw(float afFrameTime)
 {
-	if(mfAlpha <=0) return;
+	if (mfAlpha <= 0)
+		return;
 
-	cVector2f vNoiseSize(256, 256);
-	
-	cVector2l vCount = cVector2l( (int)(gpBase->mvHudVirtualSize.x / vNoiseSize.x)+1, (int)(gpBase->mvHudVirtualSize.y / vNoiseSize.y)+1);
+	if (mpHurtGfx == NULL)
+		return;
 
-	cVector3f vPos = gpBase->mvHudVirtualStartPos + cVector3f(0,0,-1);
+	cVector3f vPos = gpBase->mvHudVirtualStartPos +cVector3f(0, 0, -1);
 
-	cColor col = mNoiseColor;
-	col.a = mfAlpha*mfNoiseAlpha;
-	for(int y=0; y<vCount.y; ++y)
-	{
-		for(int x=0; x<vCount.x; ++x)
-		{
-			gpBase->mpGameHudSet->DrawGfx(mvNoiseGfx[mlCurrentNoise], vPos, vNoiseSize, cColor(1,1-mfAlpha, 1-mfAlpha));
-			vPos.x += vNoiseSize.x;
-		}
-		vPos.x = gpBase->mvHudVirtualStartPos.x;
-		vPos.y += vNoiseSize.y;
-	}
+	float fAlpha = mHurtOscill.val * mfHurtAlpha;
+
+	cColor color = mHurtFinalColor;
+	color.r *= fAlpha;
+	color.g *= fAlpha;
+	color.b *= fAlpha;
+	color.a *= fAlpha;
+
+	gpBase->mpGameHudSet->DrawGfx(mpHurtGfx, vPos, gpBase->mvHudVirtualSize, color);
 }
 
 //-----------------------------------------------------------------------
@@ -846,6 +1034,8 @@ cLuxPlayerFlashback::cLuxPlayerFlashback (cLuxPlayer *apPlayer) : iLuxPlayerHelp
 	mfMoveSpeedMul = gpBase->mpGameCfg->GetFloat("Player_General","FlashbackMoveSpeedMul", 1.0f);
 	mfRunSpeedMul = gpBase->mpGameCfg->GetFloat("Player_General","FlashbackRunSpeedMul", 1.0f);
 
+	mFlashColor = gpBase->mpGameCfg->GetColor("Player_General", "FlashbackFlashColor", cColor(1.0f, 1.0f, 0.88f, 0.1f));
+
 	Reset();
 
 }
@@ -857,14 +1047,36 @@ cLuxPlayerFlashback::~cLuxPlayerFlashback ()
 
 void cLuxPlayerFlashback::Reset()
 {
-	mfFlashDelay =0;
+	mfFlashDelay = 0.0f;
+	mfFlashbackStartCount = 0.0f;
+	mfQueuedStartDelay = 0.0f;
+	mfFlashbackSafeTime = 0.0f;
+
 	mbActive = false;
 	mlstFlashbackQueue.clear();
 }
 
 //-----------------------------------------------------------------------
 
-void cLuxPlayerFlashback::Start(const tString &asFlashbackFile, const tString &asCallback)
+void cLuxPlayerFlashback::Start(const tString& asFlashbackFile, const tString& asCallback)
+{
+	if (gpBase->mpDebugHandler->GetDisableFlashBacks())
+		return;
+
+	if (mbActive || !mlstFlashbackQueue.empty() ||
+		(GetPlayerInPotentialDanger() && gpBase->GetDifficulty()==eLuxDifficultyLevel_Hard))
+	{
+		QueueFlashback(asFlashbackFile, asCallback);
+		return;
+	}
+
+	Begin(asFlashbackFile, asCallback);
+}
+
+//-----------------------------------------------------------------------
+
+
+void cLuxPlayerFlashback::Begin(const tString &asFlashbackFile, const tString &asCallback)
 {
 	if(gpBase->mpDebugHandler->GetDisableFlashBacks()) return;
 
@@ -872,15 +1084,15 @@ void cLuxPlayerFlashback::Start(const tString &asFlashbackFile, const tString &a
 	
 	if(mbActive)
 	{
-		mlstFlashbackQueue.push_back(cLuxFlashbackData(asFlashbackFile, asCallback) );
+		QueueFlashback(asFlashbackFile, asCallback);
 		return;
 	}
 
-	//Disable enemies
+	gpBase->mpPlayer->GiveSanityBoost(eLuxPlayerSanityBoost_Flashback);
 	gpBase->mpMapHandler->GetCurrentMap()->BroadcastEnemyMessage(eLuxEnemyMessage_Reset, false,0,0);
-
-	mfFlashDelay = 0.5f; //Show flash effect after a little delay
 	gpBase->mpHelpFuncs->PlayGuiSoundData("flashback_flash", eSoundEntryType_Gui);
+
+	mfFlashDelay = 1.0f;
 	
 	cLuxMap *pMap = gpBase->mpMapHandler->GetCurrentMap();
 	pMap->AddCompletionAmount(gpBase->mpCompletionCountHandler->mlFlashbackCompletionValue, 2.5f);
@@ -897,33 +1109,94 @@ void cLuxPlayerFlashback::Start(const tString &asFlashbackFile, const tString &a
 
 //-----------------------------------------------------------------------
 
+void cLuxPlayerFlashback::QueueFlashback(const tString& asFlashbackFile, const tString& asCallback)
+{
+	mlstFlashbackQueue.push_back(cLuxFlashbackData(asFlashbackFile, asCallback));
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxPlayerFlashback::Skip()
+{
+	if (mbActive == false)
+		return;
+	
+	mfFlashDelay = 0.0f;
+	mfFlashbackStartCount = 0.0f;
+	
+	gpBase->mpEffectHandler->GetPlayVoice()->StopVoices();
+}
+
+//-----------------------------------------------------------------------
+
 void cLuxPlayerFlashback::Update(float afTimeStep)
 {
 	if(mbActive==false)
 	{
-		if(mlstFlashbackQueue.empty()==false)
+		////////////////////////////////
+		// Update spacing between flashbacks
+		if (mfQueuedStartDelay > 0.0f)
 		{
-			mfFlashbackStartCount -= afTimeStep;
-			if(mfFlashbackStartCount < 0)
-			{
-				cLuxFlashbackData data = mlstFlashbackQueue.front();
-				mlstFlashbackQueue.pop_front();
+			mfQueuedStartDelay -= afTimeStep;
 
-				Start(data.msFile, data.msCallback);
+			if (mfQueuedStartDelay < 0.0f)
+				mfQueuedStartDelay = 0.0f;
+		}
+
+		////////////////////////////////
+		// Nothing queued
+		if (mlstFlashbackQueue.empty())
+		{
+			mfFlashbackSafeTime = 0.0f;
+			return;
+		}
+
+		////////////////////////////////
+		// Hard behavior
+		if (gpBase->GetDifficulty()==eLuxDifficultyLevel_Hard)
+		{
+			if (GetPlayerInPotentialDanger())
+			{
+				mfFlashbackSafeTime = 0.0f;
+				return;
+			}
+
+			mfFlashbackSafeTime += afTimeStep;
+
+			if (mfFlashbackSafeTime < 4.0f)
+			{
+				return;
 			}
 		}
+
+		if (mfQueuedStartDelay > 0.0f)
+		{
+			return;
+		}
+
+		cLuxFlashbackData data = mlstFlashbackQueue.front();
+		mlstFlashbackQueue.pop_front();
+
+		mfFlashbackSafeTime = 0.0f;
+		mfQueuedStartDelay = 0.0f;
+
+		Begin(data.msFile, data.msCallback);
 
 		return;
 	}
 
 	////////////////////////////////
-	// Flash effect (showed after small delay)
+	// Start Flash effect (showed after small delay)
 	if(mfFlashDelay > 0)
 	{
 		mfFlashDelay -= afTimeStep;
 		if(mfFlashDelay < 0)
 		{
-			gpBase->mpEffectHandler->GetFlash()->Start(0.5f, 0.5f, 2.5f);
+			cLuxEffect_Flash* pFlash = gpBase->mpEffectHandler->GetFlash();
+
+			pFlash->DrawVignette(true);
+			pFlash->SetColor(mFlashColor);
+			pFlash->Start(1.0f, 0.0f, 4.0f);
 
 			gpBase->mpPlayer->SetEventMoveSpeedMul(mfMoveSpeedMul);
 			gpBase->mpPlayer->SetEventRunSpeedMul(mfRunSpeedMul);
@@ -936,15 +1209,19 @@ void cLuxPlayerFlashback::Update(float afTimeStep)
 	if(mfFlashbackStartCount>0)
 	{
 		mfFlashbackStartCount -= afTimeStep;
+
 		if(mfFlashbackStartCount <= 0)
 		{
+			//////////////
 			//Sepia
 			gpBase->mpEffectHandler->GetSepiaColor()->FadeTo(1, 1.0f / 3.5f);
 
+			//////////////
 			//Radial blur
 			gpBase->mpEffectHandler->GetRadialBlur()->SetBlurStartDist(mfRadialBlurStartDist);
 			gpBase->mpEffectHandler->GetRadialBlur()->FadeTo(mfRadialBlurSize, mfRadialBlurSize / 3.5f);
 			
+			//////////////
 			//Play voices
 			LoadAndPlayFlashbackFile(msFlashbackFile);
 		}
@@ -953,36 +1230,49 @@ void cLuxPlayerFlashback::Update(float afTimeStep)
 	// Update effects and check if over
 	else
 	{
-		//TODO: Effects?
-
 		/////////////////////////////////////
 		//Are the voices done playing? (note that effects might still be playing, but flash ends when voceis are done!)
 		if(gpBase->mpEffectHandler->GetPlayVoice()->VoiceDonePlaying())
 		{
 			float fFadeTime = 4.0f;
-			//Flash at end
-			gpBase->mpEffectHandler->GetFlash()->Start(1.0f, 0.1f, 2.5f);
 			
-			//Post effects
+			//////////////
+			// Flash at end
+			cLuxEffect_Flash* pFlash = gpBase->mpEffectHandler->GetFlash();
+			pFlash->DrawVignette(true);
+			pFlash->SetColor(mFlashColor);
+			pFlash->Start(1.0f, 0.1f, fFadeTime * 0.75f);
+			
+			//////////////
+			// Post effects
 			gpBase->mpEffectHandler->GetSepiaColor()->FadeTo(0, 1.0f / fFadeTime);
 			gpBase->mpEffectHandler->GetRadialBlur()->FadeTo(0, mfRadialBlurSize / fFadeTime);
 
-			//World sounds
+			//////////////
+			// World sounds
 			gpBase->mpEngine->GetSound()->GetSoundHandler()->FadeGlobalVolume(1, 1 / fFadeTime,eSoundEntryType_World,eLuxGlobalVolumeType_Flashback,true);
 			
+			//////////////
+			// Movement
 			gpBase->mpPlayer->SetEventMoveSpeedMul(1.0f);
 			gpBase->mpPlayer->SetEventRunSpeedMul(1.0f);
 
+			//////////////
+			// Queue and delay
 			mbActive = false;
+			
+			mfQueuedStartDelay = mlstFlashbackQueue.empty() ? 0.0f : 6.0f;
+			mfFlashbackSafeTime = 0.0f;
 
-			mfFlashbackStartCount = 6.0f; //Incase there is something in queue, wait 6 seconds and then start that.
-
+			//////////////
+			// Callback
 			cLuxMap *pMap = gpBase->mpMapHandler->GetCurrentMap();
-			if(msCallback != "")
+			if (msCallback != "")
+			{
 				pMap->RunScript(msCallback + "()");
+			}
 		}
 	}
-	
 }
 
 //-----------------------------------------------------------------------
@@ -993,44 +1283,151 @@ void cLuxPlayerFlashback::OnDraw(float afFrameTime)
 
 //-----------------------------------------------------------------------
 
-void cLuxPlayerFlashback::LoadAndPlayFlashbackFile(const tString& asFlashbackFile)
+bool cLuxPlayerFlashback::LoadFlashbackFileData(const tString& asFlashbackFile, tLuxFlashbackEntryVec& avEntries)
 {
-	tString sFile = cString::SetFileExt(asFlashbackFile,"flash");
-	cResources *pResources = gpBase->mpEngine->GetResources();
+	avEntries.clear();
 
-	iXmlDocument *pXmlDoc = pResources->LoadXmlDocument(sFile);
-	if(pXmlDoc==NULL)
+	tString sFile = cString::SetFileExt(asFlashbackFile, "flash");
+
+	cResources* pResources = gpBase->mpEngine->GetResources();
+
+	iXmlDocument* pXmlDoc = pResources->LoadXmlDocument(sFile);
+	if (pXmlDoc == NULL)
 	{
 		Error("Could not load flashback file: '%s'\n", sFile.c_str());
-		return;
+		return false;
 	}
 
-	cXmlElement *pVoicesElem = pXmlDoc->GetFirstElement("Voices");
-	if(pVoicesElem==NULL)
+	cXmlElement* pVoicesElem = pXmlDoc->GetFirstElement("Voices");
+	if (pVoicesElem == NULL)
 	{
 		Error("Could not find voice element in flashback file '%s'\n", sFile.c_str());
 		pResources->DestroyXmlDocument(pXmlDoc);
-		return;
+		return false;
 	}
 
 	cXmlNodeListIterator it = pVoicesElem->GetChildIterator();
-	while(it.HasNext())
+	while (it.HasNext())
 	{
-		cXmlElement *pChildElem = it.Next()->ToElement();
+		cXmlElement* pChildElem = it.Next()->ToElement();
+		if (pChildElem == NULL)
+			continue;
 
-		tString sVoiceFile = pChildElem->GetAttributeString("VoiceSound","");
-		tString sEffectFile = pChildElem->GetAttributeString("EffectSound","");
-		tString sTextCat = pChildElem->GetAttributeString("TextCat","");
-		tString sTextEntry = pChildElem->GetAttributeString("TextEntry","");
-
-		gpBase->mpEffectHandler->GetPlayVoice()->AddVoice(sVoiceFile, sEffectFile, sTextCat, sTextEntry, false,0,0,0);
+		avEntries.push_back(cLuxFlashbackEntry(	pChildElem->GetAttributeString("VoiceSound", ""),
+												pChildElem->GetAttributeString("EffectSound", ""),
+												pChildElem->GetAttributeString("TextCat", ""),
+												pChildElem->GetAttributeString("TextEntry", "") ));
 	}
 
 	pResources->DestroyXmlDocument(pXmlDoc);
+	return true;
 }
 
 //-----------------------------------------------------------------------
 
+void cLuxPlayerFlashback::PreloadFlashbackFile(const tString& asFlashbackFile)
+{
+	const tLuxFlashbackEntryVec* pEntries = GetFlashbackFileData(asFlashbackFile);
+
+	if (pEntries == NULL) return;
+
+	cSoundManager* pSoundManager = gpBase->mpEngine->GetResources()->GetSoundManager();
+
+	for (size_t i = 0; i < pEntries->size(); ++i)
+	{
+		const cLuxFlashbackEntry& entry = (*pEntries)[i];
+
+		if (!entry.msVoiceFile.empty())
+			pSoundManager->PreloadStream(entry.msVoiceFile);
+
+		if (!entry.msEffectFile.empty())
+			pSoundManager->PreloadStream(entry.msEffectFile);
+	}
+}
+
+void cLuxPlayerFlashback::ClearPreloadedFlashbackData()
+{
+	m_mapFlashbackEntries.clear();
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxPlayerFlashback::LoadAndPlayFlashbackFile(const tString& asFlashbackFile)
+{
+	const tLuxFlashbackEntryVec* pEntries = GetFlashbackFileData(asFlashbackFile);
+
+	if (pEntries == NULL) return;
+
+	for (size_t i = 0; i < pEntries->size(); ++i)
+	{
+		const cLuxFlashbackEntry& entry = (*pEntries)[i];
+
+		gpBase->mpEffectHandler->GetPlayVoice()->AddVoice(	entry.msVoiceFile,
+															entry.msEffectFile,
+															entry.msTextCat,
+															entry.msTextEntry,
+															false, 0, 0, 0);
+	}
+}
+
+//-----------------------------------------------------------------------
+
+bool cLuxPlayerFlashback::GetPlayerInPotentialDanger()
+{
+	cLuxMap* pMap = gpBase->mpMapHandler->GetCurrentMap();
+	if (pMap == NULL) return false;
+
+	for (iLuxEnemy* pEnemy : pMap->GetEnemyList())
+	{
+		if (pEnemy == NULL) continue;
+		if (!pEnemy->IsActive()) continue;
+		//if (pEnemy->GetDisableTriggers()) continue;
+		//if (!pEnemy->GetPlayerInRange()) continue;
+
+		if (pEnemy->GetIsSeenByPlayer() || pEnemy->CanSeePlayer() || 
+			pEnemy->GetPlayerDetected() || pEnemy->GetAgitation() > 0.75f || 
+			cMath::Vector3DistSqr(mpPlayer->GetCharacterBody()->GetFeetPosition(), pEnemy->GetCharacterBody()->GetFeetPosition()) < pEnemy->GetSightRange()*pEnemy->GetSightRange())
+			return true;
+
+		switch (pEnemy->GetCurrentEnemyState())
+		{
+		case eLuxEnemyState_Search:				case eLuxEnemyState_Alert:
+		case eLuxEnemyState_Hunt:				case eLuxEnemyState_HuntWander:
+		case eLuxEnemyState_AttackMeleeLong:	case eLuxEnemyState_AttackMeleeShort:
+		case eLuxEnemyState_Reposition:			//case eLuxEnemyState_Retreat:
+		return true;
+		default: break;
+		}
+	}
+	return false;
+}
+
+const tLuxFlashbackEntryVec* cLuxPlayerFlashback::GetFlashbackFileData(const tString& asFlashbackFile)
+{
+	tString sFile = cString::SetFileExt(asFlashbackFile, "flash");
+
+	tLuxFlashbackEntryMap::iterator it = m_mapFlashbackEntries.find(sFile);
+
+	if (it != m_mapFlashbackEntries.end())
+	{
+		//Log("Using cached flashback data '%s'\n", sFile.c_str());
+		return &it->second;
+	}
+
+	tLuxFlashbackEntryVec vEntries;
+
+	if (LoadFlashbackFileData(sFile, vEntries) == false) return NULL;
+
+	//Log("Cached flashback data '%s' (%d entries)\n", sFile.c_str(), (int)vEntries.size());
+
+	m_mapFlashbackEntries.insert(tLuxFlashbackEntryMap::value_type(sFile, vEntries));
+
+	it = m_mapFlashbackEntries.find(sFile);
+
+	return &it->second;
+}
+
+//-----------------------------------------------------------------------
 
 //////////////////////////////////////////////////////////////////////////
 // PLAYER HEAD MOVE
@@ -1054,6 +1451,7 @@ cLuxPlayerLookAt::~cLuxPlayerLookAt()
 
 void cLuxPlayerLookAt::Update(float afTimeStep)
 {
+	if(mbDisabled)		return;
 	if(mbActive==false) return;
 
 	cCamera *pCam = mpPlayer->GetCamera();
@@ -1082,7 +1480,7 @@ void cLuxPlayerLookAt::Update(float afTimeStep)
 	mpPlayer->GetCharacterBody()->SetYaw(pCam->GetYaw()); 
 
 	float fTotalDist = vDist.x*vDist.x + vDist.y*vDist.y;
-	if(fTotalDist < 0.01)
+	if(fTotalDist < 0.01f && msAtTargetCallback != "")
 	{
 		gpBase->mpMapHandler->GetCurrentMap()->RunScript(msAtTargetCallback+"()");
 	}
@@ -1092,6 +1490,7 @@ void cLuxPlayerLookAt::Update(float afTimeStep)
 
 void cLuxPlayerLookAt::Reset()
 {
+	mbDisabled = false;
 	mbActive = false;
 	mfMaxSpeed = 9999.0f;
 	mfSpeedMul = 1.0f;
@@ -1099,6 +1498,8 @@ void cLuxPlayerLookAt::Reset()
 	mvCurrentSpeed =0;
 
 	msAtTargetCallback = "";
+
+	mlPriority = -1;
 
 	mfDestFovMul = 1.0f;
 	mfFov = 1.0f;
@@ -1108,13 +1509,18 @@ void cLuxPlayerLookAt::Reset()
 
 //-----------------------------------------------------------------------
 
-void cLuxPlayerLookAt::SetTarget(const cVector3f &avTargetPos, float afSpeedMul, float afMaxSpeed, const tString& asAtTargetCallback)
+void cLuxPlayerLookAt::SetTarget(const cVector3f &avTargetPos, float afSpeedMul, float afMaxSpeed, const tString& asAtTargetCallback, int alPriority)
 {
+	if (mbActive && alPriority < mlPriority) return;
+
 	mvTargetPos = avTargetPos;
 	mfSpeedMul = afSpeedMul;
 	mfMaxSpeed = afMaxSpeed;
 
 	msAtTargetCallback = asAtTargetCallback;
+
+	mlPriority = alPriority;
+
 }
 
 //-----------------------------------------------------------------------
@@ -1125,6 +1531,7 @@ void cLuxPlayerLookAt::SetActive(bool abX)
 	if(mbActive==false)
 	{
 		mvCurrentSpeed =0;
+		mlPriority = -1;
 	}
 }
 
@@ -1161,6 +1568,22 @@ cLuxPlayerSanity::cLuxPlayerSanity(cLuxPlayer *apPlayer) : iLuxPlayerHelper(apPl
 	mfNearEnemyDecrease = gpBase->mpGameCfg->GetFloat("Player_Sanity","NearEnemyDecrease",0);
 	mfNearCritterDecrease = gpBase->mpGameCfg->GetFloat("Player_Sanity","NearCritterDecrease",0);
 
+	mvSanityAdd[eLuxPlayerSanityBoost_DiaryPickup] = gpBase->mpGameCfg->GetFloat("Player_Sanity", "SanityAddDiaryPickup", 0);
+	mvSanityAdd[eLuxPlayerSanityBoost_NotePickup] = gpBase->mpGameCfg->GetFloat("Player_Sanity", "SanityAddNotePickup", 0);
+	mvSanityAdd[eLuxPlayerSanityBoost_EnemyDistraction] = gpBase->mpGameCfg->GetFloat("Player_Sanity", "SanityAddEnemyDistraction", 0);
+	mvSanityAdd[eLuxPlayerSanityBoost_EnemyEvasion] = gpBase->mpGameCfg->GetFloat("Player_Sanity", "SanityAddEnemyEvasion", 0);
+	mvSanityAdd[eLuxPlayerSanityBoost_EnemyFlinch] = gpBase->mpGameCfg->GetFloat("Player_Sanity", "SanityAddEnemyFlinch", 0);
+	mvSanityAdd[eLuxPlayerSanityBoost_Flashback] = gpBase->mpGameCfg->GetFloat("Player_Sanity", "SanityAddFlashback", 0);
+	mvSanityAdd[eLuxPlayerSanityBoost_Healed] = gpBase->mpGameCfg->GetFloat("Player_Sanity", "SanityAddHealed", 0);
+	mvSanityAdd[eLuxPlayerSanityBoost_ItemPickup] = gpBase->mpGameCfg->GetFloat("Player_Sanity", "SanityAddItemPickup", 0);
+	mvSanityAdd[eLuxPlayerSanityBoost_ItemUse] = gpBase->mpGameCfg->GetFloat("Player_Sanity", "SanityAddItemUse", 0);
+	mvSanityAdd[eLuxPlayerSanityBoost_LanternRefill] = gpBase->mpGameCfg->GetFloat("Player_Sanity", "SanityAddLanternRefill", 0);
+	mvSanityAdd[eLuxPlayerSanityBoost_MemoryStone] = gpBase->mpGameCfg->GetFloat("Player_Sanity", "SanityAddMemoryStone", 0);
+	mvSanityAdd[eLuxPlayerSanityBoost_TinderboxUse] = gpBase->mpGameCfg->GetFloat("Player_Sanity", "SanityAddTinderboxUse", 0);
+	mvSanityAdd[eLuxPlayerSanityBoost_QuestAdd] = gpBase->mpGameCfg->GetFloat("Player_Sanity", "SanityAddQuestAdd", 0);
+	mvSanityAdd[eLuxPlayerSanityBoost_QuestComplete] = gpBase->mpGameCfg->GetFloat("Player_Sanity", "SanityAddQuestComplete", 0);
+	mfSanityAddEffectThreshold = gpBase->mpGameCfg->GetFloat("Player_Sanity", "SanityAddEffectThreshold", 0);
+
 	Reset();
 }
 
@@ -1196,6 +1619,8 @@ void cLuxPlayerSanity::Reset()
 	mfAtLowSanityCount =0;
 
 	mfShowHintTimer =0;
+
+	mbBroadcastedZero = false;
 }
 
 //-----------------------------------------------------------------------
@@ -1222,7 +1647,6 @@ void cLuxPlayerSanity::Update(float afTimeStep)
 
 	mbHitIsUpdated = false;
 	mbSanityLostIsUpdated = false;
-
 	//////////////////////
 	// Check if player is at low sanity level and update a timer
 	if(mpPlayer->GetSanity() < mfSanityLowLimit)
@@ -1240,6 +1664,22 @@ void cLuxPlayerSanity::Update(float afTimeStep)
 		if(mfAtLowSanityCount <0) mfAtLowSanityCount =0;
 	}
 
+	//////////////////////
+	// Broadcast
+	if (mpPlayer->GetSanity() <= kEpsilonf &&
+		!mbBroadcastedZero &&
+		gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard)
+	{
+		cLuxMap* pMap = gpBase->mpMapHandler->GetCurrentMap();
+		if (pMap)
+		{
+			cVector3f vPlayerPos = mpPlayer->GetCharacterBody()->GetFeetPosition();
+			pMap->BroadcastEnemyMessage(eLuxEnemyMessage_PlayerSanityZero, false, 0, 0, 0, false, vPlayerPos);
+
+			mbBroadcastedZero = true;
+		}
+	}
+		
 	//////////////////////
 	// Update complex stuff
 	UpdateCheckEnemySeen(afTimeStep);
@@ -1349,13 +1789,12 @@ void cLuxPlayerSanity::UpdateCheckEnemySeen(float afTimeStep)
 
 	/////////////////////////////////////
 	// Init vars
-	bool bSeenEnemy = false;
 	cLuxMap *pMap = gpBase->mpMapHandler->GetCurrentMap();
-	float fMaxRangeSqrt = 35 * 35;
+	float fMaxRange = 35.0f;
+	float fMaxRangeSqrt = fMaxRange * fMaxRange;
 
 	cCamera *pCam = mpPlayer->GetCamera();
 	cVector3f vPlayerHeadPos = pCam->GetPosition();
-
 
 	cVector3f vRight = pCam->GetRight();
 	cVector3f vUp = pCam->GetUp();
@@ -1392,68 +1831,110 @@ void cLuxPlayerSanity::UpdateCheckEnemySeen(float afTimeStep)
 	
 	/////////////////////////////////////
 	// Iterate enemies
+	bool bSeenEnemySanityDec = false;
+
 	cLuxEnemyIterator it = pMap->GetEnemyIterator();
     while(it.HasNext())
 	{
 		iLuxEnemy *pEnemy = it.Next();
+
 		pEnemy->SetIsSeenByPlayer(false);
-		
-		if(pEnemy->IsActive()==false) continue;
-		if(pEnemy->CausesSanityDecrease()==false) continue;
+		pEnemy->SetIsVisibleByPlayer(false);
+
+		//////////////////////////////
+		//Check so enemy is active
+		if (pEnemy->IsActive() == false)
+		{
+			continue;
+		}
 
 		iCharacterBody *pCharBody = pEnemy->GetCharacterBody();
 
 		//////////////////////////////
-		//Check so enemy is in range
-		float fDistSqrt = cMath::Vector3DistSqr(pCharBody->GetPosition(), vPlayerHeadPos);
-		if(fDistSqrt > fMaxRangeSqrt) continue;
-		
-		//////////////////////////////
 		//Check so enemy is in FOV
-		if( pCam->GetFrustum()->CollideBoundingVolume(pCharBody->GetCurrentBody()->GetBoundingVolume()) == eCollision_Outside)
+		if (pCam->GetFrustum()->CollideBoundingVolume(pCharBody->GetCurrentBody()->GetBoundingVolume()) == eCollision_Outside)
 		{
 			continue;
 		}
-		
+
 		//////////////////////////////
 		//Cast rays
-		cVector3f vHalfSize = pCharBody->GetSize()*0.5f;
+		cVector3f vHalfSize = pCharBody->GetSize() * 0.5f;
 		cVector3f vPosAdd[5] = {
 			cVector3f(0),
-			vRight*vHalfSize.x,
-			vRight*vHalfSize.x*-1,
-			vUp*vHalfSize.y*0.8f,
-			vUp*vHalfSize.y*-0.8f,
+			vRight * vHalfSize.x,
+			vRight * vHalfSize.x * -1,
+			vUp * vHalfSize.y * 0.8f,
+			vUp * vHalfSize.y * -0.8f,
 		};
 
-		int lCount =0;
-		for(int i=0; i<5; ++i)
+		bool bRayVisible = false;
+		int lVisibleRayCount = 0;
+		for (int i = 0; i < 5; ++i)
 		{
-			if(gpBase->mpMapHelper->CheckLineOfSight(vPlayerHeadPos, pCharBody->GetPosition()+vPosAdd[i], false))
+			if (gpBase->mpMapHelper->CheckLineOfSight(vPlayerHeadPos, pCharBody->GetPosition() + vPosAdd[i], false))
 			{
-				lCount++;
-				if(lCount >=2)
+				++lVisibleRayCount;
+
+				if (lVisibleRayCount >= 2)
 				{
-					bSeenEnemy = true;
-					pEnemy->SetIsSeenByPlayer(true);
+					bRayVisible = true;
 					break;
 				}
 			}
+
+			const int lRemainingRays = 5 - (i + 1);
+
+			if (lVisibleRayCount + lRemainingRays < 2)
+			{
+				break;
+			}
 		}
-		
-		//if(bSeenEnemy) break; No break, since we check visibility for all enemies.
+
+		if (bRayVisible == false)
+		{
+			continue;
+		}
+
+		pEnemy->SetIsVisibleByPlayer(true);
+
+		//////////////////////////////
+		//Check so enemy is in range
+		if (cMath::Vector3DistSqr(pCharBody->GetPosition(), vPlayerHeadPos) > fMaxRangeSqrt)
+		{
+			continue;
+		}
+
+		//////////////////////////////
+		//Check so enemy is not in darkness
+		if (pEnemy->GetCurrentLightLevel() < 0.1f)
+		{
+			const float fEnemyDist = cMath::Vector3Dist(pCharBody->GetPosition(), vPlayerHeadPos);
+
+			if (pEnemy->GetDarknessGlowAmount(fEnemyDist) < 0.1f)
+			{
+				cWorld* pWorld = pMap->GetWorld();
+
+				if (!pWorld->GetFogActive() || fEnemyDist < pWorld->GetFogStart() || fEnemyDist > pWorld->GetFogEnd())
+				{
+					continue;
+				}
+			}
+		}
+
+		if (pEnemy->CausesSanityDecrease())
+		{
+			bSeenEnemySanityDec = true;
+		}
+
+		pEnemy->SetIsSeenByPlayer(true);
 	}
 
 	/////////////////////////////////////
 	// If seen, lower sanity and increase seen count
-	if(bSeenEnemy)
+	if(bSeenEnemySanityDec)
 	{
       	mpPlayer->LowerSanity(mfNearEnemyDecrease, true);
-		
-		//do this in update instead!
-		//gpBase->mpEffectHandler->GetRadialBlur()->SetBlurStartDist(0.3f);
-		//gpBase->mpEffectHandler->GetRadialBlur()->FadeTo(0.12f, 0.12f / 3.0f);
-
 		mbEnemyIsSeen = true;
 	}
 	else
@@ -1461,7 +1942,7 @@ void cLuxPlayerSanity::UpdateCheckEnemySeen(float afTimeStep)
 		if(mbEnemyIsSeen)
 		{
 			mbEnemyIsSeen = false;
-			gpBase->mpEffectHandler->GetRadialBlur()->FadeTo(0, 0.12f / 2.0f);
+			gpBase->mpEffectHandler->GetRadialBlur()->FadeTo(0, 1.0f / 0.5f);
 		}
 	}
 	
@@ -1518,7 +1999,7 @@ void cLuxPlayerSanity::UpdateEnemySeenEffect(float afTimeStep)
 		float fPulse = 0.5f + (sin(mfT*2.5f)*0.5f + 0.5f)*0.5f;
 		
 		gpBase->mpEffectHandler->GetRadialBlur()->SetBlurStartDist(0.2f);
-		gpBase->mpEffectHandler->GetRadialBlur()->FadeTo(0.12f * mfSeenEnemyCount*fPulse, 10.0f);
+		gpBase->mpEffectHandler->GetRadialBlur()->FadeTo(0.12f * mfSeenEnemyCount*fPulse, 1.0f / 0.33f);
 	}
 	else
 	{
@@ -1611,7 +2092,7 @@ void cLuxPlayerSanity::UpdateLowSanity(float afTimeStep)
 		mfPantCount = cMath::RandRectf(0.5f, 5.0f);
 
 		//Play pant sound
-		if(mpPlayer->IsDead()==false)
+		if (mpPlayer->IsDead() == false)
 			gpBase->mpHelpFuncs->PlayGuiSoundData("sanity_pant", eSoundEntryType_Gui);
 	}
 	else
@@ -1622,27 +2103,84 @@ void cLuxPlayerSanity::UpdateLowSanity(float afTimeStep)
 
 //-----------------------------------------------------------------------
 
-
 //////////////////////////////////////////////////////////////////////////
 // PLAYER LANTERN
 //////////////////////////////////////////////////////////////////////////
 
 //-----------------------------------------------------------------------
 
+void cLuxLanternActivationBuffer::Reset()
+{
+	mbPending = false;
+	mfTimeLeft = 0.0f;
+
+	mbActive = false;
+	mbUseEffects = false;
+	mbCheckForOilAndItems = true;
+	mbCheckIfAllowed = true;
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxLanternActivationBuffer::Queue(bool abActive, bool abUseEffects, bool abCheckForOilAndItems, bool abCheckIfAllowed)
+{
+	mbActive = abActive;
+	mbUseEffects = abUseEffects;
+	mbCheckForOilAndItems = abCheckForOilAndItems;
+	mbCheckIfAllowed = abCheckIfAllowed;
+
+	mfTimeLeft = 0.25f;
+	mbPending = true;
+}
+
+//-----------------------------------------------------------------------
+
+bool cLuxLanternActivationBuffer::Update(float afTimeStep)
+{
+	if (!mbPending)
+		return false;
+
+	mfTimeLeft -= afTimeStep;
+
+	if (mfTimeLeft > 0.0f)
+		return false;
+
+	mfTimeLeft = 0.0f;
+	mbPending = false;
+
+	return true;
+}
+
+//-----------------------------------------------------------------------
+//-----------------------------------------------------------------------
+//-----------------------------------------------------------------------
+
 cLuxPlayerLantern::cLuxPlayerLantern(cLuxPlayer *apPlayer) : iLuxPlayerHelper(apPlayer, "LuxPlayerLantern")
 {
+	msHandObjectName = gpBase->mpGameCfg->GetString("Player_Lantern", "HandObjectName", "lantern");
+
 	mDefaultColor = gpBase->mpGameCfg->GetColor("Player_Lantern","Color",cColor(0));
 	mfRadius = gpBase->mpGameCfg->GetFloat("Player_Lantern","Radius",0);
 	msGobo = gpBase->mpGameCfg->GetString("Player_Lantern","Gobo","");
 	mvLocalOffset = gpBase->mpGameCfg->GetVector3f("Player_Lantern","LocalOffset",0);
-	mbCastShadows = gpBase->mpGameCfg->GetBool("Player_Lantern","CastShadows",false);
+	//mbCastShadows = gpBase->mpGameCfg->GetBool("Player_Lantern","CastShadows",false);
 	mfLowerOilSpeed = gpBase->mpGameCfg->GetFloat("Player_Lantern","LowerOilSpeed",0);
-	mfFadeLightOilAmount = gpBase->mpGameCfg->GetFloat("Player_Lantern","FadeLightOilAmount",0);
 
 	msOutOfOilSound = gpBase->mpGameCfg->GetString("Player_Lantern","OutOfOilSound","");
 	msDisabledSound = gpBase->mpGameCfg->GetString("Player_Lantern","DisabledSound","");
 	msTurnOnSound = gpBase->mpGameCfg->GetString("Player_Lantern","TurnOnSound","");
 	msTurnOffSound = gpBase->mpGameCfg->GetString("Player_Lantern","TurnOffSound","");
+
+	mfOilPenalty = gpBase->mpGameCfg->GetFloat("DifficultyLevel_Hard", "Player_Lantern_OilPenalty", 0.0f);
+	msHandsFlickSound = gpBase->mpGameCfg->GetString("DifficultyLevel_Hard", "Player_Lantern_FlickSound", "");
+	mfRunningBrightnessMul = gpBase->mpGameCfg->GetFloat("DifficultyLevel_Hard", "Player_Lantern_RunningBrightnessMul", 0.0f);
+	mbLowOilDimBrightness = gpBase->mpGameCfg->GetBool("DifficultyLevel_Hard", "Player_Lantern_LowOilDimBrightness", true);
+
+	mbCastShadows = gpBase->mpConfigHandler->mbPlayerLightSourceCastShadows;
+	mbCastShadowsSync = false;
+
+	mfDrawActionRollAmount	= gpBase->mpGameCfg->GetFloat("Player_Lantern","DrawActionRollAmount", 0.3f);
+	mfDrawActionRollSpeed	= gpBase->mpGameCfg->GetFloat("Player_Lantern","DrawActionRollSpeed",  40.0f);
 
 	Reset();
 }
@@ -1660,9 +2198,15 @@ void cLuxPlayerLantern::OnStart()
 }
 void cLuxPlayerLantern::Reset()
 {
+	mpHandObject = NULL;
+	mfLanternLightBrigthnessMul = 1.0f;
+
+	mBuffer.Reset();
+	mbBuffered = false;	
+
+	mbBuffered = false;
 	mbDisabled = false;
 	mbActive = false;
-	mpLight = NULL;
 	mfAlpha =0;
 }
 
@@ -1671,60 +2215,88 @@ void cLuxPlayerLantern::Reset()
 
 void cLuxPlayerLantern::Update(float afTimeStep)
 {
+	////////////////////////////
+	// Buffer
+	if (mBuffer.Update(afTimeStep))
+	{
+		mbBuffered = true;
+		SetActive(mBuffer.mbActive, mBuffer.mbUseEffects, mBuffer.mbCheckForOilAndItems, mBuffer.mbCheckIfAllowed);
+		mbBuffered = false;
+	}
+
 	if(mbActive ==false && mfAlpha <=0)
 	{
 		return;
 	}
 	
 	////////////////////////////
-	// Fade in light
-	if(mbActive)
-	{
-		mfAlpha += afTimeStep;
-		if(mfAlpha > 1.0f) mfAlpha =1;
-	}
-	else if(mfAlpha > 0)
-	{
-		mfAlpha -= afTimeStep*2.0f;
-		if(mfAlpha < 0) mfAlpha =0;
-	}
-
-	cColor lightColor = mDefaultColor;
-	float fOil = gpBase->mpPlayer->GetLampOil();
-	if(fOil < mfFadeLightOilAmount)
-	{
-		lightColor =  mDefaultColor * (fOil / mfFadeLightOilAmount);
-	}
-	mpLight->SetDiffuseColor(lightColor * mfAlpha);
-
-
-	////////////////////////////
 	// Lower oil
-	if(mbActive && gpBase->mpEffectHandler->GetEmotionFlash()->IsActive()==false)
+	if (mbActive)
 	{
 		float fOil = mpPlayer->GetLampOil();
-		fOil -= mfLowerOilSpeed *afTimeStep;
-		if(fOil <=0)
+		const float fPrevOil = fOil;
+
+		if (!gpBase->mpEffectHandler->GetEmotionFlash()->IsActive() &&
+			!gpBase->mpPlayer->GetHelperFlashback()->IsActive())
+		{
+			fOil -= mfLowerOilSpeed * afTimeStep;
+		}
+		
+		//No oil
+		if (fOil <= 0)
 		{
 			fOil = 0;
-			gpBase->mpHelpFuncs->PlayGuiSoundData(msOutOfOilSound, eSoundEntryType_Gui);
-			SetActive(false, true);
+			mpPlayer->SetLampOil(fOil);
+
+			if (fPrevOil > 0)
+				gpBase->mpHelpFuncs->PlayGuiSoundData(msOutOfOilSound, eSoundEntryType_Gui);
+			
+			mBuffer.Reset();
+			mbBuffered = true;
+			SetActive(false, false);
+			mbBuffered = false;
 		}
-		mpPlayer->SetLampOil(fOil);
+		else
+		{
+			mpPlayer->SetLampOil(fOil);
+		}
+
+		///////////////////////////////////////////
+		// Hard specific
+		if (gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard && mpHandObject)
+		{ 
+			float fBrightnessMul = 1.0f;
+			
+			// Dimmer when low on oil
+			if(mbLowOilDimBrightness)
+			{
+				float fX		= 1.0f - fOil / 100.0f; 
+				fBrightnessMul  = cMath::Max(1.0f - (fX*fX*fX*fX*fX), 1.0f/3.0f);
+			}
+
+			// Dimmer when running
+			if(mpPlayer->GetCurrentMoveState() == eLuxMoveState_Normal)
+			{
+				cLuxMoveState_Normal* pMoveNormal = static_cast<cLuxMoveState_Normal*>(mpPlayer->GetCurrentMoveStateData());
+				if (pMoveNormal->IsRunning() && mpPlayer->GetAvgSpeed() > pMoveNormal->GetMaxFwMoveSpeed() * 0.9f)
+				{
+					fBrightnessMul *= mfRunningBrightnessMul;
+				}
+			}
+			
+			SetLightBrightnessMul(fBrightnessMul, -1);
+			mfLanternLightBrigthnessMul = fBrightnessMul;
+		}
 	}
-
-	////////////////////////////
-	// Update light matrix
-	if(mpLight)
+	
+	//Synchronize helper and ho
+	if(!mbCastShadowsSync)
 	{
-		cCamera *pCam = mpPlayer->GetCamera();
-		cVector3f vCamRotation( pCam->GetPitch(), pCam->GetYaw(), pCam->GetRoll());
-		cMatrixf mtxCamTransform = cMath::MatrixRotate(vCamRotation, eEulerRotationOrder_XYZ);
-		mtxCamTransform.SetTranslation(pCam->GetPosition());
-
-		cMatrixf mtxLocalLight = cMath::MatrixTranslate(mvLocalOffset);
-
-		mpLight->SetMatrix(cMath::MatrixMul(mtxCamTransform, mtxLocalLight));
+		if (cLuxHandObject_LightSource*  pLightSource = static_cast<cLuxHandObject_LightSource*>(mpHandObject))
+		{
+			pLightSource->SetCastShadows(mbCastShadows);
+			mbCastShadowsSync = true;
+		}
 	}
 }
 
@@ -1747,12 +2319,6 @@ void cLuxPlayerLantern::CreateWorldEntities(cLuxMap *apMap)
 
 	cCamera *pCam = mpPlayer->GetCamera();
 
-	mpLight = pWorld->CreateLightPoint("PlayerLantern",msGobo,false);
-	mpLight->SetDiffuseColor(cColor(0,0));
-	mpLight->SetRadius(mfRadius);
-	
-	mpLight->SetIsSaved(false);
-
 	if(mbActive)
 	{
 		mbActive=false;
@@ -1762,8 +2328,6 @@ void cLuxPlayerLantern::CreateWorldEntities(cLuxMap *apMap)
 
 void cLuxPlayerLantern::DestroyWorldEntities(cLuxMap *apMap)
 {
-	if(mpLight) apMap->GetWorld()->DestroyLight(mpLight);
-	mpLight = NULL;
 }
 
 //-----------------------------------------------------------------------
@@ -1771,6 +2335,25 @@ void cLuxPlayerLantern::DestroyWorldEntities(cLuxMap *apMap)
 void cLuxPlayerLantern::SetActive(bool abX, bool abUseEffects, bool abCheckForOilAndItems, bool abCheckIfAllowed)
 {
 	if(mbActive == abX) return;
+	
+	/////////////////
+	// Check so anim over
+	if (mBuffer.mbPending) return;
+
+	if (!mbBuffered)
+	{
+		if ((mpPlayer->GetHands()->GetCurrentAnimation() == "Lantern_Holster" ||
+			mpPlayer->GetHands()->GetCurrentAnimation() == "Lantern_Draw") &&
+			!mpPlayer->GetHands()->AnimOver())
+		{
+			mBuffer.Queue(abX, abUseEffects, abCheckForOilAndItems, abCheckIfAllowed);
+			return;
+		}
+	}
+	else
+	{
+		mbBuffered = false;
+	}
 
 	/////////////////
 	// Check so allowed
@@ -1806,26 +2389,60 @@ void cLuxPlayerLantern::SetActive(bool abX, bool abUseEffects, bool abCheckForOi
 		return;
 	}
 
-
 	/////////////////
 	// Turn on / off
 	mbActive = abX;
+
 	if(mbActive)
 	{
-		if(abUseEffects) gpBase->mpHelpFuncs->PlayGuiSoundData(msTurnOnSound, eSoundEntryType_Gui);
+		if (abUseEffects)
+		{
+			mpPlayer->AddActionRoll(mfDrawActionRollAmount, mfDrawActionRollSpeed);
+			gpBase->mpHelpFuncs->PlayGuiSoundData(msTurnOnSound, eSoundEntryType_Gui);
+		}
 	}
 	else
 	{
-		if(abUseEffects) gpBase->mpHelpFuncs->PlayGuiSoundData(msTurnOffSound, eSoundEntryType_Gui);
+		if (abUseEffects)
+		{
+			mpPlayer->AddActionRoll(mfDrawActionRollAmount, mfDrawActionRollSpeed);
+			gpBase->mpHelpFuncs->PlayGuiSoundData(msTurnOffSound, eSoundEntryType_Gui);
+		}
 	}
 
 	/////////////////
 	// Hand
 	if(mbActive)
-		mpPlayer->GetHands()->SetActiveHandObject("lantern");
-	else
-		mpPlayer->GetHands()->SetActiveHandObject("");
+	{
+		mpPlayer->GetHands()->SetActiveHandObject(msHandObjectName);
+		mpHandObject = mpPlayer->GetHands()->GetCurrentHandObject();
+		mbCastShadowsSync = false;
 
+		// Check if visible to enemy
+		if(cLuxHandObject_LightSource* pLightSource = static_cast<cLuxHandObject_LightSource*>(mpHandObject))
+		{
+			const float fFadeTime = pLightSource->GetFadeInTime();
+			cLuxMap* pMap = gpBase->mpMapHandler->GetCurrentMap();
+			const cVector3f vLightPos = mpPlayer->GetCharacterBody()->GetPosition();
+			pMap->BroadcastEnemyMessage(eLuxEnemyMessage_PlayerLight, true, vLightPos, 20.0f, 0.0f, false, vLightPos, fFadeTime, eLuxEnemyPlayerLightPhase_Start);
+		}
+
+		// Hard oil penalty
+		if(gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard && gpBase->mpPlayer->GetLampOil() > mfOilPenalty * 2.0f)
+		{
+			float mfOil = gpBase->mpPlayer->GetLampOil();
+			gpBase->mpPlayer->SetLampOil(mfOil - mfOilPenalty);
+
+			/*float fVisual = 1.5f + (2.0f - GetLanternLightBrigthnessMul() * 2);
+			SetLightBrightnessMul(fVisual, 3.5f);*/
+		}
+	}
+	else
+	{
+		mpPlayer->GetHands()->SetActiveHandObject("");
+		mpHandObject = NULL;
+		mbCastShadowsSync = false;
+	}
 
 	/////////////////
 	// Callback
@@ -1838,12 +2455,68 @@ void cLuxPlayerLantern::SetActive(bool abX, bool abUseEffects, bool abCheckForOi
 
 //-----------------------------------------------------------------------
 
+void cLuxPlayerLantern::ForceSetActive(bool abActive)
+{
+	mBuffer.Reset();
+
+	mbBuffered = true;
+
+	SetActive(abActive, true);
+
+	mbBuffered = false;
+}
+
+//-----------------------------------------------------------------------
+
 void cLuxPlayerLantern::SetDisabled(bool abX)
 {
 	mbDisabled = abX;
 
 	if(mbDisabled)
 		SetActive(false, true);
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxPlayerLantern::SetCastShadows(bool abX)
+{
+	mbCastShadows = abX;
+	mbCastShadowsSync = false;
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxPlayerLantern::SetLightBrightnessMul(float afX, float afTime, bool abPlaySound)
+{
+	if (!mpHandObject || mbDisabled || !mbActive) return;
+	
+	if (abPlaySound)
+	{
+		gpBase->mpHelpFuncs->PlayGuiSoundData(msHandsFlickSound, eSoundEntryType_Gui);
+	}
+
+	cLuxHandObject_LightSource* pLightSource = static_cast<cLuxHandObject_LightSource*>(mpHandObject);
+
+	if(pLightSource)
+	{
+		if (afTime < 0)
+		{
+			pLightSource->SetLightBrightnessMul(afX);
+		}
+		else
+		{
+			pLightSource->SetLightBrightnessMulTemp(afX, afTime);
+		}
+	}
+}
+
+const float cLuxPlayerLantern::GetLanternLightBrigthnessTempMul()
+{
+	if (!mpHandObject) return 1.0f;
+
+	cLuxHandObject_LightSource* pLightSource = static_cast<cLuxHandObject_LightSource*>(mpHandObject);
+	return pLightSource ? pLightSource->GetLightBrightnessMulTemp() : 1.0f;
+
 }
 
 //-----------------------------------------------------------------------
@@ -1863,9 +2536,9 @@ cLuxPlayerDeath::cLuxPlayerDeath(cLuxPlayer *apPlayer) : iLuxPlayerHelper(apPlay
 	
 	mfHeightAddGoal = gpBase->mpGameCfg->GetFloat("Player_General","Death_HeightAdd",0);
 	mfHeightAddGoalCrouch = gpBase->mpGameCfg->GetFloat("Player_General","Death_HeightAddCrouch",0);
-	mfFadeOutTime = gpBase->mpGameCfg->GetFloat("Player_General","Death_FadeTime",1000);
+	mfFadeOutTime = gpBase->mpGameCfg->GetFloat("Player_General","Death_FadeTime",3);
 	
-	if(mpPlayer->UsePermaDeath()) mfFadeOutTime /= 2.0f;
+	if(mpPlayer->UsePermaDeath()) mfFadeOutTime *= 0.5f;
 
 	mfMaxSanityGain = gpBase->mpGameCfg->GetFloat("Player_General","Death_MaxSanityGain",0);
 	mfMaxHealthGain = gpBase->mpGameCfg->GetFloat("Player_General","Death_MaxHealthGain",0);
@@ -1883,12 +2556,21 @@ cLuxPlayerDeath::cLuxPlayerDeath(cLuxPlayer *apPlayer) : iLuxPlayerHelper(apPlay
 
 	msStartSound = gpBase->mpGameCfg->GetString("Player_General","Death_StartSound", "");
 	msAwakenSound = gpBase->mpGameCfg->GetString("Player_General","Death_AwakenSound", "");
+	
+	msDeathSoundHard = gpBase->mpGameCfg->GetString("Player_General", "Death_HardSound", "");
+	mfDeathTimeHard = gpBase->mpGameCfg->GetFloat("Player_General", "Death_HardTime", 5.0f);
 
 	mpFont = NULL;
+	mvFontSize = 0;
 
-	mFlashOscill.SetUp(0,1,0,0.5,0.5);
+	mFlashOscill.SetUp(0,1,0,0.5f,0.5f);
 
 	mbToMainMenu = false;
+
+	mfTextX				= gpBase->mpMenuCfg->GetFloat("DeathScreen", "TextX", 400);
+	mfTextY				= gpBase->mpMenuCfg->GetFloat("DeathScreen", "TextY", 300);
+	mfTextZoomStartMul	= gpBase->mpMenuCfg->GetFloat("DeathScreen", "TextZoomStartMul", 0);
+	mfTextWrapMaxX = gpBase->mpMenuCfg->GetFloat("DeathScreen", "TextWrapMaxX", 550);
 }
 
 cLuxPlayerDeath::~cLuxPlayerDeath()
@@ -1899,7 +2581,14 @@ cLuxPlayerDeath::~cLuxPlayerDeath()
 
 void cLuxPlayerDeath::LoadFonts()
 {
-	mpFont = LoadFont("game_default.fnt");
+	tString sFont = gpBase->mpMenuCfg->GetString("DeathScreen", "DefaultFont", "game_default.fnt");
+	mpFont = LoadFont(sFont);
+
+	if (mpFont == NULL)
+		mpFont = LoadFont("game_default.fnt");
+
+	cVector2f vFontSize = gpBase->mpMenuCfg->GetVector2f("DeathScreen", "DefaultFontSize", 32);
+	mvFontSize = vFontSize;
 }
 
 //-----------------------------------------------------------------------
@@ -1945,11 +2634,19 @@ void cLuxPlayerDeath::Reset()
 
 //-----------------------------------------------------------------------
 
-void cLuxPlayerDeath::Start()
+void cLuxPlayerDeath::Start(eLuxPlayerDeathType aType)
 {
 	if(mbActive) return;
 
 	mbActive = true;
+	mType = aType;
+
+	//////////////////////////////////
+	// Hard
+	if (mType != eLuxPlayerDeathType_OutOfBounds && !mpPlayer->UsePermaDeath() && gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard)
+	{
+		gpBase->mpSaveHandler->HandleHardModeDeath();
+	}
 
 	//////////////////////////////////
 	//Progress log
@@ -1970,13 +2667,6 @@ void cLuxPlayerDeath::Start()
 	msCurrentHintText = msHintCat != "" ? kTranslate(msHintCat, msHintEntry) : kTranslate("Hints", "DefaultDeath");
 
 	//////////////////////////////////
-	// HARDMODE
-	if (gpBase->mbHardMode && (msHintEntry != "DeathGrunt_22_Chancel"))
-	{
-		msCurrentHintText = kTranslate("Hints", "HardModeDeath");
-	}
-
-	//////////////////////////////////
 	//Sound
 	for(int i=0; i<=gpBase->mpMusicHandler->GetMaxPrio(); ++i)
 	{
@@ -1984,12 +2674,16 @@ void cLuxPlayerDeath::Start()
 	}
 
 	if(mbSkipStartSound == false)
-		gpBase->mpHelpFuncs->PlayGuiSoundData(msStartSound, eSoundEntryType_World);
+		gpBase->mpHelpFuncs->PlayGuiSoundData(msStartSound, eSoundEntryType_World, true);
+
 	mbSkipStartSound = false;
 	
-	cSoundHandler *pSoundHandler = gpBase->mpEngine->GetSound()->GetSoundHandler();
-	pSoundHandler->FadeGlobalVolume(0, 0.15f,eSoundEntryType_World,eLuxGlobalVolumeType_Death,false);
-	pSoundHandler->FadeGlobalSpeed(0.5f, 0.125f,eSoundEntryType_World,eLuxGlobalVolumeType_Death,false);
+	if (gpBase->GetDifficulty() != eLuxDifficultyLevel_Hard)
+	{
+		cSoundHandler *pSoundHandler = gpBase->mpEngine->GetSound()->GetSoundHandler();
+		pSoundHandler->FadeGlobalVolume(0, 0.15f,eSoundEntryType_World,eLuxGlobalVolumeType_Death,false);
+		pSoundHandler->FadeGlobalSpeed(0.5f, 0.125f,eSoundEntryType_World,eLuxGlobalVolumeType_Death,false);
+	}
 	
 	///////////////////////////
 	// Broadcast to all enemies
@@ -2025,8 +2719,11 @@ void cLuxPlayerDeath::Update(float afTimeStep)
 
 	//////////////////////
 	// Height add
-	if(mlState ==0 || mlState==1)
+	if(mlState == 0 || mlState==1)
 	{
+		if (mlState == 0 && gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard)
+			gpBase->mpHelpFuncs->PlayGuiSoundData(msDeathSoundHard, eSoundEntryType_Gui, true);
+
 		if(mfHeightAdd > mfMinHeightAdd)
 		{
 			mfHeightAdd-= mfHeightAddSpeed*afTimeStep;
@@ -2054,22 +2751,37 @@ void cLuxPlayerDeath::Update(float afTimeStep)
 		{
 			mfFadeAlpha = 1;
 
-			if(mpPlayer->UsePermaDeath())
+			if (mType != eLuxPlayerDeathType_OutOfBounds && (mpPlayer->UsePermaDeath() || gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard))
 			{
 				mlState = 4;
+				mfT = 0.0f;
 
-				cLuxSoundExtraData extraData;
-				if(gpBase->mpHelpFuncs->PlayGuiSoundData(mpPlayer->GetCurrentPermaDeathSound(), eSoundEntryType_Gui, 1, eSoundEntityType_Main, true, &extraData))
+				if(mpPlayer->UsePermaDeath())
 				{
-					mpVoiceEntry = extraData.mpSoundEntry;
-					mlVoiceEntryId = mpVoiceEntry->GetId();
+					cLuxSoundExtraData extraData;
+					if(gpBase->mpHelpFuncs->PlayGuiSoundData(mpPlayer->GetCurrentPermaDeathSound(), eSoundEntryType_Gui, true, 1, eSoundEntityType_Main, true, &extraData))
+					{
+						mpVoiceEntry = extraData.mpSoundEntry;
+
+						if (mpVoiceEntry)
+						{
+							mpVoiceEntry->SetVoice(true);
+							mlVoiceEntryId = mpVoiceEntry->GetId();
+						}
+					}
+				}
+				else if (gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard)
+				{
+					cSoundHandler* pSoundHandler = gpBase->mpEngine->GetSound()->GetSoundHandler();
+					pSoundHandler->FadeGlobalSpeed(0.75f, 1.0f/mfDeathTimeHard, eSoundEntryType_World, eLuxGlobalVolumeType_Death, false);
+					pSoundHandler->FadeGlobalVolume(0.0f, 1.0f/mfDeathTimeHard, eSoundEntryType_World, eLuxGlobalVolumeType_Death, false);
 				}
 			}
 		}
 
 		if(mfFadeAlpha > 0.75f)
 		{
-			if(!mpPlayer->UsePermaDeath())
+			if(!mpPlayer->UsePermaDeath() || gpBase->GetDifficulty() != eLuxDifficultyLevel_Hard)
 			{
 				mfTextAlpha1 += (1 - mfTextAlpha1) * 0.5f * afTimeStep;
 				if(mfTextAlpha1 > 1) mfTextAlpha1 = 1;
@@ -2078,7 +2790,7 @@ void cLuxPlayerDeath::Update(float afTimeStep)
         
 		if(mfTextAlpha1>1) mfTextAlpha1 = 1;
 
-		if(mfTextAlpha1 > 0.9f && mfFadeAlpha==1)
+		if (mlState == 1 && mfTextAlpha1 > 0.9f && mfFadeAlpha == 1)
 		{
 			mfTextOnScreenCount += afTimeStep;
 			if(mfTextOnScreenCount > 5.5f || mbShowHint==false)
@@ -2087,14 +2799,7 @@ void cLuxPlayerDeath::Update(float afTimeStep)
 
 				ResetGame();
 				gpBase->mpEffectHandler->GetFlash()->Start(0.7f, 1.2f, 2.5f);
-				gpBase->mpHelpFuncs->PlayGuiSoundData(msAwakenSound, eSoundEntryType_Gui);
-
-				/////////////////////////////
-				//// HARDMODE
-				//if (gpBase->mbHardMode && gpBase->mpPlayer->IsActive())
-				//{
-				//	mlState = 5;
-				//}
+				gpBase->mpHelpFuncs->PlayGuiSoundData(msAwakenSound, eSoundEntryType_Gui, true);
 			}
 		}
 	}
@@ -2128,51 +2833,36 @@ void cLuxPlayerDeath::Update(float afTimeStep)
 
 			msHintCat = sTempCat;
 			msHintEntry = sTempEntry;
-
-			//////////////////////
-			// HARDMODE
-			if (gpBase->mbHardMode && gpBase->mpPlayer->IsActive()) // Check if active since player is set inactive in ambush
-			{
-				//////////////////////
-				// Load latest save
-
-				if (gpBase->mpSaveHandler->AutoLoad(true) == false)
-				{
-					mbToMainMenu = true;
-				}
-			}
 		}
 	}
 	//////////////////////
 	// Play voice
 	if(mlState == 4)
 	{
-		cSoundHandler *pSoundHandler = gpBase->mpEngine->GetSound()->GetSoundHandler();
-		if(mpVoiceEntry==NULL || pSoundHandler->IsValid(mpVoiceEntry, mlVoiceEntryId)==false)
+		if(mpPlayer->UsePermaDeath())
 		{
-			gpBase->mpEngine->Exit();
+			cSoundHandler *pSoundHandler = gpBase->mpEngine->GetSound()->GetSoundHandler();
+			if(mpVoiceEntry==NULL || pSoundHandler->IsValid(mpVoiceEntry, mlVoiceEntryId)==false)
+			{
+				gpBase->mpEngine->Exit();
+			}
+		}
+		else if(gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard)
+		{
+			if (mfT >= mfDeathTimeHard)
+			{
+				mlState = 5;
+			}
 		}
 	}
-	//////////////////////
-	// HARDMODE
-	if (mlState == 5)
+	else if (mlState == 5 && gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard)
 	{
-		//////////////////////
-		// Load latest save
-		if (gpBase->mpSaveHandler->AutoLoad(true) == false)
-		{
 			mbToMainMenu = true;
-		}
 	}
 }
 
-
 void cLuxPlayerDeath::PostUpdate(float afTimeStep)
 {
-	///////////////////////////
-	// HARDMODE
-	if (gpBase->mbHardMode == false) return;
-
 	///////////////////////////
 	// Wants to go to main menu, 
 	// cant be in update since the playerclass will go bananas
@@ -2180,7 +2870,7 @@ void cLuxPlayerDeath::PostUpdate(float afTimeStep)
 	
 	//////////////////////////
 	// Set MainMenu container
-	gpBase->mpEngine->GetUpdater()->SetContainer("MainMenu");
+	gpBase->SetContainer("MainMenu");
 	gpBase->mpLoadScreenHandler->DrawMenuScreen();
 
 	//Reset game
@@ -2200,50 +2890,47 @@ void cLuxPlayerDeath::OnDraw(float afFrameTime)
 {
 	if(mbActive==false) return;
 
-	gpBase->mpGameHudSet->DrawGfx(mpWhiteModGfx,gpBase->mvHudVirtualStartPos+ cVector3f(0,0,3), gpBase->mvHudVirtualSize,cColor(1-mfFadeAlpha,1));
+	gpBase->mpGameHudSet->DrawGfx(mpWhiteModGfx, gpBase->mvHudVirtualStartPos + cVector3f(0, 0, 3), gpBase->mvHudVirtualSize, cColor(1 - mfFadeAlpha, 1));
 
-	if(mbShowHint==false) return; //Skip death hint
+	if(mbShowHint==false) return;
+	if (gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard) return;
 
-	cVector2f vFontSize = 32;
-	float fSizeMul = 1.5f;
-	float fSizeMulExtra =  (1- mfTextAlpha1)*4;
-	float fMul = fSizeMul + fSizeMulExtra;
+	float fSizeMulExtra = (1 - mfTextAlpha1) * mfTextZoomStartMul;
+	float fMul = 1.0f + fSizeMulExtra;
 
 	tWStringVec vRows;
-	mpFont->GetWordWrapRows(550,vFontSize.y, vFontSize,msCurrentHintText,&vRows);
+	mpFont->GetWordWrapRows(mfTextWrapMaxX, mvFontSize.y, mvFontSize, msCurrentHintText, &vRows);
 
-	float fY = 300;
-	for(size_t row=0; row<vRows.size(); ++row)
+	float fY = mfTextY;
+	for (size_t row = 0; row < vRows.size(); ++row)
 	{
-		tWString &sStr = vRows[row];
-		float fSize = mpFont->GetLength(vFontSize* fMul, sStr.c_str());
-		float fX = 400 - (fSize/2.0f);
+		tWString& sStr = vRows[row];
+		float fSize = mpFont->GetLength(mvFontSize * fMul, sStr.c_str());
+		float fX = mfTextX - (fSize / 2.0f);
 
-		for(size_t i=0;i<sStr.length(); ++i)
+		for (size_t i = 0; i < sStr.length(); ++i)
 		{
 			float fTAdd = 0.3f * (float)i;
-			float fYAdd = sin(mfT*0.5f + fTAdd) * 5.0f + cos(mfT*0.97f - fTAdd*2.73f) * 3.5f;
-					
+			float fYAdd = sin(mfT * 0.5f + fTAdd) * 5.0f + cos(mfT * 0.97f - fTAdd * 2.73f) * 3.5f;
+
 			tWString sChar = cString::SubW(sStr, (int)i, 1);
-			cVector3f vPos = cVector3f(fX, fY + fYAdd - vFontSize.y*0.5f*fMul, 6);
-			cVector2f vSize = cVector2f(vFontSize.x, vFontSize.y + fabs(fYAdd)*1.5f) * fMul;
+			cVector3f vPos = cVector3f(fX, fY + fYAdd - mvFontSize.y * 0.5f * fMul, 6);
+			cVector2f vSize = cVector2f(mvFontSize.x, mvFontSize.y + fabs(fYAdd) * 1.5f) * fMul;
 
-			gpBase->mpGameHudSet->DrawFont(sChar, mpFont,vPos,vSize, cColor(1, mfTextAlpha1),eFontAlign_Left);
-
+			gpBase->mpGameHudSet->DrawFont(sChar, mpFont, vPos, vSize, cColor(1, mfTextAlpha1), eFontAlign_Left);
+			
 			float fBlurAlpha = 0;
-			if(mfTextAlpha1 < 0.5f)	fBlurAlpha = mfTextAlpha1 / 0.5f;
-			else					fBlurAlpha = 1 - (mfTextAlpha1-0.5f) / 0.5f;
+			if (mfTextAlpha1 < 0.5f)	fBlurAlpha = mfTextAlpha1 / 0.5f;
+			else					fBlurAlpha = 1 - (mfTextAlpha1 - 0.5f) / 0.5f;
 
-			gpBase->mpGameHudSet->DrawFont(	sChar, mpFont,vPos + cVector3f(vSize.x*0.05f,vSize.y*0.05f, -1), vSize*1.1f, cColor(1, fBlurAlpha * 0.3f ),eFontAlign_Right);
-			gpBase->mpGameHudSet->DrawFont(	sChar, mpFont,vPos + cVector3f(vSize.x*0.15f,vSize.y*0.15f, -2), vSize*1.3f, cColor(1, fBlurAlpha * 0.2f ),eFontAlign_Right);
+			gpBase->mpGameHudSet->DrawFont(sChar, mpFont, vPos + cVector3f(vSize.x * 0.05f, vSize.y * 0.05f, -1), vSize * 1.1f, cColor(1, fBlurAlpha * 0.3f), eFontAlign_Right);
+			gpBase->mpGameHudSet->DrawFont(sChar, mpFont, vPos + cVector3f(vSize.x * 0.15f, vSize.y * 0.15f, -2), vSize * 1.3f, cColor(1, fBlurAlpha * 0.2f), eFontAlign_Right);
 
-			fX += mpFont->GetLength(vFontSize* fMul, sChar.c_str());
+			fX += mpFont->GetLength(mvFontSize * fMul, sChar.c_str());
 		}
 
-		fY += vFontSize.y * 1.35f;
+		fY += mvFontSize.y * 1.35f;
 	}
-
-	//gpBase->mpGameHudSet->DrawFont(kTranslate("Game", "DeathPress"),mpFont, cVector3f(400, 550, 6), 17, cColor(1,mFlashOscill.val,mFlashOscill.val, mfTextAlpha2),eFontAlign_Center);
 }
 
 //-----------------------------------------------------------------------
@@ -2253,32 +2940,6 @@ void cLuxPlayerDeath::OnPressButton()
 	if(mbActive==false || mfFadeAlpha < 1) return;
 
 	mfTextOnScreenCount = 100;
-
-    /*if(gpBase->mpSaveHandler->AutoLoad())
-	{
-		//////////////////////
-		// Increase player attributes if low
-		float fHealth = mpPlayer->GetHealth();
-		float fSanity = mpPlayer->GetSanity();
-		float fOil = mpPlayer->GetLampOil();
-
-		if(fHealth < mfMaxHealthGain)
-		{
-			fHealth = cMath::RandRectf(cMath::Max(fHealth, mfMinHealthGain), mfMaxHealthGain);
-		}
-		if(fSanity < mfMaxSanityGain)
-		{
-			fSanity = cMath::RandRectf(cMath::Max(fSanity, mfMinSanityGain), mfMaxSanityGain);
-		}
-		if(fOil < mfMaxHealthGain)
-		{
-			fOil = cMath::RandRectf(cMath::Max(fOil, mfMinOilGain), mfMaxOilGain);
-		}
-
-		mpPlayer->SetHealth(fHealth);
-		mpPlayer->SetSanity(fSanity);
-		mpPlayer->SetLampOil(fOil);
-	}*/
 }
 
 //-----------------------------------------------------------------------
@@ -2326,10 +2987,14 @@ void cLuxPlayerDeath::ResetGame()
 
 cLuxPlayerLean::cLuxPlayerLean(cLuxPlayer *apPlayer) : iLuxPlayerHelper(apPlayer, "PlayerLean")
 {
+	mbEnabled = true;
+	
 	mfMaxMovement = 0.5f;
 	mfMaxRotation = cMath::ToRad(15);
 
 	mpHeadShape = NULL;
+
+	Reset();
 }
 
 cLuxPlayerLean::~cLuxPlayerLean()
@@ -2341,6 +3006,8 @@ cLuxPlayerLean::~cLuxPlayerLean()
 
 void cLuxPlayerLean::Reset()
 {
+	mbEnabled = true;
+	
 	mfDir = 0;
 	mfDirAdd = 0;
 	mfMaxTime = 0.8f;
@@ -2380,11 +3047,13 @@ void cLuxPlayerLean::DestroyWorldEntities(cLuxMap *apMap)
 
 void cLuxPlayerLean::Update(float afTimeStep)
 {
-	if(mpPlayer->IsDead()) return;
+	if (mpPlayer->IsDead()) return;
+
+	if (!mbEnabled) return;
 
 	////////////////////////////////
 	//If pressed move in direction
-	if(mbPressed)
+	if (mbPressed)
 	{
 		float fDir = mfDir + mfDirAdd;
 
@@ -2393,82 +3062,72 @@ void cLuxPlayerLean::Update(float afTimeStep)
 		float fGoalPos = mfMaxMovement * fDir;
 		float fGoalRot = mfMaxRotation * -fDir;
 
-		//////////////
+		//////////
 		//Position
-		float fPrevMovement = mfMovement;
-		float fMoveSpeed = (fGoalPos - mfMovement);
-		if(fabsf(fMoveSpeed) <0.1f) fMoveSpeed = 0.1f*fDir;
-		mfMovement += fMoveSpeed * afTimeStep * 3;
+		mfMovement = fGoalPos;
 
-		if(fGoalPos < 0 && mfMovement < fGoalPos) mfMovement =fGoalPos;
-		if(fGoalPos > 0 && mfMovement > fGoalPos) mfMovement =fGoalPos;
-
-		//////////////
+		//////////
 		//Rotation
-		float fPrevRotation = mfRotation;
-		float fRotSpeed = fGoalRot - mfRotation;
-		if(fabsf(fRotSpeed) <0.13f) fRotSpeed = 0.13f*-fDir;
+		mfRotation = fGoalRot;
 
-		mfRotation += fRotSpeed * afTimeStep * 2;
-
-		if(fGoalRot < 0 && mfRotation < fGoalRot) mfRotation = fGoalRot;
-		if(fGoalRot > 0 && mfRotation > fGoalRot) mfRotation = fGoalRot;
 
 		////////////////////
 		//Check collision
-		cCamera *pCam = mpPlayer->GetCamera();
-		cLuxMap *pMap = gpBase->mpMapHandler->GetCurrentMap();
-		iPhysicsWorld *pPhysicsWorld = pMap->GetPhysicsWorld();
+		cCamera* pCam = mpPlayer->GetCamera();
+		cLuxMap* pMap = gpBase->mpMapHandler->GetCurrentMap();
+		iPhysicsWorld* pPhysicsWorld = pMap->GetPhysicsWorld();
 
-		float fReverseMov = fPrevMovement - mfMovement;
-		float fReverseRot = fPrevRotation - mfRotation;
+		iCharacterBody* pCharBody = mpPlayer->GetCharacterBody();
 
-		iCharacterBody *pCharBody = mpPlayer->GetCharacterBody();
-		float fHeightAdd = pCharBody->GetSize().y + mpPlayer->GetCameraPosAdd().y;
-		cVector3f vStartPos = pCharBody->GetFeetPosition() + cVector3f(0,fHeightAdd,0);
+		cVector3f vHeadAdd = mpPlayer->GetCameraPosAdd() + mpPlayer->GetHeadPosAddSum() - mpPlayer->GetHeadPosAdd(eLuxHeadPosAdd_Lean);
 
-		cVector3f vPos = vStartPos + pCam->GetRight() * mfMovement;
+		cVector3f vForward = pCam->GetForward();
+		vForward.y = 0;
+		vForward.Normalize();
+
+		cVector3f vRight = pCam->GetRight();
+		vRight.y = 0;
+		vRight.Normalize();
+
+		cVector3f vStartPos = pCharBody->GetFeetPosition();
+		vStartPos.y += pCharBody->GetSize().y + vHeadAdd.y;
+		vStartPos += vRight * vHeadAdd.x;
+		vStartPos += vForward * vHeadAdd.z;
+
+		cVector3f vPos = vStartPos + vRight * mfMovement;
 
 		int lCount = 0;
-		while(pPhysicsWorld->CheckShapeWorldCollision(NULL,mpHeadShape, cMath::MatrixTranslate(vPos),NULL,false,true,NULL,false))
+		while (pPhysicsWorld->CheckShapeWorldCollision(NULL, mpHeadShape, cMath::MatrixTranslate(vPos), NULL, false, true, NULL, false))
 		{
-			mfMovement += fReverseMov;
-			mfRotation += fReverseRot;
+			// Reduce movement and rotation slightly to avoid collision
+			const float fDecrement = 0.1f;
+			if (mfMovement > 0) mfMovement = cMath::Max(0.0f, mfMovement - fDecrement);
+			else				mfMovement = cMath::Min(0.0f, mfMovement + fDecrement);
 
-			if(fReverseMov < 0 && mfMovement <0) {
-				mfMovement =0;
-				mfRotation =0;
-				break;
-			}
-			if(fReverseMov > 0 && mfMovement >0){
-				mfMovement =0;
-				mfRotation =0;
-				break;
-			}
+			float fMovementFrac = (mfMaxMovement != 0) ? mfMovement / mfMaxMovement : 0;
 
-			vPos = vStartPos + pCam->GetRight() * mfMovement;
-			lCount++;
-			if(lCount >10){
-				mfMovement =0;
-				mfRotation =0;
+			mfRotation = mfMaxRotation * -fMovementFrac;
+
+			vPos = vStartPos + vRight * mfMovement;
+
+			if (mfMovement == 0)
 				break;
-			}
 		}
 
-		mpPlayer->FadeLeanRollTo(mfRotation, 5,3);
-		mpPlayer->MoveHeadPosAdd(eLuxHeadPosAdd_Lean, cVector3f(mfMovement,0,0),2,0.05f);
+		mpPlayer->FadeLeanRollTo(mfRotation, 2.8f, 6.5f);
+		mpPlayer->MoveHeadPosAdd(eLuxHeadPosAdd_Lean, cVector3f(mfMovement, -cMath::Abs(mfMovement * .22f), 0), 2.8f, 1);
 	}
 	////////////////////////////
 	// Not pressed move back
-	else if (mfMovement !=0 || mfRotation != 0)
+	else if (mfMovement != 0 || mfRotation != 0)
 	{
-		mfRotation =0;
-		mfMovement =0;
+		mfRotation = 0;
+		mfMovement = 0;
 		mfDir = 0;
 		mfDirAdd = 0;
 
-		mpPlayer->FadeLeanRollTo(0, 4,2);
-		mpPlayer->MoveHeadPosAdd(eLuxHeadPosAdd_Lean, cVector3f(0,0,0), 1.3f, 0.1f);
+		mpPlayer->FadeLeanRollTo(0, 2.8f, 6.5f);
+		mpPlayer->MoveHeadPosAdd(eLuxHeadPosAdd_Lean, cVector3f(0, 0, 0), 2.8f, 1);
 	}
 }
 
@@ -2513,7 +3172,25 @@ cLuxPlayerHudEffect::cLuxPlayerHudEffect(cLuxPlayer *apPlayer) : iLuxPlayerHelpe
 	LoadDamageData(&mvDamageTypes[eLuxDamageType_BloodSplat], "bloodsplat");
 	LoadDamageData(&mvDamageTypes[eLuxDamageType_Claws], "claws");
 	LoadDamageData(&mvDamageTypes[eLuxDamageType_Slash], "slash");
+	LoadDamageData(&mvDamageTypes[eLuxDamageType_AcidSplat], "acidsplat");
 
+	//////////////////////////////////
+	// Properties per damage type
+	mvDamageImgSizes[eLuxDamageType_BloodSplat] = gpBase->mpMenuCfg->GetVector2f("PlayerHudEffect", "DamageSplashSize_BloodSplat", -1);
+	mvDamageImgSizes[eLuxDamageType_Claws] = gpBase->mpMenuCfg->GetVector2f("PlayerHudEffect", "DamageSplashSize_Claws", -1);
+	mvDamageImgSizes[eLuxDamageType_Slash] = gpBase->mpMenuCfg->GetVector2f("PlayerHudEffect", "DamageSplashSize_Slash", -1);
+	mvDamageImgSizes[eLuxDamageType_AcidSplat] = gpBase->mpMenuCfg->GetVector2f("PlayerHudEffect", "DamageSplashSize_AcidSplat", -1);
+
+	mvDamageSmearSpeed[eLuxDamageType_BloodSplat] = gpBase->mpMenuCfg->GetFloat("PlayerHudEffect", "DamageSplashSmearSpeedMul_BloodSplat", 1.0f);
+	mvDamageSmearSpeed[eLuxDamageType_Claws] = gpBase->mpMenuCfg->GetFloat("PlayerHudEffect", "DamageSplashSmearSpeedMul_Claws", 1.0f);
+	mvDamageSmearSpeed[eLuxDamageType_Slash] = gpBase->mpMenuCfg->GetFloat("PlayerHudEffect", "DamageSplashSmearSpeedMul_Slash", 1.0f);
+	mvDamageSmearSpeed[eLuxDamageType_AcidSplat] = gpBase->mpMenuCfg->GetFloat("PlayerHudEffect", "DamageSplashSmearSpeedMul_AcidSplat", 1.0f);
+
+	mvDamageFadeMul[eLuxDamageType_BloodSplat] = gpBase->mpMenuCfg->GetFloat("PlayerHudEffect", "DamageSplashFadeMul_BloodSplat", 1.0f);
+	mvDamageFadeMul[eLuxDamageType_Claws] = gpBase->mpMenuCfg->GetFloat("PlayerHudEffect", "DamageSplashFadeMul_Claws", 1.0f);
+	mvDamageFadeMul[eLuxDamageType_Slash] = gpBase->mpMenuCfg->GetFloat("PlayerHudEffect", "DamageSplashFadeMul_Slash", 1.0f);
+	mvDamageFadeMul[eLuxDamageType_AcidSplat] = gpBase->mpMenuCfg->GetFloat("PlayerHudEffect", "DamageSplashFadeMul_AcidSplat", 1.0f);
+	mfDamageFadeMul_HardDifficulty = gpBase->mpMenuCfg->GetFloat("PlayerHudEffect", "DamageSplashFadeMul_HardDifficulty", 5.0f);
 	//////////////////////////////////
 	// Create flash gfx
 	mpFlashGfx = pGui->CreateGfxFilledRect(cColor(1,1),eGuiMaterial_Alpha);
@@ -2527,7 +3204,6 @@ cLuxPlayerHudEffect::~cLuxPlayerHudEffect()
 
 void cLuxPlayerHudEffect::AddDamageSplash(eLuxDamageType aType)
 {
-	
 	//////////////////////////
 	//Pick image to use
 	cLuxPlayerDamageData *pDamageData = &mvDamageTypes[aType];
@@ -2535,12 +3211,16 @@ void cLuxPlayerHudEffect::AddDamageSplash(eLuxDamageType aType)
 	int lImageNum = cMath::RandRectl(0, (int)pDamageData->mvImages.size()-1);
 	
 	cGuiGfxElement *pGfxElem = pDamageData->mvImages[lImageNum];
-	cVector2f vImageSize = pGfxElem->GetActiveSize();
+	cVector2f vImageSize = 
+		cMath::Vector2Greater(0, mvDamageImgSizes[aType]) ?
+		pGfxElem->GetActiveSize():
+		mvDamageImgSizes[aType];
+	float fScaled = vImageSize.y / pGfxElem->GetActiveSize().y;
 	cVector2f vPos = cMath::RandRectVector2f(0, gpBase->mvHudVirtualCenterSize-vImageSize);
 
 	//////////////////////////
 	//Set properties
-	for(int i=0; i<2; ++i)
+	for(int i=0; i<3; ++i)
 	{
 		cLuxPlayerHudEffect_Splash splash;
 
@@ -2551,21 +3231,32 @@ void cLuxPlayerHudEffect::AddDamageSplash(eLuxDamageType aType)
 		splash.mvSize = vImageSize;
 		splash.mfAlpha = 1.0f;
 
-		if(i==0)
+		if(i == 0)
 		{
 			splash.mfAlphaMul = 0.3f;
-			splash.mvPosVel = cVector3f(0,1.0f, 0);
+			splash.mvPosVel = cVector3f(0, 1.0f, 0);
+			splash.mvPosVel.y *= fScaled * mvDamageSmearSpeed[aType];
 			splash.mvSizeVel = cVector2f(0, 8.0f);
+		}
+		else if(i == 1)
+		{
+			splash.mfAlphaMul = 0.7f;
+			splash.mvPosVel = cVector3f(0, 6.0f, 0);
+			splash.mvPosVel.y *= fScaled * mvDamageSmearSpeed[aType];
+			splash.mvSizeVel = cVector2f(0, 16.0f);
 		}
 		else
 		{
-			splash.mfAlphaMul = 0.7f;
-			splash.mvPosVel = cVector3f(0,6.0f, 0);
-			splash.mvSizeVel = cVector2f(0, 16.0f);
+			splash.mfAlphaMul = 1.1f;
+			splash.mvPosVel = cVector3f(0, 9.0f, 0);
+			splash.mvPosVel.y *= fScaled * mvDamageSmearSpeed[aType];
+			splash.mvSizeVel = cVector2f(0, 22.0f);
 		}
 		
-		splash.mfAlphaVel = 0.4f;
-		splash.mfAlphaMoveStart = 0.8f;
+		float fBaseAlphaVel = 0.4f;
+		splash.mfAlphaVel = fBaseAlphaVel * mvDamageFadeMul[aType];
+		splash.mfAlphaVel *= gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard ? mfDamageFadeMul_HardDifficulty : 1.0f;
+		splash.mfAlphaMoveStart = 1.0f - ((1.0f - 0.8f) * (splash.mfAlphaVel / fBaseAlphaVel)); //← scale so it's perceptually the same
 
 		mlstSplashes.push_back(splash);
 	}
@@ -2680,23 +3371,33 @@ void cLuxPlayerHudEffect::UpdateFlash(float afTimeStep)
 
 //-----------------------------------------------------------------------
 
-void cLuxPlayerHudEffect::LoadDamageData(cLuxPlayerDamageData *apData, const tString& asName)
+void cLuxPlayerHudEffect::LoadDamageData(cLuxPlayerDamageData* apData, const tString& asName)
 {
-	cGui *pGui = gpBase->mpEngine->GetGui();
-	cFileSearcher *pFileSearcher = gpBase->mpEngine->GetResources()->GetFileSearcher();
 
-	tString sFileNameBase = "graphics/hud/damage_"+asName;
+	cGui* pGui = gpBase->mpEngine->GetGui();
+	cFileSearcher* pFileSearcher = gpBase->mpEngine->GetResources()->GetFileSearcher();
+
+	tString sFileNameBase = "graphics/hud" + gpBase->GetHudFolder() + "damage_" + asName;
 
 	int lCount = 0;
-	tString sFile = sFileNameBase + cString::ToString(lCount)+".tga";
+	tString sFile = sFileNameBase + cString::ToString(lCount) + ".tga";
+	tWString sFilePath;
 
-	while(pFileSearcher->GetFilePath(sFile) != _W(""))
+	while ((sFilePath = pFileSearcher->GetFilePath(sFile)) != _W(""))
 	{
-		cGuiGfxElement *pGfx = pGui->CreateGfxImage(sFile, eGuiMaterial_Alpha);
-		if(pGfx) apData->mvImages.push_back(pGfx);
+		const bool bIsLegacy = cString::To8Char(sFilePath).find("legacy") != std::string::npos;
+		const bool bIsCorrect = (!gpBase->GetHudLegacy() != bIsLegacy);
 
-		lCount++;
-		sFile = sFileNameBase + cString::ToString(lCount)+".tga";
+		/* Avoid loading legacy graphics
+		 * when using the 4K canvas & vice versa */
+		if (bIsCorrect)
+		{
+			if (cGuiGfxElement* pGfx = pGui->CreateGfxImage(sFile, eGuiMaterial_Alpha))
+				apData->mvImages.push_back(pGfx);
+		}
+
+		++lCount;
+		sFile = sFileNameBase + cString::ToString(lCount) + ".tga";
 	}
 }
 
@@ -2727,9 +3428,11 @@ void cLuxPlayerLightLevel::OnStart()
 
 void cLuxPlayerLightLevel::Reset()
 {
-	mfExtendedLightLevel = 1.0f;
+	mfExtendedLightLevelNoLantern = 1.0f;
 	mfNormalLightLevel = 1.0f;
-	mfUpdateCount =0;
+	mfAverageForwardLightLevelNoLantern = 1.0f;
+
+	mfUpdateCount = 0;
 }
 
 //-----------------------------------------------------------------------
@@ -2763,32 +3466,60 @@ void cLuxPlayerLightLevel::Update(float afTimeStep)
 
 		////////////////////////////////
 		//Get lights to skip
-		std::vector<iLight*> vSkipLights;
+		tLightVec vSkipLights;
 		vSkipLights.push_back(mpPlayer->GetHelperInDarkness()->GetAmbientLight());
+
+		tLightVec vSkipLightsNoLantern = vSkipLights;
 		
-		////////////////////////////////
-		//Get light level at all positions and then calculate median.
-		//float fTotalLight =0;
-		
-		mfExtendedLightLevel = 0.0f;
-		mfNormalLightLevel = 0.0f;
-		if(mpPlayer->GetHelperLantern()->IsActive())
+		cLuxPlayerLantern* pLantern = mpPlayer->GetHelperLantern();
+
+		if (iLuxHandObject* pHandObject = mpPlayer->GetHands()->GetHandObject(pLantern->GetHandObjectName()))
 		{
-			mfExtendedLightLevel += 1.0f;
-			mfNormalLightLevel += 1.0f;
-		}
-		
-		for(int i=0; i<lTestPos; ++i)
-		{
-       		//fTotalLight += gpBase->mpMapHelper->GetLightLevelAtPos(vTestPos[i], &vSkipLights);
-			float fExtLight = gpBase->mpMapHelper->GetLightLevelAtPos(vTestPos[i], &vSkipLights, mfRadiusAdd);
-			float fNormalLight = gpBase->mpMapHelper->GetLightLevelAtPos(vTestPos[i], &vSkipLights, 0);
-			
-			mfExtendedLightLevel = cMath::Max(fExtLight, mfExtendedLightLevel);
-			mfNormalLightLevel = cMath::Max(fNormalLight, mfNormalLightLevel);
+			cLuxHandObject_LightSource* pLightSource = static_cast<cLuxHandObject_LightSource*>(pHandObject);
+			const tLightVec& vLanternLights = pLightSource->GetLights();
+
+			for (size_t i = 0; i < vLanternLights.size(); ++i)
+			{
+				if (vLanternLights[i])
+				{
+					vSkipLightsNoLantern.push_back(vLanternLights[i]);
+				}
+			}
 		}
 
-		//mfLightLevel = fTotalLight / (float)lTestPos;
+		////////////////////////////////
+		// Sample light levels at all test positions
+		mfNormalLightLevel = 0.0f;
+		mfExtendedLightLevelNoLantern = 0.0f;
+		mfAverageForwardLightLevelNoLantern = 0.0f;
+
+		const int lForwardTestPosStart = 3;
+		const int lForwardTestPosCount = 2;
+
+		for (int i = 0; i < lTestPos; ++i)
+		{
+			const float fWithoutLantern =
+				gpBase->mpMapHelper->GetLightLevelAtPos(
+					vTestPos[i],
+					&vSkipLightsNoLantern,
+					mfRadiusAdd);
+
+			const float fNormalLight =
+				gpBase->mpMapHelper->GetLightLevelAtPos(
+					vTestPos[i],
+					&vSkipLightsNoLantern,
+					0);
+
+			mfExtendedLightLevelNoLantern = cMath::Max(fWithoutLantern, mfExtendedLightLevelNoLantern);
+			mfNormalLightLevel = cMath::Max(fNormalLight, mfNormalLightLevel);
+
+			if (i >= lForwardTestPosStart)
+			{
+				mfAverageForwardLightLevelNoLantern += fWithoutLantern;
+			}
+		}
+
+		mfAverageForwardLightLevelNoLantern /= (float)lForwardTestPosCount;
 	}
 	else
 	{
@@ -2796,10 +3527,7 @@ void cLuxPlayerLightLevel::Update(float afTimeStep)
 	}
 }
 
-
 //-----------------------------------------------------------------------
-
-
 
 void cLuxPlayerLightLevel::OnMapEnter(cLuxMap *apMap)
 {
@@ -2821,11 +3549,20 @@ cLuxPlayerInDarkness::cLuxPlayerInDarkness(cLuxPlayer *apPlayer) : iLuxPlayerHel
 	mfMinDarknessLightLevel = gpBase->mpGameCfg->GetFloat("Player_Darkness","MinLightLevel",0);
 	
 	mfAmbientLightMinLightLevel = gpBase->mpGameCfg->GetFloat("Player_Darkness","AmbientLightMinLightLevel",0);
-	mfAmbientLightRadius = gpBase->mpGameCfg->GetFloat("Player_Darkness","AmbientLightRadius",0);
+	
+	const float fBaseRad = gpBase->mpGameCfg->GetFloat("Player_Darkness", "AmbientLightRadius", 8.0f);
+	const float fDiffMul = gpBase->mpGameCfg->GetFloat("Player_Darkness", "AmbientLightRadiusDifficultyFactor", 1.2f);
+	
+	mfAmbientLightRadius[eLuxDifficultyLevel_None]		= fBaseRad;
+	mfAmbientLightRadius[eLuxDifficultyLevel_Easy]		= fBaseRad * fDiffMul;
+	mfAmbientLightRadius[eLuxDifficultyLevel_Normal]	= fBaseRad;
+	mfAmbientLightRadius[eLuxDifficultyLevel_Hard]		= fBaseRad / fDiffMul;
+
 	mfAmbientLightIntensity = gpBase->mpGameCfg->GetFloat("Player_Darkness","AmbientLightIntensity",0);
 	mfAmbientLightFadeInTime = gpBase->mpGameCfg->GetFloat("Player_Darkness","AmbientLightFadeInTime",0);
 	mfAmbientLightFadeOutTime = gpBase->mpGameCfg->GetFloat("Player_Darkness","AmbientLightFadeOutTime",0);
 	mAmbientLightColor = gpBase->mpGameCfg->GetColor("Player_Darkness","AmbientLightColor",cColor(0));
+	msAmbientLightFalloffMap = gpBase->mpGameCfg->GetString("Player_Darkness", "AmbientLightFalloffMap", "");
 
 	msLoopSoundFile  = gpBase->mpGameCfg->GetString("Player_Darkness", "LoopSoundFile","");
 	mfLoopSoundVolume = gpBase->mpGameCfg->GetFloat("Player_Darkness", "LoopSoundVolume",0);
@@ -2882,9 +3619,11 @@ void cLuxPlayerInDarkness::Update(float afTimeStep)
 	mpAmbientLight->SetPosition(vCamPos - cVector3f(0,0.3f,0));
 
 
+	cLuxPlayerLantern* pLantern = mpPlayer->GetHelperLantern();
+
 	////////////////////////////
 	//Turn off ambient light
-	if(fNormalLightLevel > mfAmbientLightMinLightLevel)
+	if(fNormalLightLevel > mfAmbientLightMinLightLevel || (pLantern->IsActive()/* && pLantern->GetLanternLightBrigthnessMul() >= 0.35f*/))
 	{
 		if(mbAmbientLightIsOn)
 		{
@@ -2899,21 +3638,14 @@ void cLuxPlayerInDarkness::Update(float afTimeStep)
 		if(mbAmbientLightIsOn==false)
 		{
 			mbAmbientLightIsOn = true;
-
-			////////////////////////
-			// HARDMODE
-			if (gpBase->mbHardMode)
-				mpAmbientLight->FadeTo(mAmbientLightColor*mfAmbientLightIntensity * 0.75f , mpAmbientLight->GetRadius(), mfAmbientLightFadeInTime * 2.5f);
-			else
-				mpAmbientLight->FadeTo(mAmbientLightColor*mfAmbientLightIntensity, mpAmbientLight->GetRadius(), mfAmbientLightFadeInTime);
-
+			mpAmbientLight->FadeTo(mAmbientLightColor*mfAmbientLightIntensity, mpAmbientLight->GetRadius(), mfAmbientLightFadeInTime);
 		}
 
 	}
 
 	///////////////////////
 	// Light
-    if(fExtLightLevel > mfMinDarknessLightLevel)
+    if(fExtLightLevel > mfMinDarknessLightLevel || pLantern->IsActive())
 	{
 		////////////////////////////
 		//Turn off loop sound
@@ -2928,7 +3660,6 @@ void cLuxPlayerInDarkness::Update(float afTimeStep)
         
 		mfLoopSoundCount-= afTimeStep;
 		if(mfLoopSoundCount <= 0) mfLoopSoundCount = 0;
-
 
 		mbInDarkness = false;
 		
@@ -2978,6 +3709,35 @@ void cLuxPlayerInDarkness::Update(float afTimeStep)
 		mbInDarkness = true;
 	}
 
+	if (mbInDarkness && !gpBase->mpCustomStory && !gpBase->mbGameFullConversion)
+	{
+		mfInDarknessTotalTime += afTimeStep;
+
+		cLuxAchievementHandler_Local* pHandler = gpBase->mpAchievementHandler_Local;
+		if (!pHandler) return;
+
+		cLuxAchievement* pAchievement = pHandler->GetAchievement("Tenebrist");
+
+		if (pAchievement && !pHandler->GetAchievementUnlocked(pAchievement))
+		{
+			const int lKey = pHandler->GetAchievementKey(pAchievement);
+
+			static const float fCondition = 30.0f * 60.0f;
+
+			float fTotal = pHandler->GetAchievementValue(lKey) + afTimeStep;
+
+			if (fTotal > fCondition)
+			{
+				fTotal = fCondition;
+			}
+
+			if (pHandler->SetAchievementValue(lKey, fTotal) && fTotal >= fCondition)
+			{
+				gpBase->UnlockAchievement("Tenebrist");
+			}
+		}
+	}
+
 }
 
 //-----------------------------------------------------------------------
@@ -3001,13 +3761,19 @@ void cLuxPlayerInDarkness::CreateWorldEntities(cLuxMap *apMap)
 	mpAmbientLight = pWorld->CreateLightPoint("PlayerDarknessAmbient","",false);
 	mpAmbientLight->SetDiffuseColor(cColor(0.0f, 0.0f));
 
-	mpAmbientLight->SetRadius(mfAmbientLightRadius);
+	mpAmbientLight->SetRadius(mfAmbientLightRadius[gpBase->GetDifficulty()]);
 
-	/////////////////////
-	// HARDMODE
-	if(gpBase->mbHardMode)
-		mpAmbientLight->SetRadius(mfAmbientLightRadius*0.5f);
-
+	if(msAmbientLightFalloffMap!="")
+	{
+		if (iTexture* pFalloffMap = gpBase->mpEngine->GetResources()->GetTextureManager()->Create1D(msAmbientLightFalloffMap, true))
+		{ 
+			mpAmbientLight->SetFalloffMap(pFalloffMap);
+		}
+		else
+		{
+			Error("Could not create falloff map texture for In-Darkness ambient light: %s", msAmbientLightFalloffMap.c_str());
+		}
+	}
 
 	mpAmbientLight->SetCastShadows(false);
 	mpAmbientLight->SetIsSaved(false);
@@ -3021,9 +3787,15 @@ void cLuxPlayerInDarkness::DestroyWorldEntities(cLuxMap *apMap)
 
 //-----------------------------------------------------------------------
 
-bool cLuxPlayerInDarkness::InDarkness()
+bool cLuxPlayerInDarkness::InDarkness(bool abIncludeLanternLight, bool abForward)
 {
-	float fLightLevel = mpPlayer->GetHelperLightLevel()->GetExtendedLightLevel();
+	if (abIncludeLanternLight && mpPlayer->GetHelperLantern()->IsActive())
+		return false;
+
+	float fLightLevel = abForward ?
+		mpPlayer->GetHelperLightLevel()->GetAverageForwardLightLevel() : 
+		mpPlayer->GetHelperLightLevel()->GetExtendedLightLevel();
+
 	return fLightLevel <= mfMinDarknessLightLevel;
 }
 
@@ -3045,6 +3817,187 @@ void cLuxPlayerInDarkness::SetActive(bool abX)
 		mbInDarkness = false;
 		mfSanityLossMul = 0;
 	}
+}
+
+//-----------------------------------------------------------------------
+
+//////////////////////////////////////////////////////////////////////////
+// PLAYER FEAR
+//////////////////////////////////////////////////////////////////////////
+
+//-----------------------------------------------------------------------
+
+iLuxPlayerFearType::~iLuxPlayerFearType()
+{
+}
+
+//-----------------------------------------------------------------------
+//-----------------------------------------------------------------------
+//-----------------------------------------------------------------------
+
+iLuxPlayerFear::iLuxPlayerFear(cLuxPlayer* apPlayer) :	mpPlayer(apPlayer), mbActive(true), mbIncrease(false), 
+														mfFear(0.0f), mfDecSpeed(0.0f), mfIncSpeed(0.0f), mfLowerLimit(0.0f), mfUpperLimit(1.0f)
+{
+}
+
+iLuxPlayerFear::~iLuxPlayerFear()
+{
+}
+
+//-----------------------------------------------------------------------
+
+void iLuxPlayerFear::Reset()
+{
+	mfFear = 0.0f;
+	mbIncrease = false;
+
+	OnReset();
+}
+
+//-----------------------------------------------------------------------
+
+void iLuxPlayerFear::SetFear(float afX)
+{
+	mfFear = cMath::Clamp(afX, mfLowerLimit, mfUpperLimit);
+}
+
+//-----------------------------------------------------------------------
+
+void iLuxPlayerFear::SetLowerLimit(float afX)
+{
+	mfLowerLimit = cMath::Clamp(afX, 0.0f, 1.0f);
+}
+void iLuxPlayerFear::SetUpperLimit(float afX)
+{
+	mfUpperLimit = cMath::Clamp(afX, 0.0f, 1.0f);
+}
+
+//-----------------------------------------------------------------------
+
+void iLuxPlayerFear::Update(float afTimeStep)
+{
+	if (!mbActive) return;
+
+	if (mbIncrease)
+	{
+		mfFear += mfIncSpeed * afTimeStep;
+
+		if (mfFear > mfUpperLimit)
+		{
+			mfFear = mfUpperLimit;
+		}
+	}
+	else
+	{
+		mfFear -= mfDecSpeed * afTimeStep;
+
+		if (mfFear < mfLowerLimit)
+		{
+			mfFear = mfLowerLimit;
+		}
+	}
+}
+
+//////////////////////////////////////////////////////////////////////////
+// PLAYER FEAR DARKNESS
+//////////////////////////////////////////////////////////////////////////
+
+//-----------------------------------------------------------------------
+
+cLuxPlayerFearType_Darkness::cLuxPlayerFearType_Darkness()
+{
+}
+
+cLuxPlayerFearType_Darkness::~cLuxPlayerFearType_Darkness()
+{
+}
+
+iLuxPlayerFear* cLuxPlayerFearType_Darkness::CreateFear(cLuxPlayer* apPlayer)
+{
+	return hplNew(cLuxPlayerFear_Darkness, (apPlayer));
+}
+
+//-----------------------------------------------------------------------
+//-----------------------------------------------------------------------
+//-----------------------------------------------------------------------
+
+cLuxPlayerFear_Darkness::cLuxPlayerFear_Darkness(cLuxPlayer* apPlayer): iLuxPlayerFear(apPlayer), 
+	mfLightExposureTime(0.0f), mfMaxLightExposureTime(0.0f)
+{
+	SetIncSpeed(gpBase->mpGameCfg->GetFloat("Player_Fears", "FearOfDark_IncreaseSpeed", 0.075f));
+	SetDecSpeed(gpBase->mpGameCfg->GetFloat("Player_Fears", "FearOfDark_DecreaseSpeed", 0.1f));
+	mfMaxLightExposureTime = gpBase->mpGameCfg->GetFloat("Player_Fears", "FearOfDark_MaxLightExposureTime",5.0f);
+}
+
+//-----------------------------------------------------------------------
+
+cLuxPlayerFear_Darkness::~cLuxPlayerFear_Darkness()
+{
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxPlayerFear_Darkness::OnReset()
+{
+	mfLightExposureTime = 0.0f;
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxPlayerFear_Darkness::Update(float afTimeStep)
+{
+	if (!GetIsActive()) return;
+
+	cLuxPlayerLightLevel* pLightLevel = mpPlayer->GetHelperLightLevel();
+
+	const float fEnvLightLevel = pLightLevel->GetExtendedLightLevel();
+	const bool bEnvIsDark = mpPlayer->GetHelperInDarkness()->InDarkness(false, false);
+
+	///////////////////////
+	// In bright light
+	// * decrease fear and accumulate protection
+	if (fEnvLightLevel >= 1.0f)
+	{
+		mfLightExposureTime += afTimeStep;
+
+		if (mfLightExposureTime > mfMaxLightExposureTime)
+		{
+			mfLightExposureTime = mfMaxLightExposureTime;
+		}
+
+		mbIncrease = false;
+		iLuxPlayerFear::Update(afTimeStep);
+		return;
+	}
+
+	///////////////////////
+	// In weak light
+	// * keep fear and protection as they are
+	if (!bEnvIsDark)
+	{
+		return;
+	}
+
+	///////////////////////
+	// In darkness
+	// * consume protection
+	if (mfLightExposureTime > 0.0f)
+	{
+		mfLightExposureTime -= afTimeStep;
+
+		if (mfLightExposureTime < 0.0f)
+		{
+			mfLightExposureTime = 0.0f;
+		}
+
+		return;
+	}
+
+	///////////////////////
+	// No protection
+	// * start increasing fear
+	mbIncrease = true;
+	iLuxPlayerFear::Update(afTimeStep);
 }
 
 //-----------------------------------------------------------------------

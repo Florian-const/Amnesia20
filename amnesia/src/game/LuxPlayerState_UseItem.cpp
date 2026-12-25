@@ -39,7 +39,6 @@
 cLuxPlayerState_UseItem::cLuxPlayerState_UseItem(cLuxPlayer *apPlayer) : iLuxPlayerState_DefaultBase(apPlayer, eLuxPlayerState_UseItem)
 {
 	mpCurrentItem = NULL; 
-	mFlashOscill.SetUp(0,1,0,1.5f,1.5f);
 
 	mfMinUseItemDistance = gpBase->mpGameCfg->GetFloat("Player_Interaction", "MinUseItemDistance",0);
 }
@@ -62,6 +61,8 @@ void cLuxPlayerState_UseItem::ImplementedOnEnterState(eLuxPlayerState aPrevState
 {
 	mpCurrentItem = cLuxPlayerStateVars::mpInventoryItem;
 	cLuxPlayerStateVars::mpInventoryItem = NULL;
+
+
 }
 
 //-----------------------------------------------------------------------
@@ -97,7 +98,13 @@ bool cLuxPlayerState_UseItem::ImplementedDoAction(eLuxPlayerAction aAction,bool 
 
 void cLuxPlayerState_UseItem::ImplementedUpdate(float afTimeStep)
 {
-	mFlashOscill.Update(afTimeStep);
+}
+
+//-----------------------------------------------------------------------
+
+eLuxFocusCrosshair cLuxPlayerState_UseItem::GetFocusCrosshairType()
+{
+	return mpCurrentItem ? eLuxFocusCrosshair_Item : eLuxFocusCrosshair_Default;
 }
 
 //-----------------------------------------------------------------------
@@ -111,29 +118,67 @@ cGuiGfxElement* cLuxPlayerState_UseItem::GetCrosshair()
 
 //-----------------------------------------------------------------------
 
-bool cLuxPlayerState_UseItem::OnDrawCrossHair(cGuiGfxElement *apGfx, const cVector3f& avPos, const cVector2f &avSize)
+bool cLuxPlayerState_UseItem::OnDrawCrossHair(cGuiGfxElement* apGfx, const cVector3f& avPos, const cVector2f& avSize)
 {
-	if(mpEntityInFocus==NULL) return true;
+	cVector3f vItemPos  = avPos;
+	vItemPos.z += 2;
+	cVector2f vItemSize = avSize;
 
-	float fMaxFocusDistance = cMath::Max(mpEntityInFocus->GetMaxFocusDistance(), mfMinUseItemDistance);
-	if(mfFocusDistance > fMaxFocusDistance) return true;	
-
-	cLuxMap *pMap = gpBase->mpMapHandler->GetCurrentMap();
-	if(	mpEntityInFocus->GetEntityType() == eLuxEntityType_Prop)
+	if (vItemSize.x > 0 && vItemSize.y > 0)
 	{
-		iLuxProp *pProp = static_cast<iLuxProp*>(mpEntityInFocus);
-		if(pProp->GetPropType() == eLuxPropType_Item) return true;
+		float fCrosshairSizeMul = cMath::Min(1.0f, 2.0f - mpPlayer->GetUserFOVMul());
+		float fMinSize = 256.0f * fCrosshairSizeMul;
+
+		float fScale = cMath::Max(1.0f, cMath::Max(fMinSize / vItemSize.x, fMinSize / vItemSize.y));
+
+		vItemSize.x *= fScale;
+		vItemSize.y *= fScale;
+
+		vItemPos.x -= (vItemSize.x - avSize.x) * 0.5f;
+		vItemPos.y -= (vItemSize.y - avSize.y) * 0.5f;
+	}
+
+	bool bUseItem = false;
+
+	if (mpEntityInFocus)
+	{
+		float fMaxFocusDistance = cMath::Max(mpEntityInFocus->GetMaxFocusDistance(), mfMinUseItemDistance);
+		if (mfFocusDistance <= fMaxFocusDistance)
+		{
+			cLuxMap* pMap = gpBase->mpMapHandler->GetCurrentMap();
+
+			if (mpEntityInFocus->GetEntityType() == eLuxEntityType_Prop)
+			{
+				iLuxProp* pProp = static_cast<iLuxProp*>(mpEntityInFocus);
+				if (pProp->GetPropType() != eLuxPropType_Item)
+				{
+					if(gpBase->GetDifficulty() > eLuxDifficultyLevel_Easy)
+					bUseItem = true;
+				}
+			}
+			
+			if (pMap->GetUseItemCallback(mpCurrentItem->GetName(), mpEntityInFocus->GetName()) != NULL)
+			{
+				bUseItem = true;
+			}
+			
+		}
+	}
+	
+	if (gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard)
+	{
+		mfItemAlpha = 1;
 	}
 	else
 	{
-		if(pMap->GetUseItemCallback(mpCurrentItem->GetName(), mpEntityInFocus->GetName())==NULL) return true;
+		float fT = cMath::Min(1.0f, gpBase->mpEngine->GetStepSize() * 10.0f); 
+		mfItemAlpha = cMath::Interpolate(mfItemAlpha, bUseItem ? 1.0f : 0.1f, fT);
 	}
 
-	cVector3f vNewPos = avPos;
-	vNewPos.z += 1;
+	cColor itemCol = cColor(mfItemAlpha, 1);
 
-	for(int i=0; i<3; ++i)
-		gpBase->mpGameHudSet->DrawGfx(apGfx, vNewPos, avSize, cColor(mFlashOscill.val), eGuiMaterial_Additive);
+	gpBase->mpGameHudSet->DrawGfx(apGfx, vItemPos, vItemSize, itemCol);
+
 	return true;
 }
 
@@ -210,6 +255,7 @@ void cLuxPlayerState_UseItem::UseItem()
 			if(bAutoDestroy)
 			{
 				pMap->RemoveUseItemCallback(pCallback, sName);
+				gpBase->mpPlayer->GiveSanityBoost(eLuxPlayerSanityBoost_ItemUse);
 			}
 		}
 		else

@@ -60,16 +60,21 @@ void cOAL_EffectSlot::Reset()
 	this->AttachEffect(NULL);
 }
 
-bool cOAL_EffectSlot::AttachEffect ( cOAL_Effect *apEffect )
+bool cOAL_EffectSlot::AttachEffect(cOAL_Effect* apEffect)
 {
 	DEF_FUNC_NAME("cOAL_EffectSlot::AttachEffect()");
 	FUNC_USES_AL;
 
-    mpEffect = apEffect;
+	RUN_AL_FUNC(alAuxiliaryEffectSloti(
+		mlObjectId,
+		AL_EFFECTSLOT_EFFECT,
+		(apEffect == NULL) ? AL_EFFECT_NULL : apEffect->GetEffectID()));
 
-	RUN_AL_FUNC ( alAuxiliaryEffectSloti (mlObjectId, AL_EFFECTSLOT_EFFECT, ((mpEffect == NULL)? AL_EFFECT_NULL : mpEffect->GetEffectID()) ) );
-	
-	return !AL_ERROR_OCCURED;
+	if (AL_ERROR_OCCURED)
+		return false;
+
+	mpEffect = apEffect;
+	return true;
 }
 
 void cOAL_EffectSlot::SetGain ( float afGain )

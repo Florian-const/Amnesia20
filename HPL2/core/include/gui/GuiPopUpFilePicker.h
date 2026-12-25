@@ -33,6 +33,7 @@ namespace hpl {
 	class cWidgetButton;
 	class cWidgetTextBox;
 	class cWidgetComboBox;
+	class cWidgetGroup;
 
 	//---------------------------------------------------------------
 
@@ -71,6 +72,14 @@ namespace hpl {
 		bool FilterList_OnSelectionChange(iWidget* apWidget, const cGuiMessageData& aData);
 		kGuiCallbackDeclarationEnd(FilterList_OnSelectionChange);
 
+		bool FileList_OnButtonPressed(iWidget* apWidget, const cGuiMessageData& aData);
+		kGuiCallbackDeclarationEnd(FileList_OnButtonPressed);
+
+		bool NewFolder_OnEnter(iWidget* apWidget, const cGuiMessageData& aData);
+		kGuiCallbackDeclarationEnd(NewFolder_OnEnter);
+
+		bool NewFolder_LostFocus(iWidget* apWidget, const cGuiMessageData& aData);
+		kGuiCallbackDeclarationEnd(NewFolder_LostFocus);
 
 		void BuildSaveFileName();
 		void BuildLoadFileList();
@@ -81,8 +90,9 @@ namespace hpl {
 
 		void ClosePopUp(bool abPickedFile);
 
-
-
+		void ShowNewFolderTextBox();
+		void HideNewFolderTextBox();
+		tWString GetDefaultNewFolderName();
 
 		//////////////////////////////
 		// Data
@@ -96,12 +106,16 @@ namespace hpl {
 		cGuiGfxElement* mvGfxFileTypeIcons[6];
 		cGuiGfxElement* mpGfxUpButton;
 
+		cGuiGfxElement* mpGfxNewFolderButton;
+		cWidgetTextBox* mpTBNewFolderField;
+
 		cWidgetComboBox* mpCurrentDirectory;
 		cWidgetMultiPropertyListBox* mpFileList;
 		cWidgetTextBox* mpCurrentFileName;
 		cWidgetComboBox* mpFilterList;
-		cWidgetButton* mvButtons[3];
-		
+		cWidgetButton* mvButtons[4];
+		cWidgetGroup* mpBrowserGroup;
+
 		void* mpCallbackObject;
 		tGuiCallbackFunc mpCallback;
 	};

@@ -115,6 +115,14 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	void cWidgetLabel::SetText(const tWString& asText, const std::vector<cTextInlineGfx>& avGfx)
+	{
+		mvInlineGfx = avGfx;
+		iWidget::SetText(asText);
+	}
+
+	//-----------------------------------------------------------------------
+
 	void cWidgetLabel::DrawText(float afTimeStep, cGuiClipRegion *apClipRegion)
 	{
 		////////////////////////////////
@@ -148,12 +156,8 @@ namespace hpl {
 					lChars += (int)vRows[i].length();
 				}
 
-				if(bEnabled)
-					DrawDefaultText(vRows[i], GetGlobalPosition()+vOffset-cVector3f(0,mfWordWrapOffset,0),mTextAlign);
-				else {
-					DrawDefaultText(vRows[i], GetGlobalPosition()+vOffset-cVector3f(0,mfWordWrapOffset,0),mTextAlign, cColor(0.5f, mDefaultFontColor.a));
-					//DrawSkinText(vRows[i],eGuiSkinFont_Disabled,GetGlobalPosition()+vOffset,mTextAlign);
-				}
+				DrawSkinText(vRows[i], bEnabled ? eGuiSkinFont_Default : eGuiSkinFont_Disabled, GetGlobalPosition() + vOffset - cVector3f(0, mfWordWrapOffset, 0), mTextAlign);
+				
 				vOffset.y += fHeight;
 
 				if(bBreak) break;
@@ -161,23 +165,29 @@ namespace hpl {
 		}
 		else
 		{
-			if(mlMaxCharacters>=0 && (int)msText.length() > mlMaxCharacters)
+			tWString sText = msText;
+
+			if (mlMaxCharacters >= 0 && (int)sText.length() > mlMaxCharacters)
 			{
-				if(IsEnabled())
-					DrawDefaultText(cString::SubW(msText,0,mlMaxCharacters), GetGlobalPosition()+vOffset,mTextAlign);
-				else {
-					DrawDefaultText(cString::SubW(msText,0,mlMaxCharacters), GetGlobalPosition()+vOffset,mTextAlign, cColor(0.5f, mDefaultFontColor.a));
-					//DrawSkinText(cString::SubW(msText,0,mlMaxCharacters),eGuiSkinFont_Disabled,GetGlobalPosition()+vOffset,mTextAlign);
-				}
+				sText = cString::SubW(sText, 0, mlMaxCharacters);
+			}
+
+			eGuiSkinFont fontType = IsEnabled() ? eGuiSkinFont_Default : eGuiSkinFont_Disabled;
+
+			if (mvInlineGfx.empty())
+			{
+				DrawSkinText(sText, fontType, GetGlobalPosition() + vOffset, mTextAlign);
 			}
 			else
 			{
-				if(IsEnabled())
-					DrawDefaultText(msText, GetGlobalPosition()+vOffset,mTextAlign);
-				else {
-					DrawDefaultText(msText, GetGlobalPosition()+vOffset, mTextAlign, cColor(0.5f, mDefaultFontColor.a));
-					//DrawSkinText(msText,eGuiSkinFont_Disabled,GetGlobalPosition()+vOffset,mTextAlign);
-				}
+				cGuiSkinFont* pFont = mpSkin->GetFont(fontType);
+				if (!pFont) return;
+
+				iFontData* pFontData = (mbForceDefaultFontType && mpDefaultFontType) ? mpDefaultFontType : pFont->mpFont;
+				cVector2f vFontSize = (mbForceDefaultFontSize && mpDefaultFontType)? mvDefaultFontSize : pFont->mvSize;
+				cColor fontColor = (mbForceDefaultFontColor && mpDefaultFontType) ? mDefaultFontColor : pFont->mColor;
+
+				mpSet->DrawFontWithGfx(pFontData, GetGlobalPosition() + vOffset, vFontSize, fontColor * mColorMul, mTextAlign, eGuiMaterial_LastEnum, sText, mvInlineGfx);
 			}
 		}
 	}

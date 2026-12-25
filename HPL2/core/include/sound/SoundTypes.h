@@ -35,10 +35,21 @@ namespace hpl {
 
 	//---------------------------------------
 	
+	enum eSoundEffectType
+	{
+		eSoundEffectType_Reverb,
+		eSoundEffectType_LastEnum
+	};
+
+	//---------------------------------------
+
+	class cSoundEntry;
 	class iSoundEntryCallback
 	{
 	public:
-		virtual void OnPriorityRelease()=0;
+		virtual ~iSoundEntryCallback() {}
+		virtual void OnSoundStart(cSoundEntry* apEntry) {}
+		virtual void OnPriorityRelease(cSoundEntry* apEntry) {}
 	};
 
 	//---------------------------------------

@@ -165,7 +165,7 @@ void cLuxPlayerState_InteractPush::Update(float afTimeStep)
 	// Check so not too far away from body
 	float fDistance = mpPushData->mbPushAtPoint ?	cMath::Vector3Dist(pCharBody->GetFeetPosition(), vAttachPos) :
 													cMath::Vector3Dist(pCharBody->GetFeetPosition(), mpCurrentBody->GetLocalPosition());
-	if(fDistance > mfMaxAttachPointDist)
+	if(fDistance > mfMaxAttachPointDist || !CheckFrustumIntersection())
 	{
 		mpPlayer->ChangeState(mPreviousState);
 		return;
@@ -220,28 +220,38 @@ void cLuxPlayerState_InteractPush::Update(float afTimeStep)
 		mpCurrentBody->AddForceAtPosition(vCorrectForce,vAttachPos);    
 	else
 		mpCurrentBody->AddForce(vCorrectForce); 
-
 	
 	///////////////////////////////////////
 	// GetMax Speed and force
 	float fMaxSpeed = mfWalkMaxSpeed;
 	float fPushForce = mfWalkForce;
-	if(mpPlayer->GetCurrentMoveState() == eLuxMoveState_Normal)
+
+	float fMoveMul = 1.0f;
+
+	if (mpPlayer->GetCurrentMoveState() == eLuxMoveState_Normal)
 	{
-		cLuxMoveState_Normal *pNormalMove = static_cast<cLuxMoveState_Normal*>(mpPlayer->GetMoveStateData(eLuxMoveState_Normal));
-		
-		if(pNormalMove->IsRunning())
+		cLuxMoveState_Normal* pNormalMove = static_cast<cLuxMoveState_Normal*>(mpPlayer->GetMoveStateData(eLuxMoveState_Normal));
+
+		fMoveMul = pNormalMove->GetMoveSpeedMul();
+
+		if (pNormalMove->IsRunning())
 		{
+			fMoveMul *= pNormalMove->GetRunSpeedMul();
 			fMaxSpeed = mfRunMaxSpeed;
 			fPushForce = mfRunForce;
 		}
-		else if(pNormalMove->IsCrouching())
+		else if (pNormalMove->IsCrouching())
 		{
 			fMaxSpeed = mfCrouchMaxSpeed;
 			fPushForce = mfCrouchForce;
 		}
 	}
-	
+
+	if (mpPushData->mbUsePlayerMoveSpeedMul)
+	{
+		fMaxSpeed *= fMoveMul;
+		//fPushForce *= fMoveMul;
+	}
 	
 	///////////////////////////////////////
 	// Update the box force
@@ -293,8 +303,10 @@ void cLuxPlayerState_InteractPush::Update(float afTimeStep)
 		for(int i=0; i<2; ++i)
 		{
 			float fMaxSpeed = cMath::Abs( cMath::Vector3Dot(vDirAdd[i],vMaxPlayerVel) );
-			pCharBody->SetMaxPositiveMoveSpeed((eCharDir)i,fMaxSpeed);
-			pCharBody->SetMaxNegativeMoveSpeed((eCharDir)i,-fMaxSpeed);
+			eCharDir dir = (eCharDir)i;
+
+			pCharBody->SetMaxPositiveMoveSpeed(dir, cMath::Min( fMaxSpeed, pCharBody->GetMaxPositiveMoveSpeed(dir)));
+			pCharBody->SetMaxNegativeMoveSpeed(dir, cMath::Max(-fMaxSpeed, pCharBody->GetMaxNegativeMoveSpeed(dir)));
 		}
 	}
 
@@ -347,6 +359,7 @@ bool cLuxPlayerState_InteractPush::OnDoAction(eLuxPlayerAction aAction,bool abPr
 				mpCurrentBody->AddImpulse(mvPushDir * mpPushData->mfPushImpulse);
 			}
 
+			mpPlayer->AddActionRoll(mfThrowActionRollAmount * cMath::Min(mpCurrentBody->GetMass() / 10.0f, 2.0f), mfThrowActionRollSpeed);
 			mpPlayer->ChangeState(mPreviousState);	
 			return false;
 		}
@@ -392,16 +405,18 @@ cGuiGfxElement* cLuxPlayerState_InteractPush::GetCrosshair()
 
 //-----------------------------------------------------------------------
 
-float cLuxPlayerState_InteractPush::DrawDebug(cGuiSet *apSet,iFontData *apFont, float afStartY)
+float cLuxPlayerState_InteractPush::DrawDebug(cGuiSet* apSet, iFontData* apFont, cVector2f& avFontSize, cColor& aFontColor, float afStartY)
 {
 	cVector3f vBodyVel = mpCurrentBody->GetLinearVelocity(); //TODO: Get vel at point if pick at point!
 	cVector3f vVelInDir = mvPushDir * cMath::Vector3Dot(mvPushDir, vBodyVel);
 	
-	apSet->DrawFont(apFont,cVector3f(5,afStartY,5),12,cColor(1,1),_W("CurrentVel: %ls"), cString::To16Char(vBodyVel.ToString()).c_str());
-	afStartY += 13.0f;
-	
-	apSet->DrawFont(apFont,cVector3f(5,afStartY,5),12,cColor(1,1),_W("WantedVel: %ls"), cString::To16Char(vVelInDir.ToString()).c_str());
-	afStartY += 13.0f;
+	apSet->DrawFont(apFont, cVector3f(5 * apSet->GetSkin()->GetScale(), afStartY, 5), avFontSize, aFontColor, 
+		_W("CurrentVel: %ls"), cString::To16Char(vBodyVel.ToString()).c_str());
+	afStartY += avFontSize.y * 1.05f;
+
+	apSet->DrawFont(apFont, cVector3f(5*apSet->GetSkin()->GetScale(), afStartY, 5), avFontSize, aFontColor,
+		_W("WantedVel: %ls"), cString::To16Char(vVelInDir.ToString()).c_str());
+	afStartY += avFontSize.y * 1.05f;
 
 	return afStartY;	
 }

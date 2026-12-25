@@ -60,6 +60,11 @@ namespace hpl {
 		mbLoop = false;
 		mbUse3D = true;
 
+		mbReverberate = true;
+
+		mbBlockable = false;
+		mfBlockVolumeMul = 0.6f;
+
 		mfRandom = 1;
 		mfInterval =0;
 
@@ -211,6 +216,8 @@ namespace hpl {
 		mbLoop = pPropElem->GetAttributeBool("Loop",true);
 		mbStream = pPropElem->GetAttributeBool("Stream",true);
 		
+		mbReverberate = pPropElem->GetAttributeBool("Reverberate", true);
+
 		mbBlockable = pPropElem->GetAttributeBool("Blockable",false);
 		mfBlockVolumeMul = pPropElem->GetAttributeFloat("BlockVolumeMul",0.6f);
 

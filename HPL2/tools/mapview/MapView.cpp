@@ -44,6 +44,16 @@ float gfScatterMaxMaxVal = 0.3f;
 
 cAINodeContainer *gpNodeContainer=NULL;
 
+enum eMapViewPostEffect {
+	eMapViewPostEffect_Bloom,
+	eMapViewPostEffect_Tonemap,
+	eMapViewPostEffect_FXAA
+};
+
+cWidgetGroup* gpDebugGroup=NULL;
+cWidgetGroup* gpGraphicsGroup=NULL;
+cWidgetGroup* gpGraphicsMiscGroup=NULL;
+
 //--------------------------------------------------------------------------------
 
 bool gbDrawPhysicsDebug = false;
@@ -66,6 +76,9 @@ tVector3fVec gvStartPostions;
 
 //--------------------------------------------------------------------------------
 
+tString gsSkinFile_Name="";
+float gfUIScale = 1;
+float gfUIPadding = 10;
 tString gsNodeCont_Name="";
 cVector3f gvNodeCont_BodySize = 0;
 bool gbNodeCont_NodeAtCenter =false;
@@ -324,7 +337,7 @@ public:
 					const cColor &currentColor = gObjectDebugColor[lColNum];
 					
 					apFunctions->SetMatrix(pSubEnt->GetModelMatrix(NULL));
-					apFunctions->DrawWireFrame(pSubEnt->GetVertexBuffer(), currentColor);
+					apFunctions->DrawWireFrame(pSubEnt->GetVertexBuffer(), currentColor, 1 * gfUIScale);
 
 					//cBoundingVolume *pBV = pObject->GetBoundingVolume();
 					//apFunctions->GetLowLevelGfx()->DrawBoxMinMax(pBV->GetMin(), pBV->GetMax(),);				
@@ -337,7 +350,7 @@ public:
 		//Sounds
 		if(gbRenderSoundsPlaying)
 		{
-			apFunctions->SetDepthTest(false);
+			apFunctions->SetDepthTest(true);
 			apFunctions->SetMatrix(NULL);
 			cSoundHandler *pSoundHandler = gpEngine->GetSound()->GetSoundHandler();
 
@@ -353,27 +366,46 @@ public:
 
 				if(pSound->Get3D() && pSound->GetPositionIsRelative() ==false)
 				{
-					apFunctions->GetLowLevelGfx()->DrawSphere(pSound->GetPosition(), 0.1f, cColor(1,1,1,1));
 
-					apFunctions->GetLowLevelGfx()->DrawSphere(pSound->GetPosition(), pSound->GetMinDistance(), cColor(0.75,1));
-					apFunctions->GetLowLevelGfx()->DrawSphere(pSound->GetPosition(), pSound->GetMaxDistance(), cColor(0.5,1));
+					cColor outerSphereCol = cColor(1.0f, 0.95f, 0.75f, 1.0f);
+					cColor innerSphereCol = cColor(outerSphereCol.r*0.75f, outerSphereCol.g * 0.75f, outerSphereCol.b * 0.75f, 1.0f);
+
+					apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+					apFunctions->GetLowLevelGfx()->DrawCircleBillboard(pSound->GetPosition(), 0.1f, apFunctions->GetFrustum()->GetForward(), outerSphereCol, 16, 1 * gfUIScale);
+					apFunctions->GetLowLevelGfx()->DrawSphere(pSound->GetPosition(), pSound->GetMinDistance(), innerSphereCol, 1 * gfUIScale);
+					apFunctions->GetLowLevelGfx()->DrawSphere(pSound->GetPosition(), pSound->GetMaxDistance(), outerSphereCol, 1 * gfUIScale);
+
+					apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+					apFunctions->GetLowLevelGfx()->DrawCircleBillboard(pSound->GetPosition(), 0.1f, apFunctions->GetFrustum()->GetForward(), outerSphereCol, 16, 2 * gfUIScale);
+					apFunctions->GetLowLevelGfx()->DrawSphere(pSound->GetPosition(), pSound->GetMinDistance(), innerSphereCol, 2 * gfUIScale);
+					apFunctions->GetLowLevelGfx()->DrawSphere(pSound->GetPosition(), pSound->GetMaxDistance(), outerSphereCol, 2 * gfUIScale);
 				}
 			}
-
-			apFunctions->SetDepthTest(true);
 		}
 
 		/////////////////////////////////////////
 		//Picked object
 		if(mpBodyPicker->mpPickedBody)
 		{
-			//cBoundingVolume *pBV = mBodyPicker.mpPickedBody->GetBV();
-			//mpLowLevelGraphics->DrawBoxMaxMin(pBV->GetMax(), pBV->GetMin(),cColor(1,0,1,1));
+			cColor dragCol = cColor(0.89f, 0, 0.05f, 1);
 
-			apFunctions->GetLowLevelGfx()->DrawSphere(mpBodyPicker->mvPos,0.1f, cColor(1,0,0,1));
-			apFunctions->GetLowLevelGfx()->DrawSphere(mvDragPos,0.1f, cColor(1,0,0,1));
+			apFunctions->GetLowLevelGfx()->DrawCircleBillboard(mpBodyPicker->mvPos, 0.075f, apFunctions->GetFrustum()->GetForward(), dragCol, 32, 2.0f * gfUIScale);
 
-			apFunctions->GetLowLevelGfx()->DrawLine(mpBodyPicker->mvPos, mvDragPos, cColor(1,1,1,1));
+			apFunctions->SetDepthTest(false);
+			apFunctions->GetLowLevelGfx()->DrawCircleBillboard(mvDragPos, 0.1f, apFunctions->GetFrustum()->GetForward(), dragCol, 16, 2.0f * gfUIScale);
+			apFunctions->SetDepthTest(true);
+
+			apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+			apFunctions->SetBlendMode(eMaterialBlendMode_None);
+			apFunctions->GetLowLevelGfx()->DrawLine(mpBodyPicker->mvPos, mvDragPos, dragCol, 2.0f * gfUIScale);
+
+			apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+			apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
+			dragCol.a = 0.2f;
+			apFunctions->GetLowLevelGfx()->DrawLine(mpBodyPicker->mvPos, mvDragPos, dragCol, 2.0f * gfUIScale);
+
+			apFunctions->SetDepthTestFunc(eDepthTestFunc_Less);
+			apFunctions->SetBlendMode(eMaterialBlendMode_None);
 		}
 		
 		/////////////////////////////////////////
@@ -394,7 +426,6 @@ public:
 		{
 			apFunctions->SetDepthTest(false);
 
-            			
 			/////////////////////////
 			//Solid objects (reverse order = back to front)
 			int lNum = pRenderList->GetSolidObjectNum();
@@ -405,9 +436,8 @@ public:
 
 				cColor col = CalcDistColor(pObject);//cColor(1,1);//gObjectDebugColor[(size_t)pObject % glObjectDebugColorNum];
 
-
 				apFunctions->SetMatrix(pObject->GetModelMatrix(apFunctions->GetFrustum()));
-				apFunctions->DrawWireFrame(pObject->GetVertexBuffer(), col);
+				apFunctions->DrawWireFrame(pObject->GetVertexBuffer(), col, 1 * gfUIScale);
 			}
 
 			/////////////////////////
@@ -421,7 +451,10 @@ public:
 				cColor col = CalcDistColor(pObject);//cColor(1,1);//gObjectDebugColor[(size_t)pObject % glObjectDebugColorNum];
 
 				apFunctions->SetMatrix(pObject->GetModelMatrix(apFunctions->GetFrustum()));
-				apFunctions->DrawWireFrame(pObject->GetVertexBuffer(), col);
+				apFunctions->DrawWireFrame(pObject->GetVertexBuffer(), col, 1 * gfUIScale);
+
+				/*apFunctions->SetMatrix(&pObject->GetWorldMatrix());
+				apFunctions->GetLowLevelGfx()->DrawBoxMinMax(pObject->GetBoundingVolume()->GetLocalMin(), pObject->GetBoundingVolume()->GetLocalMax(), cColor(1, 1, 1, 1));*/
 			}
 
 			apFunctions->SetDepthTest(true);
@@ -443,8 +476,11 @@ public:
 				if(pCam->GetFrustum()->CollideBoundingVolume(pBody->GetBoundingVolume())== eCollision_Outside) continue; //Frustum test for some extra speed!				
 
 				cColor col = pBody->GetCollide() ? cColor(1,1) : cColor(1,0,1,1);
+				float fLine = pBody->GetCollide() ? 1.0f : 3.0f;
 				
-				pBody->RenderDebugGeometry(apFunctions->GetLowLevelGfx(),col);
+				apFunctions->SetDepthTest(true);
+				pBody->RenderDebugGeometry(apFunctions->GetLowLevelGfx(),col, fLine*gfUIScale);
+				apFunctions->SetDepthTest(false);
 			}
 		}
 
@@ -452,19 +488,27 @@ public:
 		//Draw path nodes and connections
 		if(gbRenderPathNodes && gpNodeContainer)
 		{
+			apFunctions->SetDepthTest(true);
+
 			///////////////////////
 			//Render all nodes
 			for(int i=0; i<gpNodeContainer->GetNodeNum(); ++i)
 			{
 				cAINode *pNode = gpNodeContainer->GetNode(i);
 
-				apFunctions->GetLowLevelGfx()->DrawSphere(pNode->GetPosition(), 0.3f,cColor(0.4f,1));
-
+				apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+				apFunctions->GetLowLevelGfx()->DrawCircleBillboard(pNode->GetPosition(), 0.3f, apFunctions->GetFrustum()->GetForward(), cColor(0.2f, 1), 16, 1*gfUIScale);
+				apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+				apFunctions->GetLowLevelGfx()->DrawCircleBillboard(pNode->GetPosition(), 0.3f, apFunctions->GetFrustum()->GetForward(), cColor(0.4f, 1), 16, 3*gfUIScale);
+				
 				for(int j=0; j < pNode->GetEdgeNum(); ++j)
 				{
 					cAINodeEdge *pEdge = pNode->GetEdge(j);
-
-					apFunctions->GetLowLevelGfx()->DrawLine(pNode->GetPosition(),pEdge->mpNode->GetPosition(),cColor(0.4f,0.4f,0.4f,1));
+					
+					apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+					apFunctions->GetLowLevelGfx()->DrawLine(pNode->GetPosition(),pEdge->mpNode->GetPosition(),cColor(0.2f,1), 1*gfUIScale);
+					apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+					apFunctions->GetLowLevelGfx()->DrawLine(pNode->GetPosition(),pEdge->mpNode->GetPosition(),cColor(0.4f,1), 3*gfUIScale);
 				}
 			}
 		}
@@ -660,19 +704,28 @@ public:
 
 		//////////////////////////
 		//Set up post effects
-		cGraphics *pGraphics = gpEngine->GetGraphics();
+		cGraphics* pGraphics = gpEngine->GetGraphics();
 		gpPostEffectComp = pGraphics->CreatePostEffectComposite();
 		gpSimpleCamera->GetViewport()->SetPostEffectComposite(gpPostEffectComp);
+		int lPrio = 100;
 
 		//Bloom
-		cPostEffectParams_Bloom bloomParams;
-		gpPostEffectComp->AddPostEffect(pGraphics->CreatePostEffect(&bloomParams), 20);
+		cPostEffectParams_HDRBloom postBloomParams;
+		iPostEffect* pPostEffect_Bloom = static_cast<cPostEffect_HDRBloom*>(pGraphics->CreatePostEffect(&postBloomParams));
+		gpPostEffectComp->AddPostEffect(pPostEffect_Bloom, lPrio--);
+		pPostEffect_Bloom->SetActive(true);
 
-		//Image trail
-		/*cPostEffectParams_ImageTrail imageTrailParams;
-		iPostEffect *pImageTrail = pGraphics->CreatePostEffect(&imageTrailParams);
-		gpPostEffectComp->AddPostEffect(pImageTrail);
-		pImageTrail->SetActive(true);*/
+		//Tonemapping & exposure
+		cPostEffectParams_Tonemap toneMapParams;
+		iPostEffect* pPostEffect_Tonemap = pGraphics->CreatePostEffect(&toneMapParams);
+		gpPostEffectComp->AddPostEffect(pPostEffect_Tonemap, lPrio--);
+		pPostEffect_Tonemap->SetActive(true);
+
+		//FXAA
+		cPostEffectParams_FXAA fxaaParams;
+		iPostEffect* pPostEffect_FXAA = pGraphics->CreatePostEffect(&fxaaParams);
+		gpPostEffectComp->AddPostEffect(pPostEffect_FXAA, lPrio--);
+		pPostEffect_FXAA->SetActive(true);
 
 
 		CreateGuiWindow();
@@ -784,20 +837,6 @@ public:
 			mpWorld = gpEngine->GetScene()->LoadWorld(asFileName, lFlags);
 			if(mpWorld == NULL)FatalError("Could not load world '%s'\n", asFileName.c_str());
 		}
-		//Dae level (non proper)
-		else if(sExt=="dae")
-		{
-			mpWorld = gpEngine->GetScene()->CreateWorld(asFileName);
-
-			cMesh *pMesh = gpEngine->GetResources()->GetMeshManager()->CreateMesh(asFileName);
-			if(pMesh==NULL)FatalError("Could not load world '%s'\n", asFileName.c_str());
-			
-			cMeshEntity* pEntity = mpWorld->CreateMeshEntity("Level",pMesh,true);
-
-			pEntity->SetRenderFlagBit(eRenderableFlag_ShadowCaster, true);
-
-			mpWorld->Compile(true);
-		}
 		else
 		{
 			FatalError("Invalid map format!\n");
@@ -817,10 +856,9 @@ public:
 
 		//////////////////////////////////
 		//Node container
-       	gpNodeContainer = mpWorld->CreateAINodeContainer( gsNodeCont_Name, "Default", gvNodeCont_BodySize, gbNodeCont_NodeAtCenter,
-																glNodeCont_MinEdges , glNodeCont_MaxEdges , 
-																gfNodeCont_MaxEdgeDistance, gfNodeCont_MaxHeight);
-
+       	gpNodeContainer = mpWorld->CreateAINodeContainer(	gsNodeCont_Name, "Default", gvNodeCont_BodySize, gbNodeCont_NodeAtCenter,
+															glNodeCont_MinEdges , glNodeCont_MaxEdges , 
+															gfNodeCont_MaxEdgeDistance, gfNodeCont_MaxHeight, 3.5f, 45.0f);
 
 		//////////////////////////////////
 		//Set to viewport
@@ -1068,6 +1106,10 @@ public:
 
 	void InitGuiAfterLoad()
 	{	
+		if (gsMapFile.empty()) return;
+		gpDebugGroup->SetEnabled(true);
+		gpGraphicsGroup->SetEnabled(true);
+		gpGraphicsMiscGroup->SetEnabled(true);
 	}
 
 	//--------------------------------------------------------------
@@ -1092,272 +1134,243 @@ public:
 
 		cRenderSettings *pSettings = gpSimpleCamera->GetViewport()->GetRenderSettings();
 		
-
-		cVector3f vGroupPos =0;
-		cVector2f vGroupSize =0;
-
 		///////////////////////////
 		//Window
-		cVector2f vSize = cVector2f(250, 740);
-		vGroupSize.x = vSize.x - 20;
-		cVector3f vPos = cVector3f(pSet->GetVirtualSize().x - vSize.x - 10, 10, 0);
-		mpOptionWindow = pSet->CreateWidgetWindow(0,vPos,vSize,_W("ModelView Toolbar") );
+		cVector2f vWinSize = cVector2f(225 * gfUIScale, -1);
+		cVector3f vWindowPos = cVector3f(pSet->GetVirtualSize().x - (vWinSize.x + gfUIPadding), gfUIPadding, 0);
+		mpOptionWindow = pSet->CreateWidgetWindow(0, vWindowPos, vWinSize, _W("Level Viewer Toolbar") );
 
-		vSize = cVector2f(vSize.x-30, 18);
-		vPos = cVector3f(10, 30, 0.1f);
+		const float fStartY = 35 * gfUIScale;
+
+		///////////////////////////
+		// Groups
+		cVector2f vGroupsSize;
+		vGroupsSize.x = vWinSize.x - (gfUIPadding * 2);
+		vGroupsSize.y = -1;
+
+		cVector3f vPos = cVector3f(gfUIPadding, fStartY, 0.1f);
+		float fInputWidth;
+		cVector2f vButtonSize;
+		const float fFontY = pSet->GetSkin()->GetFont(eGuiSkinFont_Default)->mvSize.y;
 
 		///////////////////////////
 		// Loading
 		{
 			//Group
-			vGroupPos = cVector3f(5,10,0.1f);
-			pGroup = pSet->CreateWidgetGroup(vPos,100,_W("Loading"),mpOptionWindow);
+			pGroup = pSet->CreateWidgetGroup(vPos, vGroupsSize, _W("Loading"),mpOptionWindow);
+			vPos.x = gfUIPadding;
+			vPos.y = gfUIPadding;
 
 			//Load File
-			pButton = pSet->CreateWidgetButton(vGroupPos,vSize,_W("Load Scene"),pGroup);
+			fInputWidth = pGroup->GetSize().x - (gfUIPadding * 2);
+			vButtonSize.x = fInputWidth;
+			vButtonSize.y = fFontY * 1.25f;
+
+			pButton = pSet->CreateWidgetButton(vPos, vButtonSize,_W("Load Map"),pGroup);
 			pButton->AddCallback(eGuiMessage_ButtonPressed,this, kGuiCallback(PressLoadWorld));
-			vGroupPos.y += 22;
+			vPos.y += pButton->GetSize().y + gfUIPadding;
 
 			//Reload File
-			pButton = pSet->CreateWidgetButton(vGroupPos,vSize,_W("Reload"),pGroup);
+			pButton = pSet->CreateWidgetButton(vPos, vButtonSize,_W("Reload"),pGroup);
 			pButton->AddCallback(eGuiMessage_ButtonPressed,this, kGuiCallback(PressReload));
-			vGroupPos.y += 22;
+			vPos.y += pButton->GetSize().y + gfUIPadding;
 
 			//Group end
-			vGroupSize.y = vGroupPos.y + 15;
-			pGroup->SetSize(vGroupSize);
-			vPos.y += vGroupSize.y + 15;
+			vGroupsSize.y = vPos.y;
+			pGroup->SetSize(vGroupsSize);
 		}
+
+		vPos.y = pGroup->GetLocalPosition().y + pGroup->GetSize().y + gfUIPadding;
 
 		///////////////////////////
 		// Debug
 		{
 			//Group
-			vGroupPos = cVector3f(5,10,0.1f);
-			pGroup = pSet->CreateWidgetGroup(vPos,100,_W("Debug"),mpOptionWindow);
+			pGroup = pSet->CreateWidgetGroup(vPos, vGroupsSize,_W("Debug"),mpOptionWindow);
+			gpDebugGroup = pGroup;
+			gpDebugGroup->SetEnabled(false);
+			vPos.x = gfUIPadding;
+			vPos.y = gfUIPadding;
 
 			//Occlusion Text info
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos,vSize,_W("Show occlusion debug text info"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos, -1,_W("Show occlusion debug text info"),pGroup);
 			pCheckBox->SetChecked(gbDrawOcclusionTextInfo);
 			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeOcclusionTextInfo));
-			vGroupPos.y += 22;
+			vPos.y+=pCheckBox->GetSize().y + (gfUIPadding * 0.25f);
 
 			//Occlusion Gfx info
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos,vSize,_W("Draw occlusion debug info"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos, -1, _W("Draw occlusion debug info"), pGroup);
 			pCheckBox->SetChecked(gbDrawOcclusionGfxInfo);
-			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeOcclusionGfxInfo));
-			vGroupPos.y += 22;
-
+			pCheckBox->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(ChangeOcclusionGfxInfo));
+			vPos.y+=pCheckBox->GetSize().y + (gfUIPadding * 0.25f);
 
 			//Static Occlusion Gfx info
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos,vSize,_W("Show static debug info"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos, -1, _W("Show static debug info"), pGroup);
 			pCheckBox->SetChecked(gbDrawStaticOcclusionGfxInfo);
-			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeStaticOcclusionGfxInfo));
-			vGroupPos.y += 22;
+			pCheckBox->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(ChangeStaticOcclusionGfxInfo));
+			vPos.y+=pCheckBox->GetSize().y + (gfUIPadding * 0.25f);
 
 			//Static Occlusion Gfx info
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos,vSize,_W("Draw dyn container errors"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos, -1, _W("Draw dyn container errors"), pGroup);
 			pCheckBox->SetChecked(gbDrawDynContainerDebug);
-			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeDynamicContainerDebug));
-			vGroupPos.y += 22;
-			
+			pCheckBox->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(ChangeDynamicContainerDebug));
+			vPos.y+=pCheckBox->GetSize().y + (gfUIPadding * 0.25f);
 
-
-			
 			//Container debug
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos,vSize,_W("Draw container info"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos, -1, _W("Draw container info"), pGroup);
 			pCheckBox->SetChecked(gbDrawContainerDebug);
-			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeContainerInfo));
-			vGroupPos.y += 22;
+			pCheckBox->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(ChangeContainerInfo));
+			vPos.y+=pCheckBox->GetSize().y + (gfUIPadding * 0.25f);
 
 			//Combined objects debug
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos,vSize,_W("Draw combined object outlines"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos, -1, _W("Draw combined object outlines"), pGroup);
 			pCheckBox->SetChecked(gbDrawSepperateObjects);
-			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeCombinedObjectInfo));
-			vGroupPos.y += 22;
+			pCheckBox->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(ChangeCombinedObjectInfo));
+			vPos.y+=pCheckBox->GetSize().y + (gfUIPadding * 0.25f);
 
 			//Draw physics debug
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos,vSize,_W("Draw physics info"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos, -1, _W("Draw physics info"), pGroup);
 			pCheckBox->SetChecked(gbDrawPhysicsDebug);
-			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangePhysicsDebugInfo));
-			vGroupPos.y += 22;
+			pCheckBox->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(ChangePhysicsDebugInfo));
+			vPos.y+=pCheckBox->GetSize().y + (gfUIPadding * 0.25f);
 
 			//Draw sound debug
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos,vSize,_W("Show sound debug"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos, -1, _W("Show sound debug"), pGroup);
 			pCheckBox->SetChecked(gbDrawSoundDebug);
-			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeSoundDebugInfo));
-			vGroupPos.y += 22;
+			pCheckBox->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(ChangeSoundDebugInfo));
+			vPos.y+=pCheckBox->GetSize().y + (gfUIPadding * 0.25f);
 
 			//Render sound debug
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos,vSize,_W("Render sounds"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos, -1, _W("Render sounds"), pGroup);
 			pCheckBox->SetChecked(gbRenderSoundsPlaying);
-			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeSoundRender));
-			vGroupPos.y += 22;
+			pCheckBox->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(ChangeSoundRender));
+			vPos.y+=pCheckBox->GetSize().y + (gfUIPadding * 0.25f);
 
 			//Render sound debug
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos,vSize,_W("Render path nodes"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos, -1, _W("Render path nodes"), pGroup);
 			pCheckBox->SetChecked(gbRenderPathNodes);
-			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeRenderPathNodes));
-			vGroupPos.y += 22;
-			
-
+			pCheckBox->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(ChangeRenderPathNodes));
+			vPos.y += pCheckBox->GetSize().y + gfUIPadding;
+						
 			//Group end
-			vGroupSize.y = vGroupPos.y + 15;
-			pGroup->SetSize(vGroupSize);
-			vPos.y += vGroupSize.y + 15;
+			vGroupsSize.y = vPos.y;
+			pGroup->SetSize(vGroupsSize);
 		}
+
+		vPos.y = pGroup->GetLocalPosition().y + pGroup->GetSize().y + gfUIPadding;
 
 		///////////////////////////
 		// Graphics
 		{
 			//Group
-			vGroupPos = cVector3f(5,10,0.1f);
-			pGroup = pSet->CreateWidgetGroup(vPos,100,_W("Graphics"),mpOptionWindow);
-			
+			pGroup = pSet->CreateWidgetGroup(vPos,vGroupsSize,_W("Graphics"),mpOptionWindow);
+			gpGraphicsGroup = pGroup;
+			gpGraphicsGroup->SetEnabled(false);
+			vPos.x = gfUIPadding;
+			vPos.y = gfUIPadding;
+
 			//SSAO
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos,vSize,_W("SSAO Active"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos,-1,_W("SSAO Active"),pGroup);
 			pCheckBox->SetChecked(pSettings->mbSSAOActive);
 			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeSSAOActive));
-			vGroupPos.y += 22;
+			vPos.y += pCheckBox->GetSize().y + (gfUIPadding*0.25f);
 
 			//Bloom
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos,vSize,_W("Bloom Active"),pGroup);
-			pCheckBox->SetChecked(gpPostEffectComp->GetPostEffect(0)->IsActive());
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos,-1,_W("Bloom Active"),pGroup);
+			pCheckBox->SetChecked(gpPostEffectComp->GetPostEffect(int(eMapViewPostEffect_Bloom))->IsActive());
 			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeBloomActive));
-			vGroupPos.y += 22;
+			vPos.y += pCheckBox->GetSize().y + (gfUIPadding * 0.25f);
+
+			//Tonemap
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos, -1, _W("Tonemap Active"), pGroup);
+			pCheckBox->SetChecked(gpPostEffectComp->GetPostEffect(int(eMapViewPostEffect_Tonemap))->IsActive());
+			pCheckBox->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(ChangeTonemapActive));
+			vPos.y += pCheckBox->GetSize().y + (gfUIPadding * 0.25f);
+
+			//FXAA
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos, -1, _W("FXAA Active"), pGroup);
+			pCheckBox->SetChecked(gpPostEffectComp->GetPostEffect(int(eMapViewPostEffect_FXAA))->IsActive());
+			pCheckBox->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(ChangeFXAAActive));
+			vPos.y += pCheckBox->GetSize().y + (gfUIPadding * 0.25f);
 
 			//Ambient active
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos,vSize,_W("Ambient Active"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos,-1,_W("Ambient Active"),pGroup);
 			if(mpAmbientBox)pCheckBox->SetChecked(mpAmbientBox->IsVisible());
 			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeAmbientActive));
 			mpCheckAmbientActive = pCheckBox;
-			vGroupPos.y += 22;
+			vPos.y += pCheckBox->GetSize().y + (gfUIPadding * 0.25f);
 
 			//Ambient intensity
-			cVector3f vAmbSlidePos = vGroupPos; vAmbSlidePos.x += 55;
-			cVector2f vAmbSlideSize = vSize; vAmbSlideSize.x -= 55;
+			pLabel = pSet->CreateWidgetLabel(vPos, cVector2f(fInputWidth, fFontY), _W("Intensity:"), pGroup);
+			vPos.y += pLabel->GetSize().y;
 
-			pSlider = pSet->CreateWidgetSlider(eWidgetSliderOrientation_Horizontal,vAmbSlidePos,vAmbSlideSize,255,pGroup);
+			pSlider = pSet->CreateWidgetSlider(eWidgetSliderOrientation_Horizontal,vPos,vButtonSize,255,pGroup);
 			pSlider->AddCallback(eGuiMessage_SliderMove,this, kGuiCallback(ChangeAmbientColor));
 			if(mpAmbientBox)pSlider->SetValue( (int)(mpAmbientBox->GetDiffuseColor().r * 255.0 + 0.5f));
-			pLabel = pSet->CreateWidgetLabel(vGroupPos, vSize, _W("Intensity:"), pGroup);
+			pSlider->SetBarValueSize(pSlider->GetMaxValue() / 4);
 			mpSliderAmbientColor = pSlider;
-
-			vGroupPos.y += 22;
+			vPos.y += pSlider->GetSize().y + (gfUIPadding * 0.25f);
 
 			//Draw particles
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos,vSize,_W("Draw Particles"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos,-1,_W("Draw Particles"),pGroup);
 			pCheckBox->SetChecked(gbDrawParticles);
 			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeDrawParticles));
-			vGroupPos.y += 22;
+			vPos.y += pCheckBox->GetSize().y + (gfUIPadding * 0.25f);
 
 			//Draw billboards
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos,vSize,_W("Draw Billboards"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos, -1, _W("Draw Billboards"), pGroup);
 			pCheckBox->SetChecked(gbDrawBillboards);
-			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeDrawBillboards));
-			vGroupPos.y += 22;
+			pCheckBox->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(ChangeDrawBillboards));
+			vPos.y += pCheckBox->GetSize().y + (gfUIPadding * 0.25f);
 
 			//Draw shadows
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos,vSize,_W("Draw Shadows"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos, -1, _W("Draw Shadows"), pGroup);
 			pCheckBox->SetChecked(gbDrawShadows);
-			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeDrawShadows));
-			vGroupPos.y += 22;
-
-			
-			/////////////////////////////
-			//SSAO settings
-			cVector2f vLabelSize = vSize; vLabelSize.x *=0.5f;
-
-			//SSAO scatter length
-			/*{
-				float fVal = cRendererDeferred::GetSSAOScatterLengthMul();
-				pLabel = pSet->CreateWidgetLabel(vGroupPos, vLabelSize, _W("Scatter Length:"), pGroup);
-				pLabel = pSet->CreateWidgetLabel(vGroupPos+cVector3f(vLabelSize.x,0,0), vLabelSize, 
-												cString::ToStringW(fVal,4), pGroup);
-				mpLabelScatterLength = pLabel;
-
-				vGroupPos.y += 18;
-
-				pSlider = pSet->CreateWidgetSlider(eWidgetSliderOrientation_Horisontal,vGroupPos,vSize,200,pGroup);
-				pSlider->AddCallback(eGuiMessage_SliderMove,this, kGuiCallback(ChangeScatterLength));
-				pSlider->SetValue(  (int)((fVal-gfScatterLengthMinVal) / (gfScatterLengthMaxVal-)*200.0f)  );
-				
-				vGroupPos.y += 22;
-			}
-
-
-			//SSAO scatter min
-			{
-				float fVal = cRendererDeferred::GetSSAOScatterLengthMin();
-				pLabel = pSet->CreateWidgetLabel(vGroupPos, vLabelSize, _W("Scatter Min:"), pGroup);
-				pLabel = pSet->CreateWidgetLabel(vGroupPos+cVector3f(vLabelSize.x,0,0), vLabelSize, 
-					cString::ToStringW(fVal,4), pGroup);
-				mpLabelScatterMin = pLabel;
-
-				vGroupPos.y += 18;
-
-				pSlider = pSet->CreateWidgetSlider(eWidgetSliderOrientation_Horisontal,vGroupPos,vSize,200,pGroup);
-				pSlider->AddCallback(eGuiMessage_SliderMove,this, kGuiCallback(ChangeScatterMin));
-				pSlider->SetValue(  (int)((fVal-gfScatterMinMinVal) / (gfScatterMinMaxVal-gfScatterMinMinVal)*200.0f)  );
-
-				vGroupPos.y += 22;
-			}
-
-			//SSAO scatter max
-			{
-				float fVal = cRendererDeferred::GetSSAOScatterLengthMax();
-				pLabel = pSet->CreateWidgetLabel(vGroupPos, vLabelSize, _W("Scatter Max:"), pGroup);
-				pLabel = pSet->CreateWidgetLabel(vGroupPos+cVector3f(vLabelSize.x,0,0), vLabelSize, 
-					cString::ToStringW(fVal,4), pGroup);
-				mpLabelScatterMax = pLabel;
-
-				vGroupPos.y += 18;
-
-				pSlider = pSet->CreateWidgetSlider(eWidgetSliderOrientation_Horisontal,vGroupPos,vSize,200,pGroup);
-				pSlider->AddCallback(eGuiMessage_SliderMove,this, kGuiCallback(ChangeScatterMax));
-				pSlider->SetValue(  (int)((fVal-gfScatterMaxMinVal) / (gfScatterMaxMaxVal-gfScatterMaxMinVal)*200.0f)  );
-
-				vGroupPos.y += 22;
-			}*/
-
+			pCheckBox->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(ChangeDrawShadows));
+			vPos.y += pCheckBox->GetSize().y + gfUIPadding;
 
 			//Group end
-			vGroupSize.y = vGroupPos.y + 15;
-			pGroup->SetSize(vGroupSize);
-			vPos.y += vGroupSize.y + 15;
+			vGroupsSize.y = vPos.y;
+			pGroup->SetSize(vGroupsSize);
 		}
+
+		vPos.y = pGroup->GetLocalPosition().y + pGroup->GetSize().y + gfUIPadding;
 
 		//////////////////////////
 		//Graphics
 		{
 			//Group
-			vGroupPos = cVector3f(5,10,0.1f);
-			pGroup = pSet->CreateWidgetGroup(vPos,100,_W("Graphics"),mpOptionWindow);
+			pGroup = pSet->CreateWidgetGroup(vPos, vGroupsSize, _W("Misc. Graphics"), mpOptionWindow);
+			gpGraphicsMiscGroup = pGroup;
+			gpGraphicsMiscGroup->SetEnabled(false);
+			vPos.x = gfUIPadding;
+			vPos.y = gfUIPadding;
 
 			//Occlusion test
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos,vSize,_W("Occlusion test"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos,-1,_W("Occlusion test"),pGroup);
 			pCheckBox->SetChecked(true);
 			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeOcclusionTest));
-			vGroupPos.y += 22;
+			vPos.y += pCheckBox->GetSize().y + (gfUIPadding*0.25f);
 
 			//Reflect world
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos,vSize,_W("Reflect World"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos, -1, _W("Reflect World"), pGroup);
 			pCheckBox->SetChecked(true);
-			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeReflectWorld));
-			vGroupPos.y += 22;
+			pCheckBox->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(ChangeReflectWorld));
+			vPos.y += pCheckBox->GetSize().y + (gfUIPadding*0.25f);
 
 			//Large light test
-			pCheckBox = pSet->CreateWidgetCheckBox(vGroupPos,vSize,_W("Large light test"),pGroup);
+			pCheckBox = pSet->CreateWidgetCheckBox(vPos, -1,_W("Large light test"),pGroup);
 			pCheckBox->SetChecked(cRendererDeferred::GetOcclusionTestLargeLights());
 			pCheckBox->AddCallback(eGuiMessage_CheckChange,this, kGuiCallback(ChangeLargeLightTest));
-			vGroupPos.y += 22;
+			vPos.y += pCheckBox->GetSize().y + gfUIPadding;
 
-			
 			//Group end
-			vGroupSize.y = vGroupPos.y + 15;
-			pGroup->SetSize(vGroupSize);
-			vPos.y += vGroupSize.y + 15;
+			vGroupsSize.y = vPos.y;
+			pGroup->SetSize(vGroupsSize);
 		}
+
+		vWinSize.y = pGroup->GetLocalPosition().y + pGroup->GetSize().y + gfUIPadding;
+		mpOptionWindow->SetSize(vWinSize);
 
 		//////////////////////////
 		//Physics
@@ -1378,9 +1391,7 @@ public:
 		mvPickedFiles.clear();
 		cGuiSet *pSet = gpSimpleCamera->GetSet();
 		cGuiPopUpFilePicker* pPicker = pSet->CreatePopUpLoadFilePicker(mvPickedFiles,false,msCurrentFilePath,false, this, kGuiCallback(LoadWorldFromFilePicker));
-		pPicker->AddCategory(_W("Scenes"),_W("*.map"));
-		pPicker->AddFilter(0, _W("*.dae"));
-		
+		pPicker->AddCategory(_W("Maps"),_W("*.map"));
 		//pPicker->SetSaveFileDest(_W("maps"));
 
 		return true;
@@ -1505,12 +1516,24 @@ public:
 
 	bool ChangeBloomActive(iWidget* apWidget,const cGuiMessageData& aData)
 	{
-		gpPostEffectComp->GetPostEffect(0)->SetActive(aData.mlVal == 1);
-
+		gpPostEffectComp->GetPostEffect(int(eMapViewPostEffect_Bloom))->SetActive(aData.mlVal == 1);
 		return true;
 	}
 	kGuiCallbackFuncEnd(cSimpleUpdate,ChangeBloomActive)
 	
+	bool ChangeTonemapActive(iWidget* apWidget, const cGuiMessageData& aData)
+	{
+		gpPostEffectComp->GetPostEffect(int(eMapViewPostEffect_Tonemap))->SetActive(aData.mlVal == 1);
+		return true;
+	}
+	kGuiCallbackFuncEnd(cSimpleUpdate, ChangeTonemapActive)
+
+	bool ChangeFXAAActive(iWidget* apWidget, const cGuiMessageData& aData)
+	{
+		gpPostEffectComp->GetPostEffect(int(eMapViewPostEffect_FXAA))->SetActive(aData.mlVal == 1);
+		return true;
+	}
+	kGuiCallbackFuncEnd(cSimpleUpdate, ChangeFXAAActive)
 
 	bool ChangeAmbientActive(iWidget* apWidget,const cGuiMessageData& aData)
 	{
@@ -1699,8 +1722,6 @@ public:
 					{
 						(*apObjects)++;
 					}
-
-
 				}
 			}
 		}
@@ -1716,13 +1737,15 @@ public:
 		cGuiSet *pSet = gpSimpleCamera->GetSet();
 		iFontData *pFont = gpSimpleCamera->GetFont();
 
-		float fY =25;
-		
+		float fY =30 * gfUIScale;
+		const float fFontSizeY = 14 * gfUIScale;
+		const float fNewLine = fFontSizeY + (gfUIPadding * 0.25f);
+
 		////////////////////////////////
 		//Texture memory used:
 		int lTexMem = gpEngine->GetResources()->GetTextureManager()->GetMemoryUsage()/1024;
-		pSet->DrawFont(pFont,cVector3f(5,fY,0),14,cColor(1,1),_W("Texture memory usage: %d kb / %.1f Mb"),lTexMem, ((float)lTexMem) / 1024.0);
-		fY+=16;
+		pSet->DrawFont(pFont,cVector3f(gfUIPadding,fY,0),fFontSizeY,cColor(1,1),_W("Texture memory usage: %d kb / %.1f Mb"),lTexMem, ((float)lTexMem) / 1024.0);
+		fY+=fNewLine;
 
 		//////////////////////
 		//Occlusion rendering
@@ -1761,22 +1784,22 @@ public:
 				}
 			}
 
-			gpSimpleCamera->GetSet()->DrawFont(gpSimpleCamera->GetFont(),cVector3f(5,fY,0),14,cColor(1,1),
+			gpSimpleCamera->GetSet()->DrawFont(gpSimpleCamera->GetFont(),cVector3f(gfUIPadding,fY,0),fFontSizeY,cColor(1,1),
 																	_W("Num of lights: %d (%d) / %d ShadowCasters: %d"),
 																	pSettings->mlNumberOfLightsRendered,
 																	pRenderList->GetLightNum(),
 																	lLightsInFrustum,
 																	lShadowCasters);
-			fY+=16;
-			gpSimpleCamera->GetSet()->DrawFont(gpSimpleCamera->GetFont(),cVector3f(5,fY,0),14,cColor(1,1),
+			fY+=fNewLine;
+			gpSimpleCamera->GetSet()->DrawFont(gpSimpleCamera->GetFont(),cVector3f(gfUIPadding,fY,0),fFontSizeY,cColor(1,1),
 																	_W("Num of objects: %d / %d"),
 																	pRenderList->GetSolidObjectNum() + pRenderList->GetTransObjectNum(),
 																	lObjectsInFrustum);
-			fY+=16;
-			gpSimpleCamera->GetSet()->DrawFont(gpSimpleCamera->GetFont(),cVector3f(5,fY,0),14,cColor(1,1),
+			fY+=fNewLine;
+			gpSimpleCamera->GetSet()->DrawFont(gpSimpleCamera->GetFont(),cVector3f(gfUIPadding,fY,0),fFontSizeY,cColor(1,1),
 																	_W("Queries: %d"),
 																		pSettings->mlNumberOfOcclusionQueries);
-			fY+=16;
+			fY+=fNewLine;
 		}
 
 		//////////////////////
@@ -1803,8 +1826,8 @@ public:
 			}
 
 			//Draw number of sounds
-			gpSimpleCamera->GetSet()->DrawFont(gpSimpleCamera->GetFont(), cVector3f(5,fY,0),14,cColor(1,1),_W("Num of sounds: %d"),vSoundNames.size());
-			fY+=16.0f;
+			gpSimpleCamera->GetSet()->DrawFont(gpSimpleCamera->GetFont(), cVector3f(gfUIPadding,fY,0),fFontSizeY,cColor(1,1),_W("Num of sounds: %d"),vSoundNames.size());
+			fY += fNewLine;
 
 			//Iterate sound entries and names
 			int lRow=0, lCol=0;
@@ -1816,7 +1839,7 @@ public:
 					lCol =0;
 					continue;
 				}
-				gpSimpleCamera->GetSet()->DrawFont(gpSimpleCamera->GetFont(),cVector3f(10 + (float)lCol*250,fY+(float)lRow*13,0),12,cColor(1,1),
+				gpSimpleCamera->GetSet()->DrawFont(gpSimpleCamera->GetFont(),cVector3f(gfUIPadding + (float)lCol*(250*gfUIScale),fY+(float)lRow*fNewLine,0),fFontSizeY,cColor(1,1),
 					_W("%ls(%.2f)(%d) (%.2f/%.2f)"),
 					cString::To16Char(vSoundNames[i]).c_str(),
 					pEntry->GetChannel()->GetVolume(),
@@ -1832,7 +1855,7 @@ public:
 					lRow++;
 				}
 			}
-			if(vSoundNames.empty()==false) fY+=13.0f * lRow;
+			if(vSoundNames.empty()==false) fY+=fNewLine * lRow;
 
 			//////////////////////////////
 			//Music
@@ -1840,7 +1863,7 @@ public:
 			if(pMusic)
 			{
 				iSoundChannel *pChannel = pMusic->mpStream;
-				gpSimpleCamera->GetSet()->DrawFont(gpSimpleCamera->GetFont(),cVector3f(5,fY,0),10,cColor(1,1),
+				gpSimpleCamera->GetSet()->DrawFont(gpSimpleCamera->GetFont(),cVector3f(gfUIPadding,fY,0),fFontSizeY,cColor(1,1),
 					_W("Music: '%ls' vol: %.2f playing: %d prio: %d elapsed: %.2f total time: %.2f"),
 					cString::To16Char(pChannel->GetData()->GetName()).c_str(),
 					pChannel->GetVolume(),
@@ -1849,7 +1872,7 @@ public:
 					pChannel->GetElapsedTime(),
 					pChannel->GetTotalTime()
 					);
-				fY+=13.0f;
+				fY += fNewLine;
 			}
 
 		}
@@ -2014,10 +2037,14 @@ int hplMain(const tString &asCommandline)
 
 	//iResourceBase::SetLogCreateAndDelete(true);
 	//iGpuProgram::SetLogDebugInformation(true); 
-	cRendererDeferred::SetGBufferType(eDeferredGBuffer_32Bit);
-	cRendererDeferred::SetNumOfGBufferTextures(3);
+	iRenderer::SetParallaxQuality(eParallaxQuality_High);
+	iRenderer::SetParallaxEnabled(true);
+
+	cRendererDeferred::SetGBufferType(eDeferredGBuffer_64Bit);
+	cRendererDeferred::SetNumOfGBufferTextures(kMaxDrawColorBuffers);
+
 	cRendererDeferred::SetSSAOLoaded(true);
-	cRendererDeferred::SetSSAOType(eDeferredSSAO_OnColorBuffer);
+	cRendererDeferred::SetShadowMapQuality(eShadowMapQuality_High);
 
 	//cRendererDeferred::SetShadowMapQuality(eShadowMapQuality_Low);
 	//cRendererDeferred::SetShadowMapResolution(eShadowMapResolution_Low);
@@ -2032,32 +2059,38 @@ int hplMain(const tString &asCommandline)
 #ifdef USERDIR_RESOURCES
 	SetupBaseDirs(vDirs, _W("HPL2"), _W(""),true);
 #else
-	SetupBaseDirs(vDirs, _W("HPL2"));
+	SetupBaseDirs(vDirs, _W("frictionalgames/HPL2.0"));
 #endif
 	CreateBaseDirs(vDirs, sPersonalDir);
 
-	SetLogFile(sPersonalDir + PERSONAL_RELATIVEROOT _W("HPL2/mapview.log"));
+	SetLogFile(sPersonalDir + PERSONAL_RELATIVEROOT _W("frictionalgames/HPL2.0/MapView.log"));
 
-	gpConfig = hplNew( cConfigFile, (sPersonalDir + PERSONAL_RELATIVEROOT _W("HPL2/mapview.cfg") ));
+	gpConfig = hplNew( cConfigFile, (sPersonalDir + PERSONAL_RELATIVEROOT _W("frictionalgames/HPL2.0/MapView.cfg") ));
 
 	gpConfig->Load();
 	
+	gsSkinFile_Name = gpConfig->GetString("Personalization", "Skin", "gui_default_2.0.skin");
+	gfUIScale = gpConfig->GetFloat("Screen", "UIScale", 100.0f);
+	gfUIScale = cMath::Clamp(gfUIScale, 50.0f, 200.0f);
+	gfUIScale *= 0.01f;
+	gfUIPadding = 10.0f * gfUIScale;
+	
 	//Init the game engine
 	cEngineInitVars vars;
-	vars.mGraphics.mvScreenSize.x = gpConfig->GetInt("Screen","Width",1024);
-	vars.mGraphics.mvScreenSize.y = gpConfig->GetInt("Screen","Height",768);
-	vars.mGraphics.mbFullscreen = gpConfig->GetBool("Screen","FullScreen", false);
+	vars.mGraphics.mvScreenSize.x = gpConfig->GetInt("Screen", "Width", 1024);
+	vars.mGraphics.mvScreenSize.y = gpConfig->GetInt("Screen", "Height", 768);
+	vars.mGraphics.mDisplayMode = (gpConfig->GetBool("Screen", "Fullscreen", false)) ? eDisplayMode_Fullscreen : eDisplayMode_Windowed;
 	gpEngine = CreateHPLEngine(eHplAPI_OpenGL, eHplSetup_All, &vars);
-	gpEngine->SetLimitFPS(false);
 	gpEngine->GetGraphics()->GetLowLevel()->SetVsyncActive(false);
 	gpEngine->SetWaitIfAppOutOfFocus(true);
+
 
 	gsNodeCont_Name = gpConfig->GetString("NodeCont","Name", "MapViewTest");
 	gvNodeCont_BodySize = gpConfig->GetVector3f("NodeCont","BodySize", cVector3f(1, 1.5f, 1));
 	gbNodeCont_NodeAtCenter = gpConfig->GetBool("NodeCont","NodeAtCenter", false);
 	glNodeCont_MinEdges = gpConfig->GetInt("NodeCont","MinEdges", 2);
 	glNodeCont_MaxEdges = gpConfig->GetInt("NodeCont","MaxEdges", 6);
-	gfNodeCont_MaxEdgeDistance = gpConfig->GetFloat("NodeCont_","MaxEdgeDistance", 5.0f);
+	gfNodeCont_MaxEdgeDistance = gpConfig->GetFloat("NodeCont","MaxEdgeDistance", 5.0f);
 	gfNodeCont_MaxHeight = gpConfig->GetFloat("NodeCont","MaxHeight", 0.41f);
 
 	if(asCommandline != "")
@@ -2073,6 +2106,8 @@ int hplMain(const tString &asCommandline)
 		gsMapFile = cString::GetFileName(gsMapFile);
 	}
 	
+		gpEngine->GetGraphics()->GetLowLevel()->SetWindowCaption("HPL2.0 Level Viewer");
+
 	//Add resources
 #ifdef USERDIR_RESOURCES
 	gpEngine->GetResources()->LoadResourceDirsFile("resources.cfg", sUserResourceDir);
@@ -2087,8 +2122,9 @@ int hplMain(const tString &asCommandline)
 	cSimpleUpdate Update;
 	gpEngine->GetUpdater()->AddUpdate("Default", &Update);
 	
-	gpSimpleCamera = hplNew(cSimpleCamera, (Update.GetName(),gpEngine, Update.mpWorld, 10, cVector3f(0,0,9), true) );
-	
+	cGuiSkin* pSkin = gpEngine->GetGui()->CreateSkin(gsSkinFile_Name, gfUIScale);
+	gpSimpleCamera = hplNew(cSimpleCamera, (Update.GetName(),gpEngine, Update.mpWorld, 10, cVector3f(0,0,9), true, pSkin));
+
 	gpEngine->GetUpdater()->AddUpdate("Default", gpSimpleCamera);
 
 	Update.SetupView();
@@ -2112,11 +2148,12 @@ int hplMain(const tString &asCommandline)
 
 	gpConfig->SetInt("Screen","Width",vars.mGraphics.mvScreenSize.x);
 	gpConfig->SetInt("Screen","Height",vars.mGraphics.mvScreenSize.y);
-	gpConfig->SetBool("Screen","FullScreen", vars.mGraphics.mbFullscreen);
+	gpConfig->SetBool("Screen","FullScreen",vars.mGraphics.mDisplayMode==eDisplayMode_Fullscreen);
+
+	gpConfig->SetString("Personalization", "Skin", gsSkinFile_Name);
 
 	gpConfig->Save();
 	hplDelete(gpConfig);
-
 
 	cMemoryManager::LogResults();
 

@@ -67,15 +67,19 @@ public:
 	void SaveGameToFile(const tWString& asFile, bool abSaveSnapshot=false);
 	void LoadGameFromFile(const tWString& asFile);
 
-	bool AutoSave();
+	bool AutoSave(const tWString& asPrefix=_W("AUTO"));
 	bool AutoLoad(bool abResetProgressLogger);
+
+	bool HardModeSave(eLuxHardSaveType aType);
 
 	bool SaveFileExists();
 
-	//////////////////////
-	// HARDMODE
+	void ArmFlashbackCleanup(bool abX)	{ mbFlashbackSave = !abX;	};
+	bool ArmedForFlashbackCleanup()		{ return !mbFlashbackSave;	};
+	void FireFlashbackCleanup();
 
-	bool HardModeSave();
+	void HandleHardModeDeath();
+	int SetHardModeRunID();
 
 	//////////////////////
 
@@ -87,17 +91,29 @@ public:
 	cLuxSaveHandlerThreadClass* GetThreadClass() { return &mSaveHandlerThreadClass; }
 private:
 	tWString GetSaveName(const tWString &asPrefix);
-	void DeleteOldestSaveFiles(const tWString &asFolder, int alMax);
+	tWString GetHardModeSavePrefix(int alRunID, eLuxHardSaveType aType);
+	tWString GetHardModeSaveName(eLuxHardSaveType aType);
+	tWString GetNewestHardModeSaveFile(const tWString& asFolder, int alRunID, eLuxHardSaveType aType);
+
+	void DeleteOldestSaveFiles(const tWString &asFolder, int alMax, tString asMask="");
+	void DeleteHardModeResumeFilesNewerThan(const tWString& asFolder, int alRunID, const tWString& asReferenceFile);
+	void DeleteHardModeSaveFiles(int alRunID, eLuxHardSaveType aType);
 	tWString GetNewestSaveFile(const tWString &asFolder);
+
+	void FlushPendingSaves();
 
 	bool mbInitialized;
 	bool mbStartThread;
+
+	bool mbFlashbackSave;
 
 	cDate mLatestSaveDate;
 	int mlMaxAutoSaves;
 	int mlSaveNameCount;
 
 	cLuxSaveHandlerThreadClass mSaveHandlerThreadClass;
+
+	int mlHardModeRunId;
 };
 
 

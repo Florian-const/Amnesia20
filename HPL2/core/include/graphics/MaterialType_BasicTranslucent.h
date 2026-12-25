@@ -34,19 +34,28 @@ namespace hpl {
 	class cMaterialType_Translucent_Vars : public iMaterialVars
 	{
 	public:
-		cMaterialType_Translucent_Vars() :	mbRefraction(false), mbRefractionEdgeCheck(true), mbRefractionNormals(false), mfRefractionScale(0.1f), 
+		cMaterialType_Translucent_Vars() :	mbRefraction(false), mbRefractionEdgeCheck(true), mbRefractionNormals(false), mfRefractionScale(0.1f),
+											mfRefractionColorShift(0.1f), mfRefractionMaxColorShift(5.0f),
 											mfFrenselBias(0.2f), mfFrenselPow(8.0f) {}
 		~cMaterialType_Translucent_Vars(){}
 
 		bool mbRefraction;
 		bool mbRefractionEdgeCheck;
 		bool mbRefractionNormals;
+		float mfRefractionColorShift;
+		float mfRefractionMaxColorShift;
 		float mfRefractionScale;
 		float mfFrenselBias;
 		float mfFrenselPow;
 		float mfRimLightMul;
 		float mfRimLightPow;
 		bool mbAffectedByLightLevel;
+		bool mbTranslucentShadowCaster;
+		float mfEmissionStrength;
+		float mfEnvMapStrength;
+		cColor mEnvMapColorMul;
+		float mfContactFadeAmount;
+		bool mbLimitLightInfluence;
 	};
 
 	//--------------------------------------------------

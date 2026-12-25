@@ -59,38 +59,47 @@ cEditorWindowEntityEditBoxPrimitive::~cEditorWindowEntityEditBoxPrimitive()
 
 void cEditorWindowEntityEditBoxPrimitive::Create()
 {
-	mpTabGeneral = mpTabs->AddTab(_W("General"));
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fTabLabelWidth = (mpTabs->GetSize().x - (fPadding * 2)) / 3;
+
 	////////////////////////////////////////
 	// Properties in Tab 'General'
+	mpTabGeneral = mpTabs->AddTab(_W("General"));
+	mpTabGeneral->GetTabLabel()->SetSize(cVector2f(fTabLabelWidth, mpTabGeneral->GetTabLabel()->GetSize().y));
+	
 	AddPropertyName(mpTabGeneral);
 	AddPropertyPosition(mpTabGeneral);
 	AddPropertyRotation(mpTabGeneral);
 	AddPropertyScale(mpTabGeneral);
 
-	cVector3f vPos = cVector3f(10,10,0.1f);
+	cVector3f vPos = cVector3f(fPadding, fPadding, 0.1f);
 	mpInpName->SetPosition(vPos);
-	vPos.y += mpInpName->GetSize().y+5;
+	vPos.y += mpInpName->GetSize().y + fPadding;
 	mpInpPosition->SetPosition(vPos);
-	vPos.y += mpInpPosition->GetSize().y+5;
+	vPos.y += mpInpPosition->GetSize().y + fPadding;
 	mpInpRotation->SetPosition(vPos);
-	vPos.y += mpInpRotation->GetSize().y+5;
+	vPos.y += mpInpRotation->GetSize().y + fPadding;
 	mpInpScale->SetPosition(vPos);
-	vPos.y += mpInpScale->GetSize().y+5;
+	vPos.y += mpInpScale->GetSize().y + fPadding;
 
 	mpInpScale->SetLowerBound(true, 0);
 
-	mpTabPrimitive = mpTabs->AddTab(_W("Primitive"));
     ////////////////////////////////////////
 	// Properties in Tab 'Specific'
+	mpTabPrimitive = mpTabs->AddTab(_W("Primitive"));
+	mpTabPrimitive->GetTabLabel()->SetSize(cVector2f(fTabLabelWidth, mpTabPrimitive->GetTabLabel()->GetSize().y));
+	
 	AddPrimitivePropertySet(mpTabPrimitive);
-	
-	
+
 	switch(mpEntity->GetPrimitiveType())
 	{
-	case eEditorPrimitiveType_Plane:
-		mpTabPrimitiveType = mpTabs->AddTab(_W("Plane"));
-		AddPrimitivePropertySetPlane(mpTabPrimitiveType);
-		break;
+		case eEditorPrimitiveType_Plane:
+		{
+			mpTabPrimitiveType = mpTabs->AddTab(_W("Plane"));
+			mpTabPrimitiveType->GetTabLabel()->SetSize(cVector2f(fTabLabelWidth, mpTabPrimitiveType->GetTabLabel()->GetSize().y));
+			AddPrimitivePropertySetPlane(mpTabPrimitiveType);
+			break;
+		}
 	}
 }
 
@@ -104,17 +113,19 @@ void cEditorWindowEntityEditBoxPrimitive::Create()
 
 void cEditorWindowEntityEditBoxPrimitive::AddPrimitivePropertySet(cWidgetTab* apParentTab)
 {
-	cVector3f vPos = cVector3f(10,30,0.1f);
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fTextInputWidthReserve = (mpEditor->GetUserInterfacePadding() * 2) + mpSkin->GetAttribute(eGuiSkinAttribute_SliderButtonSize).x;
+	const float fInputWidth = apParentTab->GetSize().x - fTextInputWidthReserve;
+	cVector3f vPos = cVector3f(fPadding, fPadding,0.1f);
 
-	mpInpMaterial = CreateInputFile(vPos, _W("Material"), "", apParentTab);
+	mpInpMaterial = CreateInputFile(vPos, _W("Material"), "", apParentTab, fInputWidth);
 	mpInpMaterial->SetBrowserType(eEditorResourceType_Material);
-	//mpInpMaterial->SetInitialPath(mpEditor->GetWorkingDir());
 
-	vPos.y += mpInpMaterial->GetSize().y+15;
+	vPos.y += mpInpMaterial->GetSize().y + fPadding;
 
 	mpInpCollides = CreateInputBool(vPos, _W("Collides"), "", apParentTab);
 
-	vPos.y += mpInpCollides->GetSize().y+10;
+	vPos.y += mpInpCollides->GetSize().y + fPadding;
 
 	mpInpCastShadows = CreateInputBool(vPos, _W("Cast Shadows"), "", apParentTab);
 }
@@ -123,47 +134,20 @@ void cEditorWindowEntityEditBoxPrimitive::AddPrimitivePropertySet(cWidgetTab* ap
 
 void cEditorWindowEntityEditBoxPrimitive::AddPrimitivePropertySetPlane(cWidgetTab* apParentTab)
 {
-	cVector3f vPos = cVector3f(10,30,0.1f);
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fTextInputWidthReserve = (mpEditor->GetUserInterfacePadding() * 2) + mpSkin->GetAttribute(eGuiSkinAttribute_SliderButtonSize).x;
+	const float fInputWidth = apParentTab->GetSize().x - fTextInputWidthReserve;
 
-	mpInpTileAmount = CreateInputVec3(vPos, _W("Tile amount"), "", apParentTab, 50, tWStringList(), eEditorInputLayoutStyle_RowLabelOnTop, 0.1f);
-	vPos.y+= mpInpTileAmount->GetSize().y+10;
-	mpInpTileOffset = CreateInputVec3(vPos, _W("Tile offset"), "", apParentTab, 50, tWStringList(), eEditorInputLayoutStyle_RowLabelOnTop, 0.1f);
-	vPos.y+= mpInpTileOffset->GetSize().y+10;
-	mpInpTextureAngle = CreateInputNumber(vPos, _W("Texture angle"), "", apParentTab, 50, 15);
-	vPos.y+= mpInpTextureAngle->GetSize().y+10;
+	cVector3f vPos = cVector3f(fPadding, fPadding,0.1f);
 
-	mpInpAlignToWorld = CreateInputBool(vPos, _W("Align To World Coords"), "", apParentTab);
-
-	/*
-
-	mpLTileAmount = mpSet->CreateWidgetLabel(vPos, 0, _W("Tile amount"), apParentTab);
-	AddWidget(mpLTileAmount);
-
-	mpLOffset = mpSet->CreateWidgetLabel(vPos+cVector3f(0,50,0), 0, _W("Tile offset"), apParentTab);
-	AddWidget(mpLOffset);
-
-	for(int i=0;i<3;++i)
-	{
-		mpTBTileAmount[i] = mpSet->CreateWidgetTextBox(vPos+cVector3f(i*60.0f,20,0), cVector2f(55,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric, 0.1f);
-		mpTBTileAmount[i]->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
-
-		mpTBOffset[i] = mpSet->CreateWidgetTextBox(vPos+cVector3f(i*60.0f,70,0), cVector2f(55,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric, 0.1f);
-		mpTBOffset[i]->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
-
-		AddWidget(mpTBTileAmount[i]);
-		AddWidget(mpTBOffset[i]);
-	}
-
-	vPos.y+=100;
+	mpInpTileAmount = CreateInputVec2(vPos, _W("Tile amount"), "", apParentTab, fInputWidth, tWStringList(), eEditorInputLayoutStyle_RowLabelOnTop, 0.1f);
+	vPos.y+= mpInpTileAmount->GetSize().y+ fPadding;
+	mpInpTileOffset = CreateInputVec2(vPos, _W("Tile offset"), "", apParentTab, fInputWidth, tWStringList(), eEditorInputLayoutStyle_RowLabelOnTop, 0.1f);
+	vPos.y+= mpInpTileOffset->GetSize().y+ fPadding;
+	mpInpTextureAngle = CreateInputNumber(vPos, _W("Texture angle"), "", apParentTab, fInputWidth, 15);
+	vPos.y+= mpInpTextureAngle->GetSize().y+ fPadding;
 
 	mpInpAlignToWorld = CreateInputBool(vPos, _W("Align To World Coords"), "", apParentTab);
-
-	//mpCBAlignToWorld = mpSet->CreateWidgetCheckBox(vPos, 0, _W("Align to World Coords"), apParentTab);
-	//AddWidget(mpCBAlignToWorld);
-	//mpCBAlignToWorld->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(InputCallback));
-
-	vPos.y += mpInpAlignToWorld->GetSize().y + 10;
-	*/
 }
 
 //----------------------------------------------------------------------------
@@ -181,8 +165,8 @@ void cEditorWindowEntityEditBoxPrimitive::OnUpdate(float afTimeStep)
 	case eEditorPrimitiveType_Plane:
 		{
 			cEntityWrapperPrimitivePlane* pPlane = (cEntityWrapperPrimitivePlane*)mpEntity;
-			mpInpTileAmount->SetValue(pPlane->GetTileAmount(), false);
-			mpInpTileOffset->SetValue(pPlane->GetTileOffset(), false);
+			mpInpTileAmount->SetValue(cVector2f(pPlane->GetTileAmount().x, pPlane->GetTileAmount().z), false);
+			mpInpTileOffset->SetValue(cVector2f(pPlane->GetTileOffset().x, pPlane->GetTileOffset().z), false);
 			mpInpTextureAngle->SetValue(cMath::ToDeg(pPlane->GetTextureAngle()), false);
 			mpInpAlignToWorld->SetValue(pPlane->GetAlignToWorld(), false);
 
@@ -291,11 +275,13 @@ bool cEditorWindowEntityEditBoxPrimitive::WindowSpecificInputCallback(iEditorInp
 	}
 	else if(apInput==mpInpTileAmount)
 	{
-		pAction = mpEntity->CreateSetPropertyActionVector3f(ePrimitivePlaneVec3f_TileAmount, mpInpTileAmount->GetValue());
+		cVector2f vTileAmount = mpInpTileAmount->GetValue();
+		pAction = mpEntity->CreateSetPropertyActionVector3f(ePrimitivePlaneVec3f_TileAmount, cVector3f(vTileAmount.x, 1, vTileAmount.y));
 	}
 	else if(apInput==mpInpTileOffset)
 	{
-		pAction = mpEntity->CreateSetPropertyActionVector3f(ePrimitivePlaneVec3f_TileOffset, mpInpTileOffset->GetValue());
+		cVector2f vTileOffset = mpInpTileOffset->GetValue();
+		pAction = mpEntity->CreateSetPropertyActionVector3f(ePrimitivePlaneVec3f_TileOffset, cVector3f(vTileOffset.x, 1, vTileOffset.y));
 	}
 	else if(apInput==mpInpTextureAngle)
 	{

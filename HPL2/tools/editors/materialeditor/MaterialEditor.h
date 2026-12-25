@@ -75,8 +75,9 @@ protected:
 	void InitRenderTarget(const cVector2f& avSize){}
 	void CreateViewports(){}
 	
-
 	void UpdateEditMenu();
+
+	cVector2f GetScreenSize() { return mvScreenSize; }
 
 	///////////////////////////
 	// Implemented functions
@@ -101,18 +102,14 @@ protected:
 	iEditorWindowLowerToolbar* CreateSpecificLowerToolbar() { return NULL; }
 	iEditorWindowEditModeSidebar* CreateEditModeSidebar() { return NULL; }
 
-	///////////////////////////
-	// Data
-
-
 	///////////////////////
 	// Config stuff
 	cConfigFile* mpLocalConfig;
-
+	
 	tString msCommandLineFile;
 };
 
 //----------------------------------------------------------
 
-#endif //LEVEL_EDITOR_H
+#endif //MATERIAL_EDITOR_H
 

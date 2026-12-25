@@ -33,6 +33,7 @@
 cEditorWindowSelect::cEditorWindowSelect(cEditorEditModeSelect* apEditMode) : iEditModeWindow(apEditMode)
 {
 	mToolMode = eSelectToolMode_Translate;
+	mvScreenSize = mpEditor->GetEngine()->GetGraphics()->GetLowLevel()->GetScreenSizeFloat();
 }
 
 //---------------------------------------------------------------------------
@@ -95,10 +96,12 @@ void cEditorWindowSelect::AddFilter(eEditorEntityType aType)
 	if(pType==NULL)
 		return;
 
+	float fButtonSize = 25;
+	fButtonSize *= mpEditor->GetUserInterfaceScale();
+
 	const tWString& sTypeName = pType->GetName();
-	cWidgetButton* pButton = mpSet->CreateWidgetButton(0, cVector2f(17), cString::SubW(sTypeName,0,2), mpObjectTypeGroup, true);
+	cWidgetButton* pButton = mpSet->CreateWidgetButton(0, cVector2f(fButtonSize), cString::SubW(sTypeName,0,2), mpObjectTypeGroup, true);
 	pButton->SetUserValue(aType);
-	pButton->SetDefaultFontSize(cVector2f(10));
 	pButton->SetToolTipEnabled(true);
 	pButton->SetToolTip(sTypeName);
 	pButton->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(FilterButtonPressed));
@@ -133,7 +136,12 @@ void cEditorWindowSelect::UpdateFilterButtons()
 {
 	////////////////////////////////////////////////
 	// Position filter buttons according to the order they were added
-	cVector3f vPos = cVector3f(10,25,0.1f);
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	cVector3f vPos;
+	vPos.x = fPadding;
+	vPos.y = fPadding + mpCBSelectAll->GetSize().y + fPadding;
+	vPos.z = 0.1f;
+
 	std::list<cWidgetButton*>::iterator it = mlstBFilters.begin();
 
 	for(;it!=mlstBFilters.end();++it)
@@ -144,14 +152,14 @@ void cEditorWindowSelect::UpdateFilterButtons()
 		pB->SetPosition(vPos);
 
 		float fButtonWidth = pB->GetSize().x;
-		if(vPos.x+24+fButtonWidth < mpObjectTypeGroup->GetSize().x)
+		if(vPos.x+fButtonWidth + (fPadding*2) < mpObjectTypeGroup->GetSize().x)
 		{
-            vPos.x += pB->GetSize().x + 4;
+            vPos.x += pB->GetSize().x + (fPadding*0.5f);
 		}
 		else
 		{
-			vPos.x = 10;
-			vPos.y += pB->GetSize().y + 4;
+			vPos.x = fPadding;
+			vPos.y += pB->GetSize().y + (fPadding * 0.5f);
 		}
 	}
 }
@@ -194,37 +202,81 @@ bool cEditorWindowSelect::FilterButtonPressed(iWidget* apWidget, const cGuiMessa
 {
 	cEditorEditModeSelect* pEditMode = (cEditorEditModeSelect*)mpEditMode;
 	cUIPickFilter* pFilter = pEditMode->GetFilter();
+	
+	// TAB cycle shortcut
+	if (apWidget == mpObjectTypeGroup)
+	{
+		if (mpCBSelectAll->IsChecked())
+		{
+			mpCBSelectAll->SetChecked(false);
+			mpCBSelectMultipleTypes->SetChecked(true);
 
-	if(apWidget==mpCBSelectAll)
+			pFilter->SetAllPass(false);
+		}
+		//else if (mpCBSelectMultipleTypes->IsChecked())
+		//{
+		//	// MultiSelect -> Nothing
+		//	mpCBSelectAll->SetChecked(false);
+		//	mpCBSelectMultipleTypes->SetChecked(false);
+
+		//	pFilter->SetAllPass(false);
+
+		//	std::list<cWidgetButton*>::iterator it = mlstBFilters.begin();
+		//	for (; it != mlstBFilters.end(); ++it)
+		//	{
+		//		cWidgetButton* pButton = *it;
+		//		int type = pButton->GetUserValue();
+
+		//		pButton->SetPressed(false);
+		//		pFilter->SetTypeFilter(type, false);
+		//	}
+		//}
+		else
+		{
+			mpCBSelectAll->SetChecked(true);
+			mpCBSelectMultipleTypes->SetChecked(false);
+
+			pFilter->SetAllPass(true);
+		}
+
+		mpEditor->SetLayoutNeedsUpdate(true);
+		return true;
+	}
+	else if (apWidget == mpCBSelectAll)
 	{
 		bool bChecked = mpCBSelectAll->IsChecked();
-		pFilter->SetAllPass(mpCBSelectAll->IsChecked());
 
-		if(bChecked)
+		pFilter->SetAllPass(bChecked);
+
+		if (bChecked)
 			mpCBSelectMultipleTypes->SetChecked(false);
 	}
-	else if(apWidget==mpCBSelectMultipleTypes)
+	else if (apWidget == mpCBSelectMultipleTypes)
 	{
-		if(mpCBSelectMultipleTypes->IsChecked())
+		if (mpCBSelectMultipleTypes->IsChecked())
+		{
 			mpCBSelectAll->SetChecked(false);
+			pFilter->SetAllPass(false);
+		}
 	}
 	else
 	{
 		std::list<cWidgetButton*>::iterator it = mlstBFilters.begin();
-		for(;it!=mlstBFilters.end();++it)
+		for (; it != mlstBFilters.end(); ++it)
 		{
 			cWidgetButton* pButton = *it;
 			int type = pButton->GetUserValue();
 
 			bool bFilterSet = false;
-			if(mpCBSelectMultipleTypes->IsChecked())
+
+			if (mpCBSelectMultipleTypes->IsChecked())
 			{
-				if(apWidget==pButton)
+				if (apWidget == pButton)
 					pFilter->SetTypeFilter(type, pButton->IsPressed());
 			}
 			else
 			{
-				if(apWidget==pButton)
+				if (apWidget == pButton)
 					bFilterSet = true;
 				else
 					bFilterSet = false;
@@ -244,46 +296,96 @@ kGuiCallbackDeclaredFuncEnd(cEditorWindowSelect, FilterButtonPressed);
 
 void cEditorWindowSelect::OnInitLayout()
 {	
-	mpBGFrame->SetSize(cVector2f(200,95));
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fTranslateButtonsSize = 30 * mpEditor->GetUserInterfaceScale();
+	const float fTranslateButtonPadding = fPadding / 2;
+
+	////////////////////
+	// Background Frame
+	const float fBackgroundFrameSizeX = mvScreenSize.x - (mpEditor->GetLayoutVec2f(eLayoutVec2_ViewportAreaSize).x + mpEditor->GetLayoutVec3f(eLayoutVec3_ViewportAreaPos).x);
+	const float fBackgroundFrameSizeY = (fPadding * 2) + (fTranslateButtonPadding * 2) + (fTranslateButtonsSize * 3);
+
+	mpBGFrame->SetSize(cVector2f(fBackgroundFrameSizeX, fBackgroundFrameSizeY));
 	mpBGFrame->SetClipActive(false);
 
-	mpObjectTypeGroup = mpSet->CreateWidgetGroup(cVector3f(5,8,0.1f), cVector2f(160,80), _W("Select Object Type"), mpBGFrame);
-	mpObjectTypeGroup->SetDefaultFontSize(cVector2f(11.5f));
+	////////////////////
+	// Object type group
+	cVector2f vGroupSize;
+	vGroupSize.x = fBackgroundFrameSizeX - (fPadding * 2) - fTranslateButtonPadding - fTranslateButtonsSize;
+	vGroupSize.y = (fTranslateButtonsSize * 3) + (fTranslateButtonPadding * 2);
+	
+	mpObjectTypeGroup = mpSet->CreateWidgetGroup(cVector3f(fPadding, fPadding, 0.1f), vGroupSize, _W("Select Object Type"), mpBGFrame);
 
-	mpCBSelectAll = mpSet->CreateWidgetCheckBox(cVector3f(10,10,0.1f),0,_W("All"), mpObjectTypeGroup);
+	////////////////////
+	// Select All Checkbox
+	cVector3f vPos = cVector3f(fPadding);
+	vPos.z = 0.1f;
+
+	const float fFontY = mpSkin->GetFont(eGuiSkinFont_Default)->mvSize.y;
+	
+	mpCBSelectAll = mpSet->CreateWidgetCheckBox(vPos, -1, _W("All"), mpObjectTypeGroup);
+	mpCBSelectAll->GetCheckBoxGraphic(0, 0)->SetActiveSize(fFontY);
+	mpCBSelectAll->GetCheckBoxGraphic(0, 1)->SetActiveSize(fFontY);
+	mpCBSelectAll->GetCheckBoxGraphic(1, 0)->SetActiveSize(fFontY); 
+	mpCBSelectAll->GetCheckBoxGraphic(1, 1)->SetActiveSize(fFontY); 
 	mpCBSelectAll->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(FilterButtonPressed));
-	mpCBSelectAll->SetDefaultFontSize(cVector2f(10));
+	mpCBSelectAll->SetToolTip(_W("Select every object type (TAB)"));
 
-	mpCBSelectMultipleTypes = mpSet->CreateWidgetCheckBox(cVector3f(40,10,0.1f),0,_W("MultiSelect"), mpObjectTypeGroup);
+	vPos.x += mpCBSelectAll->GetSize().x + fPadding;
+
+	////////////////////
+	// Multiselect
+	mpCBSelectMultipleTypes = mpSet->CreateWidgetCheckBox(vPos, -1, _W("MultiSelect"), mpObjectTypeGroup);
+	mpCBSelectMultipleTypes->GetCheckBoxGraphic(0, 0)->SetActiveSize(fFontY);
+	mpCBSelectMultipleTypes->GetCheckBoxGraphic(0, 1)->SetActiveSize(fFontY);
+	mpCBSelectMultipleTypes->GetCheckBoxGraphic(1, 0)->SetActiveSize(fFontY);
+	mpCBSelectMultipleTypes->GetCheckBoxGraphic(1, 1)->SetActiveSize(fFontY);
 	mpCBSelectMultipleTypes->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(FilterButtonPressed));
-	mpCBSelectMultipleTypes->SetDefaultFontSize(cVector2f(10));
+	mpCBSelectMultipleTypes->SetToolTip(_W("Select only chosen object types (TAB)"));
 
-    tString sButtonText[] = { "Translate", "Rotate", "Scale" };
+	mpObjectTypeGroup->AddCallback(eGuiMessage_KeyPress, this, kGuiCallback(FilterButtonPressed));
+	mpSet->AddGlobalShortcut(0, eKey_Tab, mpObjectTypeGroup, eGuiMessage_KeyPress, false, false);
+
+	////////////////////
+	// Translation Buttons
+	tString sButtonText[] = { "Translate", "Rotate", "Scale" };
+	tWString sShortcutText[] = { _W(" (Q)"), _W(" (W)"), _W(" (E)") };
 	eKey vButtonKey[] = { eKey_Q, eKey_W, eKey_E };
 
-	cVector3f vPos = cVector3f(170,8,0.1f);
+	vPos.x = fPadding + vGroupSize.x + fTranslateButtonPadding;
+	vPos.y = fPadding;
+
 	for(int i=0;i<3;++i)
 	{
-		cGuiGfxElement* pGfx = mpSet->GetGui()->CreateGfxImage("editmode_select_"+cString::ToLowerCase(sButtonText[i])+".tga", eGuiMaterial_Alpha);
-		cWidgetButton* pButton = mpSet->CreateWidgetButton(vPos, cVector2f(25),_W(""), mpBGFrame);
+		bool bInv;
+		cGuiGfxElement* pGfx = mpSet->GetGui()->CreateSkinSpecificGfx("/editmode_select_" + cString::ToLowerCase(sButtonText[i]) + ".tga", mpEditor->GetSkinGuiFolder(), eGuiMaterial_Alpha, bInv);
 
+		cWidgetButton* pButton = mpSet->CreateWidgetButton(vPos, fTranslateButtonsSize,_W(""), mpBGFrame);
 		pButton->SetToolTipEnabled(true);
-		pButton->SetToolTip(cString::To16Char(sButtonText[i]));
+		pButton->SetToolTip(cString::To16Char(sButtonText[i]) + sShortcutText[i]);
 		pButton->SetToggleable(true);
+		pGfx->SetActiveSize(fTranslateButtonsSize * (2.0f/3.0f));
 		pButton->SetImage(pGfx);
+		pButton->SetInvertGraphics(bInv);
 		pButton->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(ButtonPressed));
 		mvButtons[i] = pButton;
 		mvShortcuts[i] = mpSet->AddGlobalShortcut(0, vButtonKey[i], pButton, eGuiMessage_ButtonPressed, false, false);
 
-		vPos.y += 28;
+		vPos.y += fTranslateButtonPadding + fTranslateButtonsSize;
 	}
 
+	////////////////////
+	// Types Buttons
 	tIntList& lstTypes = ((cEditorEditModeSelect*)mpEditMode)->GetCurrentFilteredTypes();
 	tIntListIt it = lstTypes.begin();
 	for(;it!=lstTypes.end();++it)
 	{
 		AddFilter((eEditorEntityType)*it);
 	}
+
+	////////////////////
+	// Adjust frame size
+	mpBGFrame->SetSize(cVector2f(mpBGFrame->GetSize().x, mpObjectTypeGroup->GetLocalPosition().y + mpObjectTypeGroup->GetSize().y + fPadding));
 }
 
 //---------------------------------------------------------------------------

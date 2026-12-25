@@ -64,6 +64,8 @@ public:
 
 
 private:
+	void OnKillCritter() override;
+
 	void UpdateVelocity(float afTimeStep);
 	void UpdateMovement(float afTimeStep);
 	
@@ -75,10 +77,13 @@ private:
 	bool mbPaused;
 	
 	//Data
+	float mfDeathSanityAdd;
 	float mfMaxSpeed;
 	float mfMaxSpeedNormal;
 	float mfMaxSpeedAfraid;
 	float mfGravity;
+
+	float mfStopSpeedFactor;
 
 	float mfPlayerFleeDistance;
 

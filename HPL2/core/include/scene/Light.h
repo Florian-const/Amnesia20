@@ -129,6 +129,9 @@ namespace hpl {
 
 		//////////////////////////
 		//Shadow caster cache
+		void AddShadowCasterExclusion(iRenderable* apObject);
+		bool HasShadowCasterExclusion(iRenderable* apObject) const;
+
 		void AddShadowCaster(iRenderable *apObject);
 		bool ShadowCasterIsValid(iRenderable *apObject);
 		bool ShadowCastersAreUnchanged(const tRenderableVec &avObjects);
@@ -145,16 +148,28 @@ namespace hpl {
 
 
 		//////////////////////////
-		//FLickering
+		//Flickering
 		void SetFlickerActive(bool abX);
 		bool GetFlickerActive(){return mbFlickering;}
 
+		void SetFlickerSyncLight(const tString& asLightName, const int alId);
+		const tString& GetFlickerSyncLightName() { return msFlickerSyncLightName; }
+		int GetFlickerSyncLightID() const { return mlFlickerSyncLightId;}
+		void SetFlickerSyncUseOnColor(bool abX);
+		bool GetFlickerSyncUseOnColor() { return mbFlickerSyncUseOnColor; }
+		void SetFlickerSyncUseOnRadius(bool abX);
+		bool GetFlickerSyncUseOnRadius() { return mbFlickerSyncUseOnRadius; }
+
+		void SynchronizeFlicker(iLight* apSourceLight, float afTimeStep);
 		void SetFlicker(const cColor& aOffCol, float afOffRadius,
 			float afOnMinLength, float afOnMaxLength,const tString &asOnSound,const tString &asOnPS,
 			float afOffMinLength, float afOffMaxLength,const tString &asOffSound,const tString &asOffPS,
 			bool abFade,	float afOnFadeMinLength, float afOnFadeMaxLength, 
 							float afOffFadeMinLength, float afOffFadeMaxLength);
 
+		void SetFlickerOnColor(const cColor& aOnColor);
+		void SetFlickerOnRadius(float afOnRadius);
+			
 		tString GetFlickerOffSound(){ return msFlickerOffSound;}
 		tString GetFlickerOnSound(){ return msFlickerOnSound;}
 		tString GetFlickerOffPS(){ return msFlickerOffPS;}
@@ -163,6 +178,7 @@ namespace hpl {
 		float GetFlickerOffMinLength(){ return mfFlickerOffMinLength;}
 		float GetFlickerOnMaxLength(){ return mfFlickerOnMaxLength;}
 		float GetFlickerOffMaxLength(){ return mfFlickerOffMaxLength;}
+		void SetFlickerOffColor(cColor aColor) { mFlickerOffColor = aColor; }
 		cColor GetFlickerOffColor(){ return mFlickerOffColor;}
 		float GetFlickerOffRadius(){ return mfFlickerOffRadius;}
 		bool GetFlickerFade(){ return mbFlickerFade;}
@@ -194,8 +210,8 @@ namespace hpl {
 		inline eShadowMapResolution GetShadowMapResolution() const{ return mShadowMapResolution;}
 		inline void SetShadowMapResolution(eShadowMapResolution aQuality){ mShadowMapResolution  = aQuality;}
 
-		inline float GetShadowMapBlurAmount() const{ return mfShadowMapBlurAmount;}
-		inline void SetShadowMapBlurAmount(float afX){ mfShadowMapBlurAmount  = afX;}
+		inline eShadowMapBlurAmount GetShadowMapBlurAmount() const { return mShadowSoftness;}
+		inline void SetShadowMapBlurAmount(eShadowMapBlurAmount aSoftness){ mShadowSoftness = aSoftness;}
 
 		inline bool GetOcclusionCullShadowCasters() const{ return mbOcclusionCullShadowCasters;}
 		inline void SetOcclusionCullShadowCasters(bool abX){ mbOcclusionCullShadowCasters  = abX;}
@@ -210,14 +226,18 @@ namespace hpl {
 		virtual void SetRadius(float afX);
 		float GetRadius(){return mfRadius;}
 
-
 		float GetSourceRadius(){ return mfSourceRadius;}
 		void SetSourceRadius(float afX){ mfSourceRadius = afX;}
 
 		void UpdateLight(float afTimeStep);
+		void UpdateFlicker(float afTimeStep);
+		void UpdateFade(float afTimeStep);
 
 		void SetWorld(cWorld *apWorld){ mpWorld = apWorld;}
 
+		/////////////////////////
+		// Supply a 3D point in the world
+		virtual cColor GetContributionAtPoint(const cVector3f& avPoint) = 0;
 
 	protected:
 		void OnFlickerOff();
@@ -227,6 +247,12 @@ namespace hpl {
         virtual void ExtraXMLProperties(TiXmlElement *apMainElem){}
 		virtual void UpdateBoundingVolume()=0;
 		
+		float GetRadialFalloff(float afDistSq01) const;
+		float SampleFalloffCache(const tFloatVec& avCache, float afT) const;
+		void BuildFalloffCache(iTexture* apTexture, tFloatVec& avCache);
+
+		tFloatVec mvFalloffCache;
+
 		eLightType mLightType;
 
 		cTextureManager *mpTextureManager;
@@ -238,7 +264,7 @@ namespace hpl {
 		iTexture *mpGoboTexture;
 
 		eShadowMapResolution mShadowMapResolution;
-		float mfShadowMapBlurAmount;
+		eShadowMapBlurAmount mShadowSoftness;
 		bool mbOcclusionCullShadowCasters;
 
 		cVisibleRCNodeTracker *mpVisibleNodeTracker;
@@ -252,10 +278,13 @@ namespace hpl {
 		float mfSourceRadius;
 		float mfRadius;
 
+		float mfRadiusSq;
+		float mfInvRadiusSq;
+
 		bool mbCastShadows;
 		tObjectVariabilityFlag mlShadowCastersAffected;
-
 		tShadowCasterCacheMap m_mapShadowCasterCache;
+		std::set<iRenderable*> m_setShadowCasterExclusions;
 
 		float mfShadowMapBiasMul;
 		float mfShadowMapSlopeScaleBiasMul;
@@ -293,6 +322,17 @@ namespace hpl {
 		bool mbFlickerOn;
 		float mfFlickerTime;
 		float mfFlickerStateLength;
+
+		tString msFlickerSyncLightName;
+		int mlFlickerSyncLightId;
+		bool mbFlickerSyncUseOnColor;
+		bool mbFlickerSyncUseOnRadius;
+		bool mbFlickerSyncLastOn;
+		bool mbFlickerSyncHasLastState;
+		bool mbFlickerSyncSavedColor;
+		bool mbFlickerSyncSavedRadius;
+		cColor mFlickerSyncSavedColor;
+		float mfFlickerSyncSavedRadius;
 	};
 
 	typedef std::list<iLight*> tLightList;

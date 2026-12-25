@@ -186,19 +186,26 @@ namespace hpl {
 		}
 
 		float fMenuWidth = fItemWidth + mvGfxBorders[0]->GetImageSize().x + mvGfxBorders[1]->GetImageSize().x;
+		float fItemHeight = mvMenuItems.empty() ? 0.0f : mvMenuItems[0]->GetSize().y;
+		
 		SetSize(cVector2f(fMenuWidth, mvSize.y));
 
-		SetArrowPos(cVector3f(fItemWidth - (mfItemHPadding + mfItemArrowIconSize),
-												 mfItemArrowIconSize*0.5f,
-												 0.2f));
+		SetArrowSize(mfItemArrowIconSize);
+		SetArrowPos(cVector3f(
+			fItemWidth - mfItemHPadding - GetArrowSize().x,
+			(fItemHeight - GetArrowSize().y) * 0.5f,
+			0.2f));
+		
 
 		// Set text and check icon offsets, these should not change
-		SetTextPos(cVector3f(	mfItemHPadding + mfItemCheckIconSize + mfItemTextLeftPadding,
+		SetCheckSize(mfItemCheckIconSize);
+		SetTextPos(cVector3f(	mfItemHPadding + GetCheckSize().y + mfItemTextLeftPadding,
 								mfItemVPadding, 
 								0.2f));
 		SetCheckPos(cVector3f(	mfItemHPadding,
-								mfItemVPadding,
+								(fItemHeight - GetCheckSize().y) * 0.5f,
 								0.2f));
+		
 	}
 
 	//-----------------------------------------------------------------------
@@ -263,8 +270,12 @@ namespace hpl {
 
 	bool cWidgetContextMenu::OnMouseLeave(const cGuiMessageData& aData)
 	{
-		if(IsSubmenuOpen()==false)
+		if (IsSubmenuOpen() == false)
+		{
+			Hide();
 			SetHighlightedItem(NULL);
+		}
+
         return true;
 	}
 
@@ -294,8 +305,12 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	void	cWidgetContextMenu::OnLoadGraphics()
+	void cWidgetContextMenu::OnLoadGraphics()
 	{
+		const cVector2f vDefaultFontSize = mpSkin->GetFont(eGuiSkinFont_Default)->mvSize;
+
+		SetDefaultFontSize(vDefaultFontSize);
+
 		mpGfxBackground = mpSkin->GetGfx(eGuiSkinGfx_ButtonUpBackground);
 
 		mvGfxBorders[0] = mpSkin->GetGfx(eGuiSkinGfx_ComboBoxBorderRight);
@@ -311,8 +326,8 @@ namespace hpl {
 		mfItemHPadding = mpSkin->GetAttribute(eGuiSkinAttribute_ContextMenuItemHPadding).x;
 		mfItemVPadding = mpSkin->GetAttribute(eGuiSkinAttribute_ContextMenuItemVPadding).x;
 		mfItemSeparation = mpSkin->GetAttribute(eGuiSkinAttribute_ContextMenuItemSeparation).x;
-		mfItemArrowIconSize = mpSkin->GetAttribute(eGuiSkinAttribute_ContextMenuItemArrowSize).x;
-		mfItemCheckIconSize = mpSkin->GetAttribute(eGuiSkinAttribute_ContextMenuItemCheckSize).x;
+		mfItemArrowIconSize = vDefaultFontSize.y;
+		mfItemCheckIconSize = vDefaultFontSize.y;
 		mfItemTextLeftPadding = mpSkin->GetAttribute(eGuiSkinAttribute_ContextMenuItemTextLeftPadding).x;
 		mfItemTextRightPadding = mpSkin->GetAttribute(eGuiSkinAttribute_ContextMenuItemTextRightPadding).x;
 	}

@@ -1,98 +1,138 @@
 /*
- * Copyright Â© 2009-2020 Frictional Games
- * 
+ * Copyright © 2009-2020 Frictional Games
+ *
  * This file is part of Amnesia: The Dark Descent.
- * 
+ *
  * Amnesia: The Dark Descent is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version. 
+ * (at your option) any later version.
 
  * Amnesia: The Dark Descent is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with Amnesia: The Dark Descent.  If not, see <https://www.gnu.org/licenses/>.
  */
 
 #include "graphics/PostEffect_Bloom.h"
-
-#include "graphics/Graphics.h"
-
-#include "graphics/LowLevelGraphics.h"
 #include "graphics/PostEffectComposite.h"
+#include "graphics/PostEffect_Tonemap.h"
+
+#include "graphics/RendererDeferred.h"
+#include "graphics/Graphics.h"
+#include "graphics/LowLevelGraphics.h"
+#include "graphics/GPUProgram.h"
 #include "graphics/FrameBuffer.h"
 #include "graphics/Texture.h"
-#include "graphics/GPUProgram.h"
-#include "graphics/GPUShader.h"
 
 #include "system/PreprocessParser.h"
+#include "system/String.h"
+#include "math/Math.h"
 
 namespace hpl {
-	
+
 	//////////////////////////////////////////////////////////////////////////
 	// PROGRAM VARS
 	//////////////////////////////////////////////////////////////////////////
 
-	#define kVar_avRgbToIntensity	0
+	#define kVar_avLumWeights			0
 
-	#define kVar_afBlurSize			2
-	
-
+	#define kVar_afBloomLumMin			1
+	#define kVar_afBloomLumMax			2
+	#define kVar_afBloomStrength		3
+	#define kVar_afBloomSaturation		4
+	#define kVar_afBloomBlurStrength	5
 
 	//////////////////////////////////////////////////////////////////////////
 	// POST EFFECT BASE
 	//////////////////////////////////////////////////////////////////////////
 
 	//-----------------------------------------------------------------------
-	
-	cPostEffectType_Bloom::cPostEffectType_Bloom(cGraphics *apGraphics, cResources *apResources) : iPostEffectType("Bloom",apGraphics,apResources)
-	{
-		///////////////////////////
-		// Load programs
-		for(int i=0; i<2; ++i)
-		{
-			cParserVarContainer vars;
-			if(i==1) vars.Add("BlurHorisontal");
-			mpBlurProgram[i] = mpGraphics->CreateGpuProgramFromShaders("BloomBlur",	"posteffect_bloom_blur_vtx.glsl",
-																					"posteffect_bloom_blur_frag.glsl", &vars);
 
-			if(mpBlurProgram[i])
+	cPostEffectType_HDRBloom::cPostEffectType_HDRBloom(cGraphics* apGraphics, cResources* apResources) : iPostEffectType("HDRBloom", apGraphics, apResources)
+	{
+		////////////////////////////////////////////////////////////////////
+		// Load bloom threshold program
+		cParserVarContainer vars;
+		vars.Clear();
+		vars.Add("UseUv");
+		mpThresholdProgram = mpGraphics->CreateGpuProgramFromShaders(
+			"BloomThreshold",
+			"deferred_base_vtx.glsl",
+			"posteffect_bloom_threshold_frag.glsl", &vars);
+
+		// Uniforms
+		if (mpThresholdProgram)
+		{
+			mpThresholdProgram->GetVariableAsId("avLumWeights",		kVar_avLumWeights);
+			mpThresholdProgram->GetVariableAsId("afBloomLumMin",	kVar_afBloomLumMin);
+			mpThresholdProgram->GetVariableAsId("afBloomLumMax",	kVar_afBloomLumMax);
+		}
+
+		////////////////////////////////////////////////////////////////////
+		// Load bloom blur program
+		vars.Clear();
+		vars.Add("UseUv");
+		vars.Add("BloomBlur");
+		for (int i = 0; i < 2; ++i)
+		{
+			if (i == 1) vars.Add("BlurHorizontal");
+			mpBlurProgram[i] = mpGraphics->CreateGpuProgramFromShaders(
+				"BloomBlur" + cString::ToString(i),
+				"deferred_base_vtx.glsl",
+				"posteffect_gaussian_blur_frag.glsl", &vars);
+
+			//Uniforms
+			if (mpBlurProgram[i])
 			{
-				mpBlurProgram[i]->GetVariableAsId("afBlurSize",kVar_afBlurSize);
+				mpBlurProgram[i]->GetVariableAsId("afBloomBlurStrength", kVar_afBloomBlurStrength);
 			}
 		}
 
-		cParserVarContainer vars;
+		////////////////////////////////////////////////////////////////////
+		// Load downscale program
+		vars.Clear();
 		vars.Add("UseUv");
-		vars.Add("UseUvCoord1");
-		mpBloomProgram = mpGraphics->CreateGpuProgramFromShaders(	"BloomBlur",	"deferred_base_vtx.glsl",
-																					"posteffect_bloom_add_frag.glsl", &vars);
-		if(mpBloomProgram)
+
+		mpDownscaleProgram = mpGraphics->CreateGpuProgramFromShaders(
+			"BloomDownscale",
+			"deferred_base_vtx.glsl",
+			"posteffect_bloom_downscale_frag.glsl", &vars);
+
+		////////////////////////////////////////////////////////////////////
+		// Load bloom composite program
+		vars.Clear();
+		vars.Add("UseUv");
+		mpBloomProgram = mpGraphics->CreateGpuProgramFromShaders(
+			"BloomComposite", 
+			"deferred_base_vtx.glsl",
+			"posteffect_bloom_frag.glsl", &vars);
+
+		//Uniforms
+		if (mpBloomProgram)
 		{
-			mpBloomProgram->GetVariableAsId("avRgbToIntensity",kVar_avRgbToIntensity);
+			mpBloomProgram->GetVariableAsId("afBloomStrength",		kVar_afBloomStrength);
+			mpBloomProgram->GetVariableAsId("afBloomSaturation",	kVar_afBloomSaturation);
+			mpBloomProgram->GetVariableAsId("avLumWeights",			kVar_avLumWeights);
 		}
 	}
-	
-	//-----------------------------------------------------------------------
-
-	cPostEffectType_Bloom::~cPostEffectType_Bloom()
-	{
-
-	}
 
 	//-----------------------------------------------------------------------
 
-	iPostEffect * cPostEffectType_Bloom::CreatePostEffect(iPostEffectParams *apParams)
-	{
-		cPostEffect_Bloom *pEffect = hplNew(cPostEffect_Bloom, (mpGraphics,mpResources,this));
-		cPostEffectParams_Bloom *pBloomParams = static_cast<cPostEffectParams_Bloom*>(apParams);
+	cPostEffectType_HDRBloom::~cPostEffectType_HDRBloom(){}
 
+	//-----------------------------------------------------------------------
+
+	iPostEffect* cPostEffectType_HDRBloom::CreatePostEffect(iPostEffectParams* apParams)
+	{
+		cPostEffect_HDRBloom* pEffect = hplNew(cPostEffect_HDRBloom, (mpGraphics, mpResources, this));
+		cPostEffectParams_HDRBloom* pBloomParams = static_cast<cPostEffectParams_HDRBloom*>(apParams);
 		return pEffect;
 	}
-	
+
 	//-----------------------------------------------------------------------
 
 	//////////////////////////////////////////////////////////////////////////
@@ -101,97 +141,193 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	cPostEffect_Bloom::cPostEffect_Bloom(cGraphics *apGraphics, cResources *apResources, iPostEffectType *apType) : iPostEffect(apGraphics,apResources,apType)
+	cPostEffect_HDRBloom::cPostEffect_HDRBloom(cGraphics* apGraphics, cResources* apResources, iPostEffectType* apType) 
+												: iPostEffect(apGraphics, apResources, apType)
 	{
 		cVector2l vSize = mpLowLevelGraphics->GetScreenSizeInt();
-		
-		for(int i=0;i<2; ++i)
+
+		mvBloomBuffers.resize(glBloomMipLevels);
+		mvBloomTextures.resize(glBloomMipLevels);
+
+		mvBloomBlurBuffers[0].resize(glBloomMipLevels);
+		mvBloomBlurBuffers[1].resize(glBloomMipLevels);
+
+		mvBloomBlurTextures[0].resize(glBloomMipLevels);
+		mvBloomBlurTextures[1].resize(glBloomMipLevels);
+
+		cVector2l vBloomSize = vSize / mParams.mlBloomTextureDivAmount;
+
+		for (size_t lLevel = 0; lLevel < glBloomMipLevels; ++lLevel)
 		{
-			mpBlurBuffer[i] = mpGraphics->GetTempFrameBuffer(vSize/4,ePixelFormat_RGBA,i);
-			if(mpBlurBuffer[i])
-				mpBlurTexture[i] = mpBlurBuffer[i]->GetColorBuffer(0)->ToTexture();
+			vBloomSize.x = cMath::Max(vBloomSize.x, 1);
+			vBloomSize.y = cMath::Max(vBloomSize.y, 1);
+
+			const int lBufferIdx = 20 + int(lLevel) * 3;
+
+			mvBloomBuffers[lLevel] =
+				mpGraphics->GetTempFrameBuffer(vBloomSize, ePixelFormat_RGBA16, lBufferIdx);
+
+			if (mvBloomBuffers[lLevel])
+			{
+				mvBloomTextures[lLevel] =
+					mvBloomBuffers[lLevel]->GetColorBuffer(0)->ToTexture();
+			}
+
+			for (int i = 0; i < 2; ++i)
+			{
+				mvBloomBlurBuffers[i][lLevel] =
+					mpGraphics->GetTempFrameBuffer(vBloomSize, ePixelFormat_RGBA16, lBufferIdx + 1 + i);
+
+				if (mvBloomBlurBuffers[i][lLevel])
+				{
+					mvBloomBlurTextures[i][lLevel] =
+						mvBloomBlurBuffers[i][lLevel]->GetColorBuffer(0)->ToTexture();
+				}
+			}
+
+			vBloomSize /= 2;
 		}
 
-		mpBloomType = static_cast<cPostEffectType_Bloom*>(mpType);
+		mpPostEffectType_HDRBloom = static_cast<cPostEffectType_HDRBloom*>(mpType);
 	}
 
 	//-----------------------------------------------------------------------
 
-	cPostEffect_Bloom::~cPostEffect_Bloom()
-	{
-
-	}
+	cPostEffect_HDRBloom::~cPostEffect_HDRBloom(){}
 
 	//-----------------------------------------------------------------------
 
-	void cPostEffect_Bloom::OnSetParams()
-	{
-		
-	}
+	void cPostEffect_HDRBloom::OnSetParams(){}
 
 	//-----------------------------------------------------------------------
 
-
-	iTexture* cPostEffect_Bloom::RenderEffect(iTexture *apInputTexture, iFrameBuffer *apFinalTempBuffer)
+	iTexture* cPostEffect_HDRBloom::RenderEffect(iTexture* apInputTexture, iFrameBuffer* apFinalTempBuffer)
 	{
 		/////////////////////////
 		// Init render states
 		mpCurrentComposite->SetFlatProjection();
 		mpCurrentComposite->SetBlendMode(eMaterialBlendMode_None);
 		mpCurrentComposite->SetChannelMode(eMaterialChannelMode_RGBA);
+		mpLowLevelGraphics->SetScissorActive(false);
 
-		for(int i=0; i<2; ++i)
+		/////////////////////////////////////
+		// Brightpass (mip 0)
+		SetFrameBuffer(mvBloomBuffers[0]);
+
+		iGpuProgram* pThresholdProgram = mpPostEffectType_HDRBloom->mpThresholdProgram;
+		mpCurrentComposite->SetProgram(pThresholdProgram);
+		mpCurrentComposite->SetTexture(0, apInputTexture);
+
+		if (pThresholdProgram)
 		{
-			//Reverse order so blur program is not set unneeded times
-			if(mpBloomType->mpBlurProgram[1-i])
+			pThresholdProgram->SetVec3f(kVar_avLumWeights, mParams.mvLumWeights);
+
+			cPostEffectParams_Tonemap defaultTmParams;
+			tFloatVec vLumMinMax(2);
+			vLumMinMax[0] = mParams.mfBloomLuminanceMin;
+			vLumMinMax[1] = mParams.mfBloomLuminanceMax;
+
+			if (vLumMinMax[0] < 0) vLumMinMax[0] = 0;
+			if (vLumMinMax[1] < 0) vLumMinMax[1] = defaultTmParams.mfToneMapWhitePoint;
+
+			pThresholdProgram->SetFloat(kVar_afBloomLumMin, vLumMinMax[0]);
+			pThresholdProgram->SetFloat(kVar_afBloomLumMax, vLumMinMax[1]);
+		}
+
+		DrawQuad(0, 1, apInputTexture, true);
+
+		/////////////////////////////////////
+		// Downscale bloom mip chain
+		for (size_t lLevel = 1; lLevel < glBloomMipLevels; ++lLevel)
+		{
+			RenderDownscale(lLevel - 1, lLevel);
+		}
+
+		/////////////////////////////////////
+		// Blur bloom mips
+		cVector2f vScreenResolutionFloat = mpLowLevelGraphics->GetScreenSizeFloat();
+		float fBaseBlurStrength = mParams.mfBloomBlurStrength * (cMath::Min(vScreenResolutionFloat.x, vScreenResolutionFloat.y) / 2160.0f);
+
+		for (size_t lLevel = 0; lLevel < glBloomMipLevels; ++lLevel)
+		{
+			// First blur pass
 			{
-				mpBloomType->mpBlurProgram[1-i]->SetFloat(kVar_afBlurSize, mParams.mfBlurSize);	
+				for (int i = 0; i < 2; ++i)
+				{
+					if (mpPostEffectType_HDRBloom->mpBlurProgram[i])
+						mpPostEffectType_HDRBloom->mpBlurProgram[i]->SetFloat(kVar_afBloomBlurStrength, fBaseBlurStrength);
+				}
+
+				RenderBlur(mvBloomTextures[lLevel], lLevel);
+			}
+
+			// Additional blur passes
+			for (int lIteration = 1; lIteration < mParams.mlBloomBlurIterations; ++lIteration)
+			{
+				for (int i = 0; i < 2; ++i)
+				{
+					if (mpPostEffectType_HDRBloom->mpBlurProgram[i])
+						mpPostEffectType_HDRBloom->mpBlurProgram[i]->SetFloat(kVar_afBloomBlurStrength, fBaseBlurStrength);
+				}
+
+				RenderBlur(mvBloomBlurTextures[1][lLevel], lLevel);
 			}
 		}
-		
-		/////////////////////////
-		// Render blur
-		RenderBlur(apInputTexture);
-		for(int i=1; i<mParams.mlBlurIterations;++i)
-		{
-			RenderBlur(mpBlurTexture[1]);
-		}
-		
 
-		/////////////////////////
-		// Render the input and blur as bloom onto the final buffer.
-		// This function sets to frame buffer is post effect is last!
-        SetFinalFrameBuffer(apFinalTempBuffer);
+		/////////////////////////////////////
+		// Final Composite
+		SetFinalFrameBuffer(apFinalTempBuffer);
 
-		mpCurrentComposite->SetTexture(0, mpBlurTexture[1]);
-		mpCurrentComposite->SetTexture(1, apInputTexture);
-		
-		mpCurrentComposite->SetProgram(mpBloomType->mpBloomProgram);
-		if(mpBloomType->mpBloomProgram)
+		mpCurrentComposite->SetBlendMode(eMaterialBlendMode_None);
+		mpCurrentComposite->SetTexture(0, apInputTexture);
+
+		for (size_t i = 0; i < glBloomMipLevels; ++i)
 		{
-			mpBloomType->mpBloomProgram->SetVec3f(kVar_avRgbToIntensity, mParams.mvRgbToIntensity);
+			iTexture* pTex = mvBloomBlurTextures[1][i];
+			pTex->SetFilter(eTextureFilter_Trilinear);
+			mpCurrentComposite->SetTexture((int)i + 1, pTex);
 		}
-		
-		DrawQuad(0,1,mpBlurTexture[1], apInputTexture, true, true);
-		
+
+		iGpuProgram* pBloomCompositeProgram = mpPostEffectType_HDRBloom->mpBloomProgram;
+		mpCurrentComposite->SetProgram(pBloomCompositeProgram);
+
+		if (pBloomCompositeProgram)
+		{
+			pBloomCompositeProgram->SetFloat(kVar_afBloomStrength,		mParams.mfBloomStrength);
+			pBloomCompositeProgram->SetFloat(kVar_afBloomSaturation,	mParams.mfBloomSaturation);
+			pBloomCompositeProgram->SetVec3f(kVar_avLumWeights,			mParams.mvLumWeights);
+		}
+
+		DrawQuad(0, 1, apInputTexture, true);
 		return apFinalTempBuffer->GetColorBuffer(0)->ToTexture();
 	}
 
 	//-----------------------------------------------------------------------
 
-	void cPostEffect_Bloom::RenderBlur(iTexture *apInputTex)
+	void cPostEffect_HDRBloom::RenderBlur(iTexture* apInputTex, size_t alLevel)
 	{
-		SetFrameBuffer(mpBlurBuffer[0]);
-		mpCurrentComposite->SetProgram(mpBloomType->mpBlurProgram[0]);
+		SetFrameBuffer(mvBloomBlurBuffers[0][alLevel]);
+		mpCurrentComposite->SetProgram(mpPostEffectType_HDRBloom->mpBlurProgram[0]);
 		mpCurrentComposite->SetTexture(0, apInputTex);
-		DrawQuad(0,1,apInputTex,true);
+		DrawQuad(0, 1, apInputTex, true);
 
-		SetFrameBuffer(mpBlurBuffer[1]);
-		mpCurrentComposite->SetProgram(mpBloomType->mpBlurProgram[1]);
-		mpCurrentComposite->SetTexture(0, mpBlurTexture[0]);
-		DrawQuad(0,1,mpBlurTexture[0],true);
+		SetFrameBuffer(mvBloomBlurBuffers[1][alLevel]);
+		mpCurrentComposite->SetProgram(mpPostEffectType_HDRBloom->mpBlurProgram[1]);
+		mpCurrentComposite->SetTexture(0, mvBloomBlurTextures[0][alLevel]);
+		DrawQuad(0, 1, mvBloomBlurTextures[0][alLevel], true);
 	}
+
+	void cPostEffect_HDRBloom::RenderDownscale(size_t alSrcLevel, size_t alDstLevel)
+	{
+		SetFrameBuffer(mvBloomBuffers[alDstLevel]);
+
+		mpCurrentComposite->SetProgram(mpPostEffectType_HDRBloom->mpDownscaleProgram);
+		mpCurrentComposite->SetTexture(0, mvBloomTextures[alSrcLevel]);
+
+		DrawQuad(0, 1, mvBloomTextures[alSrcLevel], true);
+	}
+
 
 	//-----------------------------------------------------------------------
 
-}
+};

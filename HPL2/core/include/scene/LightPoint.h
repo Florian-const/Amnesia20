@@ -34,6 +34,8 @@ namespace hpl {
 	public:
 		cLightPoint(tString asName, cResources *apResources);
 
+		cColor GetContributionAtPoint(const cVector3f& avPoint) override;
+
 	private:
 		void UpdateBoundingVolume();
 	};

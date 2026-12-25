@@ -201,10 +201,17 @@ namespace hpl {
 		if(aFlags & eRenderListCompileFlag_Illumination) CompileArray(eRenderListType_Illumination);
 		if(aFlags & eRenderListCompileFlag_Translucent)
 		{
-			FindNearestLargeSurfacePlane();
+			if (iRenderer::GetUseSimpleWaterSort())
+			{
+				SimpleWaterSort();
+			}
+			else
+			{
+				FindNearestLargeSurfacePlane();
+			}
+
 			CompileArray(eRenderListType_Translucent);
 		}
-
 	}
 
 	//-----------------------------------------------------------------------
@@ -540,6 +547,9 @@ namespace hpl {
 				float fDist = cMath::PlaneToPointDist(nearestSurfacePlane, pObject->GetBoundingVolume()->GetWorldCenter());
 				pObject->SetLargePlaneSurfacePlacement(fDist < 0 ? -1 : 1);
 
+				//apObject->GetRenderType() == eRenderableType_ParticleEmitter
+				
+
 				//Log(" %d Object: '%s' %d  Mat:'%s'\n",i, pObject->GetName().c_str(), pObject->GetLargePlaneSurfacePlacement(),  pLargeSurfaceObject->GetMaterial()->GetName().c_str());
 			}	
 		}
@@ -556,6 +566,18 @@ namespace hpl {
 
 	}
 	
+	//-----------------------------------------------------------------------
+
+	void  cRenderList::SimpleWaterSort()
+	{
+		for (size_t i = 0; i < mvTransObjects.size(); ++i)
+		{
+			iRenderable* pObject = mvTransObjects[i];
+			cMaterial* pMat = pObject->GetMaterial();
+			pObject->SetLargePlaneSurfacePlacement( (pMat && pMat->GetLargeTransperantSurface() ) ? -1 : 0);
+		}
+	}
+
 	//-----------------------------------------------------------------------
 
 }

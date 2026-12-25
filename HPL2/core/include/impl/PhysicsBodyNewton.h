@@ -82,11 +82,12 @@ namespace hpl {
 		void SetContinuousCollision(bool abOn);
 		bool GetContinuousCollision();
 
+		void SetUseCollisionSkin(bool abX) override;
 
 		void SetGravity(bool abEnabled);
 		bool GetGravity() const;
 
-		void RenderDebugGeometry(iLowLevelGraphics *apLowLevel,const cColor &aColor);
+		void RenderDebugGeometry(iLowLevelGraphics *apLowLevel,const cColor &aColor, float afLineThickness);
 
 		NewtonBody *GetNewtonBody(){ return mpNewtonBody;}
 
@@ -112,6 +113,7 @@ namespace hpl {
 		
 		float mfMaxLinearSpeed;
 		float mfMaxAngularSpeed;
+		float mfLinearDamping;
 		float mfMass;
 
 		float mfAutoDisableLinearThreshold;

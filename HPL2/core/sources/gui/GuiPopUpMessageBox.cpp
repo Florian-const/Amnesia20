@@ -45,40 +45,61 @@ namespace hpl {
 											const tWString& asLabel, const tWString& asText,
 											const tWString& asButton1, const tWString& asButton2,
 											void *apCallbackObject, tGuiCallbackFunc apCallback) 
-						: iGuiPopUp(apSet, false, 0)
+											: iGuiPopUp(apSet, false, 0)
 	{
 		//////////////////////////
 		// Set up variables
 		mpCallback = apCallback;
 		mpCallbackObject = apCallbackObject;
 
+
 		cGuiSkinFont *pFont = mpSkin->GetFont(eGuiSkinFont_Default);
+		cGuiSkinFont *pLabelFont = mpSkin->GetFont(eGuiSkinFont_WindowLabel);
 		
-		float fWindowMinLength = pFont->mpFont->GetLength(pFont->mvSize,asLabel.c_str());
-		float fTextLength = pFont->mpFont->GetLength(pFont->mvSize,asText.c_str());
+		float fLabelSize = pLabelFont->mpFont->GetLength(pLabelFont->mvSize,asLabel.c_str());
+		float fTextSize  = pFont->mpFont->GetLength(pFont->mvSize,asText.c_str());
+		
+		const float fStartY = pLabelFont->mvSize.y+mfUIPadding;
 
-		if(fTextLength > fWindowMinLength) fWindowMinLength = fTextLength;
+		cVector2f vButtonSize;
+		vButtonSize.y = pFont->mvSize.y * 2.0f;
+		vButtonSize.x = 75.0f * mfUIScale;
 
-		float fWindowWidth = fWindowMinLength+40 > 200 ? fWindowMinLength+40 : 200;
+		cVector2f vWinSize;
+		vWinSize.x = cMath::Max(fLabelSize, fTextSize);
+		vWinSize.x += mfUIPadding * 2;
+		vWinSize.x = cMath::Max(vWinSize.x, (vButtonSize.x*2) + (mfUIPadding*3));
+		vWinSize.y = pLabelFont->mvSize.y + pFont->mvSize.y + vButtonSize.y + mfUIPadding;
 
 		cVector2f vVirtSize = mpSet->GetVirtualSize();
-
-		float fWindowHeight = 90 + pFont->mvSize.y;
-		
-		cVector3f vPos = cVector3f(vVirtSize.x/2 - fWindowWidth/2,vVirtSize.y/2- fWindowHeight/2,100);
+		cVector3f vPos = cVector3f(vVirtSize.x/2 - vWinSize.x/2,vVirtSize.y/2- vWinSize.y/2,100);
 
 		//////////////////////////
 		// Window
 		mpWindow->SetText(asLabel);
 		mpWindow->SetPosition(vPos);
-		mpWindow->SetSize(cVector2f(fWindowWidth, fWindowHeight));
+		mpWindow->SetSize(vWinSize);
 		
 		//////////////////////////
+		// Label (text)
+		mpLabel = mpSet->CreateWidgetLabel(0,-1, asText, mpWindow);
+		mpLabel->SetAutogenerateSize(true);
+		vPos.x = (vWinSize.x / 2) - (mpLabel->GetSize().x / 2);
+		vPos.y = fStartY;
+		vPos.z = 1.0f;
+		mpLabel->SetPosition(vPos);
+		
+		vPos.y = mpLabel->GetLocalPosition().y + mpLabel->GetSize().y + mfUIPadding;
+
+		//////////////////////////
 		// Buttons
+		vButtonSize.x = cMath::Min((vWinSize.x - mfUIPadding * 3) / 2, vButtonSize.x);
+
 		if(asButton2 == _W(""))
 		{
-			vPos = cVector3f(fWindowWidth/2 - 40, 50 + pFont->mvSize.y,1);
-			mvButtons[0] = mpSet->CreateWidgetButton(vPos,cVector2f(80,30),asButton1,mpWindow);
+			vPos.x = (vWinSize.x / 2) - (vButtonSize.x / 2);
+
+			mvButtons[0] = mpSet->CreateWidgetButton(vPos,vButtonSize,asButton1,mpWindow);
 			mvButtons[0]->AddCallback(eGuiMessage_ButtonPressed,this, kGuiCallback(ButtonPress));
 			mvButtons[0]->AddCallback(eGuiMessage_UIButtonPress,this, kGuiCallback(GamepadButtonPress));
 			mvButtons[0]->SetGlobalUIInputListener(true);
@@ -87,14 +108,16 @@ namespace hpl {
 		}
 		else
 		{
-			vPos = cVector3f(fWindowWidth/2 - (80*2+20)/2, 50 + pFont->mvSize.y,1);
-			mvButtons[0] = mpSet->CreateWidgetButton(vPos,cVector2f(80,30),asButton1,mpWindow);
+			vPos.x = (vWinSize.x / 2) - ((mfUIPadding / 2) + vButtonSize.x);
+
+			mvButtons[0] = mpSet->CreateWidgetButton(vPos, vButtonSize,asButton1,mpWindow);
 			mvButtons[0]->AddCallback(eGuiMessage_ButtonPressed,this, kGuiCallback(ButtonPress));
 			mvButtons[0]->AddCallback(eGuiMessage_UIButtonPress,this, kGuiCallback(GamepadButtonPress));
 			mvButtons[0]->SetGlobalUIInputListener(true);
+			
+			vPos.x += vButtonSize.x + mfUIPadding;
 
-			vPos.x += 80+20;
-			mvButtons[1] = mpSet->CreateWidgetButton(vPos,cVector2f(80,30),asButton2,mpWindow);
+			mvButtons[1] = mpSet->CreateWidgetButton(vPos, vButtonSize,asButton2,mpWindow);
 			mvButtons[1]->AddCallback(eGuiMessage_ButtonPressed,this, kGuiCallback(ButtonPress));
 			mvButtons[1]->AddCallback(eGuiMessage_UIButtonPress,this, kGuiCallback(GamepadButtonPress));
 			mvButtons[1]->SetGlobalUIInputListener(true);
@@ -104,13 +127,9 @@ namespace hpl {
 
 		}
 
-		SetUpDefaultFocus(mvButtons[0]);
-		
-		//////////////////////////
-		// Label
-		vPos = cVector3f(20, 30,1);
-		mpLabel = mpSet->CreateWidgetLabel(vPos,cVector2f(fWindowWidth-10,pFont->mvSize.y),
-											asText,mpWindow);
+		vWinSize = mpWindow->GetSize();
+		vWinSize.y = mvButtons[0]->GetLocalPosition().y + mvButtons[0]->GetSize().y + mfUIPadding;
+		mpWindow->SetSize(vWinSize);
 
 		SetUpDefaultFocus(mvButtons[0]);
 	}

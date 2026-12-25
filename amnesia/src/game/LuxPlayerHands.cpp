@@ -18,8 +18,10 @@
  */
 
 #include "LuxPlayerHands.h"
-
 #include "LuxPlayer.h"
+#include "LuxPlayerHelpers.h"
+#include "LuxMoveState_Normal.h"
+
 #include "LuxMapHandler.h"
 #include "LuxMap.h"
 
@@ -45,11 +47,24 @@ cLuxPlayerHands::cLuxPlayerHands(cLuxPlayer *apPlayer) : iLuxPlayerHelper(apPlay
 	mpHandObjectLoader = hplNew( cLuxHandObjectLoader, ("HandObject") );
 	gpBase->mpEngine->GetResources()->AddEntityLoader(mpHandObjectLoader);
 
-	mlMaxCamRotations = gpBase->mpGameCfg->GetInt("Player_General", "HandsRotationSmoothNum", 0);
-	mfPosAddMul = gpBase->mpGameCfg->GetFloat("Player_General", "HandsPosAddMul", 0);
+	mfHandRotLagSmoothSpeed = gpBase->mpGameCfg->GetFloat("Player_General", "HandsPosLagSpeed", 20.0f);
+
+	mfPosAddMul = gpBase->mpGameCfg->GetFloat("Player_General", "HandsPosAddMul", 0.12f);
+	mfLeadAhead = gpBase->mpGameCfg->GetFloat("Player_General", "HandsPosLeadPredictionMul", 0.3f);
+	mfHandRotLeadSmoothSpeed = gpBase->mpGameCfg->GetFloat("Player_General", "HandsPosLeadSpeed", 4.0f);
+
+	mfMaxDegPerSec = gpBase->mpGameCfg->GetFloat("DifficultyLevel_Hard", "Player_Lantern_FlickDimMinDegPerSec", 5.0f);
+	mfMaxDegPerSecSound = gpBase->mpGameCfg->GetFloat("DifficultyLevel_Hard", "Player_Lantern_FlickSoundMinDegPerSec", 15.0f);
+
+	mfCrouchHandsBobRotZ = gpBase->mpGameCfg->GetFloat("Player_Movement_Normal", "CrouchHandsBobRotZ", 0);
+	mfWalkHandsBobRotZ = gpBase->mpGameCfg->GetFloat("Player_Movement_Normal", "WalkHandsBobRotZ", 0);
+	mfRunHandsBobRotZ = gpBase->mpGameCfg->GetFloat("Player_Movement_Normal", "RunHandsBobRotZ", 0);
+
+	mbPrevCamRotOK	= false;
+	mbHandRotLeadOK = false;
+	mbHandRotLagOK	= false;
 
 	mpHandsMesh = NULL;
-
 }
 
 cLuxPlayerHands::~cLuxPlayerHands()
@@ -136,11 +151,9 @@ void cLuxPlayerHands::Reset()
 	mpHandsEntity = NULL;
 
 	mHandState = eLuxHandsState_Disabled;
-	mfHandObjectAlpha =0;
- 
-	msCurrentAnim = "";
+	mfHandObjectAlpha = 0;
 
-	mlstCamRotations.clear();
+	msCurrentAnim = "";
 
 	for(size_t i=0; i<mvHandObjects.size(); ++i)
 	{
@@ -157,6 +170,9 @@ void cLuxPlayerHands::Reset()
 
 void cLuxPlayerHands::Update(float afTimeStep)
 {
+	if (mpHandsEntity == NULL)
+		return;
+
 	for(int i=0; i<mpHandsEntity->GetAnimationStateNum(); ++i)
 	{
 		cAnimationState *pAnim = mpHandsEntity->GetAnimationState(i);
@@ -181,7 +197,7 @@ void cLuxPlayerHands::Update(float afTimeStep)
 				cLuxMap *pMap = gpBase->mpMapHandler->GetCurrentMap();
 
 				CreateAndAttachHandObject(pMap, mpCurrentHandObject);
-				PlayAnim(mpCurrentHandObject->GetAnimDraw(),false);
+				PlayAnim(mpCurrentHandObject->GetAnimDraw(),false,0.0f);
 				
 				mHandState = eLuxHandsState_Draw;
 			}
@@ -262,11 +278,13 @@ void cLuxPlayerHands::OnMapEnter(cLuxMap *apMap)
 	{
 		CreateAndAttachHandObject(apMap, mpCurrentHandObject);
 		
-		mpHandsEntity->SetVisible(true);
-		mpHandsEntity->PlayName(mpCurrentHandObject->GetAnimIdle(),true, true);
-	}
+		mpHandsEntity->SetVisible(false);
 
-	mlstCamRotations.clear();
+		SnapHandsToCamera();
+		PlayAnim(mpCurrentHandObject->GetAnimIdle(), true, 0.0f);
+
+		mpHandsEntity->SetVisible(true);
+	}
 }
 
 //-----------------------------------------------------------------------
@@ -288,6 +306,10 @@ void cLuxPlayerHands::CreateWorldEntities(cLuxMap *apMap)
 	//////////////////////////
 	// Create the hand entity
 	CreateHandEntity(apMap);
+
+	//////////////////////////
+	// Create the ho entity
+	CreateHandObjectEntity(apMap, mpPlayer->GetHelperLantern()->GetHandObjectName());
 }
 
 void cLuxPlayerHands::DestroyWorldEntities(cLuxMap *apMap)
@@ -319,14 +341,33 @@ void cLuxPlayerHands::RenderTrans(cRendererCallbackFunctions* apFunctions)
 
 //-----------------------------------------------------------------------
 
-void cLuxPlayerHands::PlayAnim(const tString& asAnim, bool abLoop)
+void cLuxPlayerHands::PlayAnim(const tString& asAnim, bool abLoop, float afFadeTime)
 {
-	mpHandsEntity->PlayFadeToName(asAnim, abLoop, 0.2f);
+	if (mpHandsEntity == NULL)
+		return;
+
+	if (mpHandsEntity->GetAnimationStateFromName(asAnim) == NULL)
+		return;
+
+	if (afFadeTime <= 0.0f)
+	{
+		mpHandsEntity->PlayName(asAnim, abLoop, true);
+	}
+	else
+	{
+		mpHandsEntity->PlayFadeToName(asAnim, abLoop, afFadeTime);
+	}
+
 	msCurrentAnim = asAnim;
 }
 
+//-----------------------------------------------------------------------
+
 bool cLuxPlayerHands::AnimOver()
 {
+	if (mpHandsEntity == NULL)
+		return false;
+
 	return mpHandsEntity->AnimationIsOver(msCurrentAnim);
 }
 
@@ -360,7 +401,7 @@ void cLuxPlayerHands::DoAction(eLuxPlayerAction aAction, bool abPressed)
 
 void cLuxPlayerHands::SetActiveHandObject(const tString& asName)
 {
-	if(mpHandsEntity==NULL) return; //Make sure the 
+	if(mpHandsEntity==NULL) return;
 
 	if(asName != "")
 	{
@@ -413,8 +454,13 @@ void cLuxPlayerHands::SetCurrentHandObject(iLuxHandObject *apObject)
 	// Draw directly
 	else if(apObject)
 	{
+		mpHandsEntity->SetVisible(false);
+
 		CreateAndAttachHandObject(pMap, apObject);
-		PlayAnim(apObject->GetAnimDraw(),false);
+
+		PlayAnim(apObject->GetAnimDraw(), false, 0.0f);
+		SnapHandsToCamera();
+
 		mpHandsEntity->SetVisible(true);
 
 		mHandState = eLuxHandsState_Draw;
@@ -456,10 +502,19 @@ void cLuxPlayerHands::CreateHandEntity(cLuxMap *apMap)
 	if(mpHandsEntity) return;
 
 	apMap->GetWorld()->CreateEntity("PlayerHands", cMatrixf::Identity, "models/player/hands/hands.ent");
+
+	if (mpHandsEntity == NULL)
+	{
+		Error("Failed to create player hands entity!\n");
+		return;
+	}
+
 	mpHandsEntity->SetVisible(false);
 	mpHandsEntity->Stop();
 	mpHandsEntity->SetRenderFlagBit(eRenderableFlag_ShadowCaster,false);
 	mpHandsEntity->SetRenderFlagBit(eRenderableFlag_VisibleInReflection,false);
+
+	SnapHandsToCamera();
 }
 
 void cLuxPlayerHands::DestroyHandEntity(cLuxMap *apMap)
@@ -469,6 +524,19 @@ void cLuxPlayerHands::DestroyHandEntity(cLuxMap *apMap)
 		apMap->GetWorld()->DestroyMeshEntity(mpHandsEntity);
 		mpHandsEntity = NULL;
 	}
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxPlayerHands::CreateHandObjectEntity(cLuxMap* apMap, const tString& asHoName)
+{
+	iLuxHandObject* pObject = GetHandObject(asHoName);
+	
+	if (pObject == NULL) return;
+
+	mpHandObjectLoader->SetHandObject(pObject);
+	pObject->CreateEntity(apMap);
+	pObject->SetSetEntitiesVisible(false);
 }
 
 //-----------------------------------------------------------------------
@@ -514,50 +582,212 @@ void cLuxPlayerHands::HideAllHandObjects()
 
 //-----------------------------------------------------------------------
 
+void cLuxPlayerHands::SnapHandsToCamera()
+{
+	if (mpHandsEntity == NULL)
+		return;
+
+	cCamera* pCam = mpPlayer->GetCamera();
+	cVector3f vCamRot(pCam->GetPitch(), pCam->GetYaw(), pCam->GetRoll());
+	
+	mvPrevCamRot = vCamRot;
+	mvHandRotLead = vCamRot;
+	mvHandRotLag = vCamRot;
+
+	mbPrevCamRotOK = true;
+	mbHandRotLeadOK = true;
+	mbHandRotLagOK = true;
+
+	cMatrixf mtxHands = cMath::MatrixRotate(vCamRot, eEulerRotationOrder_ZXY);
+	mtxHands.SetTranslation(pCam->GetPosition());
+	
+	mpHandsEntity->SetMatrix(mtxHands);
+}
+
+//-----------------------------------------------------------------------
+
 void cLuxPlayerHands::UpdatePlayerHandsPos(float afTimeStep)
 {
-	if(mpHandsEntity==NULL) return;
-
 	cCamera *pCam = mpPlayer->GetCamera();
+	cVector3f vCur(pCam->GetPitch(), pCam->GetYaw(), pCam->GetRoll());
 
-	cVector3f vRotation(pCam->GetPitch(), pCam->GetYaw(), pCam->GetRoll());
-	mlstCamRotations.push_back(vRotation);
-	if(mlstCamRotations.size() > mlMaxCamRotations) mlstCamRotations.pop_front();
-	
-	////////////////////////////////////////
-	// Iterate all of the saved rotations and calculate a new
-	cVector3f vFinalRot = 0;
-	float fWeightTotal =0;
-	float fCount = 1.0f;
-
-	tVector3fListIt it = mlstCamRotations.begin();
-	for(; it != mlstCamRotations.end(); ++it)
+	if (mpHandsEntity == NULL || GetState() == eLuxHandsState_Disabled)
 	{
-		float fWeight = fCount / ((float)mlstCamRotations.size());
-		fWeight *= fWeight; //Exp increase...
-		++fCount;
-
-		vFinalRot += *it * fWeight;
-		fWeightTotal += fWeight;
+		SnapHandsToCamera();
+		return;
 	}
 
-	vFinalRot = vFinalRot / fWeightTotal;
-	
+	cVector3f vFinalRotLead = vCur;
+	cVector3f vFinalRotLag	= vCur;
+	cVector3f vFinalRot		= vCur;
+
+	cVector3f vVel = 0;
+
+	if (afTimeStep > 0.0f && mbPrevCamRotOK)
+	{
+		vVel = (vCur - mvPrevCamRot) / afTimeStep;
+	}
+
+	mvPrevCamRot = vCur;
+	mbPrevCamRotOK = true;
+
 	////////////////////////////////////////
+	// Lead ahead of cam
+	cVector3f vPred = vCur + vVel * mfLeadAhead;
+
+	if (mfHandRotLeadSmoothSpeed <= 0.0f)
+	{
+		mvHandRotLead = vPred;
+		mbHandRotLeadOK = false;
+		vFinalRotLead = vPred;
+	}
+	else
+	{
+
+		if (!mbHandRotLeadOK)
+		{
+			mvHandRotLead = vPred;
+			mbHandRotLeadOK = true;
+		}
+		else
+		{
+			float fAlpha = 1.0f - expf(-mfHandRotLeadSmoothSpeed * afTimeStep);
+
+			if (fAlpha > 1.0f) fAlpha = 1.0f;
+			if (fAlpha < 0.0f) fAlpha = 0.0f;
+
+			mvHandRotLead.x = cMath::Interpolate(mvHandRotLead.x, vPred.x, fAlpha);
+			mvHandRotLead.y = cMath::Interpolate(mvHandRotLead.y, vPred.y, fAlpha);
+			mvHandRotLead.z = cMath::Interpolate(mvHandRotLead.z, vPred.z, fAlpha);
+		}
+
+		vFinalRotLead = mvHandRotLead;
+	}
+
+
+	////////////////////////////////////////
+	// Flick detection on hard diff
+	if (gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard && GetState() == eLuxHandsState_Idle)
+	{
+		mfFlickSoundCount = cMath::Max(0.0f, mfFlickSoundCount - afTimeStep);
+
+		const float fDegPerSec = vVel.Length();
+
+		if (fDegPerSec > mfMaxDegPerSec)
+		{
+			float fAlpha = cMath::Min(fDegPerSec * 0.025f, 0.75f);
+			float fTime = cMath::Min((fDegPerSec * 0.1f) * 1.5f, 3.0f);
+			bool bPlaySound = false;
+
+			if (mfFlickSoundCount <= 0.0f &&
+				fDegPerSec >= mfMaxDegPerSecSound)
+			{
+				bPlaySound = true;
+				mfFlickSoundCount = fTime;
+			}
+
+			mpPlayer->GetHelperLantern()->SetLightBrightnessMul(1.0f - fAlpha, fTime, bPlaySound);
+		}
+	}
+
+	////////////////////////////////////////
+	// Lag behind of cam
+	if (mfHandRotLagSmoothSpeed <= 0.0f)
+	{
+		mvHandRotLag = vCur;
+		mbHandRotLagOK = false;
+		vFinalRotLag = vCur;
+	}
+	else
+	{
+		if (!mbHandRotLagOK)
+		{
+			mvHandRotLag = vCur;
+			mbHandRotLagOK = true;
+		}
+		else
+		{
+			float fAlpha = 1.0f - expf(-mfHandRotLagSmoothSpeed * afTimeStep);
+
+			if (fAlpha > 1.0f) fAlpha = 1.0f;
+			if (fAlpha < 0.0f) fAlpha = 0.0f;
+
+			mvHandRotLag.x = cMath::Interpolate(mvHandRotLag.x, vCur.x, fAlpha);
+			mvHandRotLag.y = cMath::Interpolate(mvHandRotLag.y, vCur.y, fAlpha);
+			mvHandRotLag.z = cMath::Interpolate(mvHandRotLag.z, vCur.z, fAlpha);
+		}
+
+		vFinalRotLag = mvHandRotLag;
+	}
+
+	vFinalRot.y = vFinalRotLead.y;
+	vFinalRot.x = vFinalRotLag.x;
+	vFinalRot.z = vFinalRotLead.z;
+
+	//Rotate player hands based on Bob Roll
+	cLuxMoveState_Normal* pMoveNormal = static_cast<cLuxMoveState_Normal*>(mpPlayer->GetCurrentMoveStateData());
+
+	float fRotMulGoal = 
+		!pMoveNormal->IsRunning() && 
+		!pMoveNormal->IsCrouching() ? mfWalkHandsBobRotZ :
+		pMoveNormal->IsCrouching() ? mfCrouchHandsBobRotZ : mfRunHandsBobRotZ;
+
+	if (mfRotMul > fRotMulGoal)
+	{
+		mfRotMul -= afTimeStep;
+		if (mfRotMul < fRotMulGoal)
+			mfRotMul = fRotMulGoal;
+	}
+	else if (mfRotMul < fRotMulGoal)
+	{
+		mfRotMul += afTimeStep;
+		if (mfRotMul > fRotMulGoal)
+			mfRotMul = fRotMulGoal;
+	}
+
+	vFinalRot.z -= mpPlayer->GetBobRoll() * mfRotMul;
+	
+	///////////////////////
 	// Set hand matrix
 	cMatrixf mtxHands = cMath::MatrixRotate(vFinalRot, eEulerRotationOrder_ZXY);
 
-	cVector3f vHandPosAdd =0;
-	vHandPosAdd -= mpPlayer->GetHeadPosAdd(eLuxHeadPosAdd_Bob);
-	vHandPosAdd -= mpPlayer->GetHeadPosAdd(eLuxHeadPosAdd_ScreenShake);
-	vHandPosAdd -= mpPlayer->GetHeadPosAdd(eLuxHeadPosAdd_Hurt);
-	///vHandPosAdd -= mpPlayer->GetHeadPosAdd(eLuxHeadPosAdd_Lean);
+	///////////////////////
+	// Sanity Hand Tremble
+	mfTrembleTimer += afTimeStep;
 
+	if (mpPlayer->GetSanity() < 50.0f && mfTrembleTimer > cMath::RandRectf(kEpsilonf, 0.1f))
+	{
+		float fTrembleAmount = 0.0045f * (1 - (mpPlayer->GetSanity() / 64.0f));
+
+		mvLastTremblePos = mvTremblePos;
+		mvTremblePos = cVector3f(cMath::RandRectf(-fTrembleAmount, fTrembleAmount), cMath::RandRectf(-fTrembleAmount, fTrembleAmount), 0.0f);
+		mfTrembleTimer = 0;
+	}
+
+	///////////////////////
+	// Hand Position Modifiers
+	cVector3f vHeadBob	= mpPlayer->GetHeadPosAdd(eLuxHeadPosAdd_Bob) * cMath::Max(0.5f, mpPlayer->GetSanity() / 100);
+	cVector3f vHandPosAddTremble = mvLastTremblePos + ((mvTremblePos - mvLastTremblePos) * (0.25f * (mpPlayer->GetSanity() / 100)) * afTimeStep);
+
+	cVector3f vHandPosAdd = 0;
+	vHandPosAdd		-= vHeadBob;
+	vHandPosAdd		+= vHandPosAddTremble;
+	vHandPosAdd.y	+= (1 - ((mpPlayer->GetHealth() + mpPlayer->GetSanity()) / 200)) * 0.1f;
+	vHeadBob.x		*= 1.3f - mpPlayer->GetHeadPosAdd(eLuxHeadPosAdd_Sway).x * 10.0f;
+	vHeadBob.y		*= 0.97f - mpPlayer->GetHeadPosAdd(eLuxHeadPosAdd_Sway).y;
+	vHandPosAdd		+= mpPlayer->GetHeadPosAdd(eLuxHeadPosAdd_Crouch);
+	vHandPosAdd		-= mpPlayer->GetHeadPosAdd(eLuxHeadPosAdd_ScreenShake);
+	vHandPosAdd		-= mpPlayer->GetHeadPosAdd(eLuxHeadPosAdd_Hurt);
+	vHandPosAdd.x	+= mpPlayer->GetHeadPosAdd(eLuxHeadPosAdd_Lean).x * .66f;
+	vHandPosAdd.y	+= mpPlayer->GetCamera()->GetPitch() * .26f;
+	vHandPosAdd.z	+= (mpPlayer->GetCamera()->GetFOV() - cMath::ToRad(70));
+	vHandPosAdd		+=	mpPlayer->GetHeadPosAdd(eLuxHeadPosAdd_Sway);
+	
 	cVector3f vRight = pCam->GetRight();
 	cVector3f vUp = pCam->GetUp();
 	cVector3f vFwd = pCam->GetForward();
 
-	vHandPosAdd = vRight * vHandPosAdd.x + vUp * vHandPosAdd.y + vFwd * vHandPosAdd.z;
+	vHandPosAdd = (vRight * vHandPosAdd.x + vUp * vHandPosAdd.y + vFwd * vHandPosAdd.z);
 
 	mtxHands.SetTranslation(pCam->GetPosition() - vHandPosAdd *mfPosAddMul);
 
@@ -616,7 +846,7 @@ iLuxHandObject* cLuxPlayerHands::LoadHandObject(const tString& asName)
 
 	//Create object and load data
 	iLuxHandObject *pObject = CreateObjectFromType(asName,aType);
-	if(aType == eLuxHandObjectType_LastEnum)
+	if (pObject == NULL)
 	{
 		pResources->DestroyXmlDocument(pDoc);
 		return NULL;

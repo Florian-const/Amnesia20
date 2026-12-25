@@ -669,6 +669,42 @@ void cLevelEditorActionSetFogColor::Apply(const cColor& aX)
 
 //--------------------------------------------------------------------------------------
 //--------------------------------------------------------------------------------------
+//--------------------------------------------------------------------------------------
+
+cLevelEditorActionSetColorBalance::cLevelEditorActionSetColorBalance(iEditorWorld* apWorld, const tString& asTex, const float afStr) : iEditorActionWorldModifier("Set Color Balance", apWorld)
+{
+	msOldTex = mpEditorWorld->GetColorBalanceTexture();
+	msNewTex = asTex;
+
+	mfOldStr = mpEditorWorld->GetColorBalanceStrength();
+	mfNewStr = afStr;
+}
+
+
+//--------------------------------------------------------------------------------------
+
+void cLevelEditorActionSetColorBalance::DoModify()
+{
+	Apply(msNewTex, mfNewStr);
+}
+
+//--------------------------------------------------------------------------------------
+
+void cLevelEditorActionSetColorBalance::UndoModify()
+{
+	Apply(msOldTex, mfOldStr);
+}
+
+//--------------------------------------------------------------------------------------
+
+void cLevelEditorActionSetColorBalance::Apply(const tString& asTex, const float afStr)
+{
+	mpEditorWorld->SetColorBalance(asTex, afStr);
+}
+
+//--------------------------------------------------------------------------------------
+//--------------------------------------------------------------------------------------
+//--------------------------------------------------------------------------------------
 
 cLevelEditorActionSetGlobalMaxDecalTris::cLevelEditorActionSetGlobalMaxDecalTris(iEditorWorld* apWorld, int alMaxTris) : iEditorActionWorldModifier("Set Max triangles per decal", apWorld)
 {

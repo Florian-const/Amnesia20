@@ -87,20 +87,47 @@ void cPrimitiveMeshCreatorPlane::StoreMousePosition()
 
 void cPrimitiveMeshCreatorPlane::Draw(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, const cVector3f& avPos)
 {
-	if(mvCorners.size()==1)
-	{
-		apFunctions->SetProgram(NULL);
-		apFunctions->SetTextureRange(NULL,0);
+	bool bDraw = mvCorners.size() == 1;
+
+	cVector3f vMousePos = mpEditMode->GetEditor()->GetPosOnGridFromMousePos();
+	const cVector3f vFwd = apFunctions->GetFrustum()->GetForward();
+
+	float fCol = bDraw ? 1.0f : 0.9f;
+	float fRadMul = bDraw ? 0.5f : 1.0f;
+	float fBaseRad = 0.075f;
+
+	cColor col(fCol, fCol, fCol, 1.0f);
+	cColor colOcc(col.r * 0.7f, col.g * 0.6f, col.b * 0.6f, col.a);
+
+	////////////////////////
+	//Draw End
+	apFunctions->SetDepthTest(false);
+	apFunctions->GetLowLevelGfx()->DrawCircleBillboard(vMousePos, fBaseRad * fRadMul, vFwd, colOcc);
+	apFunctions->SetDepthTest(true);
+	apFunctions->GetLowLevelGfx()->DrawCircleBillboard(vMousePos, fBaseRad * fRadMul, vFwd, col, 32, 2);
+
+	if (!bDraw) return;
+
+	cVector3f vFirstCorner = mvCorners[0];
+
+	apFunctions->SetProgram(NULL);
+	apFunctions->SetTextureRange(NULL,0);
 	
-		apFunctions->SetMatrix(NULL);
-		
-		cVector3f vFirstCorner = mvCorners[0];
-		cVector3f vMousePos = mpEditMode->GetEditor()->GetPosOnGridFromMousePos();
+	apFunctions->SetMatrix(NULL);
+	
+	////////////////////////
+	//Draw Plane
+	apFunctions->SetDepthTest(false);
+	apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vFirstCorner, vMousePos, colOcc);
+	apFunctions->SetDepthTest(true);
+	apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vFirstCorner, vMousePos, col, 2);
 
-		apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vFirstCorner, vMousePos,cColor(1,1));
-
-		apFunctions->GetLowLevelGfx()->DrawSphere((vFirstCorner + vMousePos)*0.5f, 0.1f, cColor(1,0,0,1));
-	}
+	////////////////////////
+	//Draw Start
+	apFunctions->SetDepthTest(false);
+	apFunctions->GetLowLevelGfx()->DrawCircleBillboard(vFirstCorner, fBaseRad * fRadMul, vFwd, colOcc);
+	apFunctions->SetDepthTest(true);
+	apFunctions->GetLowLevelGfx()->DrawCircleBillboard(vFirstCorner, fBaseRad * fRadMul, vFwd, col, 32, 2);
 }
 
 //---------------------------------------------------------------------------
@@ -110,8 +137,11 @@ void cPrimitiveMeshCreatorPlane::SetUpData(iEntityWrapperData* apData)
 	iPrimitiveMeshCreator::SetUpData(apData);
 	cEditorWindowPrimitives* pWindow = (cEditorWindowPrimitives*)mpEditMode->GetEditorWindow();
 
-	apData->SetVec3f(ePrimitivePlaneVec3f_TileAmount, pWindow->GetTileAmount());
-	apData->SetVec3f(ePrimitivePlaneVec3f_TileOffset, pWindow->GetTileOffset());
+	cVector2f vTileAmount = pWindow->GetTileAmount();
+	cVector2f vTileOffset = pWindow->GetTileOffset();
+
+	apData->SetVec3f(ePrimitivePlaneVec3f_TileAmount, cVector3f(vTileAmount.x, 1, vTileAmount.y));
+	apData->SetVec3f(ePrimitivePlaneVec3f_TileOffset, cVector3f(vTileOffset.x, 1, vTileOffset.y));
 	apData->SetFloat(ePrimitivePlaneFloat_TextureAngle, cMath::ToRad(pWindow->GetTextureAngle()));
 	apData->SetBool(ePrimitivePlaneBool_AlignToWorld, pWindow->GetAlignToWorld());
 

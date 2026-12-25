@@ -118,6 +118,7 @@ namespace hpl {
 		mvTotalStaticAngularVel = 0;
 		mbStaticMovement = false;
 
+		mbUseCollisionSkin = false;
 	}
 
 	//-----------------------------------------------------------------------

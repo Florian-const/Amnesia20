@@ -63,6 +63,10 @@ iEditorWindowLowerToolbar::iEditorWindowLowerToolbar(iEditorBase* apEditor) : iE
 	mbClipPlaneAdded = false;
 	mbClipPlaneRemoved = false;
 	mbClipPlaneVecUpdated = false;
+
+	mbLTCamTemp = true;
+
+	mvScreenSize = mpEditor->GetEngine()->GetGraphics()->GetLowLevel()->GetScreenSizeFloat();
 }
 
 //---------------------------------------------------------------
@@ -83,7 +87,9 @@ void iEditorWindowLowerToolbar::OnInitLayout()
 {
 	//////////////////////////////
 	// Set up layout
-	SetSize(cVector2f(mpEditor->GetLayoutVec2f(eLayoutVec2_ViewportAreaSize).x-4,50));
+	SetSize(cVector2f(
+		mpEditor->GetLayoutVec2f(eLayoutVec2_ViewportAreaSize).x,
+		mvScreenSize.y - (mpEditor->GetLayoutVec2f(eLayoutVec2_ViewportAreaSize).y + mpEditor->GetLayoutVec3f(eLayoutVec3_ViewportAreaPos).y)));
 }
 
 //---------------------------------------------------------------
@@ -96,48 +102,93 @@ void iEditorWindowLowerToolbar::OnInitLayout()
 
 iWidget* iEditorWindowLowerToolbar::AddGridControls()
 {
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fNumberInputWidth = 140 * mpEditor->GetUserInterfaceScale();
+
+	tWString sGuiGfx = mpEditor->GetSkinGuiFolder();
+
+	////////////////////
 	// Grid Controls group
-	mpGridControlsGroup = mpSet->CreateWidgetGroup(0,cVector2f(200,43),_W("Grid Controls"), mpBGFrame);
-	mpGridControlsGroup->SetDefaultFontSize(iEditorInput::GetFontSize());
-
-	// Buttons
-
+	cVector3f vPos = cVector3f(fPadding, fPadding, 0.1f);
+	
+	mpGridControlsGroup = mpSet->CreateWidgetGroup(vPos, cVector2f(0, GetSize().y - (fPadding*2)), _W("Grid Controls"), mpBGFrame);
+	
+	////////////////////
 	// Plane switch
-	mpBPlaneSwitch = mpSet->CreateWidgetButton(cVector3f(5,10,0.1f), 25, _W(""), mpGridControlsGroup);
+	const float fButtonSize = mpGridControlsGroup->GetSize().y - (fPadding * 2);
+
+	mpBPlaneSwitch = mpSet->CreateWidgetButton(vPos, fButtonSize, _W(""), mpGridControlsGroup);
 	mpBPlaneSwitch->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
-	mpBPlaneSwitch->SetToolTip(_W("Cycle through grid planes"));
+	mpBPlaneSwitch->SetToolTip(_W("Cycle Grid Orientations (Y)"));
 	mpBPlaneSwitch->SetToolTipEnabled(true);
+	mpBPlaneSwitch->AddShortcut(0, eKey_Y, eGuiMessage_ButtonPressed, true, false);
+
+	vPos.x += mpBPlaneSwitch->GetSize().x + fPadding;
 
 	////////////////////
 	// Snap controls
-	// Active
-	cGuiGfxElement* pImg = mpSet->GetGui()->CreateGfxImage("button_snap.tga", eGuiMaterial_Alpha);
-	mpBSnap = mpSet->CreateWidgetButton(cVector3f(33, 10, 0.1f), 25, _W(""), mpGridControlsGroup);
+	bool bInv;
+	cGuiGfxElement* pImg = mpSet->GetGui()->CreateSkinSpecificGfx("button_snap.tga", mpEditor->GetSkinGuiFolder(), eGuiMaterial_Alpha, bInv);
+	pImg->SetActiveSize(fButtonSize * (2.0f/3.0f));
+	mpBSnap = mpSet->CreateWidgetButton(vPos, fButtonSize, _W(""), mpGridControlsGroup);
 	mpBSnap->SetToggleable(true);
 	mpBSnap->SetImage(pImg);
+	mpBSnap->SetInvertGraphics(bInv);
 	mpBSnap->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
-	mpBSnap->SetToolTip(_W("Toggle grid snapping"));
+	mpBSnap->SetToolTip(_W("Grid Snap (R)"));
 	mpBSnap->SetToolTipEnabled(true);
+	mpSet->AddGlobalShortcut(0, eKey_R, mpBSnap, eGuiMessage_ButtonPressed);
 
-	// Height and sep.
-	mpInpPlaneHeight = CreateInputNumber(cVector3f(65,5,0.1f), _W("Height"), "", mpGridControlsGroup, 50, 0.25f);
-	mpInpSnapSep = CreateInputNumber(cVector3f(120,5,0.1f), _W("Snap sep."), "", mpGridControlsGroup, 50, 0.25f); 
+	vPos.x += mpBSnap->GetSize().x + fPadding;
+
+	////////////////////
+	// Height
+	mpInpPlaneHeight = CreateInputNumber(vPos, _W("Grid Height"), "", mpGridControlsGroup, fNumberInputWidth, 0.25f);
+	mpInpPlaneHeight->GetInputWidget()->SetToolTip(_W("(CTRL + SCROLL)"));
+	mpInpPlaneHeight->GetInputWidget()->SetToolTipEnabled(true);
+	
+	vPos.y -= mpInpPlaneHeight->GetLabelWidget()->GetSize().y * 0.5f;
+	mpInpPlaneHeight->SetPosition(vPos);
+
+	const float fNumericAddButtonsWidth = (mpInpPlaneHeight->GetInputWidget()->GetSize().y + 1) * 2;
+	vPos.x += mpInpPlaneHeight->GetSize().x + fPadding + fNumericAddButtonsWidth;
+	
+	////////////////////
+	// Separation
+	mpInpSnapSep = CreateInputNumber(vPos, _W("Grid Size"), "", mpGridControlsGroup, fNumberInputWidth, 0.25f);
+	vPos.x += mpInpSnapSep->GetInputWidget()->GetSize().x + fPadding + fNumericAddButtonsWidth;
+
+	mpGridControlsGroup->SetSize(cVector2f(vPos.x, mpGridControlsGroup->GetSize().y));
 
 	return mpGridControlsGroup;
 }
 
 iWidget* iEditorWindowLowerToolbar::AddLightingControls()
 {
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fButtonPadding = fPadding * (1.0f / 4.0f);
+	const float fSpanY = (GetSize().y - (fPadding * 2));
+	const float fButtonSize = (fSpanY - fButtonPadding) / 2;
+
 	mpHandleLighting = mpSet->CreateWidgetDummy(0, mpBGFrame);
 
-	mpBGlobalAmbientLight = mpSet->CreateWidgetButton(cVector3f(0,0,0.1f), 19, _W("A"), mpHandleLighting);
-	mpBGlobalAmbientLight->SetToolTip(_W("Toggle global ambient light"));
-	mpBGlobalAmbientLight->SetToolTipEnabled(true);
+	cVector3f vPos = cVector3f(0, 0, 0.1f);
+
+	////////////////
+	//Ambient Light
+	mpBGlobalAmbientLight = mpSet->CreateWidgetButton(vPos, fButtonSize, _W("A"), mpHandleLighting);
 	mpBGlobalAmbientLight->SetToggleable(true);
 	mpBGlobalAmbientLight->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
+	mpBGlobalAmbientLight->SetToolTip(_W("Global Box Light (A)"));
+	mpBGlobalAmbientLight->SetToolTipEnabled(true);
+	mpSet->AddGlobalShortcut(0, eKey_A, mpBGlobalAmbientLight, eGuiMessage_ButtonPressed);
 
-	mpBGlobalPointLight = mpSet->CreateWidgetButton(cVector3f(0,21,0.1f), 19, _W("P"), mpHandleLighting);
-	mpBGlobalPointLight->SetToolTip(_W("Toggle global point light"));
+	vPos.y += mpBGlobalAmbientLight->GetSize().y + fButtonPadding;
+	
+	////////////////
+	//Point Light
+	mpBGlobalPointLight = mpSet->CreateWidgetButton(vPos, fButtonSize, _W("P"), mpHandleLighting);
+	mpBGlobalPointLight->SetToolTip(_W("Global Point Light (A)"));
 	mpBGlobalPointLight->SetToolTipEnabled(true);
 	mpBGlobalPointLight->SetToggleable(true);
 	mpBGlobalPointLight->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
@@ -148,13 +199,19 @@ iWidget* iEditorWindowLowerToolbar::AddLightingControls()
 iWidget* iEditorWindowLowerToolbar::AddViewportControls()
 {
 	mpHandleViewportControls = mpSet->CreateWidgetDummy(0, mpBGFrame);
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fButtonSize = GetSize().y - (fPadding * 2);
 
-	cGuiGfxElement* pImg = mpSet->GetGui()->CreateGfxImage("button_enlarge.tga", eGuiMaterial_Alpha);
-	mpBEnlargeViewport = mpSet->CreateWidgetButton(0, 40, _W(""), mpHandleViewportControls);
+	bool bInv;
+	cGuiGfxElement* pImg = mpSet->GetGui()->CreateSkinSpecificGfx("button_enlarge.tga", mpEditor->GetSkinGuiFolder(), eGuiMaterial_Alpha, bInv);
+	pImg->SetActiveSize(fButtonSize * (2.0f / 3.0f));
+
+	mpBEnlargeViewport = mpSet->CreateWidgetButton(0, fButtonSize, _W(""), mpHandleViewportControls);
 	mpBEnlargeViewport->SetToggleable(true);
 	mpBEnlargeViewport->SetImage(pImg);
+	mpBEnlargeViewport->SetInvertGraphics(bInv);
 	mpBEnlargeViewport->AddCallback(eGuiMessage_ButtonPressed,this, kGuiCallback(InputCallback));
-	mpBEnlargeViewport->SetToolTip(_W("Enlarge current viewport"));
+	mpBEnlargeViewport->SetToolTip(_W("Enlarge Viewport (SPACE)"));
 	mpBEnlargeViewport->SetToolTipEnabled(true);
 
 	mpSet->AddGlobalShortcut(0, eKey_Space, mpBEnlargeViewport, eGuiMessage_ButtonPressed);
@@ -164,17 +221,27 @@ iWidget* iEditorWindowLowerToolbar::AddViewportControls()
 
 iWidget* iEditorWindowLowerToolbar::AddCameraControls()
 {
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fButtonPadding = fPadding * (1.0f / 4.0f);
+	const float fSpanY = (GetSize().y - (fPadding * 2));
+	const float fButtonSize = (fSpanY - fButtonPadding) / 2;
+
 	mpHandleCamera = mpSet->CreateWidgetDummy(0, mpBGFrame);
 
-	mpBCameraLockToGrid = mpSet->CreateWidgetButton(0, 19, _W("LT"), mpHandleCamera);
+	cVector3f vPos = cVector3f(0, 0, 0.1f);
+
+	mpBCameraLockToGrid = mpSet->CreateWidgetButton(vPos, fButtonSize, _W("LT"), mpHandleCamera);
 	mpBCameraLockToGrid->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
 	mpBCameraLockToGrid->SetToggleable(true);
-	mpBCameraLockToGrid->SetToolTip(_W("Lock camera tracking to grid"));
+	mpBCameraLockToGrid->SetToolTip(_W("Lock Camera to Grid (T)"));
 	mpBCameraLockToGrid->SetToolTipEnabled(true);
+	mpSet->AddGlobalShortcut(0, eKey_T, mpBCameraLockToGrid, eGuiMessage_ButtonPressed);
 
-	mpBCameraFocusOnSelection = mpSet->CreateWidgetButton(cVector3f(0,21,0), 19, _W("F"), mpHandleCamera);
+	vPos.y += mpBCameraLockToGrid->GetSize().y + fButtonPadding;
+
+	mpBCameraFocusOnSelection = mpSet->CreateWidgetButton(vPos, fButtonSize, _W("F"), mpHandleCamera);
 	mpBCameraFocusOnSelection->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
-	mpBCameraFocusOnSelection->SetToolTip(_W("Focus on selection"));
+	mpBCameraFocusOnSelection->SetToolTip(_W("Focus on Selected (F)"));
 	mpBCameraFocusOnSelection->SetToolTipEnabled(true);
 	mpSet->AddGlobalShortcut(0, eKey_F, mpBCameraFocusOnSelection, eGuiMessage_ButtonPressed);
 
@@ -183,35 +250,90 @@ iWidget* iEditorWindowLowerToolbar::AddCameraControls()
 
 iWidget* iEditorWindowLowerToolbar::AddClipPlaneControls()
 {
-	mbClipPlaneVecUpdated = true;
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fButtonPadding = fPadding * (1.0f / 4.0f);
+	const float fSpanY = (GetSize().y - (fPadding * 2));
+	const float fButtonSize = (fSpanY - fButtonPadding) / 2;
+	cVector3f vPos = cVector3f(0, 0, 0.1f);
 
-	mpGClipPlanes = mpSet->CreateWidgetGroup(0, cVector2f(275,43), _W("Clip planes"), mpBGFrame);
+	////////////////
+	// Group
+	mpGClipPlanes = mpSet->CreateWidgetGroup(vPos, cVector2f(0, fSpanY), _W("Clip planes"), mpBGFrame);
 	mpGClipPlanes->SetDefaultFontSize(iEditorInput::GetFontSize());
 
-	mpInpClipPlanes = CreateInputEnum(cVector3f(5,0,0.1f), _W(""), "", tWStringList(), mpGClipPlanes,50);
-	mpInpClipPlanes->SetMaxShownItems(3);
-	mpBAddClipPlane = mpSet->CreateWidgetButton(cVector3f(60, 5, 0.1f), cVector2f(15), _W("+"), mpGClipPlanes);
+	////////////////
+	// Drop-down
+	const float fWidth = 80.0f * mpEditor->GetUserInterfaceScale();
+	vPos.x = fPadding;
+	mpInpClipPlanes = CreateInputEnum(vPos, _W(""), "", tWStringList(), mpGClipPlanes, fWidth);
+	mpInpClipPlanes->SetMaxShownItems(5);
+	mpInpClipPlanes->SetPosition(cVector3f(vPos.x, fPadding, vPos.z));
 
+	const float fInpClpPlanesPosY = (fSpanY /2) - (mpInpClipPlanes->GetSize().y + mpInpClipPlanes->GetLabelWidget()->GetSize().y) / 2;
+	mpInpClipPlanes->SetPosition(cVector3f(vPos.x, fInpClpPlanesPosY, vPos.z));
+
+	////////////////
+	// Add clip
+	const float fClipButtonSize = fButtonSize * (2.0f/3.0f);
+	vPos.x += mpInpClipPlanes->GetSize().x + fButtonPadding;
+	vPos.y = (fSpanY / 2) - (fClipButtonSize / 2);
+
+	mpBAddClipPlane = mpSet->CreateWidgetButton(vPos, fClipButtonSize, _W("+"), mpGClipPlanes);
 	mpBAddClipPlane->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
-	mpBRemClipPlane = mpSet->CreateWidgetButton(cVector3f(60, 21, 0.1f), cVector2f(15), _W("-"), mpGClipPlanes);
-	mpBRemClipPlane->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
+	
+	vPos.x += mpBAddClipPlane->GetSize().x + fButtonPadding;
 
-	// Buttons
-	mpBClipNormalSwitch = mpSet->CreateWidgetButton(cVector3f(100,10,0.1f), 25, _W(""), mpGClipPlanes);
+	////////////////
+	// Remove clip
+	mpBRemClipPlane = mpSet->CreateWidgetButton(vPos, fClipButtonSize, _W("-"), mpGClipPlanes);
+	mpBRemClipPlane->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
+	vPos.x = mpBRemClipPlane->GetLocalPosition().x + mpBRemClipPlane->GetSize().x + (fPadding * 2);
+	vPos.y = (fSpanY - fButtonSize) / 2;
+
+	////////////////
+	// Clip orentation
+	mpBClipNormalSwitch = mpSet->CreateWidgetButton(vPos, fButtonSize, _W(""), mpGClipPlanes);
 	mpBClipNormalSwitch->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
-	mpBClipNormalSwitch->SetToolTip(_W("Cycle through clip plane alignments"));
+	mpBClipNormalSwitch->SetToolTip(_W("Cycle Clip-Plane orientations."));
 	mpBClipNormalSwitch->SetToolTipEnabled(true);
 
-	mpInpClipPlaneHeight = CreateInputNumber(cVector3f(130,5,0.1f), _W("Height"), "", mpGClipPlanes, 50, 0.25f);
+	vPos.x += mpBClipNormalSwitch->GetSize().x + fPadding;
+
+	////////////////
+	// Height
+	mpInpClipPlaneHeight = CreateInputNumber(vPos, _W("Height"), "", mpGClipPlanes, 120.0f * mpEditor->GetUserInterfaceScale(), 0.25f);
+	const float fInpClpPlanesHghtPosY = (fSpanY / 2) - (mpInpClipPlaneHeight->GetSize().y + mpInpClipPlaneHeight->GetLabelWidget()->GetSize().y) / 2;
+	mpInpClipPlaneHeight->SetPosition(cVector3f(vPos.x, fInpClpPlanesHghtPosY, vPos.z));
+
 	mpSet->AddGlobalShortcut(0, eKey_O, mpInpClipPlaneHeight->GetInputWidget(), eGuiMessage_TextBoxValueUp);
 	mpSet->AddGlobalShortcut(0, eKey_L, mpInpClipPlaneHeight->GetInputWidget(), eGuiMessage_TextBoxValueDown);
+	
+	const float fNumericAddButtonsWidth = (mpInpClipPlaneHeight->GetInputWidget()->GetSize().y + 1) * 2;
+	vPos.x += mpInpClipPlaneHeight->GetSize().x + fPadding + fNumericAddButtonsWidth;
+	vPos.y = mpBClipNormalSwitch->GetLocalPosition().y;
 
-	mpBClipPlaneCullSide = mpSet->CreateWidgetButton(cVector3f(185,5,0.1f), 25, _W(""), mpGClipPlanes);
+	////////////////
+	// Cull size (pos/neg)
+	mpBClipPlaneCullSide = mpSet->CreateWidgetButton(vPos, fButtonSize, _W(""), mpGClipPlanes);
 	mpBClipPlaneCullSide->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
-	mpBClipPlaneCullSide->SetToolTip(_W("Set culled plane side"));
+	mpBClipPlaneCullSide->SetToolTip(_W("Invert Clip-Plane Culled Side"));
 	mpBClipPlaneCullSide->SetToolTipEnabled(true);
 
-	mpInpClipPlaneActive = CreateInputBool(cVector3f(215,5,0.1f), _W("Active"), "", mpGClipPlanes);
+	vPos.x += mpBClipPlaneCullSide->GetSize().x + fPadding;
+
+	////////////////
+	// Active
+	mpInpClipPlaneActive = CreateInputBool(0, _W("Active"), "", mpGClipPlanes);
+
+	vPos.y = (fSpanY / 2) - (mpInpClipPlaneActive->GetInputWidget()->GetSize().y / 2);
+
+	mpInpClipPlaneActive->SetPosition(vPos);
+
+	vPos.x += mpInpClipPlaneActive->GetInputWidget()->GetSize().x + fPadding;
+
+	///////////////
+	//Group size
+	mpGClipPlanes->SetSize(cVector2f(vPos.x, mpGClipPlanes->GetSize().y));
 
 	return mpGClipPlanes;
 }
@@ -246,23 +368,27 @@ void iEditorWindowLowerToolbar::OnUpdate(float afTimeStep)
 
 	bool bCameraIsOrtho = pViewport->GetVCamera()->IsOrtho();
     
-	float fHeight = pGrid->GetHeight();
 	float fSnapSeparation = pGrid->GetSnapSeparation();
+
+	bool bCameraIsLockedToGrid = mpEditor->GetFlags(eEditorFlag_LockedToGrid);
 
 	if(mpGridControlsGroup)
 	{
 		mpBPlaneSwitch->SetText(pGrid->GetPlaneString());
 		mpBPlaneSwitch->SetEnabled(bCameraIsOrtho==false);
-
-		mpInpPlaneHeight->SetValue(fHeight, false);
+		
+		mpInpPlaneHeight->SetValue(pGrid->GetHeight(), false);
+		mpInpPlaneHeight->GetInputWidget()->SetEnabled(bCameraIsLockedToGrid);
+		mpInpPlaneHeight->GetInputWidget()->SetToolTipEnabled(bCameraIsLockedToGrid);
 		mpInpSnapSep->SetValue(fSnapSeparation, false);
-		mpBSnap->SetPressed(pGrid->GetSnapToGrid(), false);
+
+		mpBSnap->SetPressed(mpEditor->GetFlags(eEditorFlag_SnapToGrid), false);
 	}
 
 	if(mpHandleLighting)
 	{
-		mpBGlobalAmbientLight->SetPressed(pWorld->GetGlobalAmbientLightEnabled(), false);
-		mpBGlobalPointLight->SetPressed(pWorld->GetGlobalPointLightEnabled(), false);
+		mpBGlobalAmbientLight->SetPressed(mpEditor->GetFlags(eEditorFlag_AmbientLightLit), false);
+		mpBGlobalPointLight->SetPressed(mpEditor->GetFlags(eEditorFlag_PointLightLit), false);
 	}
 
 	if(mpHandleViewportControls)
@@ -273,7 +399,7 @@ void iEditorWindowLowerToolbar::OnUpdate(float afTimeStep)
 	if(mpHandleCamera)
 	{
 		mpBCameraLockToGrid->SetEnabled(bCameraIsOrtho==false);
-		mpBCameraLockToGrid->SetPressed(mpEditor->GetFocusedViewport()->GetVCamera()->IsLockedToGrid(), false);
+		mpBCameraLockToGrid->SetPressed(mpEditor->GetFlags(eEditorFlag_LockedToGrid), false);
 	}
 
 	if(mpGClipPlanes)
@@ -361,6 +487,11 @@ bool iEditorWindowLowerToolbar::WindowSpecificInputCallback(iEditorInput* apInpu
 
 bool iEditorWindowLowerToolbar::InputCallback(iWidget* apWidget, const cGuiMessageData& aData)
 {
+	/*tString sWidgetName = apWidget ? apWidget->GetName() : "NULL";
+	tString sMessageType = cString::ToString(aData.mMessage);
+
+	Log("InputCallback: Widget = %s, Message = %s\n", sWidgetName.c_str(), sMessageType.c_str());*/
+
 	iEditorWorld* pWorld = mpEditor->GetEditorWorld();
 
 	cEditorGrid* pGrid = mpEditor->GetFocusedViewport()->GetGrid();
@@ -396,20 +527,52 @@ bool iEditorWindowLowerToolbar::InputCallback(iWidget* apWidget, const cGuiMessa
 	///////////////////////////
 	// Grid snap button
 	else if(apWidget==mpBSnap)
-		pGrid->SetSnapToGrid(mpBSnap->IsPressed());
+	{
+		bool bLocked = mpEditor->GetFlags(eEditorFlag_SnapToGrid);
+		mpEditor->SetFlags(eEditorFlag_SnapToGrid, !bLocked);
+	}
 	///////////////////////////
-	// Ambient light button
-	else if(apWidget==mpBGlobalAmbientLight)
-		mpEditor->GetEditorWorld()->SetGlobalAmbientLightEnabled(mpBGlobalAmbientLight->IsPressed());
-	///////////////////////////
-	// Point light button
-	else if(apWidget==mpBGlobalPointLight)
-		mpEditor->GetEditorWorld()->SetGlobalPointLightEnabled(mpBGlobalPointLight->IsPressed());
+	// Editor Lights
+	else if (apWidget == mpBGlobalAmbientLight || apWidget == mpBGlobalPointLight)
+	{
+		bool lLitAmb = mpEditor->GetFlags(eEditorFlag_AmbientLightLit);
+		bool lLitPnt = mpEditor->GetFlags(eEditorFlag_PointLightLit);
+
+		//Shortcut
+		if(aData.mKeyPress.mKey == eKey_A)
+		{
+			if (!lLitAmb && !lLitPnt)			//BOTH OFF 
+			{
+				mpEditor->SetFlags(eEditorFlag_AmbientLightLit, true);
+			}
+			else if (lLitAmb && !lLitPnt)		//ONLY AMB
+			{
+				mpEditor->SetFlags(eEditorFlag_PointLightLit, true);
+			}
+			else if (!lLitAmb && lLitPnt)		//ONLY PNT
+			{
+				mpEditor->SetFlags(eEditorFlag_PointLightLit, false);
+			}
+			else if (lLitAmb && lLitPnt)		//BOTH ON
+			{
+				mpEditor->SetFlags(eEditorFlag_AmbientLightLit, false);
+			}
+		}
+		//Normal
+		else
+		{
+			if(apWidget == mpBGlobalAmbientLight)
+				mpEditor->SetFlags(eEditorFlag_AmbientLightLit, !lLitAmb);
+			else
+				mpEditor->SetFlags(eEditorFlag_PointLightLit, !lLitPnt);
+		}
+	}
 	///////////////////////////
 	// Camera lock to grid button
 	else if(apWidget==mpBCameraLockToGrid)
 	{
-		mpEditor->GetFocusedViewport()->GetVCamera()->LockToGrid(mpBCameraLockToGrid->IsPressed());
+		bool bLockedTG = mpEditor->GetFlags(eEditorFlag_LockedToGrid);
+		mpEditor->SetFlags(eEditorFlag_LockedToGrid, !bLockedTG);
 	}
 	else if(apWidget==mpBCameraFocusOnSelection)
 	{

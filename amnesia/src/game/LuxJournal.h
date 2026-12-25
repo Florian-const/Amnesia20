@@ -45,7 +45,7 @@ class cLuxDiaryContainer
 {
 public:
 	~cLuxDiaryContainer();
-
+	int mlNextDiaryEntryIdx;
 	tString msType;
 	std::vector<cLuxDiary*> mvDiaries;
 };
@@ -80,12 +80,17 @@ typedef tLuxJournalWidgetData::iterator tLuxJournalWidgetDataIt;
 class cLuxJournalTextData : public iLuxJournalWidgetData
 {
 public:	
-	cLuxJournalTextData(iWidget *apWidget, eLuxJournalState aType) : iLuxJournalWidgetData(apWidget), mType(aType), mfEffectfAlpha(0){}
+	cLuxJournalTextData(iWidget *apWidget, eLuxJournalState aType, const cColor& aNormalColor, const cColor& aSelectedColor, const bool abInteractable) 
+		:	iLuxJournalWidgetData(apWidget), mType(aType), mNormalColor(aNormalColor), mSelectedColor(aSelectedColor), mfEffectfAlpha(0), mbInteractable(abInteractable){}
 
 	void Update(float afTimeStep);
 
+	cColor mNormalColor;
+	cColor mSelectedColor;
+
 	eLuxJournalState mType;
 	float mfEffectfAlpha;
+	bool mbInteractable;
 };
 
 //----------------------------------------
@@ -159,7 +164,7 @@ public:
 
 	cGuiSet* GetSet() { return mpGuiSet; }
 
-	void ExitPressed(bool abInstantExit);
+	void ExitPressed(bool abInstantExit, bool abFromInput=true);
 
 	void Exit();
 
@@ -167,26 +172,45 @@ public:
 	void SetOpenedFromInventory(bool abX){ mbOpenedFromInventory = abX;}
 
     cLuxNote* AddNote(const tString& asNameAndTextEntry, const tString& asImage);
+	bool RemoveNote(const tString& asNameAndTextEntry);
+	bool RemoveAllNotes();
+
+	bool HasNote(const tString& asNameAndTextEntry) const;
+
 	cLuxDiary* AddDiary(const tString& asNameAndTextEntry, const tString& asImage, int &alCurrentEntryIdx);
+	bool RemoveDiary(const tString& asNameAndTextEntry, int alCurrentEntryIdx, bool abRememberProgress);
+	bool RemoveAllDiaries(bool abRememberProgress);
 	
+	bool HasDiary(const tString& asNameAndTextEntry) const;
+
 	bool AddQuestNote(const tString& asName, const tString& asNameAndTextEntry);
 	bool DisableQuestNote(const tString& asName);
+	void DisableAllQuestNotes();
 	cLuxQuestNote* GetQuestNote(const tString& asName);
+
+	bool CanShowQuestLog() const;
 
 	void ChangeState(eLuxJournalState aState);
 
-	void OpenNote(cLuxNote *apNote, bool abNarration);
+	void OpenNote(cLuxNote *apNote, bool abNarration, bool abFromJournal=false);
+	bool OpenNoteEntry(const tString& asNameAndTextEntry);
 	cLuxNote* GetNote(int alIdx){ return mvNotes[alIdx];}
 
-	void OpenDiary(cLuxDiary *apDiary, bool abNarration);
+	void OpenDiary(cLuxDiary *apDiary, bool abNarration, bool abFromJournal=false);
+	bool OpenDiaryEntry(const tString& asNameAndTextEntry, int alEntryIdx = -1);
+
 	void SetDiaryAsLastRead(cLuxDiary *apDiary);
 
 	void OpenLastReadText();
 	
 private:
 	cLuxDiaryContainer* CreateDiaryContainer(const tString& asType);
+	cLuxDiaryContainer* GetDiaryContainer(const tString& asType);
 
-	void SetupLabel(cWidgetLabel *apLabel, const cVector2f& avSize, int alIdx, eLuxJournalState aState, iFontData *apFont=NULL, eFontAlign aFontAlign=eFontAlign_Center);
+	void GetNoteEntry(const tString& asEntry, tString& asBase, tString& asNameEntry, tString& asTextEntry) const;
+	void GetDiaryEntry(const tString& asEntry, tString& asBase, int& alParsedIdx, tString& asFullEntry) const;
+
+	void SetupLabel(cWidgetLabel *apLabel, const cVector2f& avSize, int alIdx, eLuxJournalState aState, bool abInteractable, iFontData *apFont=NULL, eFontAlign aFontAlign=eFontAlign_Center);
 	void SetupImage(cWidgetImage *apImage, int alIdx, eLuxJournalState aState);
 	void SetupNavigationWidgets(eLuxJournalState aState, int alListIndex, int alForwardIndex, int alBackwardIndex, cWidgetDummy *apRoot);
 
@@ -199,6 +223,7 @@ private:
 	void LoadNarrationText(const tWString &asName ,const tWString &asText);
 	void SetNotePage(int alPageNum);
 	
+	int GetDiaryEntrySuffix(const tString& asEntry, const tString& asPrefix);
 	int GetNoteListIndex(eLuxJournalState aState);//Return values: 0=notes, 1=diaries, 2=quests
 	void SetNoteListPage(int alPageNum, eLuxJournalState aState);
 
@@ -210,11 +235,6 @@ private:
 	void CreateDiariesGui();
 	void CreateQuestNotesGui();
 	void CreateOpenNoteGui();
-
-	void CreateBackground();
-	void RenderBackgroundImage();
-	void CreateScreenTextures();
-	void DestroyBackground();
 
 	///////////////////////
 	// Gui callbacks
@@ -267,6 +287,7 @@ private:
 	// Variables
 	bool mbActive;
 	float mfAlpha;
+	float mfNarrationTime;
 
 	bool mbForceInstantExit;
 	bool mbOpenedFromInventory;
@@ -280,6 +301,10 @@ private:
 	std::vector<cLuxQuestNote*> mvQuestNotes;
 	
 	cGuiGfxElement *mpStateBackgroundGfx;
+
+	///////////////////////
+	// Overlay
+	cGuiGfxElement* mpJournalOverlay;
 
 	float mfMouseOverPulse;
 
@@ -312,18 +337,11 @@ private:
 	cWidgetImage *mpImageForward[eLuxJournalState_LastEnum];
 	iWidget		 *mpWidgetReturn[eLuxJournalState_LastEnum];
 	cWidgetImage *mpImageBackward[eLuxJournalState_LastEnum];
-	
-	iTexture *mpScreenTexture;
-	cGuiGfxElement *mpScreenGfx;
-	iTexture *mpScreenBgTexture;
-	cGuiGfxElement *mpScreenBgGfx;
 
 	cGuiGfxElement *mpWhiteGfx;
 
 	iFontData *mpFontDefault;
 	iFontData *mpFontMenu;
-
-	iGpuProgram *mpEffectProgram;
 
 	cVector2f mvScreenSize;
 	cVector2f mvGuiSetCenterSize;//Size of the part that is inside a 4:3 ratio!
@@ -335,16 +353,39 @@ private:
 	int mlNoteMaxPageRows;
 	cVector2f mvNoteFontSize;
 	float mfNoteRowDist;
-	cVector2f mfNoteHeaderFontSize;
+	cVector2f mvNoteHeaderFontSize;
 	float mfNoteHeaderStartY;
 	float mfNoteTextStartY;
 
-	float mfNoteListHeaderY;
-	float mfMaxNoteListY;
+	float mfGuiListHeaderY;
+	float mfGuiMaxListY;
 
+	//////////////
+	// Additional GUI-Related
+	float mfMainGuiStartPosY;
+	cVector2f mvMainGuiLabelSize;
+	float mfMainGuiStartLabelSpacing;
+	float mfMainGuiLabelFontHeight;
 	float mfBackTextY;
-	cVector2f mvBackTextFontSize;
+	cColor mMainGuiDefaultLabelColor;
+	cColor mMainGuiSelectedLabelColor;
+	cVector3f mvMainGuiSelectedLabelEffectColor;
+	bool mbMainGuiAnimateSelectedLabel;
 
+	cVector2f mvGuiHeaderSize;
+	float mfGuiLabelFontHeight;
+	float mfGuiListStart;
+	cVector2f mvGuiListIconPad;
+	cVector2f mvGuiListIconSize;
+	float mfGuiListEntrySpacing;
+
+	cVector2f mvNavigationIconsSize;
+	float mfNavigationIconsOffsetX;
+
+	float mfQuestFontHeight;
+	float mfQuestTextMaxWidth;
+	float mfQuestDashPadX;
+	eLuxDifficultyLevel mShowQuestLogMaxDiff;
 };
 
 //----------------------------------------------

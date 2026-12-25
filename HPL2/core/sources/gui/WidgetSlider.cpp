@@ -53,12 +53,13 @@ namespace hpl {
 		mlValue =0;
 		mlMaxValue =10;
 		mlButtonValueAdd =1;
-		mlBarClickValueAdd = mlButtonValueAdd*10;
+		mlBarClickValueAdd = mlButtonValueAdd * 10;
 		mlBarValueSize = 1;
 
 		for(int i=0; i<2; ++i) mvButtons[i] = NULL;
 
 		mfButtonSize = mpSkin->GetAttribute(eGuiSkinAttribute_SliderButtonSize).x;
+		mvButtonHoverArrowSetColor = mpSkin->GetAttribute(eGuiSkinAttribute_ButtonHoverArrowSetColor);
 
 		LoadGraphics();
 	}
@@ -199,12 +200,24 @@ namespace hpl {
 		int i;
 		for(i=0; i<2; ++i) if(mvButtons[i] == apWidget) break;
 
-		if(i==0) SetValue(mlValue-mlButtonValueAdd);
-		if(i==1) SetValue(mlValue+mlButtonValueAdd);
+		if(aData.mMessage == eGuiMessage_MouseDown)
+		{
+			if(i==0) SetValue(mlValue-mlButtonValueAdd);
+			if(i==1) SetValue(mlValue+mlButtonValueAdd);
+		}
 		
 		//Call callbacks.
 		//ProcessMessage(eGuiMessage_SliderMove, cGuiMessageData(mlValue));
 		
+		if (aData.mMessage == eGuiMessage_MouseEnter || aData.mMessage == eGuiMessage_MouseLeave)
+		{
+			cWidgetButton* pButton = static_cast<cWidgetButton*>(apWidget);
+			cGuiGfxElement* pImg = pButton->GetImage();
+			pImg->SetColor(aData.mMessage == eGuiMessage_MouseEnter
+				? cColor(mvButtonHoverArrowSetColor.x, mvButtonHoverArrowSetColor.y, mvButtonHoverArrowSetColor.z, 1.0f)
+				: cColor(1.0f));
+		}
+
 		return true;
 	}
 	kGuiCallbackDeclaredFuncEnd(cWidgetSlider,ArrowButtonDown)
@@ -218,9 +231,11 @@ namespace hpl {
 
 		for(int i=0; i<2;i++)
 		{
-			mvButtons[i]->SetImage(mvGfxArrow[i],false);
+			mvButtons[i]->SetImage(mvGfxArrow[i],true);
 			
 			mvButtons[i]->AddCallback(eGuiMessage_MouseDown,this,kGuiCallback(ArrowButtonDown));
+			mvButtons[i]->AddCallback(eGuiMessage_MouseEnter, this, kGuiCallback(ArrowButtonDown));
+			mvButtons[i]->AddCallback(eGuiMessage_MouseLeave, this, kGuiCallback(ArrowButtonDown));
 		}
 
 		OnChangeSize();
@@ -248,16 +263,21 @@ namespace hpl {
 		// Vertical
 		if(mOrientation == eWidgetSliderOrientation_Vertical)
 		{
-			mvGfxArrow[0] = mpSkin->GetGfx(eGuiSkinGfx_SliderVertArrowUp);
-			mvGfxArrow[1] = mpSkin->GetGfx(eGuiSkinGfx_SliderVertArrowDown);
+			
+			cGuiGfxElement* pImg = hplNew(cGuiGfxElement, (*mpSkin->GetGfx(eGuiSkinGfx_SliderVertArrowUp)));
+			mvGfxArrow[0] = pImg;
+							pImg = hplNew(cGuiGfxElement, (*mpSkin->GetGfx(eGuiSkinGfx_SliderVertArrowDown)));
+			mvGfxArrow[1] = pImg;
 			mpGfxBackground = mpSkin->GetGfx(eGuiSkinGfx_SliderVertBackground);
 		}
 		//////////////////////////
 		// Horizontal
 		else
 		{
-			mvGfxArrow[0] = mpSkin->GetGfx(eGuiSkinGfx_SliderHoriArrowUp);
-			mvGfxArrow[1] = mpSkin->GetGfx(eGuiSkinGfx_SliderHoriArrowDown);
+			cGuiGfxElement* pImg = hplNew(cGuiGfxElement, (*mpSkin->GetGfx(eGuiSkinGfx_SliderHoriArrowUp)));
+			mvGfxArrow[0] = pImg;
+							pImg = hplNew(cGuiGfxElement, (*mpSkin->GetGfx(eGuiSkinGfx_SliderHoriArrowDown)));
+			mvGfxArrow[1] = pImg;
 			mpGfxBackground = mpSkin->GetGfx(eGuiSkinGfx_SliderHoriBackground);
 		}
 
@@ -274,21 +294,29 @@ namespace hpl {
 		// Vertical
 		if(mOrientation == eWidgetSliderOrientation_Vertical)
 		{
-			mvButtons[0]->SetPosition(cVector3f(0,0,0.2f));
-			mvButtons[0]->SetSize(cVector2f(mvSize.x, mfButtonSize));
+			const cVector2f vButtonSize = cVector2f(mvSize.x, mfButtonSize);
 			
+			mvButtons[0]->SetPosition(cVector3f(0,0,0.2f));
+			mvButtons[0]->SetSize(vButtonSize);
+			mvButtons[0]->GetImage()->SetActiveSize(cVector2f(vButtonSize.x * (2.0f / 3.0f)));
+
 			mvButtons[1]->SetPosition(cVector3f(0,mvSize.y-mfButtonSize,0.2f));
-			mvButtons[1]->SetSize(cVector2f(mvSize.x, mfButtonSize));
+			mvButtons[1]->SetSize(vButtonSize);
+			mvButtons[1]->GetImage()->SetActiveSize(cVector2f(vButtonSize.x * (2.0f / 3.0f)));
 		}
 		//////////////////////////
 		// Horizontal
 		else
 		{
+			const cVector2f vButtonSize = cVector2f(mfButtonSize, mvSize.y);
+
 			mvButtons[0]->SetPosition(cVector3f(0,0,0.2f));
-			mvButtons[0]->SetSize(cVector2f(mfButtonSize,mvSize.y));
+			mvButtons[0]->SetSize(vButtonSize);
+			mvButtons[0]->GetImage()->SetActiveSize(cVector2f(vButtonSize.x * (2.0f / 3.0f)));
 
 			mvButtons[1]->SetPosition(cVector3f(mvSize.x-mfButtonSize,0,0.2f));
-			mvButtons[1]->SetSize(cVector2f(mfButtonSize, mvSize.y));
+			mvButtons[1]->SetSize(vButtonSize);
+			mvButtons[1]->GetImage()->SetActiveSize(cVector2f(vButtonSize.x * (2.0f / 3.0f)));
 		}
 
 		UpdateBarProperties();
@@ -490,25 +518,36 @@ namespace hpl {
 
 	bool cWidgetSlider::OnUIArrowPress(const cGuiMessageData& aData)
 	{
-		bool bRet = false;
-		if(mOrientation==eWidgetSliderOrientation_Horizontal)
+		if (mOrientation == eWidgetSliderOrientation_Horizontal)
 		{
-			if(aData.mlVal==eUIArrow_Left)
-				bRet = ArrowButtonDown(mvButtons[0], aData);
+			if (aData.mlVal == eUIArrow_Left)
+			{
+				SetValue(mlValue - mlButtonValueAdd, true);
+				return true;
+			}
 
-			if(aData.mlVal==eUIArrow_Right)
-				bRet = ArrowButtonDown(mvButtons[1], aData);
+			if (aData.mlVal == eUIArrow_Right)
+			{
+				SetValue(mlValue + mlButtonValueAdd, true);
+				return true;
+			}
 		}
 		else
 		{
-			if(aData.mlVal==eUIArrow_Up)
-				bRet = ArrowButtonDown(mvButtons[0], aData);
+			if (aData.mlVal == eUIArrow_Up)
+			{
+				SetValue(mlValue - mlButtonValueAdd, true);
+				return true;
+			}
 
-			if(aData.mlVal==eUIArrow_Down)
-				bRet = ArrowButtonDown(mvButtons[1], aData);
+			if (aData.mlVal == eUIArrow_Down)
+			{
+				SetValue(mlValue + mlButtonValueAdd, true);
+				return true;
+			}
 		}
 
-		return bRet;
+		return false;
 	}
 
 	bool cWidgetSlider::OnUIArrowRelease(const cGuiMessageData& aData)

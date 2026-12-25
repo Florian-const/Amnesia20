@@ -19,6 +19,8 @@
     </ProjectConfiguration>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="add_on\scriptarray\scriptarray.h" />
+    <ClInclude Include="add_on\scriptbuilder\scriptbuilder.h" />
     <ClInclude Include="include\angelscript.h" />
     <ClInclude Include="sources\as_array.h" />
     <ClInclude Include="sources\as_arrayobject.h" />
@@ -58,6 +60,8 @@
     <ClInclude Include="sources\as_variablescope.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="add_on\scriptarray\scriptarray.cpp" />
+    <ClCompile Include="add_on\scriptbuilder\scriptbuilder.cpp" />
     <ClCompile Include="sources\as_arrayobject.cpp" />
     <ClCompile Include="sources\as_atomic.cpp" />
     <ClCompile Include="sources\as_builder.cpp" />
@@ -224,6 +228,7 @@
       <PreprocessorDefinitions>NDEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <DisableSpecificWarnings>26495</DisableSpecificWarnings>
+      <AdditionalIncludeDirectories>$(ProjectDir)include;$(ProjectDir)add_on\scriptbuilder</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>

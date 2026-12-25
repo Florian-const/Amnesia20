@@ -331,6 +331,7 @@ namespace hpl {
 			for(size_t i=0;i<mvMeshes.size();++i)
 			{
 				cSubMeshEntity* pAffectedMesh = mvMeshes[i];
+				if (!pAffectedMesh) continue;
 				ClipMesh(pAffectedMesh, mpDecalVB);
 			}
 
@@ -359,6 +360,9 @@ namespace hpl {
 				v = 1.0f-cMath::Clamp(v, 0.0f, 1.0f);
 				mpDecalVB->AddVertexVec3f(eVertexBufferElement_Texture0, cVector3f(u,v,0));
 			}
+
+			if (mpDecalVB->GetVertexNum() <= 0 || mpDecalVB->GetIndexNum() <= 0) return false;
+
 			mbCompiled = mpDecalVB->Compile(eVertexCompileFlag_CreateTangents);
 		}
 
@@ -385,6 +389,8 @@ namespace hpl {
 
 		cMesh *pMesh = hplNew( cMesh, ("", _W(""), mpResources->GetMaterialManager(), mpResources->GetAnimationManager()) ); 
 		cSubMesh* pSubMesh = pMesh->CreateSubMesh("Decal");
+		if (pSubMesh == NULL)
+			return NULL;
 		pSubMesh->SetVertexBuffer(mpDecalVB->CreateCopy(eVertexBufferType_Hardware, eVertexBufferUsageType_Static, mpDecalVB->GetVertexElementFlags()));
 		pSubMesh->SetMaterial(pMat);
 
@@ -422,7 +428,15 @@ namespace hpl {
 				apFunctions->SetTextureRange(NULL,0);
 				apFunctions->SetBlendMode(eMaterialBlendMode_None);
 			}
-			if(abDrawWireframe)	apFunctions->DrawWireFrame(mpDecalVB, cColor(1));
+			if (abDrawWireframe && !mpDecalMaterial)
+			{
+				apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
+				apFunctions->SetDepthTest(false);
+				apFunctions->DrawWireFrame(mpDecalVB, cColor(1, 1, 1, 0.5f));
+
+				apFunctions->SetDepthTest(true);
+				apFunctions->SetBlendMode(eMaterialBlendMode_None);
+			}
 		}
 
 		if(abDrawAxes)
@@ -579,12 +593,16 @@ namespace hpl {
 		cVector3f vTransformedUp = vTransformedPlanes[2].GetNormal();
 
 		iVertexBuffer* pSubMeshVB = apSubMesh->GetVertexBuffer();
+		if (!pSubMeshVB) return;
 
 		float* pVertices = pSubMeshVB->GetFloatArray(eVertexBufferElement_Position);
 		float* pNormals = pSubMeshVB->GetFloatArray(eVertexBufferElement_Normal);
 		unsigned int* pIndices = pSubMeshVB->GetIndices();
 		int lPosStride = pSubMeshVB->GetElementNum(eVertexBufferElement_Position);
 		int lNrmStride = pSubMeshVB->GetElementNum(eVertexBufferElement_Normal);
+
+		if (!pVertices || lPosStride < 3) return;
+		if (!pNormals  || lNrmStride < 3) return;
 
 		// Clip every triangle in submesh
 		for(int j=0;j<pSubMeshVB->GetIndexNum();j+=3)

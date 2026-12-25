@@ -56,7 +56,7 @@ void cLuxAreaLoader_SlimeDamage::LoadVariables(iLuxArea *apArea, cWorld *apWorld
 {
 	cLuxArea_SlimeDamage *pFlashArea = static_cast<cLuxArea_SlimeDamage*>(apArea);
 
-	pFlashArea->mlSlimeType = GetVarInt("SlimeType",0);
+	pFlashArea->mlSlimeType = GetVarInt("SlimeType", GetVarInt("mlSlimeType", 0));
 
 	pFlashArea->mfMinCheckAttackTime = GetVarFloat("MinCheckAttackTime",0);
 	pFlashArea->mfMaxCheckAttackTime = GetVarFloat("MaxCheckAttackTime",0);
@@ -222,7 +222,7 @@ void cLuxArea_SlimeDamage::SaveToSaveData(iLuxEntity_SaveData* apSaveData)
     kCopyToVar(pData, mfMinCheckAttackTime);
 	kCopyToVar(pData, mfMaxCheckAttackTime);
 	kCopyToVar(pData, mbDisableAfterAttack);
-	kCopyFromVar(pData, msCallback);
+	kCopyToVar(pData, msCallback);
 
 	kCopyToVar(pData, mfCheckCollisionCount);
 

@@ -64,32 +64,47 @@ void cEditorWindowJoints::Reset()
 
 void cEditorWindowJoints::OnInitLayout()
 {
-	//////////////////////
-	// Set up layout
-    mpBGFrame->SetSize(cVector2f(200,600));
+	const float fPadding = mpEditor->GetUserInterfacePadding();
 
-	cVector3f vPos = cVector3f(5,5,1);
-	cVector2f vSize;
+	/////////////////////
+	// Frame
+	cVector2f vScreenSize = mpEditor->GetEngine()->GetGraphics()->GetLowLevel()->GetScreenSizeFloat();
+	cVector2f vFrameSize;
+	vFrameSize.x = vScreenSize.x - (mpEditor->GetLayoutVec3f(eLayoutVec3_ViewportAreaPos).x + mpEditor->GetLayoutVec2f(eLayoutVec2_ViewportAreaSize).x);
+	vFrameSize.y = 100;
+
+	mpBGFrame->SetSize(vFrameSize);
+	mpBGFrame->SetClipActive(false);
+
+	/////////////////////
+	// Group
+	cVector2f vGroupSize;
+	vGroupSize.x = vFrameSize.x - (fPadding * 2);
+	vGroupSize.y = vFrameSize.y - (fPadding * 2);
+	mpBGGroup = mpSet->CreateWidgetGroup(cVector3f(fPadding, fPadding, 0.1f), vGroupSize, _W("Joints"), mpBGFrame);
 
 	///////////////////////////////////////////////////
 	// Joint Selection
-	/*
-	mpJointSelection = mpSet->CreateWidgetComboBox(vPos,cVector2f(190,13),_W(""), mpBGFrame);
-	for(int i=0; i< eEditorBodyShape_LastEnum; ++i)
-	{
-		mpJointSelection->AddItem(gsEditorJointName[i]);
-	}
-	mpJointSelection->SetSelectedItem(0);
-	*/
+	cVector3f vPos = cVector3f(fPadding, fPadding, 1);
+	const float fCbWidth = vGroupSize.x - (fPadding * 2);
 
 	cEditorEditModeJoints* pEditMode = (cEditorEditModeJoints*)mpEditMode;
-	mpInpJointType = CreateInputEnum(vPos, _W("Joint Type"), "", tWStringList(), mpBGFrame);
+	mpJointSelection = mpSet->CreateWidgetComboBox(vPos, cVector2f(fCbWidth, -1), _W(""), mpBGGroup);
+	mpJointSelection->AddCallback(eGuiMessage_SelectionChange, (iEditorInput*)this, kGuiCallback(SelectJoint));
+	
 	for(int i=0;i<pEditMode->GetTypeNum();++i)
 	{
 		iEntityWrapperType* pType = pEditMode->GetType(i);
-		mpInpJointType->AddValue(cString::To16Char(pType->GetXmlElementName()));
+		mpJointSelection->AddItem(cString::To16Char(pType->GetXmlElementName()));
 	}
-	mpInpJointType->SetValue(0);
+	mpJointSelection->SetSelectedItem(0);
+
+	vPos.y += mpJointSelection->GetSize().y + fPadding;
+
+	/////////////////////
+	// Expand bg
+	mpBGGroup->SetSize(cVector2f(mpBGGroup->GetSize().x, vPos.y));
+	mpBGFrame->SetSize(cVector2f(mpBGFrame->GetSize().x, mpBGGroup->GetSize().y + mpBGGroup->GetLocalPosition().y + fPadding));
 }
 
 //-------------------------------------------------------------------
@@ -101,19 +116,17 @@ void cEditorWindowJoints::OnSetActive(bool abX)
 
 //-------------------------------------------------------------------
 
-void cEditorWindowJoints::ResetInputs()
-{
-	
-}
+void cEditorWindowJoints::ResetInputs(){}
 
 //-------------------------------------------------------------------
 
-bool cEditorWindowJoints::WindowSpecificInputCallback(iEditorInput* apInput)
+bool cEditorWindowJoints::SelectJoint(iWidget* apWidget, const cGuiMessageData& aData)
 {
-	cEditorEditModeJoints* pEditMode = (cEditorEditModeJoints*)mpEditMode;
-	if(apInput==mpInpJointType)
-		pEditMode->SetSubType(mpInpJointType->GetValue());
-
+	if (apWidget == mpJointSelection)
+	{
+		cEditorEditModeJoints* pEditMode = (cEditorEditModeJoints*)mpEditMode;
+		pEditMode->SetSubType(mpJointSelection->GetSelectedItem());
+	}
 	return true;
 }
-
+kGuiCallbackDeclaredFuncEnd(cEditorWindowJoints, SelectJoint);

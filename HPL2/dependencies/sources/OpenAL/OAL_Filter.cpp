@@ -116,18 +116,16 @@ void cOAL_Filter::SetGainHF(float afGainHF)
 	else if (afGainHF < 0.0f)
 		afGainHF = 0.0f;
 
+	if (fabsf(mfGainHF - afGainHF) < 0.001f)
+		return;
+
 	int lParam;
 
 	switch (mType)
 	{
-	case eOALFilterType_LowPass:
-		lParam = AL_LOWPASS_GAINHF;
-		break;
-	case eOALFilterType_BandPass:
-		lParam = AL_BANDPASS_GAINHF;
-		break;
-	default:
-		break;
+	case eOALFilterType_LowPass:  lParam = AL_LOWPASS_GAINHF; break;
+	case eOALFilterType_BandPass: lParam = AL_BANDPASS_GAINHF; break;
+	default: return;
 	}
 
 	mfGainHF = afGainHF;

@@ -116,7 +116,8 @@ namespace hpl {
 
 	cVector3f cWidgetMultiPropertyListBox::GetItemStartPos()
 	{
-		return GetGlobalPosition() + cVector3f(0, mlNumBlankRows * (mvDefaultFontSize.y+2), mfBackgroundZ+0.02f);
+		return iWidgetListBoxBase::GetItemStartPos() +
+			cVector3f(0, mlNumBlankRows * (mvDefaultFontSize.y + 2), mfBackgroundZ + 0.01f);
 	}
 
 	//-------------------------------------------------------------------------------
@@ -167,7 +168,7 @@ namespace hpl {
 		vPosition = GetItemStartPos();
 		for(size_t i=mlFirstItem; i<mvItems.size(); ++i)
 		{
-			if(i-mlFirstItem > mlMaxItems) break;
+			if ((int)(i - mlFirstItem) >= mlMaxItems) break;
 
 			cWidgetItem* pItem = mvItems[i];
 
@@ -224,7 +225,7 @@ namespace hpl {
 	{
 		iWidgetListBoxBase::OnLoadGraphics();
 
-		mfIconSize = 15;
+		mfIconSize = mpSkin->GetFont(eGuiSkinFont_Default)->mvSize.y;
 	}
 
 	//-------------------------------------------------------------------------------

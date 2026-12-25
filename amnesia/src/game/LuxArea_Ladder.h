@@ -31,8 +31,38 @@ class cLuxArea_Ladder_SaveData : public iLuxArea_SaveData
 	kSerializableClassInit(cLuxArea_Ladder_SaveData)
 public:
 	iLuxArea* CreateArea(cLuxMap *apMap);
-
 	tString msMaterial;
+};
+
+//----------------------------------------------
+
+class cLuxLadderTopExit
+{
+public:
+	cLuxLadderTopExit() :	mbComputed(false), 
+							mbValid(false), 
+							mfRadius(0.0f), 
+							mfHeight(0.0f) {}
+
+	bool mbComputed;
+	bool mbValid;
+
+	float mfRadius;
+	float mfHeight;
+
+	cVector3f mvTakeoff;
+	cVector3f mvClear;
+	cVector3f mvForward;
+	cVector3f mvLanding;
+
+	cVector3f mvGroundNormal;
+
+	/* Debug
+	 */
+	cVector3f mvHorizontalRayStart;
+	cVector3f mvHorizontalRayEnd;
+	cVector3f mvGroundRayStart;
+	cVector3f mvGroundRayEnd;
 };
 
 //----------------------------------------------
@@ -58,6 +88,8 @@ public:
 
 	//////////////////////
 	//Properties
+	cLuxLadderTopExit& GetTopExit() { return mTopExit; }
+
 	cVector3f GetStartRotation();
 	
 	const cVector3f& GetForward(){ return mvForward;}
@@ -80,6 +112,7 @@ protected:
 
 private:
 	cVector3f GetStartPosition();
+	cLuxLadderTopExit mTopExit;
 
 	/////////////////////////
 	// Data
@@ -91,7 +124,7 @@ private:
 
 	/////////////////////////
 	// Variables
-
+	float mfFallDamageLadderBounceBackAmount;
 };
 
 //----------------------------------------------

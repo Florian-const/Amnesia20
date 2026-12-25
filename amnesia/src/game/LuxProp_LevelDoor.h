@@ -107,6 +107,7 @@ private:
 	tString msLockedTextEntry;
 
 	float mfLockedCount;
+	float mfLoadMapInteractCount;
 
 	bool mbShowStats;
 };

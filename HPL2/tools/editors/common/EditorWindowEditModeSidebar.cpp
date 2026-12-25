@@ -37,54 +37,74 @@ iEditorWindowEditModeSidebar::~iEditorWindowEditModeSidebar()
 
 void iEditorWindowEditModeSidebar::OnInitLayout()
 {
-	cVector3f vPos = cVector3f(3,5,0.1f);
-	float fButtonSize = 25.0f;
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	cVector3f vPos = cVector3f(fPadding, fPadding,0.1f);
+	float fButtonSize = mpEditor->GetLayoutVec3f(eLayoutVec3_ViewportAreaPos).x - (fPadding *2);
 	eKey key = eKey_1;
 	int lKeyMod = 0;
-	tWString sModStrings[] = { _W("Ctrl"), _W("Shift"), _W("Alt") };
 
 	tEditorEditModeVec& vEditModes = mpEditor->GetEditModes();
 	for(int i=0;i<(int)vEditModes.size();++i)
 	{
+		bool bInv = false;
 		iEditorEditMode* pEditMode = vEditModes[i];
-		tString sFilename = cString::ToLowerCase(cString::ReplaceCharTo(pEditMode->GetName(), " ", ""));
-		cGuiGfxElement* pImg = mpSet->GetGui()->CreateGfxImage("editmode_" + sFilename + ".tga", eGuiMaterial_Alpha);
+		tString sEditModeName = pEditMode->GetName();
+
+		if (sEditModeName == "Combine") continue;
+
+		tString sFilename = cString::ToLowerCase(cString::ReplaceCharTo(sEditModeName, " ", ""));
+		cGuiGfxElement* pImg = mpSet->GetGui()->CreateSkinSpecificGfx("/editmode_" + sFilename + ".tga", mpEditor->GetSkinGuiFolder(), eGuiMaterial_Alpha, bInv);
+		pImg->SetActiveSize(fButtonSize*(2.0f/3.0f));
 
 		cWidgetButton* pButton = mpSet->CreateWidgetButton(vPos, fButtonSize, _W(""), mpBGFrame, true);
 		pButton->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_Pressed));
 		mpSet->AddGlobalShortcut(lKeyMod, key, pButton, eGuiMessage_ButtonPressed);
 		pButton->SetUserData(pEditMode);
 		pButton->SetImage(pImg);
+		pButton->SetInvertGraphics(bInv);
 
-		tWString sTooltip = cString::ToStringW(key-eKey_0);
-		if(lKeyMod!=0)
-			sTooltip = sModStrings[lKeyMod-1] + _W("+") + sTooltip;
+		tWString sTooltip = cString::ToStringW(key - eKey_0);
+
+		if (lKeyMod != 0)
+		{
+			if (lKeyMod == eKeyModifier_Shift)
+				sTooltip = _W("Shift+") + sTooltip;
+		}
+
 		sTooltip = cString::To16Char(pEditMode->GetName()) + _W(" (") + sTooltip + _W(")");
 		pButton->SetToolTip(sTooltip);
 
 		mvEditModeButtons.push_back(pButton);
 
-		vPos.y += fButtonSize+2.0f;
+		vPos.y += fButtonSize + fPadding * 0.5f;
 
 		////////////////
 		// Assign key
-		key = (eKey)(key+1);
-		if(key==eKey_1 && lKeyMod==0)
-			lKeyMod = 1;
-		if(key>eKey_9)
+		key = (eKey)(key + 1);
+
+		if (key > eKey_9)
 		{
-			lKeyMod = lKeyMod<<1;
-			key=eKey_0;
+			key = eKey_1;
+
+			if (lKeyMod == 0)
+				lKeyMod = (int)eKeyModifier_Shift;
+			else
+				lKeyMod = 0;
 		}
 	}
 
-	SetSize(cVector2f(fButtonSize+6,vPos.y));
+	SetSize(cVector2f(
+		fButtonSize + (fPadding *2), 
+		vPos.y + fPadding)
+	);
 }
 
 //----------------------------------------------------------------
 
 bool iEditorWindowEditModeSidebar::Button_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
 {
+	if(iEditorEditMode *pCurrent = mpEditor->GetCurrentEditMode())
+	mpEditor->SetPreviousEditMode(pCurrent);
 	mpEditor->SetCurrentEditMode((iEditorEditMode*)apWidget->GetUserData());
 	mpEditor->SetLayoutNeedsUpdate(true);
 

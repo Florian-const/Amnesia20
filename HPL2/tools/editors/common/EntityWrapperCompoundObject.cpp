@@ -302,8 +302,7 @@ void cEntityWrapperCompoundObject::OnRemoveComponent(iEntityWrapper* apEntity)
 
 //------------------------------------------------------------------------
 
-
-void cEntityWrapperCompoundObject::Draw(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode, bool abIsSelected,const cColor& aHighlightCol, const cColor& aDisabledCol)
+void cEntityWrapperCompoundObject::DrawImpl(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode, bool abIsSelected,const cColor& aHighlightCol, const cColor& aDisabledCol)
 {
 	if(abIsSelected==false)
 		return;
@@ -312,10 +311,7 @@ void cEntityWrapperCompoundObject::Draw(cEditorWindowViewport* apViewport, cRend
 	{
 		iEntityWrapper* pEnt = *it;
 		cBoundingVolume* pBV = pEnt->GetPickBV(NULL);
-
 		pEnt->Draw(apViewport, apFunctions, apEditMode, abIsSelected, cColor(1,0,0,1));
-
-		//apFunctions->GetLowLevelGfx()->DrawBoxMinMax(pBV->GetMin(), pBV->GetMax(), cColor(1,0,0,1));
 	}
 
 }

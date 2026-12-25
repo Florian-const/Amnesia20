@@ -41,14 +41,9 @@ protected:
 
 	void OnLoadLevel(){}
 	void OnUpdate(float afTimeStep){}
-	
-	////////////////////////////////////////////////////
-	// Data
 
 	// Layout stuff
-	cWidgetGroup* mpSelectionGroup;
 	cEditorInputEnum* mpInpLightType;
-	//cWidgetComboBox* mpBoxLightType;
 };
 
 //----------------------------------------------------------

@@ -34,8 +34,6 @@
 
 namespace hpl {
 
-	tSoundEntityGlobalCallbackList cSoundEntity::mlstGobalCallbacks;
-
 	//////////////////////////////////////////////////////////////////////////
 	// CONSTRUCTORS
 	//////////////////////////////////////////////////////////////////////////
@@ -111,12 +109,12 @@ namespace hpl {
 	cSoundEntity::~cSoundEntity()
 	{
 		if(mbLog)Log("Deleting %d\n", this);
-		for(int i=0; i<3; i++)
+		for(int lSoundIdx =0; lSoundIdx <3; lSoundIdx++)
 		{
-			if(mpSoundHandler->IsValid(mvSoundEntries[i], mvSoundEntryID[i]))
+			if (mpSoundHandler->IsValid(mvSoundEntries[lSoundIdx], mvSoundEntryID[lSoundIdx]))
 			{
-				mvSoundEntries[i]->SetCallBack(NULL); //Reset callback, just in case!
-				mvSoundEntries[i]->Stop();
+				mvSoundEntries[lSoundIdx]->ClearCallbacks();
+				mvSoundEntries[lSoundIdx]->Stop();
 			}
 		}
 
@@ -214,7 +212,7 @@ namespace hpl {
 	//-----------------------------------------------------------------------
 
 	//////////////////////////////////////////////////////////////////////////
-	// CALLABCK
+	// CALLBACK
 	//////////////////////////////////////////////////////////////////////////
 	
 	//-----------------------------------------------------------------------
@@ -475,14 +473,6 @@ namespace hpl {
 				{
 					mbStarted = true;
 					mbPrioRemove = false;
-
-					//Call the callbacks that the sound has started.
-					tSoundEntityGlobalCallbackListIt it = mlstGobalCallbacks.begin();
-					for(; it != mlstGobalCallbacks.end(); ++it)
-					{
-						iSoundEntityGlobalCallback *pCallback = *it;
-						pCallback->OnStart(this);
-					}
 				}
 				//If sound is not started because of priority. Sleep before trying to start it again.
 				else if(mbPrioRemove)
@@ -548,27 +538,6 @@ namespace hpl {
 			}
 		}
 	}
-
-	//-----------------------------------------------------------------------
-
-	void cSoundEntity::AddGlobalCallback(iSoundEntityGlobalCallback *apCallback)
-	{
-		mlstGobalCallbacks.push_back(apCallback);
-	}
-
-	//-----------------------------------------------------------------------
-
-	void cSoundEntity::RemoveGlobalCallback(iSoundEntityGlobalCallback *apCallback)
-	{
-		tSoundEntityGlobalCallbackListIt it = mlstGobalCallbacks.begin();
-		for(; it != mlstGobalCallbacks.end(); ++it)
-		{
-			if(apCallback == *it){
-				mlstGobalCallbacks.erase(it);
-				return;
-			}
-		}
-	}
 	
 	//-----------------------------------------------------------------------
 
@@ -601,7 +570,7 @@ namespace hpl {
 		if(mbForcePlayAsGUISound)
 		{
 			mvSoundEntries[aType] = mpSoundHandler->Play3D(
-										sSoundName, abLoop,
+										sSoundName, mpData->GetReverberate(), abLoop,
 										mfVolume, cVector3f(0,0,1),
 										100.0f, 200.0f,	//Just set something so that sound is always inside min.
 										eSoundEntryType_Gui,true, mpData->GetPriority(),
@@ -612,7 +581,7 @@ namespace hpl {
 			if(mpData->GetUse3D())
 			{
 				mvSoundEntries[aType] = mpSoundHandler->Play3D(
-										sSoundName, abLoop,
+										sSoundName, mpData->GetReverberate(), abLoop,
 										mfVolume, GetWorldPosition(),
 										mfMinDistance, mfMaxDistance,
 										eSoundEntryType_World,false, mpData->GetPriority(),
@@ -621,7 +590,7 @@ namespace hpl {
 			else
 			{
 				mvSoundEntries[aType] = mpSoundHandler->Play3D(
-										sSoundName, abLoop,
+										sSoundName, mpData->GetReverberate(), abLoop,
 										mfVolume, cVector3f(0,0,1),
 										100.0f, 200.0f,	//Just set something so that sound is always inside min.
 										eSoundEntryType_World,true, mpData->GetPriority(),
@@ -663,9 +632,14 @@ namespace hpl {
 			pChannel->SetBlockVolumeMul(mpData->GetBlockVolumeMul());
 			pChannel->SetPriorityModifier(mpData->GetPriority());
 
+			////////////
+			// Reverb
+			pChannel->SetReverberate(mpData->GetReverberate());
+			pChannel->SetAuxSlot(pChannel->GetReverberate() ? mpSoundHandler->GetAuxSlot() : -1);
+
 			if(aType==eSoundEntityType_Main)
 			{
-				mvSoundEntries[aType]->SetCallBack(mpSoundCallback);
+				mvSoundEntries[aType]->AddCallback(mpSoundCallback);
 			}
 		}
 

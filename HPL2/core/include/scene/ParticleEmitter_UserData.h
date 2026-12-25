@@ -87,6 +87,14 @@ namespace hpl {
 									cVector3f *apNormalVec,
 									cVector3f *apPosVec);
 
+		cVector3f GetMaxStartVel() { return mvMaxStartVel; }
+		float GetMaxStartVelSpeed() { return mfMaxStartVelSpeed;}
+		float GetMaxSpeedMultiply() { return mfMaxSpeedMultiply;}
+		cVector3f GetMaxStartAcc()	{ return mvMaxStartAcc;}
+		float GetMaxVelMaximum()	{ return mfMaxVelMaximum;}
+		cVector3f GetGravityAcc()	{ return mvGravityAcc;}
+		cVector3f GetAngleOffset() { return mvAngleOffset; }
+
 	private:
         bool OnIntersect(iPhysicsBody *pBody,cPhysicsRayParams *apParams);
 		float mfShortestDist;
@@ -186,7 +194,7 @@ namespace hpl {
 
 		ePEDeathType mDeathType;
 
-        tString msDeathPS;
+        //tString msDeathPS;
 
 		/////////// RENDERING ////////
 		eParticleEmitterType mDrawType;
@@ -201,6 +209,7 @@ namespace hpl {
 		float mfEndRelSize;
 
 		bool mbMultiplyRGBWithAlpha;
+		bool mbAffectedByLightLevel;
 	
 		/////////// COLOR  ////////  
 
@@ -262,11 +271,11 @@ namespace hpl {
 		void Kill();
 
 		bool IsDying();
-
+	
 	private:
+		void Update(float afTimeStep) override;
 		void UpdateMotion(float afTimeStep);
 		void SetParticleDefaults(cParticle *apParticle);
-
 
 		cParticleEmitterData_UserData *mpData;
 
@@ -280,6 +289,9 @@ namespace hpl {
 		bool mbPaused;
 
 		bool mbRespawn;
+
+		float mfDeathPSBudget;
+		float mfDeathPSSpawnInterval;
 	};
 	
 

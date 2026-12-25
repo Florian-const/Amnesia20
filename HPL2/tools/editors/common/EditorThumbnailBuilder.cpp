@@ -56,7 +56,8 @@ cEditorThumbnailBuilder::cEditorThumbnailBuilder(iEditorBase* apEditor)
 
 	cWorld* pWorld = mpEditor->GetTempWorld();//pScene->CreateWorld("ThumbnailWorld");
 	pWorld->SetSkyBoxActive(true);
-	pWorld->SetSkyBoxColor(cColor(0.2f,1));
+	float fColVal = (float)13/255;
+	pWorld->SetSkyBoxColor(cColor(fColVal, fColVal, fColVal, 1.0f));
 
 	cCamera* pCamera = pScene->CreateCamera(eCameraMoveMode_Fly);
 	pCamera->SetPitchLimits(0,0);
@@ -65,26 +66,29 @@ cEditorThumbnailBuilder::cEditorThumbnailBuilder(iEditorBase* apEditor)
 
 	///////////////////////////////////////////
 	// Set up Lights
+	float fLight = 1.0f;
+	float fAlpha = 1.0f;
+
 	pLight = pWorld->CreateLightPoint("ThumbCameraLight", "", false);
-	pLight->SetDiffuseColor(cColor(1,1,1,0));
+	pLight->SetDiffuseColor(cColor(fLight,fLight,fLight,fAlpha));
 	pLight->SetCastShadows(false);
 	pLight->SetVisible(true);
 
 	pLight = pWorld->CreateLightPoint("ThumbKeyLight","",false);
-	pLight->SetDiffuseColor(cColor(1,1,1,0));
-	pLight->SetVisible(false);
+	pLight->SetDiffuseColor(cColor(fLight,fLight,fLight,fAlpha));
+	pLight->SetVisible(true);
 	pLight->SetCastShadows(false);
 	pLight->SetRadius(50);
 	
 	pLight = pWorld->CreateLightPoint("ThumbFillLight","",false);
-	pLight->SetDiffuseColor(cColor(1,1,1,0));
-	pLight->SetVisible(false);
+	pLight->SetDiffuseColor(cColor(fLight,fLight,fLight,fAlpha));
+	pLight->SetVisible(true);
 	pLight->SetCastShadows(false);
 	pLight->SetRadius(50);
 
 	pLight = pWorld->CreateLightPoint("ThumbBackLight","",false);
-	pLight->SetDiffuseColor(cColor(1,1,1,0));
-	pLight->SetVisible(false);
+	pLight->SetDiffuseColor(cColor(fLight,fLight,fLight,fAlpha));
+	pLight->SetVisible(true);
 	pLight->SetCastShadows(false);
 	pLight->SetRadius(50);
 
@@ -392,11 +396,11 @@ void cEditorThumbnailBuilder::FocusCameraOnEntity(cMeshEntity *apEntity)
 	float fDist = meshBV.GetSize().x;
 	if(fDist < meshBV.GetSize().y) fDist = meshBV.GetSize().y;
 	if(fDist < meshBV.GetSize().z) fDist = meshBV.GetSize().z;
-	
-	//Making the 2.0 larger might reduce some of the perspective distortion if needed
-	fDist = sqrt(fDist*fDist)*2.0f;
 
-    cVector3f vCamPos = meshBV.GetWorldCenter() + vDir * fDist;// + cVector3f(0,fYDir*fDist, 0);
+	float fDistortionReduction = 20.0f;
+	fDist = sqrt(fDist*fDist) * fDistortionReduction;
+
+    cVector3f vCamPos = meshBV.GetWorldCenter() + vDir * fDist;
 	pCam->SetPosition(vCamPos);
 
 	/////////////////////////
@@ -409,7 +413,6 @@ void cEditorThumbnailBuilder::FocusCameraOnEntity(cMeshEntity *apEntity)
 
 	/////////////////////////
 	// Calculate FOV
-
 	//Corners of the bounding box
 	cVector3f vMin = meshBV.GetMin();
 	cVector3f vMax = meshBV.GetMax();

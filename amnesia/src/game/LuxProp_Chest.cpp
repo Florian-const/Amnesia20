@@ -54,7 +54,7 @@ void cLuxPropLoader_Chest::LoadVariables(iLuxProp *apProp, cXmlElement *apRootEl
 	// General
 	pChest->mSwingDoorData.mfMoveMaxSpeed = GetVarFloat("MoveMaxSpeed", 13.5f);
 	pChest->mSwingDoorData.mfMoveSlowDownFactor = GetVarFloat("MoveSlowDownFactor", 3.0f);
-	pChest->mSwingDoorData.mfMoveSpeedFactor = GetVarFloat("MoveSpeedFactor", 1.0f);
+	pChest->mSwingDoorData.mfMoveSpeedFactor = GetVarFloat("MoveSpeedFactor", 1.0f) * 4;
 	pChest->mSwingDoorData.mfMoveThrowImpulse = GetVarFloat("MoveThrowImpulse", 6.0f);
 }
 
@@ -92,7 +92,9 @@ void cLuxChestMessageCallback::OnPress(bool abYes)
 
 		mpChest->mpMap->AddCompletionAmount(gpBase->mpCompletionCountHandler->mlChestCompletionValue);
 
-		gpBase->mpHelpFuncs->PlayGuiSoundData("gameplay_open_chest", eSoundEntryType_Gui);
+		gpBase->mpHelpFuncs->PlayGuiSoundData("gameplay_open_chest", eSoundEntryType_Gui, true);
+
+		mpChest->mpMap->RunItemActionScript("coins");
 	}
 }
 
@@ -137,21 +139,39 @@ bool cLuxProp_Chest::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
 {
 	if(mbLocked==false) return false;
 
-	tWString sText = kTranslate("Game", "InteractChest01")+_W(" ")+cString::ToStringW(mlCoinsNeeded)+_W(" ")+kTranslate("Game", "InteractChest02")+_W("\n");
-	sText += kTranslate("Game", "InteractChest03")+_W(" ")+cString::ToStringW(gpBase->mpPlayer->GetCoins())+_W("\n");
+	tWString sText = kTranslate("Game", "Chest_Cost");
 
-	if(gpBase->mpPlayer->GetCoins() < mlCoinsNeeded)
+	/////////////////////////////////////
+	// Old compatibility only
+	if (sText.empty())
 	{
-		sText += kTranslate("Game", "InteractChest03_NoCoins")+_W("\n");
-		gpBase->mpMessageHandler->StartPauseMessage(sText,false, NULL);
+		sText = kTranslate("Game", "InteractChest01")+_W(" ")+cString::ToStringW(mlCoinsNeeded)+_W(" ")+kTranslate("Game", "InteractChest02")+_W("\n");
+		sText += kTranslate("Game", "InteractChest03")+_W(" ")+cString::ToStringW(gpBase->mpPlayer->GetCoins())+_W("\n");
+
+		if(gpBase->mpPlayer->GetCoins() < mlCoinsNeeded)
+		{
+			sText += kTranslate("Game", "InteractChest03_NoCoins")+_W("\n");
+			gpBase->mpMessageHandler->StartChestMessage(sText,false, NULL);
+		}
+		else
+		{
+			sText += kTranslate("Game", "InteractChest03_Question")+_W("\n");
+			gpBase->mpMessageHandler->StartChestMessage(sText,true, mpMessageCallback);
+		}
+		return true;
 	}
-	else
-	{
-		sText += kTranslate("Game", "InteractChest03_Question")+_W("\n");
-		gpBase->mpMessageHandler->StartPauseMessage(sText,true, mpMessageCallback);
-	}
+	/////////////////////////////////////
+	// New
+	bool bSufficientFunds = (gpBase->mpPlayer->GetCoins() >= mlCoinsNeeded);
+
+	sText = cString::ReplaceStringToW(sText, _W("#"), cString::ToStringW(mlCoinsNeeded));
+	sText += _W("\n");
+	sText += kTranslate("Game", "Chest_Requirement");
+	sText = cString::ReplaceStringToW(sText, _W("#"), cString::ToStringW(gpBase->mpPlayer->GetCoins()));
+	sText += _W("\n");
 	
-	
+	gpBase->mpMessageHandler->StartChestMessage(sText, bSufficientFunds, bSufficientFunds ? mpMessageCallback : NULL);
+
 	return true;
 }
 
@@ -216,8 +236,11 @@ void cLuxProp_Chest::BeforePropDestruction()
 
 eLuxFocusCrosshair cLuxProp_Chest::GetFocusCrosshair(iPhysicsBody *apBody, const cVector3f &avPos)
 {
-	if(mbLocked)
+	if (mbLocked)
+	{
+		if (mCustomFocusCrossHair) return mCustomFocusCrossHair;
 		return eLuxFocusCrosshair_Grab;
+	}
 	else
 		return eLuxFocusCrosshair_Default;
 }
@@ -227,7 +250,11 @@ eLuxFocusCrosshair cLuxProp_Chest::GetFocusCrosshair(iPhysicsBody *apBody, const
 tWString cLuxProp_Chest::GetFocusText()
 {
 	if(mbLocked)
-		return	_W("Locked. Costs ")+cString::ToStringW(mlCoinsNeeded)+_W(" Thalers to open.");
+	{
+		tWString sLockedText = kTranslate("Game", "Chest_Locked");
+		sLockedText = cString::ReplaceStringToW(sLockedText, _W("#"), cString::ToStringW(mlCoinsNeeded));
+		return sLockedText;
+	}
 	else
 		return _W("");
 }
@@ -329,11 +356,8 @@ cLuxChestJointData* cLuxProp_Chest::GetJointDataFromJoint(iPhysicsJoint *apJoint
 //-----------------------------------------------------------------------
 
 kBeginSerialize(cLuxProp_Chest_SaveData, iLuxProp_SaveData)
-
 kSerializeVar(mbLocked, eSerializeType_Bool)
-
-kSerializeVar(mlCoinsNeeded, eSerializeType_Float32)
-
+kSerializeVar(mlCoinsNeeded, eSerializeType_Int32)
 kEndSerialize()
 
 //-----------------------------------------------------------------------
@@ -356,7 +380,6 @@ void cLuxProp_Chest::SaveToSaveData(iLuxEntity_SaveData* apSaveData)
 	//Set variables
 	kCopyToVar(pData, mbLocked);
 	kCopyToVar(pData, mlCoinsNeeded);
-	
 }
 
 //-----------------------------------------------------------------------

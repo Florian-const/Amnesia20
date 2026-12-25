@@ -66,6 +66,9 @@ namespace hpl {
 		void SetHaloAlpha(float afX);
 		float GetHaloAlpha(){ return mfHaloAlpha;}
 
+		void SetKeepRot(bool abX);
+		bool GetKeepRot() { return mbKeepRot;}
+
 		/////////////////////////////////
 		//Halo stuff
 		void SetIsHalo(bool abX);
@@ -109,6 +112,8 @@ namespace hpl {
 		cVector3f mvAxis;
 
 		int mlLastRenderCount;
+
+		bool mbKeepRot;
 
 		bool mbIsHalo;
 		cVector3f mvHaloSourceSize;

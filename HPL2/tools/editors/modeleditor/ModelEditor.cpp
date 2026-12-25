@@ -38,11 +38,13 @@
 #include "../common/EditorWindowViewport.h"
 #include "../common/EditorWindowSelect.h"
 #include "../common/EditorWindowEntitySearch.h"
+#include "../common/EditorWindowOptions.h"
 #include "../common/EditorWindowTextureBrowser.h"
 #include "../common/EditorWindowEditModeSidebar.h"
 #include "../common/EditorGrid.h"
 #include "../common/EditorSelection.h"
 #include "../common/EditorVar.h"
+#include "../common/EditorHelper.h"
 
 #include "../common/EntityWrapper.h"
 
@@ -61,7 +63,6 @@
 #include "ModelEditorActions.h"
 
 
-
 //--------------------------------------------------------------------
 
 ///////////////////////////////////////////////////////////////////////
@@ -70,8 +71,9 @@
 
 //--------------------------------------------------------------------
 
-cModelEditor::cModelEditor() : iEditorBase(_W("Models"), _W("*.ent"))
+cModelEditor::cModelEditor() : iEditorBase(_W("Models"), _W("*.ent"), eEditor_Entity, "EntityEditor")
 {
+	
 }
 
 cModelEditor::~cModelEditor()
@@ -165,6 +167,18 @@ bool cModelEditor::MainMenu_ItemClick(iWidget* apWidget, const cGuiMessageData& 
 		Command_Load();
 	}
 	///////////////////////////////////////////////
+	// Menu Item "File.OpenFolder"
+	else if (apWidget == mpMainMenuProjectDir)
+	{
+		Command_OpenProjectDir();
+	}
+	///////////////////////////////////////////////
+	// Menu Item "File.Backups"
+	else if (apWidget == mpMainMenuBackup)
+	{
+		Command_Backups();
+	}
+	///////////////////////////////////////////////
 	// Menu Item "File.Exit"
 	else if(apWidget==mpMainMenuExit)
 	{
@@ -175,7 +189,8 @@ bool cModelEditor::MainMenu_ItemClick(iWidget* apWidget, const cGuiMessageData& 
 	else if(apWidget==mpMainMenuImport)
 	{
 		tWStringList vFilters = tWStringList(1,_W("*.dae"));
-		//vFilters.push_back(_W("*.fbx"));
+		vFilters.push_back(_W("*.gltf"));
+		vFilters.push_back(_W("*.glb"));
 		ShowLoadFilePicker(mvLoadFilenames, msLastMeshPath,this, kGuiCallback(MeshImport_Callback), _W("Meshes"), vFilters);
 	}
 	/////////////////////////////////////////////////////////////////
@@ -184,6 +199,15 @@ bool cModelEditor::MainMenu_ItemClick(iWidget* apWidget, const cGuiMessageData& 
 	{
 		cEditorWindowEntitySearch* pWin = cEditorWindowFactory::CreateSearchWindow(this,(cEditorEditModeSelect*)GetEditMode("Select"));
 		pWin->SetActive(true);
+	}
+	///////////////////////////////////////////////
+	// Menu Item "Edit.Options"
+	else if (apWidget == mpMainMenuOptions)
+	{
+		mpWindowOptions = hplNew(cEditorWindowOptions, (this));
+		mpWindowOptions->Init();
+		mpWindowOptions->SetActive(true);
+		AddWindow(mpWindowOptions);
 	}
 	/////////////////////////////////////////////////////////////////
 	// Menu Item "Settings.User defined variables"
@@ -207,7 +231,21 @@ bool cModelEditor::MainMenu_ItemClick(iWidget* apWidget, const cGuiMessageData& 
 		AddWindow(pWin);
 		pWin->SetActive(true);
 	}
-	
+	///////////////////////////////////////////////
+	// Menu Item "Create.CreateMat"
+	else if (apWidget == mpMainMenuCreateMat)
+	{
+		cEditorHelper::OpenEditor(eEditor_Material, _W(""));
+		return true;
+	}
+	///////////////////////////////////////////////
+	// Menu Item "Create.CreatePS"
+	else if (apWidget == mpMainMenuCreatePS)
+	{
+		cEditorHelper::OpenEditor(eEditor_Particle, _W(""));
+		return true;
+	}
+
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cModelEditor, MainMenu_ItemClick);
@@ -305,6 +343,8 @@ void cModelEditor::OnInit()
 	pEditMode->AddEntityFilter(eEditorEntityType_Bone);
 
 	cEditorGrid::SetSnapToGrid(false);
+
+	mbToggleTestWindow = false;
 }
 
 //--------------------------------------------------------------------
@@ -317,7 +357,10 @@ void cModelEditor::OnInitLayout()
 
     ///////////////////////////////////
 	// Lower Toolbar
-	mpLowerToolbar->SetPosition(cVector3f(GetLayoutVec3f(eLayoutVec3_ViewportAreaPos).x, mvScreenSize.y-50,1));
+	mpLowerToolbar->SetPosition(cVector3f(
+		GetLayoutVec3f(eLayoutVec3_ViewportAreaPos).x,
+		GetLayoutVec3f(eLayoutVec3_ViewportAreaPos).y + GetLayoutVec2f(eLayoutVec2_ViewportAreaSize).y,
+		1));
 	
 	SetCurrentEditMode(GetEditMode("Select"));
 
@@ -342,6 +385,14 @@ void cModelEditor::OnSetUpDirectories()
 
 void cModelEditor::OnUpdate(float afTimeStep)
 {
+	iEditorBase::OnUpdate(afTimeStep);
+
+	if (mbToggleTestWindow)
+	{
+		mbToggleTestWindow = false;
+		bool bTestActive = GetFlags(eModelEditorFlag_TestWindowActive);
+		SetFlags(eModelEditorFlag_TestWindowActive, !bTestActive);
+	}
 }
 
 //--------------------------------------------------------------------
@@ -364,24 +415,27 @@ void cModelEditor::OnPostUpdateLayout()
 
     mpEngine->GetGraphics()->GetLowLevel()->SetWindowCaption(sTitlebarFilename + " - " + msCaption);
 
+	///////////////////////////////////////
+	// Update Recent Files
 	mpMainMenuRecent->ClearMenuItems();
+	mpMainMenuRecent->SetEnabled(!mlstRecentFiles.empty());
 
-	mpMainMenuRecent->SetEnabled(mlstRecentFiles.empty()==false);
-
-	for(tWStringListIt it=mlstRecentFiles.begin(); it!=mlstRecentFiles.end();++it)
+	int lItemIndex = 0;
+	for (tWStringListRevIt it = mlstRecentFiles.rbegin(); it != mlstRecentFiles.rend(); ++it, ++lItemIndex)
 	{
-		tWString sRecent = *it;
+		tWString& sRecent = *it;
+		if (sRecent == _W("")) continue;
+		if (!cPlatform::FileExists(sRecent)) continue;
 
-		if(sRecent==_W(""))
+		cWidgetMenuItem* pItem = mpMainMenuRecent->AddMenuItem(sRecent);
+		pItem->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(RecentFileCallback));
+
+		int iKeyCode = (int)eKey_1 + lItemIndex;
+		if (iKeyCode <= (int)eKey_9)
+			pItem->AddShortcut(eKeyModifier_Ctrl, (eKey)iKeyCode);
+		else
 			break;
-		
-		if(cPlatform::FileExists(sRecent))
-		{
-			cWidgetMenuItem* pItem = mpMainMenuRecent->AddMenuItem(sRecent);
-			pItem->AddCallback(eGuiMessage_ButtonPressed,this, kGuiCallback(RecentFileCallback));
-		}
 	}
-
 	UpdateEditMenu();
 }
 
@@ -408,17 +462,19 @@ void cModelEditor::OnLoadConfig()
 	//////////////////////////////////////////////////////////////
 	// Set up loading stuff that is specific to this editor, 
 	// and stuff like log filename (this is done pre engine creation)
-	tWString sConfigFile = GetHomeDir() + _W("ModelEditor.cfg");
+	tWString sConfigFile = GetHomeDir() + cString::To16Char(GetCurrentEditorName()) + _W(".cfg");
 
 	mpLocalConfig = hplNew(cConfigFile, (sConfigFile));
 	mpLocalConfig->Load();
 
-	SetSettingValue("ScreenWidth", mpLocalConfig->GetString("Screen","Width","1024"));
-	SetSettingValue("ScreenHeight", mpLocalConfig->GetString("Screen","Height","768"));
-	SetSettingValue("FullScreen", mpLocalConfig->GetString("Screen","Fullscreen","false"));
+	SetSettingValue("ScreenWidth", mpLocalConfig->GetString("Screen","Width","1820"));
+	SetSettingValue("ScreenHeight", mpLocalConfig->GetString("Screen","Height","980"));
+	SetSettingValue("Fullscreen", mpLocalConfig->GetString("Screen","Fullscreen","false"));
+
+	SetSettingValue("UIScale", mpLocalConfig->GetString("Screen", "UIScale", "100"));
 
 	 // Set Input config
-	SetSettingValue("TumbleFactor", mpLocalConfig->GetString("Input", "TumbleSpeed", "0.005"));
+	SetSettingValue("TumbleFactor", mpLocalConfig->GetString("Input", "TumbleFactor", "0.005"));
 	SetSettingValue("TrackFactor", mpLocalConfig->GetString("Input", "TrackFactor", "0.005"));
 	SetSettingValue("ZoomFactor", mpLocalConfig->GetString("Input", "ZoomFactor", "0.001"));
 	SetSettingValue("MouseWheelZoom", mpLocalConfig->GetString("Input", "MouseWheelZoom", "0.1"));
@@ -427,7 +483,29 @@ void cModelEditor::OnLoadConfig()
 	SetSettingValue("ScaleSnap",  mpLocalConfig->GetString("Options","ScaleSnap", "0.5"));
 	mpActionHandler->SetMaxUndoSize(mpLocalConfig->GetInt("Options","UndoStackSize", 10));
 
-	for(int i=0;i<10;++i)
+	SetAutoSaveIntervalMinutes(mpLocalConfig->GetInt("Options", "AutoSaveIntervalMinutes", 15));
+	SetMaxAutoSaves(mpLocalConfig->GetInt("Options", "MaxAutoSaves", 5));
+
+	/////////////////////////////////
+	// Skin and Gui Icons
+
+	SetSettingValue("BGColor", mpLocalConfig->GetColor("Personalization", "BGColor", cColor(-1)).ToFileString());
+	SetSettingValue("GridColor", mpLocalConfig->GetColor("Personalization", "GridColor", cColor(0.6f, 0.3f)).ToFileString());
+	SetSettingValue("GridSize", cString::ToString(mpLocalConfig->GetFloat("Personalization", "GridSize", 40.0f)));
+	SetSettingValue("GridThickness", cString::ToString(mpLocalConfig->GetFloat("Personalization", "GridThickness", 1.0f)));
+
+	{
+		tString sSkin = mpLocalConfig->GetString("Personalization", "Skin", "gui_default_2.0.skin");
+		sSkin = cString::RemoveSlashAtEnd(sSkin);
+
+		tString sSkinSetting = cString::SetFileExt(sSkin, "skin");
+		tString sSkinGuiFolder = cString::GetFileName(cString::SetFileExt(sSkin, ""));
+
+		SetSettingValue("Skin", sSkinSetting);
+		msEditorGuiFolder = cString::To16Char("editor/" + sSkinGuiFolder);
+	}
+
+	for (int i = 0; i < iEditorBase::kMaxRecentFiles; ++i)
 	{
 		tWString sRecent = mpLocalConfig->GetStringW("Misc", "RecentFile" + cString::ToString(i+1), _W(""));
 
@@ -439,7 +517,7 @@ void cModelEditor::OnLoadConfig()
 	}
 
 
-	msCaption = "HPL Model Editor";
+	msCaption = "HPL2.0 Entity Editor";
 	SetLogFile(GetHomeDir() + _W("ModelEditor.log"));
 
 	msLastLoadPath = mpLocalConfig->GetStringW("Directories", "LastUsedPath", GetMainLookUpDir(eDir_Maps));
@@ -454,6 +532,8 @@ void cModelEditor::OnSaveConfig()
 	mpLocalConfig->SetString("Screen","Height", GetSetting("ScreenHeight"));
 	mpLocalConfig->SetString("Screen","Fullscreen", GetSetting("Fullscreen"));
 
+	mpLocalConfig->SetString("Screen", "UIScale", GetSetting("UIScale"));
+
 	mpLocalConfig->SetString("Input", "TumbleFactor", GetSetting("TumbleFactor"));
 	mpLocalConfig->SetString("Input", "TrackFactor", GetSetting("TrackFactor"));
 	mpLocalConfig->SetString("Input", "ZoomFactor", GetSetting("ZoomFactor"));
@@ -463,6 +543,15 @@ void cModelEditor::OnSaveConfig()
 	mpLocalConfig->SetString("Options", "ScaleSnap", GetSetting("ScaleSnap"));
 
 	mpLocalConfig->SetInt("Options","UndoStackSize",(int)mpActionHandler->GetMaxUndoSize());
+
+	mpLocalConfig->SetString("Personalization", "Skin", GetSetting("Skin"));
+	mpLocalConfig->SetColor("Personalization", "BGColor", cString::ToColor(GetSetting("BGColor").c_str(), cColor(-1)));
+	mpLocalConfig->SetColor("Personalization", "GridColor", cString::ToColor(GetSetting("GridColor").c_str(), cColor(0.6f, 0.3f)));
+	mpLocalConfig->SetFloat("Personalization", "GridSize", cString::ToFloat(GetSetting("GridSize").c_str(), 40.0f));
+	mpLocalConfig->SetFloat("Personalization", "GridThickness", cString::ToFloat(GetSetting("GridThickness").c_str(), 1.0f));
+
+	mpLocalConfig->SetInt("Options", "AutoSaveIntervalMinutes", GetAutoSaveIntervalMinutes());
+	mpLocalConfig->SetInt("Options", "MaxAutoSaves", GetMaxAutoSaves());
 
 	int i=0;
 	for(tWStringListIt it=mlstRecentFiles.begin(); it!=mlstRecentFiles.end();++it)
@@ -554,38 +643,62 @@ cWidgetMainMenu* cModelEditor::CreateMainMenu()
 	cWidgetMenuItem* pItem = NULL;
 	cWidgetMenuItem* pSubItem = NULL;
     
+	/////////////////
 	// File menu
 	pItem = pMenu->AddMenuItem(_W("File"));
+
+	// New
 	mpMainMenuNew = pItem->AddMenuItem(_W("New"));
 	mpMainMenuNew->AddCallback(eGuiMessage_ButtonPressed,this,kGuiCallback(MainMenu_ItemClick));
-	
+	mpMainMenuNew->AddShortcut(eKeyModifier_Ctrl, eKey_N);
+
 	pItem->AddSeparator();
 	
+	// Open
 	mpMainMenuLoad = pItem->AddMenuItem(_W("Open"));
 	mpMainMenuLoad->AddCallback(eGuiMessage_ButtonPressed,this,kGuiCallback(MainMenu_ItemClick));
-	
+	mpMainMenuLoad->AddShortcut(eKeyModifier_Ctrl, eKey_O);
+
 	pItem->AddSeparator();
 	
+	// Save
 	mpMainMenuSave = pItem->AddMenuItem(_W("Save"));
 	mpMainMenuSave->AddCallback(eGuiMessage_ButtonPressed,this,kGuiCallback(MainMenu_ItemClick));
 	mpMainMenuSave->AddShortcut(eKeyModifier_Ctrl,eKey_S);
 	
+	// Save as
 	mpMainMenuSaveAs = pItem->AddMenuItem(_W("Save as"));
 	mpMainMenuSaveAs->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
-	
+	mpMainMenuSaveAs->AddShortcut(eKeyModifier_Shift, eKey_S);
+
 	pItem->AddSeparator();
 
+	// Import mesh
 	mpMainMenuImport = pItem->AddMenuItem(_W("Import Mesh"));
 	mpMainMenuImport->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
-	
+	mpMainMenuImport->AddShortcut(eKeyModifier_Ctrl, eKey_I);
+
 	pItem->AddSeparator();
 	
+	// Open Recent
 	mpMainMenuRecent = pItem->AddMenuItem(_W("Open Recent"));
 
 	pItem->AddSeparator();
 
+	// Project Dir
+	mpMainMenuProjectDir = pItem->AddMenuItem(_W("Open folder"));
+	mpMainMenuProjectDir->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+
+	// Backups
+	mpMainMenuBackup = pItem->AddMenuItem(_W("Backups"));
+	mpMainMenuBackup->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+
+	pItem->AddSeparator();
+
+	// Quit
 	mpMainMenuExit = pItem->AddMenuItem(_W("Quit"));
 	mpMainMenuExit->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+	mpMainMenuExit->AddShortcut(eKeyModifier_None, eKey_Escape);
 #if defined(_WIN32)
 	mpMainMenuExit->AddShortcut(eKeyModifier_Alt, eKey_F4);
 #elif defined(__linux__)
@@ -594,33 +707,75 @@ cWidgetMainMenu* cModelEditor::CreateMainMenu()
 	mpMainMenuExit->AddShortcut(eKeyModifier_Ctrl, eKey_Q);
 #endif
     
+	/////////////////
 	// Edit menu
 	pItem = pMenu->AddMenuItem(_W("Edit"));
+
+	// Undo
 	mpMainMenuUndo =  pItem->AddMenuItem(_W("Undo"));
 	mpMainMenuUndo->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_UndoRedo));
 	mpMainMenuUndo->AddShortcut(eKeyModifier_Ctrl,eKey_Z);
+
+	// Redo
 	mpMainMenuRedo = pItem->AddMenuItem(_W("Redo"));
 	mpMainMenuRedo->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_UndoRedo));
 	mpMainMenuRedo->AddShortcut(eKeyModifier_Ctrl,eKey_Y);
+	
 	pItem->AddSeparator();
+	
+	// Delete
 	mpMainMenuDelete = pItem->AddMenuItem(_W("Delete"));
 	mpMainMenuDelete->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
 	mpMainMenuDelete->AddShortcut(eKeyModifier_None,eKey_BackSpace);
 	mpMainMenuDelete->AddShortcut(eKeyModifier_None,eKey_Delete);
+	
+	// Clone
 	mpMainMenuClone = pItem->AddMenuItem(_W("Clone"));
 	mpMainMenuClone->AddCallback(eGuiMessage_ButtonPressed,this,kGuiCallback(MainMenu_ItemClick));
 	mpMainMenuClone->AddShortcut(eKeyModifier_Ctrl,eKey_D);
+	
+	pItem->AddSeparator();
+	
+	// Options
+	mpMainMenuOptions = pItem->AddMenuItem(_W("Options"));
+	mpMainMenuOptions->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+	mpMainMenuOptions->AddShortcut(0, eKey_SemiColon);
 
 	pItem = pMenu->AddMenuItem(_W("View"));
+
+	/////////////////
+	// View menu
 	mpMainMenuOutline = pItem->AddMenuItem(_W("Outline"));
-	mpMainMenuOutline->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
 	
+	// Outline
+	mpMainMenuOutline->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+	mpMainMenuOutline->AddShortcut(eKeyModifier_Ctrl, eKey_F);
+
+	/////////////////
 	// Settings menu
 	pItem = pMenu->AddMenuItem(_W("Settings"));
-	mpMainMenuUserSettings = pItem->AddMenuItem(_W("User defined variables"));
+
+	// User Defined Variables
+	mpMainMenuUserSettings = pItem->AddMenuItem(_W("User Defined Variables"));
 	mpMainMenuUserSettings->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+	mpMainMenuUserSettings->AddShortcut(eKeyModifier_Ctrl, eKey_Tab);
+
+	// Animations
 	mpMainMenuAnimations = pItem->AddMenuItem(_W("Animations"));
 	mpMainMenuAnimations->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+	mpMainMenuAnimations->AddShortcut(eKeyModifier_Shift, eKey_A);
+
+	/////////////////
+	// Create menu
+	pItem = pMenu->AddMenuItem(_W("Create"));
+
+	//Create new material
+	mpMainMenuCreateMat = pItem->AddMenuItem(_W("New Material"));
+	mpMainMenuCreateMat->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+
+	//Create new particle system
+	mpMainMenuCreatePS = pItem->AddMenuItem(_W("New Particle System"));
+	mpMainMenuCreatePS->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
 
 	return pMenu;
 }

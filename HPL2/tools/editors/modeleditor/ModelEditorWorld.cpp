@@ -103,6 +103,7 @@ void cAnimationWrapper::Load(cXmlElement* apElement)
 {
 	SetName(apElement->GetAttributeString("Name"));
 	SetFile(apElement->GetAttributeString("File"));
+	SetClipName(apElement->GetAttributeString("Clip"));
 	SetSpeed(apElement->GetAttributeFloat("Speed"));
 	SetSpecialEventTime(apElement->GetAttributeFloat("SpecialEventTime"));
 
@@ -120,6 +121,8 @@ void cAnimationWrapper::Save(cXmlElement* apElement)
 {
 	apElement->SetAttributeString("Name",GetName());
 	apElement->SetAttributeString("File",GetFile());
+	if (!msClipName.empty())
+		apElement->SetAttributeString("Clip", msClipName);
 	apElement->SetAttributeFloat("Speed",GetSpeed());
 	apElement->SetAttributeFloat("SpecialEventTime",GetSpecialEventTime());
 	for(int i=0;i<(int)mvEvents.size();++i)
@@ -336,6 +339,14 @@ cXmlElement* cModelEditorWorld::GetWorldDataElement(iXmlDocument* apXmlDoc)
 cXmlElement* cModelEditorWorld::GetWorldObjectsElement(cXmlElement* apWorldDataElement)
 {
 	return apWorldDataElement;
+}
+
+//------------------------------------------------------------------
+
+void cModelEditorWorld::BeforeSave()
+{
+	mpTypeSubMesh->PurgeStaleUnreferencedSubMeshes();
+	mpTypeBone->PurgeStaleUnreferencedBones(GetMesh());
 }
 
 //------------------------------------------------------------------

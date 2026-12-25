@@ -100,9 +100,17 @@ namespace hpl {
 						cCollideData & aCollideData, int alMaxPoints,
 						bool abCorrectNormalDirection);
 		
+		bool CheckShapeCollisionSweep(	iCollideShape* apShapeA,
+										const cMatrixf& a_mtxA,
+										const cVector3f& avMoveA,
+										iCollideShape* apShapeB,
+										const cMatrixf& a_mtxB,
+										cCollideShapeSweepResult& aResult,
+										bool abCorrectNormalDirection);
+
 		void RenderShapeDebugGeometry(	iCollideShape *apShape, const cMatrixf& a_mtxTransform, 
-										iLowLevelGraphics *apLowLevel, const cColor& aColor);
-		void RenderDebugGeometry(iLowLevelGraphics *apLowLevel, const cColor& aColor);
+										iLowLevelGraphics *apLowLevel, const cColor& aColor, float afLineThickness);
+		void RenderDebugGeometry(iLowLevelGraphics *apLowLevel, const cColor& aColor, float afLineThickness, cFrustum* apFrustum=NULL);
 
 		NewtonWorld* GetNewtonWorld(){ return mpNewtonWorld;}
 	private:
@@ -118,6 +126,8 @@ namespace hpl {
 		float mfMaxTimeStep;
 
 		ePhysicsAccuracy mAccuracy;
+
+		std::vector<float> mv_fDebugLineVerts;
 	};
 };
 #endif // HPL_PHYSICS_WORLD_NEWTON_H

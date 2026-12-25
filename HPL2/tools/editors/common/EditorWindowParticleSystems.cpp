@@ -50,16 +50,41 @@ cEditorWindowParticleSystems::cEditorWindowParticleSystems(cEditorEditModePartic
 
 void cEditorWindowParticleSystems::OnInitLayout()
 {
-	mpBGFrame->SetSize(cVector2f(200,600));
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+
+	/////////////////////
+	// Frame
+	cVector2f vScreenSize = mpEditor->GetEngine()->GetGraphics()->GetLowLevel()->GetScreenSizeFloat();
+	cVector2f vFrameSize;
+	vFrameSize.x = vScreenSize.x - (mpEditor->GetLayoutVec3f(eLayoutVec3_ViewportAreaPos).x + mpEditor->GetLayoutVec2f(eLayoutVec2_ViewportAreaSize).x);
+	vFrameSize.y = 100;
+
+	mpBGFrame->SetSize(vFrameSize);
 	mpBGFrame->SetClipActive(false);
 
-	cVector3f vPos = cVector3f(15,15,0.1f);
-	mpInpPSFile = CreateInputFile(vPos, _W("PS File"), "", mpBGFrame);
+	/////////////////////
+	// Group
+	cVector2f vGroupSize;
+	vGroupSize.x = vFrameSize.x - (fPadding * 2);
+	vGroupSize.y = vFrameSize.y - (fPadding * 2);
+	mpBGGroup = mpSet->CreateWidgetGroup(cVector3f(fPadding, fPadding, 0.1f), vGroupSize, _W("Particle Systems"), mpBGFrame);
+
+	/////////////////////
+	// Input
+	cVector3f vPos = cVector3f(fPadding, fPadding, 0.1f);
+	
+	mpInpPSFile = CreateInputFile(vPos, _W("Particle System File"), "", mpBGGroup);
 	mpInpPSFile->SetBrowserType(eEditorResourceType_ParticleSystem);
+	mpInpPSFile->SetTextBoxWidth(vGroupSize.x - (fPadding * 2));
+	vPos.y += mpInpPSFile->GetSize().y + fPadding;
 
-	vPos.y += mpInpPSFile->GetSize().y + 15;
+	mpInpColor = CreateInputColorFrame(vPos, _W("Particle System Color"), "", mpBGGroup);
+	vPos.y += mpInpColor->GetSize().y + fPadding;
 
-	mpInpColor = CreateInputColorFrame(vPos, _W("Color"), "", mpBGFrame);
+	/////////////////////
+	// Expand bg
+	mpBGGroup->SetSize(cVector2f(mpBGGroup->GetSize().x, vPos.y));
+	mpBGFrame->SetSize(cVector2f(mpBGFrame->GetSize().x, mpBGGroup->GetSize().y + mpBGGroup->GetLocalPosition().y + fPadding));
 }
 
 //---------------------------------------------------------------------------

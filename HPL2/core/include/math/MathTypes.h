@@ -42,6 +42,10 @@ namespace hpl {
 
 	#define kSqrt2f (1.414213562f)
 
+	#define kLumWeightR (0.2126f)
+	#define kLumWeightG (0.7152f)
+	#define kLumWeightB (0.0722f)
+
 	//------------------------------------------
 
 	enum eEulerRotationOrder

@@ -48,6 +48,8 @@ public:
 
 	void ClearBones(bool);
 
+	void PurgeStaleUnreferencedBones(cMeshEntity* apMesh);
+
 protected:
 	void AddBone(cEntityWrapperBone*);
 	void RemoveBone(cEntityWrapperBone*);
@@ -87,9 +89,8 @@ public:
 	bool SetProperty(int, const int&);
 	bool GetProperty(int, int&);
 
-	void Draw(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, 
-				iEditorEditMode* apEditMode, bool abIsSelected, const cColor& aHighlightCol, const cColor& aDisabledCol);
-	
+	void DrawImpl(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode, bool abIsSelected, const cColor& aHighlightCol, const cColor& aDisabledCol);
+
 	bool CheckRayIntersect(cEditorWindowViewport*, cVector3f* , tVector3fVec*, float*);
 	//bool CheckRayBoundingVolumeIntersection(const cVector3f& avRayStart, const cVector3f& avRayEnd, cVector3f* apIntersection);
 	//bool CheckRayAccurateIntersection(const cVector3f& avRayStart, const cVector3f& avRayEnd, cVector3f* apIntersection, tVector3fVec* apTriangle=NULL);
@@ -101,6 +102,7 @@ public:
 	void DrawBone(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode, bool abIsSelected);
 
 	void SetParentBone(cEntityWrapperBone* apBone);
+	cEntityWrapperBone* GetParentBone() { return mpParentBone; }
 	void AddChildBone(cEntityWrapperBone* apBone);
 	void RemoveChildBone(cEntityWrapperBone* apBone);
 
@@ -110,6 +112,8 @@ public:
 
 	iVertexBuffer* GetBoneVB() { return mpVBBone; }
 	void SetBoneVBColor(const cColor& aCol);
+
+	void DetachFromBoneHierarchy();
 
 protected:
 	void OnAddToWorld();

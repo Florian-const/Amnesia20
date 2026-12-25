@@ -24,12 +24,16 @@ using namespace hpl;
 class cSimpleCamera : public iUpdateable
 {
 public:
-	cSimpleCamera(const tString& asAppName,cEngine *apGame, cWorld *apWorld, float afSpeed,cVector3f avStartPos,bool abShowFPS, bool abLoadSkin=true);
+	cSimpleCamera(const tString& asAppName, cEngine* apGame, cWorld* apWorld, 
+						float afSpeed, cVector3f avStartPos, bool abShowFPS, cGuiSkin* asGuiSkin,
+						bool abLoadSkin = true);
 	~cSimpleCamera();
 
 	void Update(float afFrameTime);
 	
 	void OnDraw(float afFrameTime);
+
+	void OnQuit();
 
 	void OnPostRender(float afFrameTime);
 
@@ -84,6 +88,7 @@ private:
 	bool mbActive;
 	bool mbMouseActive;
 	bool mbCameraInMouseMode;
+	bool mbAltCursor;
 	bool mbMatrixFlyCamera;
 
 	bool mbDrawFPS;

@@ -26,7 +26,6 @@
 #include "LuxMessageHandler.h"
 #include "LuxCommentaryIcon.h"
 
-
 //////////////////////////////////////////////////////////////////////////
 // CONSTRUCTORS
 //////////////////////////////////////////////////////////////////////////
@@ -64,6 +63,9 @@ cLuxEffectHandler::cLuxEffectHandler() : iLuxUpdateable("LuxEffectHandler")
 
 	mpPlayCommentary = hplNew( cLuxEffect_PlayCommentary, () );
 	mvEffects.push_back(mpPlayCommentary);
+
+	mpScreenImage = hplNew(cLuxEffect_ScreenImage, ());
+	mvEffects.push_back(mpScreenImage);
 }
 
 //-----------------------------------------------------------------------
@@ -121,9 +123,10 @@ void cLuxEffect_PlayCommentary::Start(const tString &asTalker,const tString &asT
 	msTopic  = asTopic;
 	mlIconID = alIconId;
 
-	mpSoundEntry = mpSoundHandler->PlayGuiStream(asFile,false, 1.0f);
+	mpSoundEntry = mpSoundHandler->PlayGuiStream(asFile, true, false, 1.0f);
 	if(mpSoundEntry)
 	{
+		mpSoundEntry->SetVoice(true);
 		mlSoundEntryID = mpSoundEntry->GetId();
 		SetActive(true);
 		
@@ -208,11 +211,25 @@ void cLuxEffect_PlayCommentary::Reset()
 
 cLuxEffect_EmotionFlash::cLuxEffect_EmotionFlash()
 {
-	mpWhiteGfx = gpBase->mpEngine->GetGui()->CreateGfxFilledRect(cColor(1,1), eGuiMaterial_Additive);
+	cColor cCol = gpBase->mpMenuCfg->GetColor("EmotionFlash", "BackgroundColor", cColor(1,1));
+	mpWhiteGfx = gpBase->mpEngine->GetGui()->CreateGfxFilledRect(cCol, eGuiMaterial_Alpha);
 
 	mpFont = NULL;
+	mvFontSize = 0;
+	
+	mpSavedFont = NULL;
+	mvSavedFontSize = 0;
 
-	mvFontSize = 20;
+	mbSaved = false;
+	mbCheckPoint = false;
+
+	mfTextStartY = gpBase->mpMenuCfg->GetFloat("EmotionFlash", "TextStartY", 300);
+	mfTextSavedStartY = gpBase->mpMenuCfg->GetFloat("EmotionFlash", "TextSavedStartY", 400);
+	mfTextPadY = gpBase->mpMenuCfg->GetFloat("EmotionFlash", "TextPadY", 2);
+	mfTextMaxWidth = gpBase->mpMenuCfg->GetFloat("EmotionFlash", "TextMaxWidth", 500);
+
+	mFontColor = gpBase->mpMenuCfg->GetColor("EmotionFlash", "TextColorDefault", cColor(0, 1));
+	mFontColorSaved = gpBase->mpMenuCfg->GetColor("EmotionFlash", "TextColorSaved", cColor(0,1));
 }
 cLuxEffect_EmotionFlash::~cLuxEffect_EmotionFlash()
 {
@@ -225,20 +242,40 @@ void cLuxEffect_EmotionFlash::ClearFonts()
 {
 	if(mpFont)
 		gpBase->mpEngine->GetResources()->GetFontManager()->Destroy(mpFont);
-
 	mpFont = NULL;
+
+	if (mpSavedFont)
+		gpBase->mpEngine->GetResources()->GetFontManager()->Destroy(mpSavedFont);
+	mpSavedFont = NULL;
+
 }
 
 void cLuxEffect_EmotionFlash::LoadFonts()
 {
-	tString sFontFile = "game_default.fnt";
+	tString sFontFile = gpBase->mpMenuCfg->GetString("EmotionFlash", "DefaultFont", "game_default.fnt");
 	mpFont = gpBase->mpEngine->GetResources()->GetFontManager()->CreateFontData(sFontFile);
+
+	if (mpFont == NULL)
+		mpFont = gpBase->mpEngine->GetResources()->GetFontManager()->CreateFontData("game_default.fnt");
+
+	mvFontSize = gpBase->mpMenuCfg->GetVector2f("EmotionFlash", "DefaultFontSize", 20);
+
+	sFontFile = gpBase->mpMenuCfg->GetString("EmotionFlash", "SavedGameFont", "game_default.fnt");
+	mpSavedFont = gpBase->mpEngine->GetResources()->GetFontManager()->CreateFontData(sFontFile);
+
+	if (mpSavedFont == NULL)
+		mpSavedFont = gpBase->mpEngine->GetResources()->GetFontManager()->CreateFontData("game_default.fnt");
+
+	mvSavedFontSize = gpBase->mpMenuCfg->GetVector2f("EmotionFlash", "SavedGameFontSize", 18);
 }
 
 //-----------------------------------------------------------------------
 
-void cLuxEffect_EmotionFlash::Start(const tString &asTextCat, const tString &asTextEntry, const tString &asSound)
+void cLuxEffect_EmotionFlash::Start(const tString &asTextCat, const tString &asTextEntry, const tString &asSound, bool abSaved, bool abCheckPoint)
 {
+	mbSaved = abSaved;
+	mbCheckPoint = abCheckPoint;
+
 	mbActive = true;
 
 	mlStep = 0;
@@ -247,12 +284,19 @@ void cLuxEffect_EmotionFlash::Start(const tString &asTextCat, const tString &asT
 
 	gpBase->mpHelpFuncs->PlayGuiSoundData(asSound, eSoundEntryType_Gui);
 
+	//Normal Text
 	tWString sText = kTranslate(asTextCat, asTextEntry);
 	mvTextRows.clear();
-	mpFont->GetWordWrapRows(500, mvFontSize.y, mvFontSize, sText, &mvTextRows);
+	mpFont->GetWordWrapRows(mfTextMaxWidth, mvFontSize.y, mvFontSize, sText, &mvTextRows);
 
 	mfTextTime = 3.0f + 0.15f * (float)sText.length();
 	mfTextAlpha =0;
+
+	//"Saved" Text
+	msSavedText = kTranslate("MainMenu", "Saved");
+	msCheckPointText = kTranslate("MainMenu", "SavedCheckPoint");
+	mfSaveTextAlpha = 0;
+	mfSaveTextT = 0;
 
 	gpBase->mpEffectHandler->SetPlayerIsPaused(true);
 	gpBase->mpPlayer->FadeFOVMulTo(0.5f, 0.5f);
@@ -260,8 +304,7 @@ void cLuxEffect_EmotionFlash::Start(const tString &asTextCat, const tString &asT
 	gpBase->mpEffectHandler->GetRadialBlur()->SetBlurStartDist(0.6f);
 
 	//Disable enemies
-	gpBase->mpMapHandler->GetCurrentMap()->BroadcastEnemyMessage(eLuxEnemyMessage_Reset, false,0,0);
-
+	gpBase->mpMapHandler->GetCurrentMap()->BroadcastEnemyMessage(eLuxEnemyMessage_Reset, false, 0, 0);
 }
 
 void cLuxEffect_EmotionFlash::Reset()
@@ -311,41 +354,87 @@ void cLuxEffect_EmotionFlash::Update(float afTimeStep)
 			mbActive = false;
 		}
 	}
+
+	mfSaveTextT += afTimeStep;
+	if (mfSaveTextT < 1.0f)
+	{
+		mfSaveTextAlpha += afTimeStep * 2.0f;
+	}
+	else
+	{
+		mfSaveTextAlpha -= afTimeStep * 0.5f;
+	}
 }
 
 //-----------------------------------------------------------------------
 
 void cLuxEffect_EmotionFlash::OnDraw(float afFrameTime)
 {
-	gpBase->mpGameHudSet->DrawGfx(mpWhiteGfx,gpBase->mvHudVirtualStartPos + cVector3f(0,0,3.2f),gpBase->mvHudVirtualSize,cColor(mfAlpha, 1));
+	if(mpWhiteGfx)
+	gpBase->mpGameHudSet->DrawGfx(mpWhiteGfx,gpBase->mvHudVirtualStartPos + cVector3f(0,0,3.2f),gpBase->mvHudVirtualSize,cColor(1.0f, mfAlpha));
 
+	float fStartY = mfTextStartY - (mvFontSize.y + mfTextPadY) * 0.5f * (float)mvTextRows.size();
+	
+	////////////////////////
+	// Main text
 	if(mfTextAlpha > 0)
 	{
-		float fStartY = 300 - (mvFontSize.y+2.0f) * 0.5f * (float)mvTextRows.size();
+		cColor cCol = mFontColor;
+		cCol.a = mfTextAlpha;
 
 		if(mvTextRows.size() == 1)
 		{
-			gpBase->mpGameHudSet->DrawFont(mvTextRows[0], mpFont, cVector3f(400,fStartY, 4), mvFontSize, cColor(0, mfTextAlpha), eFontAlign_Center);
+			gpBase->mpGameHudSet->DrawFont(mvTextRows[0], mpFont, cVector3f(gpBase->mvHudVirtualCenterSize.x/2,fStartY, 4), mvFontSize, cCol, eFontAlign_Center);
 		}
 		else
 		{
 			float fY = fStartY;
 			for(size_t i=0; i<mvTextRows.size(); ++i)
 			{
-				gpBase->mpGameHudSet->DrawFont(mvTextRows[i], mpFont, cVector3f(150,fY, 4), mvFontSize, cColor(0, mfTextAlpha), eFontAlign_Left);
-				fY += mvFontSize.y + 2.0f;
+				gpBase->mpGameHudSet->DrawFont(mvTextRows[i], mpFont, cVector3f(gpBase->mvHudVirtualCenterSize.x / 2 - (mfTextMaxWidth / 2),fY, 4), mvFontSize, cCol, eFontAlign_Left);
+				fY += mvFontSize.y + mfTextPadY;
 			}
 		}
 	}
+
+	////////////////////////
+	// Saved text
+	if (mfSaveTextAlpha > 0.0f &&  gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard && mbSaved)
+	{
+		cColor cCol = mFontColorSaved;
+		cCol.a = mfSaveTextAlpha;
+		gpBase->mpGameHudSet->DrawFont(mbCheckPoint ? msCheckPointText : msSavedText, mpSavedFont, cVector3f(gpBase->mvHudVirtualCenterSize.x / 2, mfTextSavedStartY, 4), mvSavedFontSize, cCol, eFontAlign_Center);
+	}
+
+	////////////////////////
+	// Prompt text
+	if (mlStep == 1)
+	{
+		tWString sPrompt;
+		std::vector<cTextInlineGfx> vPromptGfx;
+
+		gpBase->mpHelpFuncs->ParseStringWithInputGfx(kTranslate("General", "EmotionExit"), sPrompt, vPromptGfx);
+
+		cColor cCol = mFontColor;
+		cCol.a = mfTextAlpha * 0.5f;
+
+		cVector3f vPos = cVector3f(	gpBase->mvHudVirtualCenterSize.x / 2, 
+									fStartY + (mvFontSize.y + mfTextPadY) * (float)(mvTextRows.size()+1) + mvFontSize.y, 
+									4);
+
+		gpBase->mpGameHudSet->DrawFontWithGfx(mpSavedFont, vPos, mvSavedFontSize, cCol, eFontAlign_Center, eGuiMaterial_FontNormal, sPrompt, vPromptGfx);
+	}
+
 }
 
 //-----------------------------------------------------------------------
 
 void cLuxEffect_EmotionFlash::DoAction(eLuxPlayerAction aAction, bool abPressed)
 {
-	if(abPressed==false) return;
+	if (!abPressed) return;
 
-	if(mlStep==1) mfTextTime = 0;
+	if (aAction == eLuxPlayerAction_Interact && mlStep == 1)
+		mfTextTime = 0;
 }
 
 //-----------------------------------------------------------------------
@@ -385,6 +474,14 @@ void cLuxEffect_RadialBlur::FadeTo(float afSize, float afSpeed)
 	mfFadeSpeed = afSpeed;
 	SetActive(true);
 	gpBase->mpMapHandler->GetPostEffect_RadialBlur()->SetActive(true);
+}
+
+
+void cLuxEffect_RadialBlur::FadeToIn(float afSize, float afTime)
+{
+	if (afTime <= 0.0f) return;
+	float fSpeed = fabs(afSize - mfSize) / afTime;
+	FadeTo(afSize, fSpeed);
 }
 
 //-----------------------------------------------------------------------
@@ -476,9 +573,7 @@ void cLuxEffect_SepiaColor::Update(float afTimeStep)
 		}
 	}
 
-	cPostEffectParams_ColorConvTex sepiaParams;
-	sepiaParams.mfFadeAlpha = mfAmount;
-	gpBase->mpMapHandler->GetPostEffect_Sepia()->SetParams(&sepiaParams);
+	static_cast<cPostEffect_ColorConvTex*>(gpBase->mpMapHandler->GetPostEffect_Sepia())->SetStrength(mfAmount);
 	
 	if(mfAmount <=0)
 	{
@@ -770,6 +865,7 @@ void cLuxEffect_Fade::Reset()
 cLuxEffect_SanityGainFlash::cLuxEffect_SanityGainFlash()
 {
 	mpWhiteGfx = gpBase->mpEngine->GetGui()->CreateGfxFilledRect(cColor(1,1), eGuiMaterial_Additive);
+	mpVignetteGfx = gpBase->mpEngine->GetGui()->CreateGfxImage("hud_demi_vignette.jpg", eGuiMaterial_Additive, cColor(1,1));
 
 	mColor = gpBase->mpGameCfg->GetColor("Player_General","SanityGain_Color", 0);
 	msSound = gpBase->mpGameCfg->GetString("Player_General","SanityGain_Sound", "");
@@ -788,13 +884,14 @@ cLuxEffect_SanityGainFlash::~cLuxEffect_SanityGainFlash()
 void cLuxEffect_SanityGainFlash::Reset()
 {
 	mfAlpha =0;
+	mlStep = 0;
 }
 
 //-----------------------------------------------------------------------
 
-void cLuxEffect_SanityGainFlash::Start()
+void cLuxEffect_SanityGainFlash::Start(float afLenghtMul)
 {
-	if(msSound != "")
+	if (msSound != "")
 		gpBase->mpHelpFuncs->PlayGuiSoundData(msSound, eSoundEntryType_Gui);
 	
 	mbActive = true;
@@ -806,12 +903,15 @@ void cLuxEffect_SanityGainFlash::Start()
 	mfFadeInSpeed = 1 / mfFadeInTime;
 	mfWhiteSpeed = 1 / 0.05f;
 	mfFadeOutSpeed = 1 / mfFadeOutTime;
+	mfFadeOutSpeed *= 1.0f / afLenghtMul;
 }
 
 //-----------------------------------------------------------------------
 
 void cLuxEffect_SanityGainFlash::Update(float afTimeStep)
 {
+	if (!mbActive) return;
+
 	if(mlStep ==0)
 	{
 		mfAlpha += mfFadeInSpeed * afTimeStep;
@@ -836,6 +936,7 @@ void cLuxEffect_SanityGainFlash::Update(float afTimeStep)
 		if(mfAlpha <= 0.0f)
 		{
 			mbActive = false;
+			Reset();
 		}
 	}
 
@@ -852,7 +953,21 @@ void cLuxEffect_SanityGainFlash::OnDraw(float afFrameTime)
 
 void cLuxEffect_SanityGainFlash::DrawFlash(cGuiSet *apSet ,float afTimeStep)
 {
-	apSet->DrawGfx(mpWhiteGfx,gpBase->mvHudVirtualStartPos+cVector3f(0,0,3.2f),gpBase->mvHudVirtualSize,mColor*mfAlpha);
+	cColor cCol = mColor;
+	cCol.r *= mfAlpha;
+	cCol.g *= mfAlpha;
+	cCol.b *= mfAlpha;
+	cCol.a *= mfAlpha;
+
+	//assumes additive gui material
+	cCol.r *= cCol.a;
+	cCol.g *= cCol.a;
+	cCol.b *= cCol.a;
+
+	cGuiGfxElement* pGFX = mpVignetteGfx ?	mpVignetteGfx	:	
+											mpWhiteGfx		;
+
+	apSet->DrawGfx(mpVignetteGfx,gpBase->mvHudVirtualStartPos+cVector3f(0,0,3.2f),gpBase->mvHudVirtualSize, cCol);
 }
 
 //-----------------------------------------------------------------------
@@ -865,7 +980,15 @@ void cLuxEffect_SanityGainFlash::DrawFlash(cGuiSet *apSet ,float afTimeStep)
 
 cLuxEffect_Flash::cLuxEffect_Flash()
 {
-	mpWhiteGfx = gpBase->mpEngine->GetGui()->CreateGfxFilledRect(cColor(1,1), eGuiMaterial_Additive);
+	cGui* pGui = gpBase->mpEngine->GetGui();
+
+	mColorDefault = cColor(1,1,1,1);
+	mColorCustom = mColorDefault;
+	mpWhiteGfx = pGui->CreateGfxFilledRect(mColorDefault, eGuiMaterial_Additive);
+	mpVignetteGfx = pGui->CreateGfxImage("hud_vignette.jpg", eGuiMaterial_Additive, mColorDefault);
+
+	mbDrawVignette = false;
+	
 	Reset();
 }
 cLuxEffect_Flash::~cLuxEffect_Flash()
@@ -897,15 +1020,18 @@ void cLuxEffect_Flash::Start(float afFadeIn, float afWhite, float afFadeOut)
 
 void cLuxEffect_Flash::Reset()
 {
+	mColorCustom = mColorDefault;
 	mlStep = 0;
-
 	mfAlpha =0;
+	mbDrawVignette = false;
 }
 
 //-----------------------------------------------------------------------
 
 void cLuxEffect_Flash::Update(float afTimeStep)
 {
+	if (!mbActive) return;
+
 	if(mlStep ==0)
 	{
 		mfAlpha += mfFadeInSpeed * afTimeStep;
@@ -930,6 +1056,7 @@ void cLuxEffect_Flash::Update(float afTimeStep)
 		if(mfAlpha <= 0.0f)
 		{
 			mbActive = false;
+			Reset();
 		}
 	}
 
@@ -939,9 +1066,34 @@ void cLuxEffect_Flash::Update(float afTimeStep)
 
 void cLuxEffect_Flash::OnDraw(float afFrameTime)
 {
-	gpBase->mpGameHudSet->DrawGfx(mpWhiteGfx,gpBase->mvHudVirtualStartPos+cVector3f(0,0,3.2f),gpBase->mvHudVirtualSize,cColor(mfAlpha, 1));
+	DrawFlash(gpBase->mpGameHudSet, afFrameTime);
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxEffect_Flash::DrawFlash(cGuiSet* apSet, float afFrameTime)
+{
+	cColor cCol = mColorCustom;
+	cCol.r *= mfAlpha;
+	cCol.g *= mfAlpha;
+	cCol.b *= mfAlpha;
+	cCol.a *= mfAlpha;
+
+	//assumes additive gui material
+	cCol.r *= cCol.a;
+	cCol.g *= cCol.a;
+	cCol.b *= cCol.a;
+
+	cGuiGfxElement* pGFX = 
+		mbDrawVignette ? 
+			mpVignetteGfx ? 
+		mpVignetteGfx : mpWhiteGfx : 
+			mpWhiteGfx;
+
+	apSet->DrawGfx(pGFX, gpBase->mvHudVirtualStartPos + cVector3f(0, 0, 3.2f), gpBase->mvHudVirtualSize, cCol);
 }	
 
+//-----------------------------------------------------------------------
 
 //////////////////////////////////////////////////////////////////////////
 // PLAY VOICE
@@ -953,13 +1105,29 @@ cLuxEffect_PlayVoice::cLuxEffect_PlayVoice()
 {
 	mpSoundHandler = gpBase->mpEngine->GetSound()->GetSoundHandler();
 
-	mvFontSize = gpBase->mpGameCfg->GetVector2f("Effects","VoiceTextFontSize",1);
-	mfRowWidth = gpBase->mpGameCfg->GetFloat("Effects","VoiceTextRowWidth",1);
+	//compatibility
+	mvFontSize = gpBase->mpGameCfg->GetVector2f("Effects", "VoiceTextFontSize", 18);
+	mfRowWidth = gpBase->mpGameCfg->GetFloat("Effects", "VoiceTextRowWidth", 580);
+
+	//new
+	mvFontSize = gpBase->mpMenuCfg->GetVector2f("Subtitles", "DefaultFontSize", mvFontSize);
+	mfRowWidth = gpBase->mpMenuCfg->GetFloat("Subtitles", "TextRowWidth", mfRowWidth);
+
+	mfTextY	= gpBase->mpMenuCfg->GetFloat("Subtitles", "TextY", 580);
+	mfTextPadY = gpBase->mpMenuCfg->GetFloat("Subtitles", "TextPadY", 2);
+	mSubtitleColor = gpBase->mpMenuCfg->GetColor("Subtitles", "TextColor", cColor(1,1));
+
+	mpFont = gpBase->mpSubtitleFont;
 
 	mpVoiceEntry = NULL;
 	mlVoiceEntryID = -1;
 	mpEffectEntry = NULL;
 	mlEffectEntryID = -1;
+
+	mfTextDisplayTime = 0.0f;
+	mfCharDisplaySpeed = gpBase->mpMenuCfg->GetFloat("Subtitles", "TextDisplaySpeed", 0.05f);
+	mlTotalChars = 0;
+	mlCharsToDisplay = 0;
 
 	Reset();
 }
@@ -973,14 +1141,26 @@ cLuxEffect_PlayVoice::~cLuxEffect_PlayVoice()
 
 void cLuxEffect_PlayVoice::StopVoices(float afFadeOutSpeed)
 {
-	if(mpSoundHandler->IsValid(mpVoiceEntry,mlVoiceEntryID)) mpVoiceEntry->FadeOut(afFadeOutSpeed);
+	if (mpSoundHandler->IsValid(mpVoiceEntry, mlVoiceEntryID))
+	{
+		mpVoiceEntry->FadeOut(afFadeOutSpeed);
+	}
+
 	mpVoiceEntry = NULL;
+	mlVoiceEntryID = -1;
 
-	if(mpSoundHandler->IsValid(mpEffectEntry,mlEffectEntryID)) mpEffectEntry->FadeOut(afFadeOutSpeed);
+	if (mpSoundHandler->IsValid(mpEffectEntry, mlEffectEntryID))
+	{
+		mpEffectEntry->FadeOut(afFadeOutSpeed);
+	}
+
 	mpEffectEntry = NULL;
-	
-	mlstVoices.clear();
+	mlEffectEntryID = -1;
 
+	mbEffectFadeStarted = false;
+	mbCurrentVoiceStarted = false;
+
+	mlstVoices.clear();
 	mbActive = false;
 }
 //-----------------------------------------------------------------------
@@ -1059,22 +1239,59 @@ void cLuxEffect_PlayVoice::Update(float afTimeStep)
 	//do not want to have like this, because then loading save when playing last voice + callback will not work and callback will not be called.
 	//if(mpVoiceEntry==NULL && mpEffectEntry==NULL && mlstVoices.empty()) return; 
 
-	if(mfVolumeMul <1.0f)
+	if (mfVolumeMul < 1.0f)
 	{
-		if(mpVoiceEntry && mpSoundHandler->IsValid(mpVoiceEntry, mlVoiceEntryID))
+		if (mpVoiceEntry && mpSoundHandler->IsValid(mpVoiceEntry, mlVoiceEntryID))
+		{
 			mpVoiceEntry->SetVolumeMul(mfVolumeMul);
+		}
 
-		if(mpEffectEntry && mpSoundHandler->IsValid(mpEffectEntry, mlEffectEntryID))
+		if (mpEffectEntry && mpSoundHandler->IsValid(mpEffectEntry, mlEffectEntryID))
+		{
 			mpEffectEntry->SetVolumeMul(mfVolumeMul);
+		}
 	}
-	
-	if(mpSoundHandler->IsValid(mpVoiceEntry, mlVoiceEntryID)) return;
-	if(mpVoiceEntry==NULL && mpSoundHandler->IsValid(mpEffectEntry, mlEffectEntryID)) return;
 
-	if(mlstVoices.empty())
+	const bool bValidVoice  = mpSoundHandler->IsValid(mpVoiceEntry, mlVoiceEntryID);
+	const bool bValidEffect = mpSoundHandler->IsValid(mpEffectEntry, mlEffectEntryID);
+
+	if (!bValidVoice)
+	{
+		mpVoiceEntry = NULL;
+		mlVoiceEntryID = -1;
+	}
+
+	if (!bValidEffect)
+	{
+		mpEffectEntry = NULL;
+		mlEffectEntryID = -1;
+		mbEffectFadeStarted = false;
+	}
+
+	////////////////////////////////
+	// Voice is still playing
+	if (bValidVoice)
+	{
+		return;
+	}
+
+	////////////////////////////////
+	// No voice, but effect is still playing
+	if (mlstVoices.empty() && bValidEffect)
+	{
+		if (!mbEffectFadeStarted)
+		{
+			mpEffectEntry->FadeOut(3.0f);
+			mbEffectFadeStarted = true;
+		}
+
+		return;
+	}
+
+	if (mlstVoices.empty())
 	{
 		//Need to save as it will be reseted otherwise!
-		tString sCallback = msOverCallback; 
+		tString sCallback = msOverCallback;
 
 		//Reset before calling so it is possible to start voices from callback!
 		float fPreVolMul = mfVolumeMul;
@@ -1082,48 +1299,78 @@ void cLuxEffect_PlayVoice::Update(float afTimeStep)
 		mfVolumeMul = fPreVolMul;
 		SetActive(false);
 
-		if(sCallback!="")
-			gpBase->mpMapHandler->GetCurrentMap()->RunScript(sCallback+"()");
-		
+		if (sCallback != "")
+		{
+			gpBase->mpMapHandler->GetCurrentMap()->RunScript(sCallback + "()");
+		}
+
 		return;
 	}
 
-    cLuxVoiceData& voiceData = mlstVoices.front();
-	
+	cLuxVoiceData& voiceData = mlstVoices.front();
+
+	mpVoiceEntry = NULL;
+	mlVoiceEntryID = -1;
+	mbCurrentVoiceStarted = false;
+
 	//////////////////////
 	//GUI sound
-	if(voiceData.mbUsePosition==false)
+	if (voiceData.mbUsePosition == false)
 	{
-		mpVoiceEntry = mpSoundHandler->PlayGuiStream(voiceData.msVoiceFile,false, 1.0f);
-		if(mpVoiceEntry) mlVoiceEntryID = mpVoiceEntry->GetId();
+		mpVoiceEntry = mpSoundHandler->PlayGuiStream(voiceData.msVoiceFile, false, false, 1.0f);
 		
-		if(voiceData.msEffectFile!="")
+		if (mpVoiceEntry)
 		{
-			mpEffectEntry = mpSoundHandler->PlayGuiStream(voiceData.msEffectFile,false, 1.0f);
-			if(mpEffectEntry) mlEffectEntryID = mpEffectEntry->GetId();
+			mpVoiceEntry->SetVoice(true);
+			mlVoiceEntryID = mpVoiceEntry->GetId();
+			mbCurrentVoiceStarted = true;
+		}
+
+		if (voiceData.msEffectFile != "")
+		{
+			mpEffectEntry = mpSoundHandler->PlayGuiStream(voiceData.msEffectFile, false, false, 1.0f);
+			
+			if (mpEffectEntry)
+			{
+				mlEffectEntryID = mpEffectEntry->GetId();
+			}
 		}
 	}
 	//////////////////////
 	//3D sound with position
 	else
 	{
-		mpVoiceEntry = mpSoundHandler->Play(voiceData.msVoiceFile,false, 1.0f, voiceData.mvPosition,voiceData.mfMinDistance, voiceData.mfMaxDistance,
-											eSoundEntryType_Gui,false,true,0, true);
-		if(mpVoiceEntry) mlVoiceEntryID = mpVoiceEntry->GetId();
-		
-		if(voiceData.msEffectFile!="")
+		mpVoiceEntry = mpSoundHandler->Play(voiceData.msVoiceFile, false, false, 1.0f, voiceData.mvPosition,
+			voiceData.mfMinDistance, voiceData.mfMaxDistance, voiceData.mfMinDistance, voiceData.mfMaxDistance,
+			eSoundEntryType_Gui, false, true, 0, true);
+
+		if (mpVoiceEntry)
 		{
-			mpEffectEntry = mpSoundHandler->Play(	voiceData.msEffectFile,false, 1.0f, voiceData.mvPosition,voiceData.mfMinDistance, voiceData.mfMaxDistance,
-													eSoundEntryType_Gui,false,true,0, true);
-			if(mpEffectEntry) mlEffectEntryID = mpEffectEntry->GetId();
+			mpVoiceEntry->SetVoice(true);
+			mbCurrentVoiceStarted = true;
+			mlVoiceEntryID = mpVoiceEntry->GetId();
+		}
+
+		if (voiceData.msEffectFile != "")
+		{
+			mpEffectEntry = mpSoundHandler->Play(voiceData.msEffectFile, false, false, 1.0f, voiceData.mvPosition,
+				voiceData.mfMinDistance, voiceData.mfMaxDistance, voiceData.mfMinDistance, voiceData.mfMaxDistance,
+				eSoundEntryType_Gui, false, true, 0, true);
+			if (mpEffectEntry) mlEffectEntryID = mpEffectEntry->GetId();
 		}
 	}
 
 	//////////////////////
 	//Text
 	mvCurrentTextRows.clear();
-	if(voiceData.msText != _W(""))
-		gpBase->mpDefaultFont->GetWordWrapRows(mfRowWidth,mvFontSize.y+2,mvFontSize, voiceData.msText, &mvCurrentTextRows);
+	if (voiceData.msText != _W(""))
+	{
+		mpFont->GetWordWrapRows(mfRowWidth, mvFontSize.y + 2, mvFontSize, voiceData.msText, &mvCurrentTextRows);
+
+		mlTotalChars = voiceData.msText.size();
+		mfTextDisplayTime = 0.0f;  
+		mlCharsToDisplay = 0;     
+	}
 
 	//////////////////////
 	//Pop!
@@ -1131,14 +1378,14 @@ void cLuxEffect_PlayVoice::Update(float afTimeStep)
 
 	//////////////////////
 	//Extra check in case the voices does not load.
-	if(mlstVoices.empty() && mpVoiceEntry==NULL && mpEffectEntry==NULL)
+	if (mlstVoices.empty() && mpVoiceEntry == NULL && mpEffectEntry == NULL)
 	{
 		//Reset before calling so it is possible to start voices from callback!
 		Reset();
 		SetActive(false);
-		
-		if(msOverCallback!="")
-			gpBase->mpMapHandler->GetCurrentMap()->RunScript(msOverCallback+"()");
+
+		if (msOverCallback != "")
+			gpBase->mpMapHandler->GetCurrentMap()->RunScript(msOverCallback + "()");
 	}
 }
 
@@ -1146,15 +1393,49 @@ void cLuxEffect_PlayVoice::Update(float afTimeStep)
 
 void cLuxEffect_PlayVoice::OnDraw(float afFrameTime)
 {
-	if(gpBase->mpMessageHandler->ShowSubtitles()==false) return;
-	if(mvCurrentTextRows.empty()) return;
-    
-	cVector3f vStartPos(400-mfRowWidth/2, 580 - (mvCurrentTextRows.size()*(mvFontSize.y+2)), 4);
+	if (gpBase->mpMessageHandler->ShowSubtitles() == false) return;
+	if (mvCurrentTextRows.empty()) return;
 	
-    for(size_t i=0; i<mvCurrentTextRows.size(); ++i)
+	cVector3f vStartPos(
+		(gpBase->mvHudVirtualCenterSize.x * 0.5f) - (mfRowWidth * 0.5f), 
+		(mfTextY) - (mvCurrentTextRows.size() * (mvFontSize.y + mfTextPadY)),
+		4);
+
+	/////////////
+	//Animated
+	if(gpBase->mpMessageHandler->AnimateSubtitles())
 	{
-		gpBase->mpGameHudSet->DrawFont(mvCurrentTextRows[i],gpBase->mpDefaultFont, vStartPos, mvFontSize,cColor(1,1));
-		vStartPos.y+= mvFontSize.y+2;
+		mfTextDisplayTime += afFrameTime;
+		mlCharsToDisplay = (size_t)(mfTextDisplayTime / mfCharDisplaySpeed);
+
+		size_t lTotalDisplayedChars = 0;
+
+		for (size_t i = 0; i < mvCurrentTextRows.size(); ++i)
+		{
+			const tWString& tRowText = mvCurrentTextRows[i];
+			size_t lCharsToShowInRow = std::min(tRowText.size(), mlCharsToDisplay - lTotalDisplayedChars);
+
+			if (lCharsToShowInRow > 0)
+			{
+				gpBase->mpGameHudSet->DrawFont(tRowText.substr(0, lCharsToShowInRow), mpFont, vStartPos, mvFontSize, mSubtitleColor);
+				lTotalDisplayedChars += lCharsToShowInRow;
+			}
+
+			vStartPos.y += mvFontSize.y + mfTextPadY;
+
+			if (lTotalDisplayedChars >= mlCharsToDisplay)
+				break;
+		}
+	}
+	/////////////
+	//Instant
+	else
+	{
+		for (size_t i = 0; i < mvCurrentTextRows.size(); ++i)
+		{
+			gpBase->mpGameHudSet->DrawFont(mvCurrentTextRows[i], mpFont, vStartPos, mvFontSize, mSubtitleColor);
+			vStartPos.y += mvFontSize.y + mfTextPadY;
+		}
 	}
 }
 //-----------------------------------------------------------------------
@@ -1176,36 +1457,207 @@ void cLuxEffect_PlayVoice::Reset()
 	mbPaused = false;
 
 	mfVolumeMul = 1.0f;
+
+	mbEffectFadeStarted = false;
+	
+	mbCurrentVoiceStarted = false;
 }
 
 void cLuxEffect_PlayVoice::SetVolumeMul(float afMul)
 {
 	mfVolumeMul = afMul;
 
-	if(mpVoiceEntry && mpSoundHandler->IsValid(mpVoiceEntry, mlVoiceEntryID))
+	if (mpVoiceEntry && mpSoundHandler->IsValid(mpVoiceEntry, mlVoiceEntryID))
+	{
 		mpVoiceEntry->SetVolumeMul(mfVolumeMul);
+	}
 
-	if(mpEffectEntry && mpSoundHandler->IsValid(mpEffectEntry, mlEffectEntryID))
+	if (mpEffectEntry && mpSoundHandler->IsValid(mpEffectEntry, mlEffectEntryID))
+	{
 		mpEffectEntry->SetVolumeMul(mfVolumeMul);    
+	}
 }
 
 //-----------------------------------------------------------------------
 
 bool cLuxEffect_PlayVoice::VoiceDonePlaying()
 {
-	if(mlstVoices.empty() && mpVoiceEntry==NULL)
-	{
-		return true;
-	}
-
-	return false;
+	return (mlstVoices.empty() && mpVoiceEntry == NULL && mpEffectEntry == NULL);
 }
 
 //-----------------------------------------------------------------------
 
+//////////////////////////////////////////////////////////////////////////
+// SCREEN IMAGE
+//////////////////////////////////////////////////////////////////////////
+
+//-----------------------------------------------------------------------
+
+cLuxEffect_ScreenImage::cLuxEffect_ScreenImage()
+{
+	mpImage = NULL;
+	Reset();
+}
+
+//-----------------------------------------------------------------------
+
+cLuxEffect_ScreenImage::~cLuxEffect_ScreenImage()
+{
+	Reset();
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxEffect_ScreenImage::Reset()
+{
+	if (mpImage)
+	{
+		gpBase->mpEngine->GetGui()->DestroyGfx(mpImage);
+		mpImage = NULL;
+	}
+
+	msImageName.clear();
+
+	mfAlpha = 0;
+
+	mPhase = eLuxEffectScreenImagePhase_LastEnum;
+
+	mfDuration = 0;
+	mfFadeIn = 0;
+	mfFadeOut = 0;
+
+	mbDraw=false;
+
+	mvImagePos = cVector2f(0, 0);
+	mfImageSize = 0;
+
+	SetActive(false);
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxEffect_ScreenImage::Start(	const tString& asImageName, float afX, float afY, float afScale, 
+									bool abUseRelativeCoordinates, float afDuration, float afFadeIn, float afFadeOut)
+{
+	Reset();
+
+	msImageName = asImageName;
+	mpImage = gpBase->mpEngine->GetGui()->CreateGfxImage(msImageName, eGuiMaterial_Alpha, cColor(1, 1));
+
+	if (mpImage == NULL)
+	{
+		Error("Effect Screen Image failed! Not able to load image '%s'", msImageName.c_str());
+		return;
+	}
+
+	cVector2f vPos(afX, afY);
+
+	if (abUseRelativeCoordinates)
+	{
+		mvImagePos.x = gpBase->mvHudVirtualSize.x * 0.5f + afX * gpBase->mvHudVirtualSize.x;
+		mvImagePos.y = gpBase->mvHudVirtualSize.y * 0.5f + afY * gpBase->mvHudVirtualSize.y;
+	}
+	else
+	{
+		mvImagePos.x = gpBase->mvHudVirtualSize.x * 0.5f + afX;
+		mvImagePos.y = gpBase->mvHudVirtualSize.y * 0.5f + afY;
+	}
+	mfImageSize = afScale;
+
+
+	mfDuration = afDuration;
+	mfFadeIn = afFadeIn;
+	mfFadeOut = afFadeOut;
+	mbDraw = true;
+	mbActive = true;
+
+	bool bInstant = mfFadeIn <= kEpsilonf;
+	mfAlpha = bInstant ? 1.0f : 0.0f;
+	mPhase  = bInstant ? eLuxEffectScreenImagePhase_Show : eLuxEffectScreenImagePhase_FadeIn;
+
+	SetActive(true);
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxEffect_ScreenImage::Update(float afTimeStep)
+{
+	if (!mbDraw) return;
+
+
+	switch (mPhase)
+	{
+	case eLuxEffectScreenImagePhase_FadeIn:
+	{
+		if (mfFadeIn <= 0.0f)
+		{
+			mfAlpha = 1.0f;
+			mPhase = eLuxEffectScreenImagePhase_Show;
+			break;
+		}
+
+		mfAlpha += afTimeStep / mfFadeIn;
+		if (mfAlpha >= 1.0f)
+		{
+			mfAlpha = 1.0f;
+			mPhase = eLuxEffectScreenImagePhase_Show;
+		}
+		break;
+	}
+
+	case eLuxEffectScreenImagePhase_Show:
+	{
+		mfDuration -= afTimeStep;
+		if (mfDuration <= 0.0f)
+		{
+			if (mfFadeOut <= 0.0f)
+			{
+				Reset();
+			}
+			else
+			{
+				mPhase = eLuxEffectScreenImagePhase_FadeOut;
+			}
+		}
+		break;
+	}
+
+	case eLuxEffectScreenImagePhase_FadeOut:
+	{
+		if (mfFadeOut <= 0.0f)
+		{
+			Reset();
+			break;
+		}
+
+		mfAlpha -= afTimeStep / mfFadeOut;
+		if (mfAlpha <= 0.0f)
+		{
+			mfAlpha = 0.0f;
+			Reset();
+		}
+		break;
+	}
+
+	default:
+		break;
+	}
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxEffect_ScreenImage::OnDraw(float afFrameTime)
+{
+	if (!mbDraw) return;
+
+	gpBase->mpGameHudSet->DrawGfx(
+		mpImage, cVector3f(mvImagePos.x, mvImagePos.y, 5.0f), mfImageSize, cColor(1, 1, 1, mfAlpha), eGuiMaterial_Alpha, 0, false, 0);
+}
+
+//-----------------------------------------------------------------------
 
 //////////////////////////////////////////////////////////////////////////
-// PUBLIC METHODS
+// EFFECT HANDLER
 //////////////////////////////////////////////////////////////////////////
 
 //-----------------------------------------------------------------------
@@ -1246,7 +1698,7 @@ void cLuxEffectHandler::Reset()
 		gpBase->mpEngine->GetSound()->GetSoundHandler()->SetGlobalVolume(1, eSoundEntryType_World, i);
 	}
 
-	mbPlayerIsPaused = false;
+	SetPlayerIsPaused(false);
 }
 
 //-----------------------------------------------------------------------

@@ -36,6 +36,8 @@
 
 cEditorWindowDecals::cEditorWindowDecals(cEditorEditModeDecals* apEditMode) : iEditModeObjectCreatorWindow(apEditMode)
 {
+	mpInpMinShortcutDown	= nullptr;
+	mpInpMinShortcutUp		= nullptr;
 }
 
 cEditorWindowDecals::~cEditorWindowDecals()
@@ -209,68 +211,154 @@ eDecalAffectedType cEditorWindowDecals::TranslateTypeToAffectedType(eEditorEntit
 
 void cEditorWindowDecals::OnInitLayout()
 {
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	
+	/////////////////////
+	// Frame
+	cVector2f vScreenSize = mpEditor->GetEngine()->GetGraphics()->GetLowLevel()->GetScreenSizeFloat();
+	cVector2f vFrameSize;
+	vFrameSize.x = vScreenSize.x - (mpEditor->GetLayoutVec3f(eLayoutVec3_ViewportAreaPos).x + mpEditor->GetLayoutVec2f(eLayoutVec2_ViewportAreaSize).x);
+	vFrameSize.y = 100;
+
+	mpBGFrame->SetSize(vFrameSize);
+	mpBGFrame->SetClipActive(false);
+
+	/////////////////////
+	// Group
+	cVector2f vGroupSize;
+	vGroupSize.x = vFrameSize.x - (fPadding * 2);
+	vGroupSize.y = vFrameSize.y - (fPadding * 2);
+	mpBGGroup = mpSet->CreateWidgetGroup(cVector3f(fPadding, fPadding, 0.1f), vGroupSize, _W("Decals"), mpBGFrame);
+
+	const float fInputWidth = vGroupSize.x - (fPadding * 2);
+
+	/////////////////////
+	// Inputs
+	cVector3f vPos = cVector3f(fPadding, fPadding, 0.1f);
+
 	//////////////////////
-	// Set up layout
-    mpBGFrame->SetSize(cVector2f(200,500));
-
-	cVector3f vPos =cVector3f(5,5,0.1f);
-
+	//Surface Types Selector
 	AddCreateOnSurfaceControls(true);
 	mpGSurface->SetPosition(vPos);
+
+	//Disable bool
 	mpInpCreateOnSurface->SetValue(true, false);
 	mpInpCreateOnSurface->GetHandle()->SetEnabled(false);
+	mpInpCreateOnSurface->GetHandle()->SetVisible(false);
 
-	vPos.y += mpGSurface->GetSize().y+10;
+	//Reposition buttons
+	cVector2f vButtonSize = cVector2f(fInputWidth, mpBGFrame->GetDefaultFontSize().y*2);
+	vButtonSize.x -= fPadding * 2;
+	vButtonSize.x *= 1.0f / 3.0f;
 
-	mpInpMaterial = CreateInputFile(vPos, _W("Material"), "", mpBGFrame);
+	cVector3f vSurfacePos(fPadding, fPadding, 0.1f);
+	mpGSurface->SetPosition(vSurfacePos);
+
+	cVector3f vButtonPos(0, 0, 0.1f);
+
+	for (int i = 0; i < mvBSurfaceTypes.size(); ++i)
+	{
+		cWidgetButton* pButton = mvBSurfaceTypes[i];
+		pButton->SetSize(vButtonSize);
+
+		vButtonPos.x = (vButtonSize.x * i) + (fPadding * i);
+		vButtonPos.y = 0;
+		pButton->SetPosition(vButtonPos);
+	}
+
+	vPos.y += mpGSurface->GetSize().y + fPadding;
+
+	//////////////////////
+	//Material
+	mpInpMaterial = CreateInputFile(vPos, _W("Decal Material"), "", mpBGGroup, fInputWidth);
 	mpInpMaterial->SetBrowserType(eEditorResourceType_Material);
 	mpInpMaterial->SetInitialPath(mpEditor->GetMainLookUpDir(eDir_Decals));
-	vPos.y += mpInpMaterial->GetSize().y+10;
-	//mpInpMaxTriangles = CreateInputNumber(vPos, _W("Max triangles"), "", mpBGFrame, 50, 10);
-	//mpInpMaxTriangles->SetDecimals(0);
-	//vPos.y += mpInpMaxTriangles->GetSize().y+10;
-	mpInpRandomizeAngle = CreateInputBool(vPos, _W("Randomize angle"), "", mpBGFrame);
-	vPos.y += mpInpRandomizeAngle->GetSize().y+5;
-	mpInpMinAngle = CreateInputNumber(vPos, _W("Min Angle"), "", mpBGFrame, 50, 15);
-	mpInpMaxAngle = CreateInputNumber(vPos+cVector3f(mpInpMinAngle->GetSize().x+5,0,0), _W("Max Angle"), "", mpBGFrame, 50, 15);
-	vPos.y += mpInpMinAngle->GetSize().y+10;
 
-	mpInpRandomizeSize = CreateInputBool(vPos, _W("Randomize size"), "", mpBGFrame);
-	vPos.x += mpInpRandomizeSize->GetSize().x+5;
-	mpInpUniformSize = CreateInputBool(vPos, _W("Uniform"), "", mpBGFrame);
-	vPos.x -= mpInpRandomizeSize->GetSize().x+5;
-	vPos.y += mpInpRandomizeSize->GetSize().y+5;
+	vPos.y += mpInpMaterial->GetSize().y + (fPadding * 0.5f);
 
-	mpInpMinSize = CreateInputVec2(vPos, _W("Min Size"), "", mpBGFrame,40,tWStringList(), eEditorInputLayoutStyle_RowLabelOnTop, 0.5f);
+	//////////////////////
+	//Color Control
+	mpInpColor = CreateInputColorFrame(vPos, _W("Decal Color"), "", mpBGGroup);
+
+	vPos.y += mpInpColor->GetSize().y + fPadding * 2;
+
+	//////////////////////
+	//Angle Controls
+	mpInpRandomizeAngle = CreateInputBool(vPos, _W("Decal Random Rotation"), "", mpBGGroup);
+	vPos.y += mpInpRandomizeAngle->GetSize().y + (fPadding * 0.5f);
+
+	//Minimum angle
+	const float fAngleInputWidth = (fInputWidth * 0.5f) - 1;
+
+	mpInpMinAngle = CreateInputNumber(vPos, _W("Min. Rotation"), "", mpBGGroup, fAngleInputWidth, 15);
+	mpInpMinAngle->SetValue(0, false);
+	mpInpMinShortcutDown = mpInpMinAngle->GetInputWidget(0)->AddShortcut(eKeyModifier_Ctrl, eKey_Q, eGuiMessage_TextBoxValueDown);
+	mpInpMinShortcutUp	 = mpInpMinAngle->GetInputWidget(0)->AddShortcut(eKeyModifier_Ctrl, eKey_W, eGuiMessage_TextBoxValueUp);
+
+	mpInpMinAngle->GetInputWidget(0)->SetToolTipEnabled(true);
+	mpInpMinAngle->GetInputWidget(0)->SetToolTip(_W("(CTRL+Q / CTRL+W)"));
+
+	vPos.x += fAngleInputWidth + 1;
+
+	//Maximum angle
+	mpInpMaxAngle = CreateInputNumber(vPos, _W("Max. Rotation"), "", mpBGGroup, fAngleInputWidth, 15);
+	
+	vPos.x = fPadding;
+	vPos.y += mpInpMinAngle->GetSize().y + fPadding * 2;
+
+	//////////////////////
+	//Scale Controls
+	mpInpRandomizeSize = CreateInputBool(vPos, _W("Decal Random Scale"), "", mpBGGroup);
+	vPos.y += mpInpRandomizeSize->GetSize().y + (fPadding * 0.5f);
+	
+	mpInpUniformSize = CreateInputBool(vPos, _W("Decal Uniform Scale"), "", mpBGGroup);
+	vPos.y += mpInpUniformSize->GetSize().y + (fPadding * 0.5f);
+
+	//Minimum scale
+	mpInpMinSize = CreateInputVec2(vPos, _W("Min. Scale"), "", mpBGGroup, fInputWidth,tWStringList(), eEditorInputLayoutStyle_RowLabelOnTop, 0.5f);
 	mpInpMinSize->SetLowerBound(true, 0);
-	mpInpMaxSize = CreateInputVec2(vPos+cVector3f(mpInpMinSize->GetSize().x+5,0,0), _W("Max Size"), "", mpBGFrame,40,tWStringList(), eEditorInputLayoutStyle_RowLabelOnTop, 0.5f);
+
+	vPos.y += mpInpMinSize->GetSize().y + (fPadding * 0.5f);
+
+	//Maximum scale
+	mpInpMaxSize = CreateInputVec2(vPos, _W("Max. Scale"), "", mpBGGroup, fInputWidth,tWStringList(), eEditorInputLayoutStyle_RowLabelOnTop, 0.5f);
 	mpInpMaxSize->SetLowerBound(true, 0);
 
-	vPos.y += mpInpMinSize->GetSize().y+8;
-	mpInpCustomDepthActive = CreateInputBool(vPos, _W("Use custom depth"), "", mpBGFrame);
-	mpInpCustomDepth = CreateInputNumber(vPos+cVector3f(mpInpCustomDepthActive->GetSize().x+5,-3,0), _W(""), "", mpBGFrame, 50, 0.5f);
+	vPos.y += mpInpMaxSize->GetSize().y + fPadding * 2;
+
+	//////////////////////
+	//Depth Control
+	mpInpCustomDepthActive = CreateInputBool(vPos, _W("Decal Custom Depth"), "", mpBGGroup);
+	vPos.y += mpInpCustomDepthActive->GetSize().y + (fPadding * 0.5f);
+	
+	float fLabelWidth = mpBGGroup->GetDefaultFontType()->GetLength(mpBGGroup->GetDefaultFontSize(), _W("Depth "));
+	mpInpCustomDepth = CreateInputNumber(vPos, _W("Depth"), "", mpBGGroup, fInputWidth - fLabelWidth, 0.5f);
 	mpInpCustomDepth->SetLayoutStyle(eEditorInputLayoutStyle_RowLabelOnLeft);
 	mpInpCustomDepth->UpdateLayout();
 	mpInpCustomDepth->SetLowerBound(true, 0);
+	mpInpCustomDepthActive->GetInputWidget()->SetToolTipEnabled(true);
+	mpInpCustomDepthActive->GetInputWidget()->SetToolTip(_W("Offset between the surface and the decal."));
 
-	vPos.y += mpInpCustomDepth->GetSize().y + 10;
-
-	mpInpColor = CreateInputColorFrame(vPos, _W("Color"), "", mpBGFrame);
-	vPos.y += mpInpColor->GetSize().y + 10;
-	mpInpSubDivisions = CreateInputEnum(vPos, _W("UV SubDivisions"), "", tWStringList(), mpBGFrame, 50);
+	vPos.y += mpInpCustomDepth->GetSize().y + fPadding * 2;
+	
+	//////////////////////
+	//Subdivision
+	mpInpSubDivisions = CreateInputEnum(vPos, _W("Decal Subdivision Amount"), "", tWStringList(), mpBGGroup, fInputWidth);
 	mpInpSubDivisions->AddValue(_W("1x1"));
 	mpInpSubDivisions->AddValue(_W("2x2"));
 	mpInpSubDivisions->AddValue(_W("3x3"));
 	mpInpSubDivisions->AddValue(_W("4x4"));
 
-	vPos.x += mpInpSubDivisions->GetSize().x + 10;
+	vPos.y += mpInpSubDivisions->GetSize().y + fPadding * 0.5f;
 
-	mpInpCurrentSubDiv = CreateInputEnum(vPos, _W("Use SubDiv"), "", tWStringList(), mpBGFrame, 80);
-	mpInpCurrentSubDiv->SetMaxShownItems(4);
+	mpInpCurrentSubDiv = CreateInputEnum(vPos, _W("Decal Subdivision"), "", tWStringList(), mpBGGroup, fInputWidth);
+	mpInpCurrentSubDiv->SetMaxShownItems(4*4);
 
+	vPos.y += mpInpCurrentSubDiv->GetSize().y + fPadding;
+
+	//////////////////////
+	//Default Values
 	mpInpMaterial->SetValue(_W(""),false);
-	//mpInpMaxTriangles->SetValue(300, false);
-	mpInpMinAngle->SetValue(0,false);
 	mpInpMaxAngle->SetValue(0,false);
 	mpInpMinSize->SetValue(1,false);
 	mpInpMaxSize->SetValue(1,false);
@@ -282,6 +370,11 @@ void cEditorWindowDecals::OnInitLayout()
 
 	mpInpColor->SetValue(1, false);
 	mpInpSubDivisions->SetValue(0,true);
+
+	/////////////////////
+	// Expand bg
+	mpBGGroup->SetSize(cVector2f(mpBGGroup->GetSize().x, vPos.y));
+	mpBGFrame->SetSize(cVector2f(mpBGGroup->GetSize().x + fPadding*2, mpBGGroup->GetSize().y + mpBGGroup->GetLocalPosition().y + fPadding));
 }
 
 void cEditorWindowDecals::OnUpdate(float afTimeStep)
@@ -294,6 +387,10 @@ void cEditorWindowDecals::OnSetActive(bool abX)
 	{
 		Reset();
 	}
+
+	//Shortcuts
+	mpInpMinShortcutUp->SetEnabled(abX);
+	mpInpMinShortcutDown->SetEnabled(abX);
 }
 
 //-------------------------------------------------------------------
@@ -302,7 +399,6 @@ void cEditorWindowDecals::ResetInputs()
 {
 }
 
-
 //-------------------------------------------------------------------
 
 bool cEditorWindowDecals::InputCallback(iWidget* apWidget, const cGuiMessageData& aData)
@@ -310,8 +406,6 @@ bool cEditorWindowDecals::InputCallback(iWidget* apWidget, const cGuiMessageData
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cEditorWindowDecals, InputCallback);
-
-
 
 //-------------------------------------------------------------------
 

@@ -51,7 +51,7 @@ namespace hpl {
 	class iGraphicPickerMode
 	{
 	public:
-		iGraphicPickerMode(cGuiPopUpColorPicker* apPicker, const tWString& asName, int alSliderParamIndex, const cVector3f& avMaxValues);
+		iGraphicPickerMode(cGuiPopUpColorPicker* apPicker, const tWString& asName, int alSliderParamIndex, const cVector3f& avMaxValues, int alDecimals=3);
 		virtual ~iGraphicPickerMode() { }
 
 		const tWString& GetName() { return msName; }
@@ -72,6 +72,8 @@ namespace hpl {
 		void OnDrawSlider(iWidget* apWidget);
 
 		virtual float GetSliderParamValue()=0;
+
+		int GetDecimals() { return mlDecimals; }
 
 	protected:
 		virtual void OnInputEnterSpecific(cWidgetTextBox* apInput)=0;
@@ -107,6 +109,7 @@ namespace hpl {
 		cColor mSliderMarkerCol;
 
 		cVector3f mvMaxValues;
+		int mlDecimals;
 	};
 
 	//---------------------------------------------------------------
@@ -118,7 +121,7 @@ namespace hpl {
 	class cHSBMode : public iGraphicPickerMode
 	{
 	public:
-		cHSBMode(cGuiPopUpColorPicker* apPicker, int alParamIndex);
+		cHSBMode(cGuiPopUpColorPicker* apPicker, int alParamIndex, int alDecimals=3);
 
 		void OnSetBox(const cVector2f& avX);
 		void OnSetSlider(float afX);
@@ -197,14 +200,17 @@ namespace hpl {
 		void CreateHSBInputs(iWidget* apParent, cVector3f& avPos);
 		void CreateRGBInputs(iWidget* apParent, cVector3f& avPos);
 		void CreateInputs(iWidget* apParent, cVector3f& avPos, tGuiCallbackFunc apCallback,
-							const tFloatVec& avMin, const tFloatVec& avMax, std::vector<cWidgetTextBox*>& avContainer, 
-							tBoolVec& avUpdatedContainer, tColorPickerModeVec avModes);
+			const tFloatVec& avMin, const tFloatVec& avMax, std::vector<cWidgetTextBox*>& avContainer,
+			tBoolVec& avUpdatedContainer, tColorPickerModeVec avModes);
 
 		bool Button_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
 		kGuiCallbackDeclarationEnd(Button_Pressed);
 
 		bool ColorFrame_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
 		kGuiCallbackDeclarationEnd(ColorFrame_OnDraw);
+
+		bool RecentColor_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
+		kGuiCallbackDeclarationEnd(RecentColor_OnDraw);
 
 		bool RecentColor_OnMouseDown(iWidget* apWidget, const cGuiMessageData& aData);
 		kGuiCallbackDeclarationEnd(RecentColor_OnMouseDown);
@@ -249,6 +255,9 @@ namespace hpl {
 		bool HexInput_OnEnter(iWidget* apWidget, const cGuiMessageData& aData);
 		kGuiCallbackDeclarationEnd(HexInput_OnEnter);
 
+		bool VecInput_OnEnter(iWidget* apWidget, const cGuiMessageData& aData);
+		kGuiCallbackDeclarationEnd(VecInput_OnEnter);
+
 		void OnCloseSpecific();
 
 		void Init();
@@ -266,6 +275,11 @@ namespace hpl {
 		void UpdateColorRGB(bool abForce=false);
 
 		void AddRecentColor(const cColor& aX);
+		static void UpdateRecentColorList();
+
+		void DrawSplitColorPreview(cWidgetFrame* apFrame);
+
+		tWString GetVecRGBAString(const cColor& aColor);
 
 		cGraphics* mpGraphics;
 
@@ -279,12 +293,17 @@ namespace hpl {
 		float mfOldAlpha;
 		bool mbShowTransPreview;
 
+		cVector2f mvInputFontSize;
+
+		float mfOldIntensity;
+
 		iGraphicPickerMode* mpCurrentMode;
 
 		bool mbImgPressed;
 
 		cWidgetFrame* mpFCurrentColor;
 		cWidgetFrame* mpFPreviousColor;
+		float mfMiniPreviewSize;
 
 		cWidgetImage* mpImgColorBox;
 		iTexture*	  mpColorBoxTexture;
@@ -294,14 +313,17 @@ namespace hpl {
 		cWidgetImage* mpImgColorSlider;
 		iTexture*	  mpColorSliderTexture;
 		cBitmap*      mpColorSliderBitmap;
+		float mfSlidersWidth;
 
+		iTexture* mpAlphaCheckerTex;
 		cWidgetImage* mpImgAlphaSliderBG;
 		cWidgetImage* mpImgAlphaSlider;
 		
+		cGuiGfxElement* mpGfxBG;
+		cGuiGfxElement* mpGfxAlphaChecker;
+		iTexture* mpPreviewCheckerTex;
 		cGuiGfxElement* mpGfxBGPattern;
-		cGuiGfxElement* mpGfxColorPointer;
-		cGuiGfxElement* mpGfxSliderPointer;
-		
+
 		cGuiGfxElement* mpGfxHMarker;
 		cGuiGfxElement* mpGfxVMarker;
 
@@ -312,6 +334,8 @@ namespace hpl {
 
 		std::vector<cWidgetTextBox*> mvRGBInputs;
 		tBoolVec					 mvRGBValueUpdated;
+
+		float mfInputWidth;
 
 		cWidgetCheckBox* mpCBAlpha;
 		cWidgetTextBox* mpInpAlpha;
@@ -332,6 +356,7 @@ namespace hpl {
 
 		static tColorList mlstRecentColors;
 		static size_t mlRecentColorNum;
+		float mfRecentColorsSize;
 	};
 };
 

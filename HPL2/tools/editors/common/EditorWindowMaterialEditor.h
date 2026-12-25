@@ -28,6 +28,7 @@ class cEditorWindowMaterialEditor;
 class cTextureUnitWrapper;
 class cTextureUnitPanel;
 class cMaterialWrapper;
+class cEditorWindowOptions;
 
 //-------------------------------------------------------------------
 
@@ -215,7 +216,7 @@ protected:
 	eMaterialTexture mUnit;
 	cTextureWrapper* mpTextureWrapper;
 
-	cWidgetDummy* mpHandle;
+	cWidgetGroup* mpHandle;
 	cWidgetLabel* mpLUnit;
 	
 	cWidgetDummy* mpInputs;
@@ -239,7 +240,7 @@ class cEditorWindowMaterialEditor : public iEditorWindowPopUp, public iEditorVie
 {
 	friend class cTextureUnitPanel;
 public:
-	cEditorWindowMaterialEditor(iEditorBase* apEditor, iFrameBuffer* apFB, const tWString& asMatFile=_W(""), cEditorInputFile* apInput=NULL, bool abStandAlone=false);
+	cEditorWindowMaterialEditor(iEditorBase* apEditor,iFrameBuffer* apFB,const tWString& asMatFile);
 	~cEditorWindowMaterialEditor();
 
 	cWidgetFrame* GetFrameUnits() { return mpFUnits; }
@@ -313,19 +314,20 @@ protected:
 
 	/////////////////////////////////////////
 	// GUI stuff
-
 	// Menu
 	cWidgetMenuItem* mpMenuNew;
 	cWidgetMenuItem* mpMenuOpen;
 	cWidgetMenuItem* mpMenuSave;
 	cWidgetMenuItem* mpMenuSaveAs;
+	cWidgetMenuItem* mpMainMenuProjectDir;
+	cWidgetMenuItem* mpMenuBackups;
 	cWidgetMenuItem* mpMenuExit;
+	cWidgetMenuItem* mpMenuOptions;
 
 	// General settings
     cEditorInputEnum* mpInpMatType;
 	cEditorInputEnum* mpInpPhysicsMat;
 	cEditorInputBool* mpInpDepthTest;
-	cEditorInputNumber* mpInpValue;
 	cEditorInputEnum* mpInpBlendMode;
 
 	// UV Animations
@@ -345,6 +347,9 @@ protected:
 	cEditorInputBool* mpInpRotateModel;
 	cEditorInputColorFrame* mpInpFixedLightColor;
 	cEditorInputColorFrame* mpInpMovableLightColor;
+
+	// Other windows
+	cEditorWindowOptions* mpWindowOptions;
 
 	// Texture units
 	cWidgetFrame* mpFUnits;
@@ -366,8 +371,6 @@ protected:
 	tWString msLastTexturePath;
 	
 	cEditorInputFile* mpDestInput;
-
-	bool mbStandAlone;
 };
 
 //-------------------------------------------------------------------

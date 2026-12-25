@@ -135,17 +135,10 @@ void cLuxCritter_Spider::OnKillCritter()
 
 }
 
-
 //-----------------------------------------------------------------------
 
-float cLuxCritter_Spider::DrawDebug(cGuiSet *apSet,iFontData *apFont,float afStartY)
+float cLuxCritter_Spider::DrawDebug(cGuiSet* apSet, iFontData* apFont, cVector2f& avFontSize, cColor& aFontColor, float afStartY)
 {
-	return afStartY;
-	apSet->DrawFont(apFont, cVector3f(5,afStartY,1),12,cColor(1,1),_W("OnGround: %d Colliding: %d Health: %f"), mbOnGround, mbColliding, mfHealth);
-	afStartY += 13;
-	apSet->DrawFont(apFont, cVector3f(5,afStartY,1),12,cColor(1,1),_W("State: %d"), mState);
-	afStartY += 13;
-
 	return afStartY;
 }
 
@@ -165,10 +158,14 @@ void cLuxCritter_Spider::UpdateVelocity(float afTimeStep)
 	if(mfCount>0) mfCount-= afTimeStep;
 
 	//If lantern is on, flee!
-	if(mState != eLuxCritterState_Flee && gpBase->mpPlayer->GetHelperLantern()->IsActive())
+	cLuxPlayerLantern* pLantern = gpBase->mpPlayer->GetHelperLantern();
+
+	if(mState != eLuxCritterState_Flee && 
+		pLantern->IsActive() &&
+		pLantern->GetLanternLightBrigthnessMul() > 0.66f)
 	{
-		float fDist = gpBase->mpPlayer->GetHelperLantern()->GetLight()->GetRadius();
-		
+
+		float fDist = 7.0f;
 		if(GetDistanceToPlayer() < fDist)
 		{
 			mState = eLuxCritterState_Flee;

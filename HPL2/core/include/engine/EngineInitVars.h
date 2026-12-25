@@ -37,10 +37,9 @@ namespace hpl {
 		{
 		public:
 			cEngineVars() :
-				mlUpdateRate(60)
+				mfMaxTimeStep(1.0f / 30.0f)
 			  {}
-
-			  int mlUpdateRate;
+			float mfMaxTimeStep;
 		};
 		cEngineVars mGame;
 
@@ -53,8 +52,8 @@ namespace hpl {
 				mvScreenSize(800,600),
 				mlDisplay(0),
 				mlScreenBpp(32),
-				mbFullscreen(false),
-				mlMultisampling(0),
+				mDisplayMode(eDisplayMode_Borderless),
+				mlMultisampling(1),
 				msWindowCaption(""),
 				mvWindowPosition(-1),
 				mGpuProgramFormat(eGpuProgramFormat_LastEnum)
@@ -63,7 +62,7 @@ namespace hpl {
 			cVector2l mvScreenSize;
 			int mlDisplay;
 			int mlScreenBpp;
-			bool mbFullscreen;
+			eDisplayMode mDisplayMode;
 			int mlMultisampling;
 			tString msWindowCaption;
 			cVector2l mvWindowPosition;
@@ -78,12 +77,13 @@ namespace hpl {
 		public:
 			cSoundVars() :
 				mlSoundDeviceID(-1),
-				mbUseEnvironmentalAudio(false),
+				mbUseEnvironmentalAudio(true),
+				mbUseHRTF(true),
 				mbUseThreading(true),
 				mbUseVoiceManagement(true),
 				mbLowLevelLogging(false),
 				mlStreamUpdateFreq(10),
-				mlMaxChannels(32),
+				mlMaxChannels(64),
 				mlMaxMonoChannelsHint(0),
 				mlMaxStereoChannelsHint(0),
 				mlStreamBufferSize(524288),
@@ -92,6 +92,7 @@ namespace hpl {
 				
 			int	mlSoundDeviceID;
 			bool mbUseEnvironmentalAudio;
+			bool mbUseHRTF;
 			bool mbUseThreading;
 			bool mbUseVoiceManagement;
 			bool mbLowLevelLogging;

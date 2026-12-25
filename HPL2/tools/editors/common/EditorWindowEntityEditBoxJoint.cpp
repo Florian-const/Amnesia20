@@ -74,49 +74,63 @@ cEditorWindowEntityEditBoxJoint::~cEditorWindowEntityEditBoxJoint()
 
 void cEditorWindowEntityEditBoxJoint::Create()
 {
-	mpTabGeneral = mpTabs->AddTab(_W("General"));
-	mpTabJointBase = mpTabs->AddTab(_W("Joint - Base"));
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fTabLabelWidth = (mpTabs->GetSize().x - (fPadding * 3)) / 4;
 	
 	////////////////////////////////////////
 	// Properties in Tab 'General'
+	mpTabGeneral = mpTabs->AddTab(_W("General"));
+	mpTabGeneral->GetTabLabel()->SetSize(cVector2f(fTabLabelWidth, mpTabGeneral->GetTabLabel()->GetSize().y));
+
 	AddPropertyName(mpTabGeneral);
 	AddPropertyPosition(mpTabGeneral);
 	AddPropertyRotation(mpTabGeneral);
 
-	cVector3f vPos = cVector3f(10,10,0.1f);
+	cVector3f vPos = cVector3f(fPadding, fPadding,0.1f);
 	mpInpName->SetPosition(vPos);
-	vPos.y += mpInpName->GetSize().y;
+	vPos.y += mpInpName->GetSize().y + fPadding;
 	mpInpPosition->SetPosition(vPos);
-	vPos.y += mpInpPosition->GetSize().y;
+	vPos.y += mpInpPosition->GetSize().y + fPadding;
 	mpInpRotation->SetPosition(vPos);
 	vPos.y += mpInpRotation->GetSize().y;
 
-    ////////////////////////////////////////
-	// Properties in Tab 'Specific'
+	////////////////////////////////////////
+	// Properties in Tab 'Base'
+	mpTabJointBase = mpTabs->AddTab(_W("Base"));
+	mpTabJointBase->GetTabLabel()->SetSize(cVector2f(fTabLabelWidth, mpTabJointBase->GetTabLabel()->GetSize().y));
 	AddPropertySetJointBase(mpTabJointBase);
+
+	////////////////////////////////////////
+	// Properties in Tab 'Specific'
+	mpTabSpecific = mpTabs->AddTab();
+	
 	switch(mpEntity->GetJointType())
 	{
 	case eEditorEntityJointType_Ball:
-        mpTabSpecific = mpTabs->AddTab(_W("Ball Params"));
+		mpTabSpecific->SetText(_W("Ball"));
 		AddPropertySetBall(mpTabSpecific);
 		break;
 	case eEditorEntityJointType_Hinge:
-		mpTabSpecific = mpTabs->AddTab(_W("Hinge Params"));
+		mpTabSpecific->SetText(_W("Hinge"));
 		AddPropertySetHinge(mpTabSpecific);
 		break;
 	case eEditorEntityJointType_Screw:
-		mpTabSpecific = mpTabs->AddTab(_W("Screw Params"));
+		mpTabSpecific->SetText(_W("Screw"));
 		AddPropertySetScrewSlider(mpTabSpecific);
 		break;
 	case eEditorEntityJointType_Slider:
-		mpTabSpecific = mpTabs->AddTab(_W("Slider Params"));
+		mpTabSpecific->SetText(_W("Slider"));
 		AddPropertySetScrewSlider(mpTabSpecific);
 		break;
 	default:
 		break;
 	}
+	mpTabSpecific->GetTabLabel()->SetSize(cVector2f(fTabLabelWidth, mpTabSpecific->GetTabLabel()->GetSize().y));
 
-	mpTabJointSounds = mpTabs->AddTab(_W("Joint - Sounds"));
+	////////////////////////////////////////
+	// Properties in Tab 'Sound'
+	mpTabJointSounds = mpTabs->AddTab(_W("Sound"));
+	mpTabJointSounds->GetTabLabel()->SetSize(cVector2f(fTabLabelWidth, mpTabJointSounds->GetTabLabel()->GetSize().y));
 	AddPropertySetJointSounds(mpTabJointSounds);
 }
 
@@ -134,8 +148,36 @@ void cEditorWindowEntityEditBoxJoint::OnUpdate(float afTimeStep)
 
 	////////////////////////////////////////////
 	// Joint base inputs
+	cEntityWrapperBody* pChild  = mpEntity->GetChildBody();
+	cEntityWrapperBody* pParent = mpEntity->GetParentBody();
+
+	for (int i = 0; i < 2; ++i)
+	{
+		cEntityWrapperBody* pBody = (i == 0) ? pParent : pChild;
+		tWString sBodyName = _W("N/A");
+
+		if (pBody)
+		{
+			tString sName = static_cast<iEntityWrapper*>(pBody)->GetName();
+			if (sName.empty() == false)
+				sBodyName = cString::To16Char(sName);
+		}
+
+		const tWString sNew = tWString(_W("Current ")) + ((i == 0) ? _W("Parent Body: ") : _W("Child Body: ")) + sBodyName;
+
+		cWidgetButton* pButton = mvButtons[i];
+
+		if (sNew != pButton->GetToolTip())
+			pButton->SetToolTip(sNew);
+	}
+	
+	const bool bChild  = (pChild  != NULL);
+	const bool bParent = (pParent != NULL);
+
 	mpCheckBoxStickyMinLimit->SetChecked(mpEntity->GetStickyMinLimit(), false);
+	mpCheckBoxStickyMinLimit->SetEnabled(bChild);
 	mpCheckBoxStickyMaxLimit->SetChecked(mpEntity->GetStickyMaxLimit(), false);
+	mpCheckBoxStickyMaxLimit->SetEnabled(bChild);
 
 	mpInputMoveSound->SetText(cString::To16Char(mpEntity->GetMoveSound()));
 	
@@ -156,7 +198,7 @@ void cEditorWindowEntityEditBoxJoint::OnUpdate(float afTimeStep)
 	mpInputMinMoveFreqSpeed->SetNumericValue(mpEntity->GetMinMoveFreqSpeed());
 	mpInputMinMoveVolume->SetNumericValue(mpEntity->GetMinMoveVolume());
 	
-	mpInputMaxMoveSpeed->SetNumericValue(mpEntity->GetMaxMoveSpeed());
+	//mpInputMaxMoveSpeed->SetNumericValue(mpEntity->GetMaxMoveSpeed());
 	mpInputMaxMoveFreq->SetNumericValue(mpEntity->GetMaxMoveFreq());
 	mpInputMaxMoveFreqSpeed->SetNumericValue(mpEntity->GetMaxMoveFreqSpeed());
 	mpInputMaxMoveVolume->SetNumericValue(mpEntity->GetMaxMoveVolume());
@@ -172,14 +214,27 @@ void cEditorWindowEntityEditBoxJoint::OnUpdate(float afTimeStep)
 	mpInputMaxLimitMinSpeed->SetNumericValue(mpEntity->GetMaxLimitMinSpeed());
 	mpInputMaxLimitMaxSpeed->SetNumericValue(mpEntity->GetMaxLimitMaxSpeed());
 
-	mpInputLimitStepCount->SetNumericValue((float)mpEntity->GetLimitStepCount());
+	{
+		mpInputLimitStepCount->SetNumericValue((float)mpEntity->GetLimitStepCount());
+		mpInputLimitStepCount->SetEnabled(bChild);
+		mpLabelLimitStepCount->SetEnabled(bChild);
+	}
 
-	mpCheckBoxBreakable->SetChecked(mpEntity->IsBreakable(), false);
-	mpInputBreakForce->SetNumericValue(mpEntity->GetBreakForce());
-	mpInputBreakSound->SetText(cString::To16Char(mpEntity->GetBreakSound()));
+	bool bBreakable = mpEntity->IsBreakable();
 
+	mpCheckBoxBreakable->SetChecked(bBreakable, false);
+	{
+		mpInputBreakForce->SetNumericValue(mpEntity->GetBreakForce());
+		mpInputBreakForce->SetEnabled(bBreakable);
+		mpLabelBreakForce->SetEnabled(bBreakable);
+	}
+	{
+		mpInputBreakSound->SetText(cString::To16Char(mpEntity->GetBreakSound()));
+		mpInputBreakSound->SetEnabled(bBreakable);
+		mpLabelBreakSound->SetEnabled(bBreakable);
+	}
 	mpCheckBoxCollideBodies->SetChecked(mpEntity->GetCollideBodies(), false);
-	
+	mpCheckBoxCollideBodies->SetEnabled( (bParent && bChild) );
 
 	////////////////////////////////////////////
 	// Specific inputs
@@ -194,9 +249,24 @@ void cEditorWindowEntityEditBoxJoint::OnUpdate(float afTimeStep)
 		mpInputMaxAngle->SetNumericValue(((cEntityWrapperJointHinge*)mpEntity)->GetMaxAngle());
 		break;
 	case eEditorEntityJointType_Screw:
-		mpInputMinDistance->SetNumericValue(((cEntityWrapperJointScrew*)mpEntity)->GetMinDistance());
-		mpInputMaxDistance->SetNumericValue(((cEntityWrapperJointScrew*)mpEntity)->GetMaxDistance());
+	{
+		const float fMin = ((cEntityWrapperJointScrew*)mpEntity)->GetMinDistance();
+		const float fMax = ((cEntityWrapperJointScrew*)mpEntity)->GetMaxDistance();
+
+		const float fNewMin = cMath::Min(fMin, fMax);
+		const float fNewMax = cMath::Max(fMin, fMax);
+
+		mpInputMinDistance->SetNumericValue(fNewMin);
+		mpInputMaxDistance->SetNumericValue(fNewMax);
+
+		if (fMin > fMax)
+		{
+			mpEditor->AddAction(mpEntity->CreateSetPropertyActionFloat(eJointScrewFloat_MinDistance, fNewMin));
+			mpEditor->AddAction(mpEntity->CreateSetPropertyActionFloat(eJointScrewFloat_MaxDistance, fNewMax));
+		}
+
 		break;
+	}
 	case eEditorEntityJointType_Slider:
 		mpInputMinDistance->SetNumericValue(((cEntityWrapperJointSlider*)mpEntity)->GetMinDistance());
 		mpInputMaxDistance->SetNumericValue(((cEntityWrapperJointSlider*)mpEntity)->GetMaxDistance());
@@ -210,345 +280,431 @@ void cEditorWindowEntityEditBoxJoint::OnUpdate(float afTimeStep)
 
 void cEditorWindowEntityEditBoxJoint::AddPropertySetJointBase(cWidgetTab* apParentTab)
 {
-	cVector3f vPos = cVector3f(15,30,0.1f);
-	float fAddNearLabel = 18;
-	float fAddNear = 20;
-	float fAddFar = 25;
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fTextInputWidthReserve = (fPadding * 2) + mpSkin->GetAttribute(eGuiSkinAttribute_SliderButtonSize).x;
+	const float fInputWidth = apParentTab->GetSize().x - fTextInputWidthReserve;
+	const float fFontY = mpSkin->GetFont(eGuiSkinFont_Default)->mvSize.y;
 
 	////////////////////////////////////////////
 	// Joint base inputs
+	cVector3f vPos = cVector3f(fPadding, fPadding, 0.1f);
+	const tWStringVec vButtonsText = { _W("Set Parent Body"), _W("Set Child Body") };
+	const cVector2f vButtonSize = cVector2f(fInputWidth, fFontY*2);
+
 	for(int i=0;i<2; ++i)
 	{
-		mvButtons[i] = mpSet->CreateWidgetButton( vPos + cVector3f(0,(float)i*30,0), cVector2f(160,25), _W(""), apParentTab);
+		vPos.y += (fPadding + vButtonSize.y) * i;
+		mvButtons[i] = mpSet->CreateWidgetButton(vPos, vButtonSize, vButtonsText[i], apParentTab);
 		mvButtons[i]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_OnPressed));
 	}
+	vPos.y += mvButtons[1]->GetSize().y + fPadding;
 
-	mvButtons[0]->SetText(_W("Set Parent Body"));
-	mvButtons[1]->SetText(_W("Set Child Body"));
+	mpCheckBoxCollideBodies = mpSet->CreateWidgetCheckBox(vPos, fInputWidth, _W("Body Collision"), apParentTab);
+	mpCheckBoxCollideBodies->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(InputCallback));
+	mpCheckBoxCollideBodies->SetToolTip(_W("If parent and child bodies of this joint are allowed to collide with each other."));
+	vPos.y += mpCheckBoxCollideBodies->GetSize().y + fPadding * 2;
 
-	vPos.y += 60;
+	////////////////////////////////////////////
 
-	mpCheckBoxStickyMinLimit = mpSet->CreateWidgetCheckBox(vPos, 0, _W("Sticky Min Limit"), apParentTab);
+	const tWString sStickyLimitsTT = _W("Prevents the child body to bounce around when joint limit is exceeded.");
 
+	mpCheckBoxStickyMinLimit = mpSet->CreateWidgetCheckBox(vPos, 0, _W("Sticky Min. Limit"), apParentTab);
 	mpCheckBoxStickyMinLimit->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(InputCallback));
-	
-	vPos.y += fAddNear;
+	mpCheckBoxStickyMinLimit->SetToolTip(sStickyLimitsTT);
+	vPos.y += mpCheckBoxStickyMinLimit->GetSize().y+ (fPadding * 0.5f);
 
-	mpCheckBoxStickyMaxLimit = mpSet->CreateWidgetCheckBox(vPos, 0, _W("Sticky Max Limit"), apParentTab);
-
+	mpCheckBoxStickyMaxLimit = mpSet->CreateWidgetCheckBox(vPos, 0, _W("Sticky Max. Limit"), apParentTab);
 	mpCheckBoxStickyMaxLimit->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(InputCallback));
-
-	vPos.y += fAddFar;
+	mpCheckBoxStickyMaxLimit->SetToolTip(sStickyLimitsTT);
+	vPos.y += mpCheckBoxStickyMaxLimit->GetSize().y + fPadding;
 	
-	mpLabelLimitStepCount = mpSet->CreateWidgetLabel(vPos, 0, _W("Limit Step Count"), apParentTab);
+	mpLabelLimitStepCount = mpSet->CreateWidgetLabel(vPos, cVector2f(fInputWidth, fFontY), _W("Limit Step Count"), apParentTab);
+	vPos.y += mpLabelLimitStepCount->GetSize().y;
 
-	vPos.y+=fAddNearLabel;
-	mpInputLimitStepCount = mpSet->CreateWidgetTextBox(vPos, cVector2f(120,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,1);
+	mpInputLimitStepCount = mpSet->CreateWidgetTextBox(vPos, fInputWidth, _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,1);
 	mpInputLimitStepCount->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 	mpInputLimitStepCount->SetDecimals(0);
-
-
-	vPos.y += fAddFar;
+	mpInputLimitStepCount->SetToolTip(_W("How long must the joint stay near its min./max. limit before the child body can auto-sleep (lower saves CPU)."));
+	mpSet->AddToTabOrder(mpInputLimitStepCount); 
+	vPos.y += mpInputLimitStepCount->GetSize().y + fPadding;
 	
-	mpCheckBoxCollideBodies = mpSet->CreateWidgetCheckBox(vPos, cVector2f(120,25), _W("Collide Bodies"), apParentTab);
-	mpCheckBoxCollideBodies->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(InputCallback));
-
-
-	vPos.y += fAddFar;
-	
-	mpCheckBoxBreakable = mpSet->CreateWidgetCheckBox(vPos, cVector2f(120,25), _W("Breakable"), apParentTab);
+	mpCheckBoxBreakable = mpSet->CreateWidgetCheckBox(vPos, 0, _W("Breakable"), apParentTab);
 	mpCheckBoxBreakable->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(InputCallback));
+	mpCheckBoxBreakable->SetToolTip(_W("Whether the joint can break. Leaves child and parent bodies disconnected."));
+	vPos.y += mpCheckBoxBreakable->GetSize().y + (fPadding * 0.5f);
 
-
-	vPos.y += fAddNear;
-
-	mpLabelBreakForce = mpSet->CreateWidgetLabel(vPos, 0, _W("Break Force"), apParentTab);
-
-	vPos.y+=fAddNearLabel;
-	mpInputBreakForce = mpSet->CreateWidgetTextBox(vPos, cVector2f(120,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
+	mpLabelBreakForce = mpSet->CreateWidgetLabel(vPos, cVector2f(fInputWidth, fFontY), _W("Break Force"), apParentTab);
+	vPos.y+= mpLabelBreakForce->GetSize().y;
+	
+	mpInputBreakForce = mpSet->CreateWidgetTextBox(vPos, fInputWidth, _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
 	mpInputBreakForce->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
+	mpInputBreakForce->SetToolTip(_W("Force needed for the joint to break."));
 	mpInputBreakForce->SetDecimals(3);
+	mpSet->AddToTabOrder(mpInputBreakForce);
 }
 
 //----------------------------------------------------------------------------
 
 void cEditorWindowEntityEditBoxJoint::AddPropertySetJointSounds(cWidgetTab* apParentTab)
 {
-	cVector3f vPos = cVector3f(15,30,0.1f);
-	float fAddNearLabel = 18;
-	float fAddNear = 20;
-	float fAddFar = 25;
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fTextInputWidthReserve = (fPadding * 2) + mpSkin->GetAttribute(eGuiSkinAttribute_SliderButtonSize).x;
+	float fInputWidth = apParentTab->GetSize().x - fTextInputWidthReserve;
+	const float fFontY = mpSkin->GetFont(eGuiSkinFont_Default)->mvSize.y;
 
+	cVector3f vPos = cVector3f(fPadding, fPadding, 0.1f);
+	
 	////////////////////////////////////////////
 	// Joint sound inputs
-	mpInpMoveType = CreateInputEnum(vPos, _W("Move Type"), "", tWStringList(), apParentTab);
+	mpInpMoveType = CreateInputEnum(vPos, _W("Move Type"), "", tWStringList(), apParentTab, fInputWidth);
 	mpInpMoveType->AddValue(_W("Angular"));
 	mpInpMoveType->AddValue(_W("Linear"));
+	mpInpMoveType->GetInputWidget()->SetToolTip(_W("Angular: Sound reacts to rotational speed (e.g.: cranks, wheels).\nLinear: Sound reacts to translational speed (e.g.: levers, drawers)."));
 
-	vPos.y += mpInpMoveType->GetSize().y;
+	vPos.y += mpInpMoveType->GetSize().y + fPadding;
     
+	////////////////////////////////////////////
+	
+	cWidgetGroup* pSoundGroup = mpSet->CreateWidgetGroup(vPos, cVector2f(fInputWidth, 0), _W("Move Sound"), apParentTab);
 
 	cWidgetLabel* pLabel = NULL;
 
-	mpLabelMoveSound = mpSet->CreateWidgetLabel(vPos, 0, _W("Move Sound"), apParentTab);
+	fInputWidth = fInputWidth - (fPadding * 2);
+	const float fHalfInputWidth = fInputWidth / 2;
+	float fFileInputWidth = (fInputWidth - ((fPadding * 0.5f) + mpInpMoveType->GetInputWidget()->GetSize().y));
 
-	vPos.y+=fAddNearLabel;
-	mpInputMoveSound = mpSet->CreateWidgetTextBox(vPos, cVector2f(120,25), _W(""), apParentTab);
+	vPos.x = fPadding;
+	vPos.y = fPadding;
+
+	mpLabelMoveSound = mpSet->CreateWidgetLabel(vPos, cVector2f(fInputWidth, fFontY), _W("Move Sound File"), pSoundGroup);
+	vPos.y+= mpLabelMoveSound->GetSize().y;
+
+	mpInputMoveSound = mpSet->CreateWidgetTextBox(vPos, fFileInputWidth, _W(""), pSoundGroup);
 	mpInputMoveSound->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
+	mpInputMoveSound->SetToolTip(_W("Sound to play when joint movement is detected."));
 
-	mpButtonMoveSoundBrowse = mpSet->CreateWidgetButton(vPos + cVector3f(123,0,0), cVector2f(20), _W("..."), apParentTab);
+	vPos.x += mpInputMoveSound->GetSize().x + (fPadding * 0.5f);
 
+	mpButtonMoveSoundBrowse = mpSet->CreateWidgetButton(vPos, mpInputMoveSound->GetSize().y, _W("..."), pSoundGroup);
 	mpButtonMoveSoundBrowse->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BrowseButton_OnPressed));
+	vPos.x = fPadding;
+	vPos.y += mpInputMoveSound->GetSize().y + (fPadding * 0.5f);
 
-	vPos.y += fAddFar;
+	////////////////////////////////////////////
 
-	pLabel = mpSet->CreateWidgetLabel(vPos, 0, _W("Min"), apParentTab);
+	const float fBigLabelSize = fFontY * 1.125f;
+	pLabel = mpSet->CreateWidgetLabel(vPos, cVector2f(fInputWidth, fBigLabelSize), _W("Min.:"), pSoundGroup);
+	pLabel->SetDefaultFontSize(fBigLabelSize);
+	vPos.y += pLabel->GetSize().y;
 
+	mpLabelMinMoveSpeed = mpSet->CreateWidgetLabel(vPos, cVector2f(fHalfInputWidth, fFontY), _W("Speed Req."), pSoundGroup);
+	mpLabelMinMoveSpeed->SetToolTip(_W("Speed Requirement"));
+	vPos.x = fHalfInputWidth + fPadding;
+	
+	mpLabelMinMoveFreq = mpSet->CreateWidgetLabel(vPos, 0, _W("Pitch Mul."), pSoundGroup);
+	mpLabelMinMoveFreq->SetToolTip(_W("Pitch Multiplier"));
+	vPos.x = fPadding;
+	vPos.y+= mpLabelMinMoveSpeed->GetSize().y;
 
-	vPos.y += fAddNearLabel;
-
-	mpLabelMinMoveSpeed = mpSet->CreateWidgetLabel(vPos, 0, _W("Speed"), apParentTab);
-
-	vPos.x += 75;
-	mpLabelMinMoveFreq = mpSet->CreateWidgetLabel(vPos, 0, _W("Freq"), apParentTab);
-
-
-	vPos.x = 15;
-	vPos.y+=fAddNearLabel;
-
-	mpInputMinMoveSpeed = mpSet->CreateWidgetTextBox(vPos, cVector2f(70,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
+	mpInputMinMoveSpeed = mpSet->CreateWidgetTextBox(vPos, fHalfInputWidth, _W(""), pSoundGroup, eWidgetTextBoxInputType_Numeric , 0.5f);
 	mpInputMinMoveSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 	mpInputMinMoveSpeed->SetDecimals(3);
-
-	vPos.x += 75;
-	mpInputMinMoveFreq = mpSet->CreateWidgetTextBox(vPos, cVector2f(70,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
-	mpInputMinMoveFreq->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
-	mpInputMinMoveFreq->SetDecimals(3);
-
-
-	vPos.x = 15;
-	vPos.y += fAddFar;
-
-	mpLabelMinMoveFreqSpeed = mpSet->CreateWidgetLabel(vPos, 0, _W("Freq Speed"), apParentTab);
-
-	vPos.x += 75;
-	mpLabelMinMoveVolume = mpSet->CreateWidgetLabel(vPos, 0, _W("Volume"), apParentTab);
-
+	mpInputMinMoveSpeed->SetToolTip(_W("At what minimum joint movement speed to start playing the sound."));
+	vPos.x = fHalfInputWidth + fPadding;
 	
-	vPos.x = 15;
-	vPos.y+=fAddNearLabel;
+	mpInputMinMoveFreq = mpSet->CreateWidgetTextBox(vPos, fHalfInputWidth, _W(""), pSoundGroup, eWidgetTextBoxInputType_Numeric, 0.5f);
+	mpInputMinMoveFreq->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
+	mpInputMinMoveFreq->SetToolTip(_W("Pitch multiplier for the sound at the minimum allowed movement speed."));
+	mpInputMinMoveFreq->SetDecimals(3);
+	vPos.x = fPadding;
+	vPos.y += mpInputMinMoveFreq->GetSize().y + fPadding * 0.5f;
+	
+	////////////////////////////////////////////
 
-	mpInputMinMoveFreqSpeed = mpSet->CreateWidgetTextBox(vPos, cVector2f(70,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
+	mpLabelMinMoveFreqSpeed = mpSet->CreateWidgetLabel(vPos, cVector2f(fHalfInputWidth, fFontY), _W("Pitch Speed Req."), pSoundGroup);
+	mpLabelMinMoveFreqSpeed->SetToolTip(_W("Pitch Speed Requirement"));
+	vPos.x = fHalfInputWidth + fPadding;
+	
+	mpLabelMinMoveVolume = mpSet->CreateWidgetLabel(vPos, 0, _W("Volume"), pSoundGroup);
+	vPos.x = fPadding;
+	vPos.y += mpLabelMinMoveFreqSpeed->GetSize().y;
+
+	mpInputMinMoveFreqSpeed = mpSet->CreateWidgetTextBox(vPos, fHalfInputWidth, _W(""), pSoundGroup, eWidgetTextBoxInputType_Numeric , 0.5f);
 	mpInputMinMoveFreqSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 	mpInputMinMoveFreqSpeed->SetDecimals(3);
+	mpInputMinMoveFreqSpeed->SetToolTip(_W("Joint movement speed at which the sound's pitch will be equal to Minimum Pitch Multiplier."));
+	vPos.x = fHalfInputWidth + fPadding;
 
-	vPos.x += 75;
-	mpInputMinMoveVolume = mpSet->CreateWidgetTextBox(vPos, cVector2f(70,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
+	mpInputMinMoveVolume = mpSet->CreateWidgetTextBox(vPos, fHalfInputWidth, _W(""), pSoundGroup, eWidgetTextBoxInputType_Numeric,0.5f);
 	mpInputMinMoveVolume->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
+	mpInputMinMoveVolume->SetToolTip(_W("Volume at the minimum allowed movement speed."));
 	mpInputMinMoveVolume->SetDecimals(3);
+	vPos.x = fPadding;
+	vPos.y += mpInputMinMoveVolume->GetSize().y + fPadding;
 
+	////////////////////////////////////////////
 
-	vPos.x = 15;
-	vPos.y += fAddFar;
+	pLabel = mpSet->CreateWidgetLabel(vPos, cVector2f(fInputWidth, fBigLabelSize), _W("Max.:"), pSoundGroup);
+	pLabel->SetDefaultFontSize(fBigLabelSize);
+	vPos.y += pLabel->GetSize().y;
 
-	pLabel = mpSet->CreateWidgetLabel(vPos, 0, _W("Max"), apParentTab);
+	/*mpLabelMaxMoveSpeed = mpSet->CreateWidgetLabel(vPos, cVector2f(fHalfInputWidth, fFontY), _W("Speed"), pSoundGroup);
+	vPos.x = fHalfInputWidth + fPadding;*/
 
+	mpLabelMaxMoveFreq = mpSet->CreateWidgetLabel(vPos, cVector2f(fInputWidth, fFontY), _W("Pitch Mul."), pSoundGroup);
+	mpLabelMaxMoveFreq->SetToolTip(_W("Pitch Multiplier"));
+	vPos.x = fPadding;
+	vPos.y += mpLabelMaxMoveFreq->GetSize().y;
 
-	vPos.y += fAddNearLabel;
+	//mpInputMaxMoveSpeed = mpSet->CreateWidgetTextBox(vPos, fHalfInputWidth, _W(""), pSoundGroup, eWidgetTextBoxInputType_Numeric, 0.5f);
+	//mpInputMaxMoveSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
+	//mpInputMaxMoveSpeed->SetDecimals(3);
+	//vPos.x = fHalfInputWidth + fPadding;
 
-
-	mpLabelMaxMoveSpeed = mpSet->CreateWidgetLabel(vPos, 0, _W("Speed"), apParentTab);
-
-	vPos.x += 75;
-	mpLabelMaxMoveFreq = mpSet->CreateWidgetLabel(vPos, 0, _W("Freq"), apParentTab);
-
-
-	vPos.x = 15;
-	vPos.y+=fAddNearLabel;
-
-	mpInputMaxMoveSpeed = mpSet->CreateWidgetTextBox(vPos, cVector2f(70,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
-	mpInputMaxMoveSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
-	mpInputMaxMoveSpeed->SetDecimals(3);
-
-	vPos.x += 75;
-	mpInputMaxMoveFreq = mpSet->CreateWidgetTextBox(vPos, cVector2f(70,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
+	mpInputMaxMoveFreq = mpSet->CreateWidgetTextBox(vPos, fInputWidth, _W(""), pSoundGroup, eWidgetTextBoxInputType_Numeric,0.5f);
 	mpInputMaxMoveFreq->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 	mpInputMaxMoveFreq->SetDecimals(3);
+	mpInputMaxMoveFreq->SetToolTip(_W("Pitch multiplier for the sound at the maximum allowed movement speed."));
+	vPos.x = fPadding;
+	vPos.y += mpInputMaxMoveFreq->GetSize().y + (fPadding * 0.5f);
 
+	////////////////////////////////////////////
 
-	vPos.x = 15;
-	vPos.y += fAddFar;
+	mpLabelMaxMoveFreqSpeed = mpSet->CreateWidgetLabel(vPos, cVector2f(fHalfInputWidth, fFontY), _W("Pitch Speed Req."), pSoundGroup);
+	mpLabelMaxMoveFreqSpeed->SetToolTip(_W("Pitch Speed Requirement"));
+	vPos.x = fHalfInputWidth + fPadding;
 
-	mpLabelMaxMoveFreqSpeed = mpSet->CreateWidgetLabel(vPos, 0, _W("Freq Speed"), apParentTab);
+	mpLabelMaxMoveVolume = mpSet->CreateWidgetLabel(vPos, cVector2f(fHalfInputWidth, fFontY), _W("Volume"), pSoundGroup);
+	vPos.x = fPadding;
+	vPos.y += mpLabelMaxMoveFreqSpeed->GetSize().y;
 
-	vPos.x += 75;
-	mpLabelMaxMoveVolume = mpSet->CreateWidgetLabel(vPos, 0, _W("Volume"), apParentTab);
-
-	
-	vPos.x = 15;
-	vPos.y+=fAddNearLabel;
-
-	mpInputMaxMoveFreqSpeed = mpSet->CreateWidgetTextBox(vPos, cVector2f(70,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
+	mpInputMaxMoveFreqSpeed = mpSet->CreateWidgetTextBox(vPos, fHalfInputWidth, _W(""), pSoundGroup, eWidgetTextBoxInputType_Numeric, 0.5f);
 	mpInputMaxMoveFreqSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
+	mpInputMaxMoveFreqSpeed->SetToolTip(_W("Joint movement speed at which the sound's pitch will be equal to Maximum Pitch Multiplier."));
+	vPos.x = fHalfInputWidth + fPadding;
 
-	vPos.x += 75;
-	mpInputMaxMoveVolume = mpSet->CreateWidgetTextBox(vPos, cVector2f(70,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
+	mpInputMaxMoveVolume = mpSet->CreateWidgetTextBox(vPos, fHalfInputWidth, _W(""), pSoundGroup, eWidgetTextBoxInputType_Numeric,0.5f);
 	mpInputMaxMoveVolume->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
+	mpInputMaxMoveVolume->SetToolTip(_W("Volume of the sound when joint movement speed is at Maximum Pitch Speed Requirement."));
+	vPos.x = fPadding;
+	vPos.y += mpInputMaxMoveVolume->GetSize().y + fPadding;
 
+	////////////////////////////////////////////
 
-	vPos.x = 15;
-	vPos.y += fAddFar;
+	pLabel = mpSet->CreateWidgetLabel(vPos, cVector2f(fInputWidth, fFontY), _W("Mid.:"), pSoundGroup);
+	vPos.y += pLabel->GetSize().y;
 
-	pLabel = mpSet->CreateWidgetLabel(vPos, 0, _W("Middle"), apParentTab);
+	mpLabelMiddleMoveSpeed = mpSet->CreateWidgetLabel(vPos, cVector2f(fHalfInputWidth, fFontY), _W("Speed Req."), pSoundGroup);
+	mpLabelMiddleMoveSpeed->SetToolTip(_W("Speed Requirement"));
+	vPos.x = fHalfInputWidth + fPadding;
 
+	mpLabelMiddleMoveVolume = mpSet->CreateWidgetLabel(vPos, cVector2f(fHalfInputWidth, fFontY), _W("Volume"), pSoundGroup);
+	vPos.x = fPadding;
+	vPos.y += mpLabelMiddleMoveSpeed->GetSize().y;
 
-	vPos.y += fAddNearLabel;
-
-	mpLabelMiddleMoveSpeed = mpSet->CreateWidgetLabel(vPos, 0, _W("Speed"), apParentTab);
-
-	vPos.x += 75;
-	mpLabelMiddleMoveVolume = mpSet->CreateWidgetLabel(vPos, 0, _W("Volume"), apParentTab);
-
-
-	vPos.x =15;	
-	vPos.y+=fAddNearLabel;
-
-	mpInputMiddleMoveSpeed = mpSet->CreateWidgetTextBox(vPos, cVector2f(70,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
+	mpInputMiddleMoveSpeed = mpSet->CreateWidgetTextBox(vPos, fHalfInputWidth, _W(""), pSoundGroup, eWidgetTextBoxInputType_Numeric, 0.5f);
 	mpInputMiddleMoveSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
+	mpInputMiddleMoveSpeed->SetToolTip(_W("Defines joint movement speed at which the sound plays at default pitch."));
+	vPos.x = fHalfInputWidth + fPadding;
 
-	vPos.x += 75;
-	mpInputMiddleMoveVolume = mpSet->CreateWidgetTextBox(vPos, cVector2f(70,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
+	mpInputMiddleMoveVolume = mpSet->CreateWidgetTextBox(vPos, fHalfInputWidth, _W(""), pSoundGroup, eWidgetTextBoxInputType_Numeric,0.5f);
 	mpInputMiddleMoveVolume->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
+	mpInputMiddleMoveVolume->SetToolTip(_W("Volume used at set Middle Speed."));
+	vPos.x = fPadding;
+	vPos.y += mpInputMiddleMoveVolume->GetSize().y + fPadding;
 
+	pSoundGroup->SetSize(cVector2f(pSoundGroup->GetSize().x, vPos.y));
+	vPos.y += pSoundGroup->GetLocalPosition().y + fPadding;
 
-	vPos.x = 15;
-	vPos.y += fAddFar;
+	////////////////////////////////////////////
 
-	mpLabelBreakSound = mpSet->CreateWidgetLabel(vPos, 0, _W("Break Sound"), apParentTab);
+	cWidgetGroup* pLimitSoundGroup = mpSet->CreateWidgetGroup(vPos, cVector2f(apParentTab->GetSize().x - fTextInputWidthReserve, 0), _W("At-Limit Sounds"), apParentTab);
+	vPos.x = fPadding;
+	vPos.y = fPadding;
 
-	vPos.y+=fAddNearLabel;
-	mpInputBreakSound = mpSet->CreateWidgetTextBox(vPos, cVector2f(120,25), _W(""), apParentTab);
+	mpLabelMinLimitSound = mpSet->CreateWidgetLabel(vPos, cVector2f(fInputWidth, fFontY), _W("Min. Limit Sound:"), pLimitSoundGroup);
+	mpLabelMinLimitSound->SetToolTip(_W("Minimum Limit Sound"));
+	vPos.y+= mpLabelMinLimitSound->GetSize().y;
+
+	mpInputMinLimitSound = mpSet->CreateWidgetTextBox(vPos, fFileInputWidth, _W(""), pLimitSoundGroup);
+	mpInputMinLimitSound->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
+	mpInputMinLimitSound->SetToolTip(_W("Sound to play when joint is at the minimum limit."));
+	vPos.x += mpInputMinLimitSound->GetSize().x + (fPadding * 0.5f);
+
+	mpButtonMinLimitSoundBrowse = mpSet->CreateWidgetButton(vPos, mpInputMinLimitSound->GetSize().y, _W("..."), pLimitSoundGroup);
+	mpButtonMinLimitSoundBrowse->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BrowseButton_OnPressed));
+	vPos.x = fPadding;
+	vPos.y += mpInputMinLimitSound->GetSize().y + (fPadding * 0.5f);
+
+	mpLabelMinLimitMinSpeed = mpSet->CreateWidgetLabel(vPos, cVector2f(fHalfInputWidth, fFontY), _W("Min. Speed"), pLimitSoundGroup);
+	mpLabelMinLimitMinSpeed->SetToolTip(_W("Minimum Limit Sound Speed"));
+	vPos.x = fHalfInputWidth + (fPadding * 0.5f);
+
+	mpLabelMinLimitMaxSpeed = mpSet->CreateWidgetLabel(vPos, cVector2f(fHalfInputWidth, fFontY), _W("Max. Speed"), pLimitSoundGroup);
+	mpLabelMinLimitMaxSpeed->SetToolTip(_W("Maximum Limit Sound Speed"));
+	vPos.x = fPadding;
+	vPos.y+= mpLabelMinLimitMinSpeed->GetSize().y;
+
+	mpInputMinLimitMinSpeed = mpSet->CreateWidgetTextBox(vPos, fHalfInputWidth, _W(""), pLimitSoundGroup, eWidgetTextBoxInputType_Numeric, 0.5f);
+	mpInputMinLimitMinSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
+	vPos.x = fHalfInputWidth + fPadding;
+
+	mpInputMinLimitMaxSpeed = mpSet->CreateWidgetTextBox(vPos, fHalfInputWidth, _W(""), pLimitSoundGroup, eWidgetTextBoxInputType_Numeric, 0.5f);
+	mpInputMinLimitMaxSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
+	vPos.x = fPadding;
+	vPos.y += mpInputMinLimitMinSpeed->GetSize().y + (fPadding * 2);
+
+	////////////////////////////////////////////
+
+	mpLabelMaxLimitSound = mpSet->CreateWidgetLabel(vPos, cVector2f(fInputWidth, fFontY), _W("Max. Limit Sound:"), pLimitSoundGroup);
+	mpLabelMaxLimitSound->SetToolTip(_W("Maximum Limit Sound"));
+	vPos.y += mpLabelMaxLimitSound->GetSize().y;
+
+	mpInputMaxLimitSound = mpSet->CreateWidgetTextBox(vPos, fFileInputWidth, _W(""), pLimitSoundGroup);
+	mpInputMaxLimitSound->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
+	mpInputMaxLimitSound->SetToolTip(_W("Sound to play when joint is at the maximum limit."));
+	vPos.x += mpInputMaxLimitSound->GetSize().x + (fPadding*0.5f);
+
+	mpButtonMaxLimitSoundBrowse = mpSet->CreateWidgetButton(vPos, mpInputMaxLimitSound->GetSize().y, _W("..."), pLimitSoundGroup);
+	mpButtonMaxLimitSoundBrowse->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BrowseButton_OnPressed));
+	vPos.x = fPadding;
+	vPos.y += mpInputMaxLimitSound->GetSize().y + (fPadding * 0.5f);
+
+	mpLabelMinLimitMinSpeed = mpSet->CreateWidgetLabel(vPos, cVector2f(fHalfInputWidth, fFontY), _W("Min. Speed"), pLimitSoundGroup);
+	mpLabelMinLimitMinSpeed->SetToolTip(_W("Minimum Limit Sound Speed"));
+	vPos.x = fHalfInputWidth + fPadding;
+
+	mpLabelMinLimitMaxSpeed = mpSet->CreateWidgetLabel(vPos, 0, _W("Max. Speed"), pLimitSoundGroup);
+	mpLabelMinLimitMaxSpeed->SetToolTip(_W("Maximum Limit Sound Speed"));
+	vPos.x = fPadding;
+	vPos.y+= mpLabelMinLimitMinSpeed->GetSize().y;
+
+	mpInputMaxLimitMinSpeed = mpSet->CreateWidgetTextBox(vPos, fHalfInputWidth, _W(""), pLimitSoundGroup, eWidgetTextBoxInputType_Numeric, 0.5f);
+	mpInputMaxLimitMinSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
+	vPos.x = fHalfInputWidth + fPadding;
+
+	mpInputMaxLimitMaxSpeed = mpSet->CreateWidgetTextBox(vPos, fHalfInputWidth, _W(""), pLimitSoundGroup, eWidgetTextBoxInputType_Numeric, 0.5f);
+	mpInputMaxLimitMaxSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
+	vPos.x = fPadding;
+	vPos.y += mpInputMaxLimitMaxSpeed->GetSize().y + fPadding;
+
+	pLimitSoundGroup->SetSize(cVector2f(pLimitSoundGroup->GetSize().x, vPos.y));
+	vPos.y = pLimitSoundGroup->GetLocalPosition().y + pLimitSoundGroup->GetSize().y + fPadding;
+
+	////////////////////////////////////////////
+
+	fInputWidth = apParentTab->GetSize().x - fTextInputWidthReserve;
+	fFileInputWidth = fInputWidth - ((fPadding * 0.5f) + mpInpMoveType->GetInputWidget()->GetSize().y);
+
+	mpLabelBreakSound = mpSet->CreateWidgetLabel(vPos, cVector2f(fInputWidth, fFontY), _W("Break Sound"), apParentTab);
+	vPos.y += mpLabelBreakSound->GetSize().y;
+
+	mpInputBreakSound = mpSet->CreateWidgetTextBox(vPos, fFileInputWidth, _W(""), apParentTab);
 	mpInputBreakSound->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
+	mpInputBreakSound->SetToolTip(_W("Sound to play when the joint breaks."));
+	vPos.x += mpInputBreakSound->GetSize().x + (fPadding*0.5f);
 
-	mpButtonBreakSoundBrowse = mpSet->CreateWidgetButton(vPos + cVector3f(123,0,0), cVector2f(20), _W("..."), apParentTab);
-
+	mpButtonBreakSoundBrowse = mpSet->CreateWidgetButton(vPos, mpInputBreakSound->GetSize().y, _W("..."), apParentTab);
 	mpButtonBreakSoundBrowse->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BrowseButton_OnPressed));
 
-	vPos.y += fAddFar;
 
-	mpLabelMinLimitSound = mpSet->CreateWidgetLabel(vPos, 0, _W("Min Limit Sound"), apParentTab);
+	////////////////////////////////////////////
 
-	vPos.y+=fAddNearLabel;
-	mpInputMinLimitSound = mpSet->CreateWidgetTextBox(vPos, cVector2f(120,25), _W(""), apParentTab);
-	mpInputMinLimitSound->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
+	tWidgetVec vTabWidgets = {
+		mpInputMoveSound,
+		mpInputMinMoveSpeed, mpInputMinMoveFreq, mpInputMinMoveFreqSpeed, mpInputMinMoveVolume,
+		mpInputMaxMoveFreq, mpInputMaxMoveFreqSpeed, mpInputMaxMoveVolume,
+		mpInputMiddleMoveSpeed, mpInputMiddleMoveVolume,
+		mpInputMinLimitSound, mpInputMinLimitMinSpeed, mpInputMinLimitMaxSpeed,
+		mpInputMaxLimitSound, mpInputMaxLimitMinSpeed, mpInputMaxLimitMaxSpeed,
+		mpInputBreakSound
+	};
 
-	mpButtonMinLimitSoundBrowse = mpSet->CreateWidgetButton(vPos + cVector3f(123,0,0), cVector2f(20), _W("..."), apParentTab);
-
-	mpButtonMinLimitSoundBrowse->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BrowseButton_OnPressed));
-
-	vPos.y += fAddFar;
-
-	mpLabelMinLimitMinSpeed = mpSet->CreateWidgetLabel(vPos, 0, _W("Min Speed"), apParentTab);
-
-	vPos.x += 75;
-	mpLabelMinLimitMaxSpeed = mpSet->CreateWidgetLabel(vPos, 0, _W("Max Speed"), apParentTab);
-
-
-	vPos.x = 15;
-	vPos.y+=fAddNearLabel;
-
-	mpInputMinLimitMinSpeed = mpSet->CreateWidgetTextBox(vPos, cVector2f(70,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
-	mpInputMinLimitMinSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
-
-	vPos.x += 75;
-	mpInputMinLimitMaxSpeed = mpSet->CreateWidgetTextBox(vPos, cVector2f(70,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
-	mpInputMinLimitMaxSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
-
-
-	vPos.x = 15;
-	vPos.y += fAddFar;
-
-	mpLabelMaxLimitSound = mpSet->CreateWidgetLabel(vPos, 0, _W("Max Limit Sound"), apParentTab);
-
-	vPos.y+=fAddNearLabel;
-	mpInputMaxLimitSound = mpSet->CreateWidgetTextBox(vPos, cVector2f(120,25), _W(""), apParentTab);
-	mpInputMaxLimitSound->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
-
-	mpButtonMaxLimitSoundBrowse = mpSet->CreateWidgetButton(vPos + cVector3f(123,0,0), cVector2f(20), _W("..."), apParentTab);
-
-	mpButtonMaxLimitSoundBrowse->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BrowseButton_OnPressed));
-
-	vPos.y += fAddFar;
-
-	mpLabelMinLimitMinSpeed = mpSet->CreateWidgetLabel(vPos, 0, _W("Min Speed"), apParentTab);
-
-	vPos.x += 75;
-	mpLabelMinLimitMaxSpeed = mpSet->CreateWidgetLabel(vPos, 0, _W("Max Speed"), apParentTab);
-
-
-	vPos.x = 15;
-	vPos.y+=fAddNearLabel;
-
-	mpInputMaxLimitMinSpeed = mpSet->CreateWidgetTextBox(vPos, cVector2f(70,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
-	mpInputMaxLimitMinSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
-
-	vPos.x += 75;
-	mpInputMaxLimitMaxSpeed = mpSet->CreateWidgetTextBox(vPos, cVector2f(70,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
-	mpInputMaxLimitMaxSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
-
+	for (size_t i = 0; i < vTabWidgets.size(); ++i)
+	{
+		if (vTabWidgets[i])
+			mpSet->AddToTabOrder(vTabWidgets[i]);
+	}
 }
 
 //----------------------------------------------------------------------------
 
 void cEditorWindowEntityEditBoxJoint::AddPropertySetBall(cWidgetTab* apParentTab)
 {
-	cVector3f vPos = cVector3f(10,25,0.1f);
-	float fAddNearLabel = 18;
-	float fAddFar = 25;
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fTextInputWidthReserve = (fPadding * 2) + mpSkin->GetAttribute(eGuiSkinAttribute_SliderButtonSize).x;
+	const float fInputWidth = apParentTab->GetSize().x - fTextInputWidthReserve;
+	const float fFontY = mpSkin->GetFont(eGuiSkinFont_Default)->mvSize.y;
 
-	mpLabelMaxConeAngle = mpSet->CreateWidgetLabel(vPos, 0, _W("Max Cone Angle"), apParentTab);
+	/////////////////////////////////////////////////
+	
+	cVector3f vPos = cVector3f(fPadding, fPadding, 0.1f);
+	const tWString sLimitTT = _W(" Values lower than 1.0 disable the limit.");
 
-	vPos.y+=fAddNearLabel;
-	mpInputMaxConeAngle = mpSet->CreateWidgetTextBox(vPos, cVector2f(100,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric);
+	mpLabelMaxConeAngle = mpSet->CreateWidgetLabel(vPos, cVector2f(fInputWidth, fFontY), _W("Max. Cone Angle"), apParentTab);
+	vPos.y+= mpLabelMaxConeAngle->GetSize().y;
+
+	mpInputMaxConeAngle = mpSet->CreateWidgetTextBox(vPos, fInputWidth, _W(""), apParentTab, eWidgetTextBoxInputType_Numeric);
 	mpInputMaxConeAngle->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 	mpInputMaxConeAngle->SetDecimals(3);
+	mpInputMaxConeAngle->SetToolTip(_W("Maximum allowed swing on the origin.")+sLimitTT);
+	mpInputMaxConeAngle->SetUpperBound(true, 180.0f);
+	mpInputMaxConeAngle->SetLowerBound(true, 0.0f);
+	mpSet->AddToTabOrder(mpInputMaxConeAngle);
+	vPos.y += mpInputMaxConeAngle->GetSize().y + fPadding;
 
+	/////////////////////////////////////////////////
 
-	vPos.y += fAddFar;
+	mpLabelMaxTwistAngle = mpSet->CreateWidgetLabel(vPos, cVector2f(fInputWidth, fFontY), _W("Max. Twist Angle"), apParentTab);
+	vPos.y+= mpLabelMaxTwistAngle->GetSize().y;
 
-	mpLabelMaxTwistAngle = mpSet->CreateWidgetLabel(vPos, 0, _W("Max Twist Angle"), apParentTab);
-
-	vPos.y+=fAddNearLabel;
-	mpInputMaxTwistAngle = mpSet->CreateWidgetTextBox(vPos, cVector2f(100,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric);
+	mpInputMaxTwistAngle = mpSet->CreateWidgetTextBox(vPos, fInputWidth, _W(""), apParentTab, eWidgetTextBoxInputType_Numeric);
 	mpInputMaxTwistAngle->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 	mpInputMaxTwistAngle->SetDecimals(3);
-
+	mpInputMaxTwistAngle->SetToolTip(_W("Maximum allowed rotation on the origin axis.")+sLimitTT);
+	mpInputMaxTwistAngle->SetUpperBound(true, 90.0f);
+	mpInputMaxTwistAngle->SetLowerBound(true, 0.0f);
+	mpSet->AddToTabOrder(mpInputMaxTwistAngle);
 }
 
 //----------------------------------------------------------------------------
 
 void cEditorWindowEntityEditBoxJoint::AddPropertySetHinge(cWidgetTab* apParentTab)
 {
-	cVector3f vPos = cVector3f(10,30,0.1f);
-	float fAddFar = 25;
-	float fAddNearLabel = 18;
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fTextInputWidthReserve = (fPadding * 2) + mpSkin->GetAttribute(eGuiSkinAttribute_SliderButtonSize).x;
+	const float fInputWidth = apParentTab->GetSize().x - fTextInputWidthReserve;
+	const float fFontY = mpSkin->GetFont(eGuiSkinFont_Default)->mvSize.y;
 
-	mpLabelMinAngle = mpSet->CreateWidgetLabel(vPos, 0, _W("Min Angle"), apParentTab);
+	/////////////////////////////////////////////////
 
-	vPos.y+=fAddNearLabel;
-	mpInputMinAngle = mpSet->CreateWidgetTextBox(vPos, cVector2f(100,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric);
+	cVector3f vPos = cVector3f(fPadding,fPadding,0.1f);
+	const tWString sLimitTT = _W(" degree the hinge rotates to. To disable the limit, both min. and max. angles must be 0.0.");
+
+	mpLabelMinAngle = mpSet->CreateWidgetLabel(vPos, cVector2f(fInputWidth, fFontY), _W("Min. Angle"), apParentTab);
+	vPos.y+=mpLabelMinAngle->GetSize().y;
+
+	mpInputMinAngle = mpSet->CreateWidgetTextBox(vPos, fInputWidth, _W(""), apParentTab, eWidgetTextBoxInputType_Numeric);
 	mpInputMinAngle->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
+	mpInputMinAngle->SetToolTip(_W("Lowest")+sLimitTT);
+	mpInputMinAngle->SetUpperBound(true, 180.0f);
+	mpInputMinAngle->SetLowerBound(true, -180.0f);
 	mpInputMinAngle->SetDecimals(3);
+	mpSet->AddToTabOrder(mpInputMinAngle);
+	vPos.y += mpInputMinAngle->GetSize().y + fPadding;
 
+	/////////////////////////////////////////////////
 
-	vPos.y += fAddFar;
+	mpLabelMaxAngle = mpSet->CreateWidgetLabel(vPos, cVector2f(fInputWidth, fFontY), _W("Max. Angle"), apParentTab);
+	vPos.y += mpLabelMaxAngle->GetSize().y;
 
-	mpLabelMaxAngle = mpSet->CreateWidgetLabel(vPos, 0, _W("Max Angle"), apParentTab);
-
-	vPos.y+=fAddNearLabel;
-	mpInputMaxAngle = mpSet->CreateWidgetTextBox(vPos, cVector2f(100,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric);
+	mpInputMaxAngle = mpSet->CreateWidgetTextBox(vPos, fInputWidth, _W(""), apParentTab, eWidgetTextBoxInputType_Numeric);
 	mpInputMaxAngle->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
+	mpInputMaxAngle->SetToolTip(_W("Highest")+sLimitTT);
+	mpInputMaxAngle->SetUpperBound(true, 180.0f);
+	mpInputMaxAngle->SetLowerBound(true, -180.0f); 
 	mpInputMaxAngle->SetDecimals(3);
+	mpSet->AddToTabOrder(mpInputMaxAngle);
 
 }
 
@@ -556,41 +712,36 @@ void cEditorWindowEntityEditBoxJoint::AddPropertySetHinge(cWidgetTab* apParentTa
 
 void cEditorWindowEntityEditBoxJoint::AddPropertySetScrewSlider(cWidgetTab* apParentTab)
 {
-	cVector3f vPos = cVector3f(10,30,0.1f);
-	float fAddNearLabel = 18;
-	float fAddNear = 25;
-	float fAddFar = 45;
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fTextInputWidthReserve = (fPadding * 2) + mpSkin->GetAttribute(eGuiSkinAttribute_SliderButtonSize).x;
+	const float fInputWidth = apParentTab->GetSize().x - fTextInputWidthReserve;
+	const float fFontY = mpSkin->GetFont(eGuiSkinFont_Default)->mvSize.y;
 
+	/////////////////////////////////////////////////
+	
+	cVector3f vPos = cVector3f(fPadding, fPadding,0.1f);
+	const tWString sLimitTT = _W("To disable the limit, both min. and max. distances must be 0.0.");
 
-	mpLabelMinDistance = mpSet->CreateWidgetLabel(vPos, 0, _W("Min Distance"), apParentTab);
+	mpLabelMinDistance = mpSet->CreateWidgetLabel(vPos, cVector2f(fInputWidth, fFontY), _W("Min. Distance"), apParentTab);
+	vPos.y+= mpLabelMinDistance->GetSize().y;
 
-	vPos.y+=fAddNearLabel;
-	mpInputMinDistance = mpSet->CreateWidgetTextBox(vPos, cVector2f(100,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric);
+	mpInputMinDistance = mpSet->CreateWidgetTextBox(vPos, fInputWidth, _W(""), apParentTab, eWidgetTextBoxInputType_Numeric);
 	mpInputMinDistance->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 	mpInputMinDistance->SetDecimals(3);
+	mpInputMinDistance->SetToolTip(sLimitTT);
+	mpSet->AddToTabOrder(mpInputMinDistance);
+	vPos.y += mpInputMinDistance->GetSize().y + fPadding;
 
+	/////////////////////////////////////////////////
 
-	vPos.y += fAddFar;
+	mpLabelMaxDistance = mpSet->CreateWidgetLabel(vPos, cVector2f(fInputWidth, fFontY), _W("Max. Distance"), apParentTab);
+	vPos.y += mpLabelMaxDistance->GetSize().y;
 
-	mpLabelMaxDistance = mpSet->CreateWidgetLabel(vPos, 0, _W("Max Distance"), apParentTab);
-
-	vPos.y+=fAddNearLabel;
-	mpInputMaxDistance = mpSet->CreateWidgetTextBox(vPos, cVector2f(100,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric);
+	mpInputMaxDistance = mpSet->CreateWidgetTextBox(vPos, fInputWidth, _W(""), apParentTab, eWidgetTextBoxInputType_Numeric);
 	mpInputMaxDistance->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
+	mpInputMaxDistance->SetToolTip(sLimitTT);
 	mpInputMaxDistance->SetDecimals(3);
-
-
-	vPos.y += fAddFar;
-
-	/*for(int i=0; i<3; ++i)
-	{
-		mvInputPin[i] = mpSet->CreateWidgetTextBox(vPos, cVector2f(100,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric);
-		mvInputPin[i]->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
-
-
-		vPos.y += fAddNear;
-	}
-	*/
+	mpSet->AddToTabOrder(mpInputMaxDistance);
 }
 
 
@@ -704,10 +855,10 @@ bool cEditorWindowEntityEditBoxJoint::InputCallback(iWidget* apWidget, const cGu
 	}
 	//////////////////////////////////
 	// Max Move Speed
-	else if(apWidget == mpInputMaxMoveSpeed)
-	{
-		pAction = mpEntity->CreateSetPropertyActionFloat(eJointFloat_MaxMoveSpeed, mpInputMaxMoveSpeed->GetNumericValue());
-	}
+	//else if(apWidget == mpInputMaxMoveSpeed)
+	//{
+	//	pAction = mpEntity->CreateSetPropertyActionFloat(eJointFloat_MaxMoveSpeed, mpInputMaxMoveSpeed->GetNumericValue());
+	//}
 	//////////////////////////////////
 	// Max Move Freq
 	else if(apWidget == mpInputMaxMoveFreq)

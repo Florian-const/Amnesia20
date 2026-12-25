@@ -55,6 +55,8 @@ enum eLightInt
 enum eLightBool
 {
 	eLightBool_FlickerActive = LightPropIdStart,
+	eLightBool_FlickerSyncUseOnColor,
+	eLightBool_FlickerSyncUseOnRadius,
 	eLightBool_FlickerFade,
 	eLightBool_CastShadows,
 	eLightBool_ShadowsAffectStatic,
@@ -94,11 +96,13 @@ enum eLightStr
 	eLightStr_Gobo = LightPropIdStart,
 	eLightStr_GoboAnimMode,
 	eLightStr_FalloffMap,
+	eLightStr_FlickerSyncLightName,
 	eLightStr_FlickerOnSound,
 	eLightStr_FlickerOffSound,
 	eLightStr_FlickerOnPS,
 	eLightStr_FlickerOffPS,
 	eLightStr_ShadowResolution,
+	eLightStr_ShadowSoftness,
 
 	eLightStr_LastEnum,
 };
@@ -128,6 +132,7 @@ public:
 	{
 		AddBool(eLightBool_CastShadows, "CastShadows", false);
 		AddString(eLightStr_ShadowResolution, "ShadowResolution", "High");
+		AddString(eLightStr_ShadowSoftness, "ShadowSoftness", "High");
 		AddBool(eLightBool_ShadowsAffectStatic, "ShadowsAffectStatic");
 		AddBool(eLightBool_ShadowsAffectDynamic, "ShadowsAffectDynamic");
 
@@ -139,6 +144,9 @@ public:
 		AddColor(eLightCol_Diffuse, "DiffuseColor", cColor(1));
 
 		AddBool(eLightBool_FlickerActive, "FlickerActive", false);
+		AddString(eLightStr_FlickerSyncLightName, "FlickerSyncLightName", "");
+		AddBool(eLightBool_FlickerSyncUseOnColor, "FlickerSyncUseOnColor", false);
+		AddBool(eLightBool_FlickerSyncUseOnRadius, "FlickerSyncUseOnRadius", false);
 		AddFloat(eLightFloat_FlickerOnMinLength, "FlickerOnMinLength");
 		AddFloat(eLightFloat_FlickerOnMaxLength, "FlickerOnMaxLength");
 		AddString(eLightStr_FlickerOnPS, "FlickerOnPS");
@@ -203,7 +211,10 @@ public:
 	void SetCastShadows(bool abX);
 
 	const tString& GetShadowResolution() { return msShadowResolution; }
-	void SetShadowResolution(const tString& asX) { msShadowResolution = asX; }
+	void SetShadowResolution(const tString& asX);
+
+	const tString& GetShadowSoftness() { return msShadowSoftness; }
+	void SetShadowSoftness(const tString& asX);
 
 	bool GetShadowsAffectStatic() { return mbShadowsAffectStatic; }
 	void SetShadowsAffectStatic(bool abX);
@@ -233,6 +244,9 @@ public:
 	//////////////////////////////////////////////////////
 	// Flicker stuff
 	bool GetFlickerActive() { return mbFlickerActive; }
+	tString& GetFlickerSyncLightName(){ return msFlickerSyncLightName; }
+	bool GetFlickerSyncUseOnColor() { return mbFlickerSyncUseOnColor; }
+	bool GetFlickerSyncUseOnRadius() { return mbFlickerSyncUseOnRadius; }
 
 	float GetFlickerOnMinLength() { return mfFlickerOnMinLength; }
 	float GetFlickerOnMaxLength() { return mfFlickerOnMaxLength; }
@@ -255,6 +269,9 @@ public:
 
 
 	void SetFlickerActive(bool abX);
+	void SetFlickerSyncLightName(const tString& asStr);
+	void SetFlickerSyncUseOnColor(bool abX);
+	void SetFlickerSyncUseOnRadius(bool abX);
 
 	void SetFlickerOnMinLength(float afX);
 	void SetFlickerOnMaxLength(float afX);
@@ -284,8 +301,7 @@ public:
 	void RemoveConnectedBillboard(cEntityWrapperBillboard* apBB);
 	std::list<cEntityWrapperBillboard*>& GetConnectedBillboards() { return mlstConnectedBBs; }
 	
-
-	void Draw(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode, bool abIsSelected, const cColor& aHighlightCol, const cColor& aDisabledCol);
+	void DrawImpl(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode, bool abIsSelected, const cColor& aHighlightCol, const cColor& aDisabledCol);
 
 	void SaveToElement(cXmlElement* apElement);
 
@@ -299,12 +315,14 @@ protected:
 	// To be implemented
 	virtual void DrawLightTypeSpecific(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode, bool abIsSelectedc)=0;
 	
+	void UpdateFlickerSyncLightID();
+	void UpdateAffectedShadowCasters();
 
 	//////////////////////
 	// Data
-
 	bool mbCastShadows;
 	tString msShadowResolution;
+	tString msShadowSoftness;
 	bool mbShadowsAffectStatic;
 	bool mbShadowsAffectDynamic;
 
@@ -322,6 +340,10 @@ protected:
 	// Flicker stuff
 	bool mbFlickerUpdated;
 	bool mbFlickerActive;
+	tString msFlickerSyncLightName;
+	int mlFlickerSyncLightID;
+	bool mbFlickerSyncUseOnColor;
+	bool mbFlickerSyncUseOnRadius;
 
 	float mfFlickerOnMinLength;
 	float mfFlickerOnMaxLength;

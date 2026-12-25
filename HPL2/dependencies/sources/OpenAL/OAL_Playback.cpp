@@ -179,6 +179,24 @@ void OAL_Source_SetLoop ( int alSource, bool abLoop )
 }
 
 //////////////////////////////////////////////////////////////////
+////	void OAL_Source_SetSpatialize( int alSource, bool abSpatialize )
+////	-	Disables soft spatialize property if present.
+//////////////////////////////////////////////////////////////////
+
+void OAL_Source_SetSpatialize( int alSource, bool abSpatialize )
+{
+	if (gpDevice == NULL || !gpDevice->IsExtensionAvailable(OAL_AL_SOFT_SOURCE_SPATIALIZE)) return;
+
+	cOAL_Source* pSource = gpDevice->GetSource(alSource);
+	if (pSource)
+	{
+		pSource->Lock();
+		pSource->SetSpatialize(abSpatialize);
+		pSource->Unlock();
+	}
+}
+
+//////////////////////////////////////////////////////////////////
 ////	void OAL_Source_SetAttributes ( const int alSource, const float* apPos, const float* apVel )
 ////	-	Sets 3D audio attributes for the specified source.
 //////////////////////////////////////////////////////////////////

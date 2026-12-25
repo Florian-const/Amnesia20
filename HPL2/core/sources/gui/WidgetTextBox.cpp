@@ -37,6 +37,8 @@
 
 namespace hpl {
 
+	#define FIRST_PRINTABLE_CHAR 32
+
 	int cWidgetTextBox::mlDefaultDecimals = 3;
 
 	//////////////////////////////////////////////////////////////////////////
@@ -199,7 +201,7 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	void cWidgetTextBox::SetNumericValue(float afX)
+	void cWidgetTextBox::SetNumericValue(float afX, bool abMarkAsChanged)
 	{
 		if(mInputType!=eWidgetTextBoxInputType_Numeric)
 			return;
@@ -215,9 +217,18 @@ namespace hpl {
 		mfNumericValue = afX;
 
 		tWString sText = cString::ToStringW(mfNumericValue, GetDecimals(), true);
+		
 		SetText(sText);
 
-		SetTextUpdated();
+		if (abMarkAsChanged)
+		{
+			SetTextUpdated();
+		}
+		else
+		{
+			mbChangedSinceLastEnter = false;
+		}
+
 		mbNumericValueUpdated = false;
 	}
 
@@ -225,13 +236,15 @@ namespace hpl {
 
 	float cWidgetTextBox::GetNumericValue()
 	{
-		if(mbNumericValueUpdated)
+		if (mbNumericValueUpdated)
 		{
 			mbNumericValueUpdated = false;
-			mfNumericValue = cString::ToFloat(cString::To8Char(msText).c_str(), 0);
-			mfNumericValue = cMath::RoundFloatToDecimals(mfNumericValue, GetDecimals());
-		}
 
+			tString sExpr = cString::To8Char(msText);
+			float fValue = cMath::EvaluateFromString(sExpr, 0.0f);
+			fValue = cMath::RoundFloatToDecimals(fValue, GetDecimals());
+			SetNumericValue(fValue);
+		}
 		return mfNumericValue;
 	}
 
@@ -349,15 +362,22 @@ namespace hpl {
 		float fLength =0;
 		int lFirst = mpDefaultFontType->GetFirstChar();
 		int lLast = mpDefaultFontType->GetLastChar();
+
 		for(int i=alStartPos; i< (int)msText.size(); ++i)
 		{
-			if(i < lFirst || i >lLast) continue;
+			wchar_t sChar = msText[i];
+
+			if (sChar < lFirst || sChar > lLast)
+			{
+				continue;
+			}
 
 			cGlyph* pGlyph = mpDefaultFontType->GetGlyph(msText[i] - lFirst);
 			if(pGlyph==NULL)continue;
 
 			fLength += pGlyph->mfAdvance * mvDefaultFontSize.x;
-			if(fLength + afLengthAdd >= afMaxSize)
+
+			if (fLength + afLengthAdd > afMaxSize)
 			{
 				lCharPos = i;
 				break;
@@ -487,17 +507,36 @@ namespace hpl {
 
 	void cWidgetTextBox::OnChangeSize()
 	{
-		mvSize.y =	mvGfxBorders[0]->GetActiveSize().y +
-					mvGfxBorders[2]->GetActiveSize().y +
-					mvDefaultFontSize.y + 2 * 2;
+		mvSize.y = mvGfxBorders[0]->GetActiveSize().y +
+			mvGfxBorders[2]->GetActiveSize().y +
+			mvDefaultFontSize.y + 2 * 2;
+
+		if (mInputType == eWidgetTextBoxInputType_Numeric &&
+			mvButtons[0] && mvButtons[1])
+		{
+			const float fPadding = 1.0f;
+			const float fButtonSize = mvSize.y;
+
+			for (int i = 0; i < 2; ++i)
+			{
+				cWidgetButton* pButton = mvButtons[i];
+
+				pButton->SetSize(cVector2f(fButtonSize, fButtonSize));
+
+				pButton->SetPosition(cVector3f(
+					mvSize.x + fPadding + i * (fButtonSize + fPadding),
+					0,
+					0.1f));
+			}
+		}
 
 		float fButtonWidth = 0;
-		if(mInputType==eWidgetTextBoxInputType_Numeric && mvButtons[0])
+		if (mInputType == eWidgetTextBoxInputType_Numeric && mvButtons[0])
 			fButtonWidth = mvButtons[0]->GetSize().x;
 
 		mfTextMaxSize = mvSize.x - mvGfxBorders[0]->GetActiveSize().x -
-						mvGfxBorders[1]->GetActiveSize().x  - 3 * 2 -
-						mfMaxTextSizeNeg - fButtonWidth;
+			mvGfxBorders[1]->GetActiveSize().x - 3 * 2 -
+			mfMaxTextSizeNeg;
 
 		OnChangeText();
 	}
@@ -539,10 +578,19 @@ namespace hpl {
 		AddCallback(eGuiMessage_TextBoxValueUp, this, kGuiCallback(Widget_OnValueUp));
 		AddCallback(eGuiMessage_TextBoxValueDown, this, kGuiCallback(Widget_OnValueDown));
 
+		const float fNumericAddButtonsPadding = 1;
+		const float fNumericAddButtonSize = GetSize().y;
+
+		SetSize(cVector2f(GetSize().x - ((fNumericAddButtonsPadding*2) + fNumericAddButtonSize*2), GetSize().y));
+
         for(int i=0;i<2;++i)
 		{
-			mvButtons[i] = mpSet->CreateWidgetButton(cVector3f(mvSize.x-10,1 + i*10.0f,0.1f), cVector2f(10), _W(""), this);
-			mvButtons[i]->SetDefaultFontSize(12);
+			const float fAddPad  = (i * fNumericAddButtonsPadding);
+			const float fAddSize = (i * fNumericAddButtonSize);
+
+			const cVector3f vButtonPos = cVector3f(GetSize().x + fNumericAddButtonsPadding + fAddPad + fAddSize, 0, 0.1f);
+
+			mvButtons[i] = mpSet->CreateWidgetButton(vButtonPos, fNumericAddButtonSize, _W(""), this);
 			mvButtons[i]->SetRepeatActive(true);
 			mvButtons[i]->SetRepeatFreq(3);
 			mvButtons[i]->AddCallback(eGuiMessage_ButtonPressed,this,kGuiCallback(ButtonPressed));
@@ -565,15 +613,28 @@ namespace hpl {
 
 		mpGfxBackground = mpSkin->GetGfx(eGuiSkinGfx_TextBoxBackground);
 
-		mvGfxBorders[0] = mpSkin->GetGfx(eGuiSkinGfx_FrameBorderRight);
-		mvGfxBorders[1] = mpSkin->GetGfx(eGuiSkinGfx_FrameBorderLeft);
-		mvGfxBorders[2] = mpSkin->GetGfx(eGuiSkinGfx_FrameBorderUp);
-		mvGfxBorders[3] = mpSkin->GetGfx(eGuiSkinGfx_FrameBorderDown);
+		mvGfxBorders[0] = mpSkin->GetGfx(eGuiSkinGfx_TextBoxBorderRight);
+		mvGfxBorders[1] = mpSkin->GetGfx(eGuiSkinGfx_TextBoxBorderLeft);
+		mvGfxBorders[2] = mpSkin->GetGfx(eGuiSkinGfx_TextBoxBorderUp);
+		mvGfxBorders[3] = mpSkin->GetGfx(eGuiSkinGfx_TextBoxBorderDown);
 
-		mvGfxCorners[0] = mpSkin->GetGfx(eGuiSkinGfx_FrameCornerLU);
-		mvGfxCorners[1] = mpSkin->GetGfx(eGuiSkinGfx_FrameCornerRU);
-		mvGfxCorners[2] = mpSkin->GetGfx(eGuiSkinGfx_FrameCornerRD);
-		mvGfxCorners[3] = mpSkin->GetGfx(eGuiSkinGfx_FrameCornerLD);
+		mvGfxCorners[0] = mpSkin->GetGfx(eGuiSkinGfx_TextBoxCornerLU);
+		mvGfxCorners[1] = mpSkin->GetGfx(eGuiSkinGfx_TextBoxCornerRU);
+		mvGfxCorners[2] = mpSkin->GetGfx(eGuiSkinGfx_TextBoxCornerRD);
+		mvGfxCorners[3] = mpSkin->GetGfx(eGuiSkinGfx_TextBoxCornerLD);
+
+		if(!mvGfxBorders[0] || !mvGfxCorners[0])
+		{ 
+			mvGfxBorders[0] = mpSkin->GetGfx(eGuiSkinGfx_FrameBorderRight);
+			mvGfxBorders[1] = mpSkin->GetGfx(eGuiSkinGfx_FrameBorderLeft);
+			mvGfxBorders[2] = mpSkin->GetGfx(eGuiSkinGfx_FrameBorderUp);
+			mvGfxBorders[3] = mpSkin->GetGfx(eGuiSkinGfx_FrameBorderDown);
+
+			mvGfxCorners[0] = mpSkin->GetGfx(eGuiSkinGfx_FrameCornerLU);
+			mvGfxCorners[1] = mpSkin->GetGfx(eGuiSkinGfx_FrameCornerRU);
+			mvGfxCorners[2] = mpSkin->GetGfx(eGuiSkinGfx_FrameCornerRD);
+			mvGfxCorners[3] = mpSkin->GetGfx(eGuiSkinGfx_FrameCornerLD);
+		}
 
 		OnChangeSize();
 	}
@@ -584,12 +645,15 @@ namespace hpl {
 	{
 		////////////////////////////////
 		// Text
-		cColor col = IsEnabled()? mDefaultFontColor : mpSkin->GetFont(eGuiSkinFont_Disabled)->mColor;
+		if (IsEnabled() && mfBuffer < 1.1f) 
+		{
+			mfBuffer += afTimeStep;
+		}
 
 		cVector3f vTextAdd = cVector3f(3,2,0.2f) + mvGfxCorners[0]->GetActiveSize();
-		DrawDefaultText(cString::SubW(msText,mlFirstVisibleChar,mlVisibleCharSize),
-						GetGlobalPosition()+ vTextAdd,
-						eFontAlign_Left,col);
+		tWString sClippedText = cString::SubW(msText, mlFirstVisibleChar, mlVisibleCharSize);
+
+		DrawSkinText(sClippedText, IsEnabled() ? eGuiSkinFont_Default : eGuiSkinFont_Disabled, GetGlobalPosition() + vTextAdd, eFontAlign_Left);
 
 		//Marker
 		if(mlMarkerCharPos >=0)
@@ -632,8 +696,7 @@ namespace hpl {
 		
 		////////////////////////////////
 		// Background and Borders
-		DrawBordersAndCorners(	mpGfxBackground, mvGfxBorders, mvGfxCorners, 
-								GetGlobalPosition(), mvSize);
+		DrawBordersAndCorners(	mpGfxBackground, mvGfxBorders, mvGfxCorners, GetGlobalPosition(), mvSize);
 	}
 
 	//-----------------------------------------------------------------------
@@ -745,6 +808,8 @@ namespace hpl {
 
 	bool cWidgetTextBox::OnMouseEnter(const cGuiMessageData& aData)
 	{
+		if(!mpPointerGfx && mbCanEdit && mbEnabled)
+			mpGui->SetSystemCursor(eSystemCursorType_Text);
 		return true;
 	}
 	
@@ -753,6 +818,7 @@ namespace hpl {
 	bool cWidgetTextBox::OnMouseLeave(const cGuiMessageData& aData)
 	{
 		//mbPressed = false;
+		mpGui->SetSystemCursor(eSystemCursorType_Normal);
 
 		return false;
 	}
@@ -784,12 +850,17 @@ namespace hpl {
 	bool cWidgetTextBox::OnLostFocus(const cGuiMessageData& aData)
 	{
 		// TODO : better change this to call some OnLostFocus callback
-		if(mbCallbackOnLostFocus)
+		if (mbCallbackOnLostFocus)
 			OnEnter(aData);
 
 		mbPressed = false;
 		mlMarkerCharPos = -1;
 		mlSelectedTextEnd = -1;
+
+		// Show the beginning of the contents
+		mlFirstVisibleChar = 0;
+		OnChangeText();
+
 		return false;
 	}
 
@@ -800,7 +871,8 @@ namespace hpl {
 		// XXX = maybe does not have sense to capture keypresses if edit is disabled?
 		if(mbCanEdit==false) return false;
 		if(mlMarkerCharPos <0) return false;
-		
+		if (mfBuffer < 0.3f) return false;
+
 		eKey key = aData.mKeyPress.mKey;
 		int mod = aData.mKeyPress.mlModifier;
 
@@ -1008,6 +1080,7 @@ namespace hpl {
 			int lFirstFontChar = mpDefaultFontType->GetFirstChar();
 			int lLastFontChar = mpDefaultFontType->GetLastChar();
 			wchar_t unicode = aData.mKeyPress.mlUnicode;
+			if (unicode < FIRST_PRINTABLE_CHAR) return true;
 			wchar_t lFirstNum = _W('0');
 			wchar_t lLastNum = _W('9');
 
@@ -1017,88 +1090,35 @@ namespace hpl {
 			
 			///////////////////////////
 			// Numerical Input
-			if(mInputType == eWidgetTextBoxInputType_Numeric)
+			if (mInputType == eWidgetTextBoxInputType_Numeric)
 			{
-				if(	unicode >= lFirstNum && unicode <= lLastNum ||
-					(unicode == _W('.') || unicode == _W('-')) &&
+				bool bDigit = (unicode >= lFirstNum && unicode <= lLastNum);
+				bool bOperator = (unicode == _W('+') || unicode == _W('-') ||
+					unicode == _W('*') || unicode == _W('/') ||
+					unicode == _W('(') || unicode == _W(')'));
+				bool bDot = (unicode == _W('.') && mlDecimals != 0);
+
+				if ((bDigit || bOperator || bDot) &&
 					mpDefaultFontType->GetGlyph(unicode - lFirstFontChar))
 				{
-					if(mlSelectedTextEnd<0)
+					if (mlSelectedTextEnd < 0)
 					{
-						if(unicode==_W('-'))
-						{
-							if(mlMarkerCharPos==0)
-							{
-								if(msText[0]!=_W('-'))
-								{
-									SetText(unicode + cString::SubW(msText,0));
-									SetMarkerPos(mlMarkerCharPos+1);
-
-									SetTextUpdated();
-								}
-							}
-						}
-						else if(unicode==_W('.'))
-						{
-							if(mlDecimals!=0 && cString::CountCharsInStringW(msText,_W("."))==0)
-							{
-								SetText(cString::SubW(msText,0,mlMarkerCharPos) + unicode +
-										cString::SubW(msText,mlMarkerCharPos) );
-								SetMarkerPos(mlMarkerCharPos+1);
-
-								SetTextUpdated();
-							}
-						}
-						else
-						{
-							
-							SetText(cString::SubW(msText,0,mlMarkerCharPos) + unicode +
-										cString::SubW(msText,mlMarkerCharPos) );
-							SetMarkerPos(mlMarkerCharPos+1);
-
-							SetTextUpdated();
-						}
+						SetText(cString::SubW(msText, 0, mlMarkerCharPos) + unicode +
+							cString::SubW(msText, mlMarkerCharPos));
+						SetMarkerPos(mlMarkerCharPos + 1);
+						SetTextUpdated();
 					}
 					else
 					{
 						int lStart = mlMarkerCharPos < mlSelectedTextEnd ? mlMarkerCharPos : mlSelectedTextEnd;
 						int lEnd = mlMarkerCharPos > mlSelectedTextEnd ? mlMarkerCharPos : mlSelectedTextEnd;
-					
-						if(unicode==_W('-'))
-						{
-							if(lStart==0)
-							{
-								SetText(unicode + cString::SubW(msText,lEnd));
 
-								SetTextUpdated();
-							}
-						}
-						else if(unicode==_W('.'))
-						{
-							int lNumDots = cString::CountCharsInStringW(msText,_W("."));
-							int lDotPos = cString::GetLastStringPosW(msText,_W("."));
+						SetText(cString::SubW(msText, 0, lStart) + unicode +
+							cString::SubW(msText, lEnd));
 
-							if(	lNumDots==0 ||
-								lNumDots==1 && 
-								lDotPos >=lStart && lDotPos <= lEnd)
-							{
-								SetText(cString::SubW(msText,0,lStart) + unicode +
-										cString::SubW(msText,lEnd));
-
-								SetTextUpdated();
-							}
-						}
-						else
-						{
-							SetText(cString::SubW(msText,0,lStart) + unicode +
-										cString::SubW(msText,lEnd));
-
-							SetTextUpdated();
-						}
-					
 						mlSelectedTextEnd = -1;
-
-						SetMarkerPos(lStart+1);
+						SetMarkerPos(lStart + 1);
+						SetTextUpdated();
 					}
 				}
 			}

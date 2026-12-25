@@ -109,6 +109,7 @@ namespace hpl {
 			pPS->SetMinFadeDistanceEnd(apElement->GetAttributeFloat("MinFadeDistanceEnd"));
 			pPS->SetMaxFadeDistanceStart(apElement->GetAttributeFloat("MaxFadeDistanceStart"));
 			pPS->SetMaxFadeDistanceEnd(apElement->GetAttributeFloat("MaxFadeDistanceEnd"));
+			pPS->SetAffectedByLightLevel(apElement->GetAttributeBool("AffectedByLights", true));
 		}
 		
 		kEndWorldEntityLoad(pPS);
@@ -163,7 +164,7 @@ namespace hpl {
 
 		pBillboard->SetForwardOffset(apElement->GetAttributeFloat("BillboardOffset"));
 		pBillboard->SetColor(apElement->GetAttributeColor("BillboardColor",cColor(1,1)));
-
+		pBillboard->SetKeepRot(apElement->GetAttributeBool("BillboardKeepRot", false));
 		pBillboard->SetIsHalo(apElement->GetAttributeBool("IsHalo",false));
 		pBillboard->SetHaloSourceSize(apElement->GetAttributeVector3f("HaloSourceSize",1));
 
@@ -187,17 +188,31 @@ namespace hpl {
 	{
 		tString sLowType = cString::ToLowerCase(asType);
 
-        if(sLowType == "high") return eShadowMapResolution_High;
-		if(sLowType == "medium") return eShadowMapResolution_Medium;
-		if(sLowType == "low") return eShadowMapResolution_Low;
+		if (sLowType == "ultra")	return eShadowMapResolution_Ultra;
+        if (sLowType == "high")		return eShadowMapResolution_High;
+		if (sLowType == "medium")	return eShadowMapResolution_Medium;
+		if (sLowType == "low")		return eShadowMapResolution_Low;
+		
 		return eShadowMapResolution_High;
+	}
+
+	static eShadowMapBlurAmount FromShadowMapSoftness(const tString& asType)
+	{
+		tString sLowType = cString::ToLowerCase(asType);
+
+		if (sLowType == "ultra")	return eShadowMapBlurAmount_Ultra;
+		if (sLowType == "high")		return eShadowMapBlurAmount_High;
+		if (sLowType == "medium")	return eShadowMapBlurAmount_Medium;
+		if (sLowType == "low")		return eShadowMapBlurAmount_Low;
+
+		return eShadowMapBlurAmount_None;
 	}
 
 	static eTextureAnimMode ToTextureAnimMode(const tString& asType)
 	{
-		if(cString::ToLowerCase(asType) == "none") return eTextureAnimMode_None;
-		else if(cString::ToLowerCase(asType) == "loop") return eTextureAnimMode_Loop;
-		else if(cString::ToLowerCase(asType) == "oscillate") return eTextureAnimMode_Oscillate;
+		if(cString::ToLowerCase(asType)			== "none")		return eTextureAnimMode_None;
+		else if(cString::ToLowerCase(asType)	== "loop")		return eTextureAnimMode_Loop;
+		else if(cString::ToLowerCase(asType)	== "oscillate") return eTextureAnimMode_Oscillate;
 
 		return eTextureAnimMode_None;
 	}
@@ -219,6 +234,7 @@ namespace hpl {
 
 			pLightBox->SetSize(apElement->GetAttributeVector3f("Size", 1));
 			pLightBox->SetBlendFunc((eLightBoxBlendFunc) apElement->GetAttributeInt("BlendFunc", 1));
+			pLightBox->SetFadeDistance(apElement->GetAttributeFloat("FadeDistance", 0.0f));
 		}
 		//////////////////////////
 		// Spotlightt
@@ -306,7 +322,9 @@ namespace hpl {
 		pLight->SetRadius(apElement->GetAttributeFloat("Radius", 1));
 
 		pLight->SetShadowMapResolution( ToShadowMapResolution(apElement->GetAttributeString("ShadowResolution", "High")) );
-		
+
+		pLight->SetShadowMapBlurAmount( FromShadowMapSoftness(apElement->GetAttributeString("ShadowSoftness", "High")));
+
 		bool bShadowsAffectDynamic = apElement->GetAttributeBool("ShadowsAffectDynamic", true);
 		bool bShadowsAffectStatic = apElement->GetAttributeBool("ShadowsAffectStatic", true);
 		tObjectVariabilityFlag lFlags =0;
@@ -319,7 +337,11 @@ namespace hpl {
 		float fDefaultFadeOn = apElement->GetAttributeFloat("FlickerOnFadeLength",0);
 		float fDefaultFadeOff = apElement->GetAttributeFloat("FlickerOffFadeLength",0);
 
-		pLight->SetFlickerActive(apElement->GetAttributeBool("FlickerActive", false));
+		// Flicker
+		bool bFlickerActive = apElement->GetAttributeBool("FlickerActive", false);
+
+		pLight->SetFlickerActive(false);
+
 		pLight->SetFlicker(
 			apElement->GetAttributeColor("FlickerOffColor"),
 			apElement->GetAttributeFloat("FlickerOffRadius"),
@@ -329,19 +351,34 @@ namespace hpl {
 			apElement->GetAttributeString("FlickerOnSound"),
 			apElement->GetAttributeString("FlickerOnPS"),
 
-			apElement->GetAttributeFloat("FlickerOffMaxLength"),
 			apElement->GetAttributeFloat("FlickerOffMinLength"),
+			apElement->GetAttributeFloat("FlickerOffMaxLength"),
 			apElement->GetAttributeString("FlickerOffSound"),
 			apElement->GetAttributeString("FlickerOffPS"),
 
 			apElement->GetAttributeBool("FlickerFade"),
 			apElement->GetAttributeFloat("FlickerOnFadeMinLength", fDefaultFadeOn),
 			apElement->GetAttributeFloat("FlickerOnFadeMaxLength", fDefaultFadeOn),
-			
+
 			apElement->GetAttributeFloat("FlickerOffFadeMinLength", fDefaultFadeOff),
 			apElement->GetAttributeFloat("FlickerOffFadeMaxLength", fDefaultFadeOff)
-			);
- 
+		);
+
+		// Flicker sync
+		tString sFlickerSyncLightName = apElement->GetAttributeString("FlickerSyncLightName", "");
+		bool bFlickerSyncUseOnColor = apElement->GetAttributeBool("FlickerSyncUseOnColor", false);
+		bool bFlickerSyncUseOnRadius = apElement->GetAttributeBool("FlickerSyncUseOnRadius", false);
+
+		if (sFlickerSyncLightName != "" && asNamePrefix != "")
+		{
+			sFlickerSyncLightName = asNamePrefix + sFlickerSyncLightName;
+		}
+
+		pLight->SetFlickerSyncLight(sFlickerSyncLightName, -1);
+		pLight->SetFlickerSyncUseOnColor(bFlickerSyncUseOnColor);
+		pLight->SetFlickerSyncUseOnRadius(bFlickerSyncUseOnRadius);
+
+		pLight->SetFlickerActive(bFlickerActive);
 
 		kEndWorldEntityLoad(pLight);
 	}
@@ -389,7 +426,7 @@ namespace hpl {
 	
 		//////////////////////////////////
 		// Create vertex buffer
-		iVertexBuffer *pVtxBuffer = apGraphics->GetLowLevel()->CreateVertexBuffer(eVertexBufferType_Software, eVertexBufferDrawType_Tri, 
+		iVertexBuffer *pVtxBuffer = apGraphics->GetLowLevel()->CreateVertexBuffer(eVertexBufferType_Hardware, eVertexBufferDrawType_Tri, 
 																					eVertexBufferUsageType_Static,lNumOfVtx, lNumOfIdx);
 
 		//Create arrays	

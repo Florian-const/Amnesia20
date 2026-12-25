@@ -174,11 +174,11 @@ namespace hpl {
 
 		eGuiSkinAttribute_ListBoxSliderWidth,
 
+		eGuiSkinAttribute_FrameSliderWidth,
+
 		eGuiSkinAttribute_ComboBoxButtonWidth,
 		eGuiSkinAttribute_ComboBoxSliderWidth,
 
-		eGuiSkinAttribute_ContextMenuItemArrowSize,
-		eGuiSkinAttribute_ContextMenuItemCheckSize,
 		eGuiSkinAttribute_ContextMenuItemHPadding,
 		eGuiSkinAttribute_ContextMenuItemVPadding,
 		eGuiSkinAttribute_ContextMenuItemSeparation,
@@ -193,7 +193,13 @@ namespace hpl {
 		eGuiSkinAttribute_MenuSeparatorPadding,
 		eGuiSkinAttribute_MenuSeparatorHeight,
 
+		eGuiSkinAttribute_GeneralBackgroundColor,
 		eGuiSkinAttribute_DefaultFontHighlightColor,
+		eGuiSkinAttribute_ButtonHoverInvertTextColor,
+		eGuiSkinAttribute_ButtonHoverArrowSetColor,
+		eGuiSkinAttribute_WindowCrossHoverSetColor,
+		eGuiSkinAttribute_MenuItemArrowHoverSetColor,
+		eGuiSkinAttribute_MenuCheckedHoverSetColor,
 
 		eGuiSkinAttribute_TabFrameButtonSize,
 		eGuiSkinAttribute_TabFrameIconPadding,
@@ -259,6 +265,16 @@ namespace hpl {
 
 		///////////////////////////////////
 		// Text Box
+		eGuiSkinGfx_TextBoxBorderRight,
+		eGuiSkinGfx_TextBoxBorderLeft,
+		eGuiSkinGfx_TextBoxBorderUp,
+		eGuiSkinGfx_TextBoxBorderDown,
+
+		eGuiSkinGfx_TextBoxCornerLU,
+		eGuiSkinGfx_TextBoxCornerRU,
+		eGuiSkinGfx_TextBoxCornerRD,
+		eGuiSkinGfx_TextBoxCornerLD,
+
 		eGuiSkinGfx_TextBoxBackground,
 		eGuiSkinGfx_TextBoxSelectedTextBack,
 		eGuiSkinGfx_TextBoxMarker,
@@ -266,6 +282,16 @@ namespace hpl {
 		///////////////////////////////////
 		// List Box
 		eGuiSkinGfx_ListBoxBackground,
+
+		eGuiSkinGfx_ListBoxBorderRight,
+		eGuiSkinGfx_ListBoxBorderLeft,
+		eGuiSkinGfx_ListBoxBorderUp,
+		eGuiSkinGfx_ListBoxBorderDown,
+
+		eGuiSkinGfx_ListBoxCornerLU,
+		eGuiSkinGfx_ListBoxCornerRU,
+		eGuiSkinGfx_ListBoxCornerRD,
+		eGuiSkinGfx_ListBoxCornerLD,
 
 		///////////////////////////////////
 		// Combo Box
@@ -308,6 +334,18 @@ namespace hpl {
 
 		///////////////////////////////////
 		// Button
+		eGuiSkinGfx_ButtonHoverBorderRight,
+		eGuiSkinGfx_ButtonHoverBorderLeft,
+		eGuiSkinGfx_ButtonHoverBorderUp,
+		eGuiSkinGfx_ButtonHoverBorderDown,
+
+		eGuiSkinGfx_ButtonHoverCornerLU,
+		eGuiSkinGfx_ButtonHoverCornerRU,
+		eGuiSkinGfx_ButtonHoverCornerRD,
+		eGuiSkinGfx_ButtonHoverCornerLD,
+		
+		eGuiSkinGfx_ButtonHoverBackground,
+
 		eGuiSkinGfx_ButtonUpBorderRight,
 		eGuiSkinGfx_ButtonUpBorderLeft,
 		eGuiSkinGfx_ButtonUpBorderUp,
@@ -351,6 +389,16 @@ namespace hpl {
 		eGuiSkinGfx_TabLabelCornerRD,
 		eGuiSkinGfx_TabLabelCornerLD,
 		
+		eGuiSkinGfx_TabLabelInactiveBorderRight,
+		eGuiSkinGfx_TabLabelInactiveBorderLeft,
+		eGuiSkinGfx_TabLabelInactiveBorderUp,
+		eGuiSkinGfx_TabLabelInactiveBorderDown,
+
+		eGuiSkinGfx_TabLabelInactiveCornerLU,
+		eGuiSkinGfx_TabLabelInactiveCornerRU,
+		eGuiSkinGfx_TabLabelInactiveCornerRD,
+		eGuiSkinGfx_TabLabelInactiveCornerLD,
+
 		eGuiSkinGfx_TabBorderRight,
 		eGuiSkinGfx_TabBorderLeft,
 		eGuiSkinGfx_TabBorderUp,
@@ -383,6 +431,7 @@ namespace hpl {
 
 		///////////////////////////////////////
 		// File Picker
+		eGuiSkinGfx_FilePickerNewFolderButton,
 		eGuiSkinGfx_FilePickerUpButton,
 
 		eGuiSkinGfx_FilePickerIconGraphics,

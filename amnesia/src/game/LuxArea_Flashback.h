@@ -49,6 +49,7 @@ public:
 	//////////////////////
 	//General
 	void OnUpdate(float afTimeStep);
+	void OnMapEnter();
 
 	//////////////////////
 	//Connection callbacks
@@ -63,7 +64,6 @@ public:
 protected:
 
 private:
-	
 
 	/////////////////////////
 	// Data

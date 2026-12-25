@@ -75,6 +75,11 @@ namespace hpl {
 		mbSelectable = true;
 		mbSelected = false;
 
+		mpIcon = NULL;
+		msSubText = _W("");
+
+		mfRowHeightOverride = -1;
+
 		mpUserData = NULL;
 	}
 
@@ -225,7 +230,6 @@ namespace hpl {
 	void iWidgetItemContainer::ClearItems()
 	{
 		STLDeleteAll(mvItems);
-
 		UpdateProperties();
 	}
 	
@@ -299,7 +303,23 @@ namespace hpl {
 			lAvailableDrives >>= 1;
 		}
 
-		msStartPath = cString::GetFilePathW(asStartPath);
+		tWString sStartPath = cString::ReplaceCharToW(asStartPath, _W("\\"), _W("/"));
+
+		if (sStartPath == _W(""))
+		{
+			msStartPath = _W("");
+		}
+		else if (cPlatform::FolderExists(sStartPath))
+		{
+			msStartPath = sStartPath;
+		}
+		else
+		{
+			msStartPath = cString::GetFilePathW(sStartPath);
+		}
+
+		if (msStartPath != _W("") && msStartPath[msStartPath.size() - 1] != _W('/'))
+			msStartPath += _W("/");
 
 		mbAddHiddenFiles = abAddHiddenFiles;
 
@@ -312,6 +332,8 @@ namespace hpl {
 
 		mvFileTypeExtensions[eFileBrowserFileType_Models].push_back(_W("dae"));
 		mvFileTypeExtensions[eFileBrowserFileType_Models].push_back(_W("ent"));
+		mvFileTypeExtensions[eFileBrowserFileType_Models].push_back(_W("gltf"));
+		mvFileTypeExtensions[eFileBrowserFileType_Models].push_back(_W("glb"));
 
 		mvFileTypeExtensions[eFileBrowserFileType_Sounds].push_back(_W("ogg"));
 		mvFileTypeExtensions[eFileBrowserFileType_Sounds].push_back(_W("wav"));
@@ -602,6 +624,28 @@ namespace hpl {
 		
 		return sPath;
 	}
+
+	//-------------------------------------------------------------------------
+
+	bool iFileBrowser::CreateNewFolder(const tWString& asFolderName)
+	{
+		if (asFolderName.empty())
+			return false;
+
+		tWString sCurrentPath = GetCurrentFullPath();
+
+		if (sCurrentPath.empty())
+			return false;
+
+		tWString sFolderPath = sCurrentPath + asFolderName;
+
+		if (cPlatform::FolderExists(sFolderPath) || cPlatform::FileExists(sFolderPath))
+			return false;
+
+		return cPlatform::CreateFolder(sFolderPath);
+	}
+
+	//-------------------------------------------------------------------------
 
 };
 

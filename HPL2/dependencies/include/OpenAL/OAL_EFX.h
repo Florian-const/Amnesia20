@@ -14,7 +14,8 @@ void OAL_Filter_SetGainHF ( cOAL_Filter* apFilter, float afGainHF );
 void OAL_Filter_SetType ( cOAL_Filter* apFilter, eOALFilterType aeType );
 
 
-cOAL_Effect_Reverb*	OAL_Effect_Reverb_Create();
+cOAL_Effect* OAL_Effect_Create(eOALEffectType aType, const string& asName);
+
 void OAL_Effect_Reverb_SetDensity( cOAL_Effect_Reverb* apEffect, float afDensity);
 void OAL_Effect_Reverb_SetDiffusion ( cOAL_Effect_Reverb* apEffect, float afDiffusion);
 void OAL_Effect_Reverb_SetGain ( cOAL_Effect_Reverb* apEffect, float afGain);
@@ -48,7 +49,9 @@ void OAL_Effect_Destroy( cOAL_Effect* apEffect );
 
 // OAL_UseEffect : Will return an integer value referencing to the Effect Slot to which the Effect passed as parameter will attach, -1 if failure
 int OAL_UseEffect ( cOAL_Effect* apEffect );
-bool OAL_EffectSlot_AttachEffect(int alSlotId, cOAL_Effect* apEffect);
+/*Passing -1 auto-selects an effect slot for the effect.
+  Returns the slot ID, or -1 if unsuccessful.*/
+int OAL_EffectSlot_AttachEffect(int alSlotId, cOAL_Effect* apEffect);
 void OAL_EffectSlot_SetGain ( int alSlotHandle, float afGain );
 void OAL_EffectSlot_SetAutoAdjust ( int alSlotHandle, bool abAutoAdjust );
 void OAL_UpdateEffectSlots();
@@ -64,5 +67,7 @@ void OAL_Source_SetFiltering( int alSourceHandle, bool abEnabled, int alFlags);
 void OAL_Source_SetFilterType( int alSourceHandle, eOALFilterType aeType);
 void OAL_Source_SetFilterGain( int alSourceHandle, float afGain);
 void OAL_Source_SetFilterGainHF( int alSourceHandle, float afGainHF);
+
+void OAL_Source_SetDirectChannels( int alSourceHandle, bool abX );
 
 #endif	// _OAL_EFX_H

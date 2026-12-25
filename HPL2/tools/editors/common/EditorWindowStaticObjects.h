@@ -70,6 +70,7 @@ public:
 protected:
 	iEditorObjectIndex* CreateSpecificIndex(iEditorBase* apEditor, const tWString& asFolder);
 
+
 	void OnInit(){}
 	void OnInitLayout();
 	void OnLoadLevel(){}

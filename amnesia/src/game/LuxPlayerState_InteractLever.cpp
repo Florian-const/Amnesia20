@@ -35,7 +35,7 @@
 
 cLuxPlayerState_InteractLever::cLuxPlayerState_InteractLever(cLuxPlayer *apPlayer) : iLuxPlayerState_InteractRotateBase(apPlayer, eLuxPlayerState_InteractLever)
 {
-	
+	mfCharBodyMoveToMouseMul = gpBase->mpGameCfg->GetFloat("Player_Interaction", "Lever_CharBodyMoveToMouseMul", 1.0f);
 }
 
 //-----------------------------------------------------------------------

@@ -20,6 +20,7 @@
 #include "EntityWrapperFogArea.h"
 #include "EditorWorld.h"
 #include "EditorWindowEntityEditBoxFogArea.h"
+#include "EditorWindowViewport.h"
 
 //------------------------------------------------------------------------------
 
@@ -48,8 +49,15 @@ bool cIconEntityFogArea::Create(const tString& asName)
 {
 	iIconEntity::Create(asName);
 
-	cWorld* pWorld = mpParent->GetEditorWorld()->GetWorld();
+	iEditorWorld* pEditorWorld = mpParent->GetEditorWorld();
+	cWorld* pWorld = pEditorWorld->GetWorld();
+
 	mpEntity = pWorld->CreateFogArea(asName);
+
+	if (mpEntity)
+	{
+		((cFogArea*)mpEntity)->SetVisible(pEditorWorld->GetShowFog());
+	}
 
 	return IsCreated();
 }
@@ -223,6 +231,7 @@ bool cEntityWrapperFogArea::SetProperty(int alPropID, const float& afX)
 		break;
 	case eFogAreaFloat_FalloffExp:
 		SetFalloffExp(afX);
+		break;
 	default:
 		return false;
 	}
@@ -310,14 +319,48 @@ cEditorWindowEntityEditBox* cEntityWrapperFogArea::CreateEditBox(cEditorEditMode
 
 //------------------------------------------------------------------------------
 
-void cEntityWrapperFogArea::Draw(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode, bool abIsSelected, const cColor& aHighlightCol, const cColor& aDisabledCol)
+void cEntityWrapperFogArea::DrawImpl(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode, bool abIsSelected, const cColor& aHighlightCol, const cColor& aDisabledCol)
 {
-	iEntityWrapper::Draw(apViewport, apFunctions, apEditMode, abIsSelected);
-	if(mbSelected)
+	//////////////
+	//Color
+	float fSelectColBoost = 0.35f;
+	cColor colAreaSelectedColor = cColor(
+		cMath::Min(1.0f, mColor.r + fSelectColBoost),
+		cMath::Min(1.0f, mColor.g + fSelectColBoost),
+		cMath::Min(1.0f, mColor.b + fSelectColBoost), 1.0f);
+	cColor colFinalColor = mbSelected ? colAreaSelectedColor : mColor;
+	float fAlphaFactorMul = 0.05f;
+	float fAlphaOrig = colFinalColor.a;
+	const float fLineScale = apViewport->GetEditor()->GetUserInterfaceScale();
+	float fLineThickness = mbSelected ? 3.0f : 2.0f;
+	fLineThickness *= fLineScale;
+	bool bLimitRender = apViewport->GetOverMaxDepthTestRenders();
+
+	/////////////////
+	//Draw icon
+	iEntityWrapper::DrawImpl(apViewport, apFunctions, apEditMode, mbSelected, aHighlightCol, aDisabledCol);
+	apFunctions->SetMatrix(&mmtxTransform);
+	apFunctions->SetTextureRange(NULL, 0);
+	apFunctions->SetDepthTest(true);
+	apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
+
+	/////////////////
+	//Draw box 
+	apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+	apFunctions->GetLowLevelGfx()->DrawBoxMinMax(-0.5f, 0.5f, cColor(colFinalColor.r, colFinalColor.g, colFinalColor.b, 0.25f), fLineThickness);
+	if (mbSelected && !bLimitRender)
 	{
-		apFunctions->SetMatrix(&mmtxTransform);
-		apFunctions->GetLowLevelGfx()->DrawBoxMinMax(-0.5f, 0.5f, cColor(1,1));
+		colFinalColor.a *= fAlphaFactorMul;
+		apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+		apFunctions->GetLowLevelGfx()->DrawBoxMinMax(-0.5f, 0.5f, colFinalColor, 1 * fLineScale);
+		colFinalColor.a = fAlphaOrig;
 	}
+
+	//Reset
+	apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+	apFunctions->SetBlendMode(eMaterialBlendMode_None);
+	apFunctions->SetDepthTest(false);
+	apFunctions->SetMatrix(NULL);
 }
 
 //------------------------------------------------------------------------------

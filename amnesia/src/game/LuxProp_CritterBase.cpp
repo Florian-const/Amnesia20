@@ -42,8 +42,13 @@ void iLuxPropLoader_Critter::LoadVariables(iLuxProp *apProp, cXmlElement *apRoot
 	iLuxProp_CritterBase  *pCritter = static_cast<iLuxProp_CritterBase*>(apProp);
 
 	pCritter->msDeathEntity = GetVarString("DeathEntity", "");
+	pCritter->mfDeathEntityScale = GetVarFloat("DeathEntityScale", 1.0f);
 	pCritter->msDeathPS = GetVarString("DeathPS", "");
 	pCritter->msDeathSound = GetVarString("DeathSound", "");
+
+	pCritter->mfHitDamageAmount   = GetVarFloat("HitDamageAmount", 10.0f);
+	pCritter->mlHitDamageStrength = GetVarInt("HitDamageStrength", 1);
+	pCritter->mfMinHitDamageSpeed = GetVarFloat("MinHitDamageSpeed", 2.0f);
 
 	pCritter->mfAttackSizeRadius = GetVarFloat("AttackSizeRadius", 0);
 	pCritter->mvAttackOffset = GetVarVector3f("AttackOffset", 0);
@@ -51,12 +56,12 @@ void iLuxPropLoader_Critter::LoadVariables(iLuxProp *apProp, cXmlElement *apRoot
 	pCritter->mvAttackForce = GetVarVector2f("AttackForce", 0);
 	pCritter->mlAttackStrength = GetVarInt("AttackStrength", 0);
 	pCritter->msAttackHitSound = GetVarString("AttackHitSound", "");
-
-	cVector3f vMeshOffsetPos = GetVarVector3f("MeshOffsetPos", 0);
-	cVector3f vMeshOffsetRot = cMath::Vector3ToRad(GetVarVector3f("MeshOffsetRot", 0));
+	
+	cVector3f vMeshOffsetRot =cMath::Vector3ToRad(GetVarVector3f("MeshOffsetRot", 0));
+	cVector3f vMeshOffsetPos =GetVarVector3f("MeshOffsetPos", 0);
 	cVector3f vMeshOffsetScale = GetVarVector3f("MeshOffsetScale", 1);
-
-	pCritter->m_mtxMeshOffset = cMath::MatrixMul(cMath::MatrixRotate(vMeshOffsetRot, eEulerRotationOrder_XYZ), cMath::MatrixScale(vMeshOffsetScale));
+	pCritter->m_mtxMeshOffsetRot =cMath::MatrixRotate(vMeshOffsetRot, eEulerRotationOrder_XYZ);
+	pCritter->m_mtxMeshOffset = cMath::MatrixMul( pCritter->m_mtxMeshOffsetRot, cMath::MatrixScale(vMeshOffsetScale));
 	pCritter->m_mtxMeshOffset.SetTranslation(vMeshOffsetPos);
 
 	LoadCritterVariables(apProp, apRootElem);
@@ -70,6 +75,45 @@ void iLuxPropLoader_Critter::LoadInstanceVariables(iLuxProp *apProp, cResourceVa
 
 
 	LoadCritterInstanceVariables(apProp, apInstanceVars);
+}
+
+//-----------------------------------------------------------------------
+
+//////////////////////////////////////////////////////////////////////////
+// BODY CALLBACK
+//////////////////////////////////////////////////////////////////////////
+
+//-----------------------------------------------------------------------
+
+bool cLuxCritterBodyCallback::OnAABBCollide(iPhysicsBody* apBody, iPhysicsBody* apCollideBody)
+{
+	return true;
+}
+
+void cLuxCritterBodyCallback::OnBodyCollide(iPhysicsBody* apBody, iPhysicsBody* apCollideBody, cPhysicsContactData* apContactData)
+{
+	if (mpCritter->mfHealth <= 0) return;
+	if (apCollideBody->GetMass() <= 0) return;
+
+	cVector3f vVelA = apCollideBody->GetVelocityAtPosition(apContactData->mvContactPosition);
+	cVector3f vVelB = apBody->GetVelocityAtPosition(apContactData->mvContactPosition);
+
+	cVector3f vRelVel = vVelA - vVelB;
+
+	cVector3f vBodyCenter = cMath::MatrixMul(apCollideBody->GetLocalMatrix(), apCollideBody->GetMassCentre());
+
+	cVector3f vCenterToCollidePoint = apContactData->mvContactPosition - vBodyCenter;
+
+	cVector3f vNormal = apContactData->mvContactNormal;
+
+	if (cMath::Vector3Dot(vCenterToCollidePoint, vNormal) < 0)
+		vNormal *= cVector3f(-1);
+
+	float fSpeed = cMath::Max(0.0f, cMath::Vector3Dot(vRelVel, vNormal));
+
+	if (fSpeed < mpCritter->mfMinHitDamageSpeed) return;
+
+	mpCritter->GiveDamage(mpCritter->mfHitDamageAmount, mpCritter->mlHitDamageStrength);
 }
 
 //-----------------------------------------------------------------------
@@ -126,12 +170,15 @@ iLuxProp_CritterBase::iLuxProp_CritterBase(const tString &asName,int alID, cLuxM
 	mbUseRayCollision = true;
 	
 	mpRayCallback = hplNew(cLuxCritterRayCallback, (this));
+	mpBodyCallback = hplNew(cLuxCritterBodyCallback, (this));
 
 	mbColliding = false;
 
 	mbUpdateAnimation = true;
 
 	mbCausesSanityDecrease = false;
+
+	m_mtxCritterRotation = cMatrixf::Identity;
 }
 
 //-----------------------------------------------------------------------
@@ -139,6 +186,7 @@ iLuxProp_CritterBase::iLuxProp_CritterBase(const tString &asName,int alID, cLuxM
 iLuxProp_CritterBase::~iLuxProp_CritterBase()
 {
 	hplDelete(mpRayCallback);
+	hplDelete(mpBodyCallback);
 }
 
 //-----------------------------------------------------------------------
@@ -169,6 +217,11 @@ bool iLuxProp_CritterBase::OnInteract(iPhysicsBody *apBody, const cVector3f &avP
 void iLuxProp_CritterBase::OnSetupAfterLoad(cWorld *apWorld)
 {
 	mpBody = mvBodies[0];
+
+	for (size_t i = 0; i < mvBodies.size(); ++i)
+	{
+		mvBodies[i]->AddBodyCallback(mpBodyCallback);
+	}
 
 	mvBaseMatrices.resize(mpMeshEntity->GetSubMeshEntityNum());
 	for(int i=0; i<mpMeshEntity->GetSubMeshEntityNum(); ++i)
@@ -214,6 +267,8 @@ void iLuxProp_CritterBase::OnResetProperties()
 
 void iLuxProp_CritterBase::UpdatePropSpecific(float afTimeStep)
 {
+	if (mfHealth <= 0) return;
+
 	/////////////////////////////////////
 	//If pLayer is far away do not update
 	cVector3f vPlayerPos = gpBase->mpPlayer->GetCharacterBody()->GetFeetPosition();
@@ -224,7 +279,6 @@ void iLuxProp_CritterBase::UpdatePropSpecific(float afTimeStep)
 
 	UpdateMovement(afTimeStep);	
 	UpdateMesh(afTimeStep);
-
 }
 
 //-----------------------------------------------------------------------
@@ -247,7 +301,7 @@ void iLuxProp_CritterBase::OnRenderSolid(cRendererCallbackFunctions* apFunctions
 	return;
 	iPhysicsWorld *pPhysicsWorld = mpWorld->GetPhysicsWorld();
 
-	pPhysicsWorld->RenderShapeDebugGeometry(mpBody->GetShape(), mpBody->GetLocalMatrix(), apFunctions->GetLowLevelGfx(), cColor(1,1));
+	pPhysicsWorld->RenderShapeDebugGeometry(mpBody->GetShape(), mpBody->GetLocalMatrix(), apFunctions->GetLowLevelGfx(), cColor(1,1), 2);
 	
 	apFunctions->GetLowLevelGfx()->DrawLine(mpBody->GetLocalPosition(), mpBody->GetLocalPosition()+mvGroundNormal*0.5f,cColor(1,0,0,1));
 	cVector3f vFwdDir = cMath::Vector3Normalize(mvVel==0 ? mlstFwdDirs.back() : mvVel);
@@ -286,13 +340,33 @@ void iLuxProp_CritterBase::OnHealthChange()
 			cParticleSystem *pPS = pWorld->CreateParticleSystem("CritterDeath", msDeathPS,1);
 			if(pPS)
 			{
-				pPS->SetPosition(mpBody->GetLocalPosition());
+				cVector3f vPos = mpBody->GetWorldPosition();
+
+				//Log("Death PS body pos: %f %f %f\n",vPos.x, vPos.y, vPos.z);
+
+				pPS->SetPosition(vPos);
+
+				cVector3f vPSPos = pPS->GetWorldPosition();
+
+				//Log("Death PS actual pos: %f %f %f\n",vPSPos.x, vPSPos.y, vPSPos.z);
 			}
 		}
 
-		if(msDeathEntity != "")
+		if (msDeathEntity != "")
 		{
-			pWorld->CreateEntity(msName+"_Dead", mpMeshEntity->GetWorldMatrix(), msDeathEntity);
+			cMatrixf mtxDeath;
+
+			/*if (mpMeshEntity->GetMesh()->GetSkeleton())
+				mtxDeath = cMath::MatrixMul(cMath::MatrixMul(m_mtxCritterRotation.GetTranspose(), cMath::MatrixRotateY(kPif)), m_mtxMeshOffsetRot);
+			else*/
+				mtxDeath = cMath::MatrixMul(m_mtxCritterRotation.GetTranspose(), m_mtxMeshOffsetRot);
+
+			mtxDeath.SetTranslation(mpBody->GetWorldPosition());
+
+			for (size_t i = 0; i < mvBodies.size(); ++i)
+				mvBodies[i]->SetCollide(false);
+
+			mpMap->CreateEntity(msName + "_Dead", msDeathEntity, mtxDeath, cVector3f(mfDeathEntityScale));
 		}
 
 		OnKillCritter();
@@ -500,16 +574,16 @@ void iLuxProp_CritterBase::UpdateMesh(float afTimeStep)
 	cVector3f vRight;
 	CreateOrthoVectors(vRight, vUp, vForward);
 	
-	cMatrixf mtxRotate = cMatrixf::Identity;
-	mtxRotate.SetForward(vForward);
-	mtxRotate.SetUp(vUp);
-	mtxRotate.SetRight(vRight);
+	m_mtxCritterRotation = cMatrixf::Identity;
+	m_mtxCritterRotation.SetForward(vForward);
+	m_mtxCritterRotation.SetUp(vUp);
+	m_mtxCritterRotation.SetRight(vRight);
 
 	//////////////////////////////
 	//Mesh Entity orientation
 	if(mpMeshEntity->GetMesh()->GetSkeleton())
 	{
-		cMatrixf mtxRot = cMath::MatrixMul(cMath::MatrixMul(mtxRotate.GetTranspose(), cMath::MatrixRotateY(kPif)), m_mtxMeshOffset);
+		cMatrixf mtxRot = cMath::MatrixMul(cMath::MatrixMul(m_mtxCritterRotation.GetTranspose(), cMath::MatrixRotateY(kPif)), m_mtxMeshOffset);
 
 		mpMeshEntity->SetMatrix(mtxRot);
 	}
@@ -517,7 +591,7 @@ void iLuxProp_CritterBase::UpdateMesh(float afTimeStep)
 	{
 		for(int i=0; i<mpMeshEntity->GetSubMeshEntityNum(); ++i)
 		{
-			cMatrixf mtxLocal = cMath::MatrixMul(cMath::MatrixMul(mtxRotate.GetTranspose(),m_mtxMeshOffset), mvBaseMatrices[i]);
+			cMatrixf mtxLocal = cMath::MatrixMul(cMath::MatrixMul(m_mtxCritterRotation.GetTranspose(),m_mtxMeshOffset), mvBaseMatrices[i]);
 			//cMatrixf mtxLocal = cMath::MatrixMul(mtxRotate.GetTranspose(),mvBaseMatrices[i]);
 			
 			mpMeshEntity->GetSubMeshEntity(i)->SetMatrix(mtxLocal);

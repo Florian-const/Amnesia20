@@ -40,19 +40,27 @@ public:
 	eLuxItemType GetType(){ return mType;}
 
 	bool HasCount(){return mbHasCount;}
-	int GetMaxCount(){ return mlMaxCount;}
+	virtual int GetMaxCount();
 	bool ShowPickUpMessage(){ return mbShowPickUpMessage;}
 
-	virtual bool GetHasMaxAmount(){ return false;}
-	virtual void OnUse(cLuxInventory_Item *apItem, int alSlotIndex)=0;
+	void SetupMaxCount(int alMaxCount);
+	virtual bool GetHasMaxAmount() { return false; }
+	void OnUse(cLuxInventory_Item* apItem, int alSlotIndex);
 	virtual tWString GetDisplayedNameAdd(cLuxInventory_Item *apItem){ return _W(""); }
 	
 	virtual bool BeforeAddItem(cLuxInventory_Item *apItem){ return false; }
 
 protected:
+	virtual bool OnUseImpl(cLuxInventory_Item* apItem, int alSlotIndex) = 0;
+
 	void AddCompletionAmount(int alAmount);
+
 	bool mbHasCount;
 	int mlMaxCount;
+
+	int mlDifficultyMaxCount;
+	eLuxDifficultyLevel mMaxCountMinDifficulty;
+
 	bool mbShowPickUpMessage;
 	
 private:
@@ -70,7 +78,7 @@ public:
 	cLuxItemType_Puzzle();
 
 	bool BeforeAddItem(cLuxInventory_Item *apItem);
-	void OnUse(cLuxInventory_Item *apItem, int alSlotIndex);
+	bool OnUseImpl(cLuxInventory_Item *apItem, int alSlotIndex);
 
 private:
 };
@@ -83,7 +91,7 @@ public:
 	cLuxItemType_Coins();
 
 	bool BeforeAddItem(cLuxInventory_Item *apItem);
-	void OnUse(cLuxInventory_Item *apItem, int alSlotIndex);
+	bool OnUseImpl(cLuxInventory_Item *apItem, int alSlotIndex);
 
 private:
 };
@@ -96,7 +104,7 @@ public:
 	cLuxItemType_Note();
 
 	bool BeforeAddItem(cLuxInventory_Item *apItem);
-	void OnUse(cLuxInventory_Item *apItem, int alSlotIndex);
+	bool OnUseImpl(cLuxInventory_Item *apItem, int alSlotIndex);
 
 private:
 };
@@ -109,7 +117,7 @@ public:
 	cLuxItemType_Diary();
 
 	bool BeforeAddItem(cLuxInventory_Item *apItem);
-	void OnUse(cLuxInventory_Item *apItem, int alSlotIndex);
+	bool OnUseImpl(cLuxInventory_Item *apItem, int alSlotIndex);
 
 	static bool mbShowJournalOnPickup;
 private:
@@ -123,7 +131,7 @@ public:
 	cLuxItemType_Lantern();
 
 	bool BeforeAddItem(cLuxInventory_Item *apItem);
-	void OnUse(cLuxInventory_Item *apItem, int alSlotIndex);
+	bool OnUseImpl(cLuxInventory_Item *apItem, int alSlotIndex);
 	tWString GetDisplayedNameAdd(cLuxInventory_Item *apItem);
 
 
@@ -138,9 +146,10 @@ public:
 	cLuxItemType_Health();
 
 	bool BeforeAddItem(cLuxInventory_Item *apItem);
-	void OnUse(cLuxInventory_Item *apItem, int alSlotIndex);
+	bool OnUseImpl(cLuxInventory_Item *apItem, int alSlotIndex);
 
 private:
+	cColor mUseEffectColor;
 };
 
 //----------------------------------------------
@@ -151,7 +160,7 @@ public:
 	cLuxItemType_Sanity();
 
 	bool BeforeAddItem(cLuxInventory_Item *apItem);
-	void OnUse(cLuxInventory_Item *apItem, int alSlotIndex);
+	bool OnUseImpl(cLuxInventory_Item *apItem, int alSlotIndex);
 
 private:
 };
@@ -164,7 +173,7 @@ public:
 	cLuxItemType_LampOil();
 
 	bool BeforeAddItem(cLuxInventory_Item *apItem);
-	void OnUse(cLuxInventory_Item *apItem, int alSlotIndex);
+	bool OnUseImpl(cLuxInventory_Item *apItem, int alSlotIndex);
 
 private:
 };
@@ -176,9 +185,9 @@ class cLuxItemType_Tinderbox : public iLuxItemType
 public:	
 	cLuxItemType_Tinderbox();
 
-	bool GetHasMaxAmount();
+	bool GetHasMaxAmount() override;
 	bool BeforeAddItem(cLuxInventory_Item *apItem);
-	void OnUse(cLuxInventory_Item *apItem, int alSlotIndex);
+	bool OnUseImpl(cLuxInventory_Item *apItem, int alSlotIndex);
 
 private:
 };
@@ -193,7 +202,7 @@ public:
 
 	bool BeforeAddItem(cLuxInventory_Item *apItem);
 
-	void OnUse(cLuxInventory_Item *apItem, int alSlotIndex);
+	bool OnUseImpl(cLuxInventory_Item *apItem, int alSlotIndex);
 
 private:
 };

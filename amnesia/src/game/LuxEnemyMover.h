@@ -116,6 +116,9 @@ private:
 	float mfTurnSpeed;
 	float mfTurnBreakAcc;
 
+	std::vector<float> mTurnAngles;
+	size_t mTurnAngleIndex = 0;
+
 	float mfStuckCounter;
 
 	eLuxEnemyMoveState mMoveState;

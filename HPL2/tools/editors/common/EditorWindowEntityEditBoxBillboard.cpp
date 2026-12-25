@@ -19,7 +19,7 @@
 
 #include "EditorWindowEntityEditBoxBillboard.h"
 
-#include "EntityWrapperBillboard.h"
+#include "EntityWrapperBillboard.h" 
 #include "EditorEditModeSelect.h"
 
 //#include "EditorActionsBillboard.h"
@@ -56,28 +56,34 @@ cEditorWindowEntityEditBoxBillboard::~cEditorWindowEntityEditBoxBillboard()
 
 void cEditorWindowEntityEditBoxBillboard::Create()
 {
-	mpTabGeneral = mpTabs->AddTab(_W("General"));
-	mpTabBillboard = mpTabs->AddTab(_W("Billboard"));
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fTabLabelWidth = (mpTabs->GetSize().x - (fPadding * 2)) / 2;
 
 	////////////////////////////////////////
 	// Properties in Tab 'General'
+	mpTabGeneral = mpTabs->AddTab(_W("General"));
+	mpTabGeneral->GetTabLabel()->SetSize(cVector2f(fTabLabelWidth, mpTabGeneral->GetTabLabel()->GetSize().y));
+
 	AddPropertyName(mpTabGeneral);
 	AddPropertyActive(mpTabGeneral);
 	AddPropertyPosition(mpTabGeneral);
 	AddPropertyRotation(mpTabGeneral);
 
-	cVector3f vPos = cVector3f(10,10,0.1f);
+	cVector3f vPos = cVector3f(fPadding,fPadding,0.1f);
 	mpInpName->SetPosition(vPos);
-	vPos.y += mpInpName->GetSize().y+5;
+	vPos.y += mpInpName->GetSize().y+fPadding;
 	mpInpActive->SetPosition(vPos);
-	vPos.y += mpInpActive->GetSize().y+5;
+	vPos.y += mpInpActive->GetSize().y+fPadding;
 	mpInpPosition->SetPosition(vPos);
-	vPos.y += mpInpPosition->GetSize().y+5;
+	vPos.y += mpInpPosition->GetSize().y+fPadding;
 	mpInpRotation->SetPosition(vPos);
-	vPos.y += mpInpRotation->GetSize().y+5;
+	vPos.y += mpInpRotation->GetSize().y+fPadding*2;
 
     ////////////////////////////////////////
 	// Properties in Tab 'Specific'
+	mpTabBillboard = mpTabs->AddTab(_W("Billboard"));
+	mpTabBillboard->GetTabLabel()->SetSize(cVector2f(fTabLabelWidth, mpTabBillboard->GetTabLabel()->GetSize().y));
+
 	AddPropertySetBillboard(mpTabBillboard);
 }
 
@@ -91,43 +97,76 @@ void cEditorWindowEntityEditBoxBillboard::Create()
 
 void cEditorWindowEntityEditBoxBillboard::AddPropertySetBillboard(cWidgetTab* apParentTab)
 {
-	cVector3f vPos = cVector3f(15,35,0.1f);
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fTextInputWidthReserve = (mpEditor->GetUserInterfacePadding() * 2) + mpSkin->GetAttribute(eGuiSkinAttribute_SliderButtonSize).x;
+	const float fInputWidth = apParentTab->GetSize().x - fTextInputWidthReserve;
+	cVector3f vPos = cVector3f(fPadding, fPadding,0.1f);
 
-	mpInpMaterial = CreateInputFile(vPos, _W("Material file"), "", apParentTab);
-	mpInpMaterial->SetBrowserType(eEditorResourceType_Material);
-	mpInpMaterial->SetInitialPath(mpEditor->GetMainLookUpDir(eDir_Billboards));
-
-	vPos.y += mpInpMaterial->GetSize().y+10;
-
-	mpInpType = CreateInputEnum(vPos, _W("Billboard type"), "", tWStringList(), apParentTab);
+	////////////
+	// BB Type
+	mpInpType = CreateInputEnum(vPos, _W("Billboard type"), "", tWStringList(), apParentTab, fInputWidth);
+	mpInpType->GetInputWidget()->SetToolTip(_W("Point: faces the camera. Axis: pivots around the Y (up) axis. Fixed Axis: does not follow camera."));
 	mpInpType->AddValue(_W("Point"));
 	mpInpType->AddValue(_W("Axis"));
 	mpInpType->AddValue(_W("FixedAxis"));
 
-	vPos.y += mpInpType->GetSize().y+10;
+	vPos.y += mpInpType->GetSize().y + fPadding;
 
-	mpInpOffset = CreateInputNumber(vPos, _W("Offset"), "", apParentTab, 50, 0.5f);
+	////////////
+	// Material
+	mpInpMaterial = CreateInputFile(vPos, _W("Material file"), "", apParentTab);
+	mpInpMaterial->SetBrowserType(eEditorResourceType_Material);
+	mpInpMaterial->SetInitialPath(mpEditor->GetMainLookUpDir(eDir_Billboards));
+	mpInpMaterial->SetTextBoxWidth(fInputWidth);
+	vPos.y += mpInpMaterial->GetSize().y + fPadding;
 
-	vPos.y += mpInpOffset->GetSize().y+10;
-
-	mpInpSize = CreateInputVec2(vPos, _W("Size"), "", apParentTab, 50, tWStringList(), eEditorInputLayoutStyle_RowLabelOnTop, 0.5f);
-
-	vPos.y += mpInpSize->GetSize().y+10;
-
+	////////////
+	// Color
 	mpInpColor = CreateInputColorFrame(vPos, _W("Color"), "", apParentTab);
-	
-	vPos.y += mpInpColor->GetSize().y+10;
+	vPos.y += mpInpColor->GetSize().y + fPadding * 2;
 
-	mpInpConnectedLight = CreateInputString(vPos, _W("Connected light name"), "", apParentTab);
+	////////////
+	// Snap Up
+	mpInpKeepRot = CreateInputBool(vPos, _W("Snap Up"), "", apParentTab);
+	mpInpKeepRot->GetInputWidget()->SetToolTip(_W("Billboard will always stick to the Y (up) axis."));
+
+	vPos.y += mpInpKeepRot->GetSize().y + fPadding *0.5f;
+
+	////////////
+	// Offset
+	mpInpOffset = CreateInputNumber(vPos, _W("Offset"), "", apParentTab, fInputWidth, 0.5f);
+	mpInpOffset->GetInputWidget()->SetToolTip(_W("Offsets the billboard away or towards the camera from its origin."));
+
+	vPos.y += mpInpOffset->GetSize().y+fPadding*0.5f;
+
+	////////////
+	// Size
+	mpInpSize = CreateInputVec2(vPos, _W("Size"), "", apParentTab, fInputWidth, tWStringList(), eEditorInputLayoutStyle_RowLabelOnTop, 0.5f);
+
+	vPos.y += mpInpSize->GetSize().y+fPadding*2;
+
+	////////////
+	// Light connection
+	const float fConnectButtonSizePad = fPadding * 0.5f;
+	const float fConnectButtonSize = (fInputWidth - fConnectButtonSizePad) * (1.0f/4.0f);
+
+	mpInpConnectedLight = CreateInputString(vPos, _W("Connected light name"), "", apParentTab, fInputWidth - (fConnectButtonSize + fConnectButtonSizePad));
+	mpInpConnectedLight->GetInputWidget()->SetToolTip(_W("Allows the billboard to inherit color from a light."));
 	mpInpConnectedLight->SetCanEdit(false);
-	mpBConnectLight = mpSet->CreateWidgetButton(vPos + cVector3f(mpInpConnectedLight->GetSize().x+5,12,0), cVector2f(50,20), _W("Connect"), apParentTab);
+	vPos.x += mpInpConnectedLight->GetSize().x + fConnectButtonSizePad;
+	vPos.y += mpInpConnectedLight->GetLabelWidget()->GetSize().y;
 
+	mpBConnectLight = mpSet->CreateWidgetButton(vPos, cVector2f(fConnectButtonSize,mpInpConnectedLight->GetInputWidget()->GetSize().y), _W("Connect"), apParentTab);
 	mpBConnectLight->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
-
-	vPos.y += mpInpConnectedLight->GetSize().y + 20;
+	vPos.x = fPadding;
+	vPos.y += mpInpConnectedLight->GetSize().y + fPadding*2;
+	
+	////////////
+	// Halo
 	mpInpHalo = CreateInputBool(vPos, _W("Halo"), "", apParentTab);
-	vPos.y += mpInpHalo->GetSize().y + 5;
-	mpInpHaloSourceSize = CreateInputVec3(vPos, _W("Halo Source Size"), "", apParentTab, 50, tWStringList(), eEditorInputLayoutStyle_RowLabelOnTop, 0.1f);
+	mpInpHalo->GetInputWidget()->SetToolTip(_W("Creates an artificial occluder shape to determine billboard visibility."));
+	vPos.y += mpInpHalo->GetSize().y + fPadding * 0.5f;
+	mpInpHaloSourceSize = CreateInputVec3(vPos, _W("Halo Source Size"), "", apParentTab, fInputWidth, tWStringList(), eEditorInputLayoutStyle_RowLabelOnTop);// , 0.1f);
 }
 
 
@@ -139,6 +178,7 @@ void cEditorWindowEntityEditBoxBillboard::OnUpdate(float afTimeStep)
 
 	mpInpMaterial->SetValue(cString::To16Char(mpEntity->GetMaterialFile()),false);
 	((iEditorInput*)mpInpType)->SetValue(cString::To16Char(mpEntity->GetBillboardType()), false);
+	mpInpKeepRot->SetValue(mpEntity->GetBillboardKeepRotation(), false);
 	mpInpOffset->SetValue(mpEntity->GetBillboardOffset(), false);
 	mpInpSize->SetValue(mpEntity->GetBillboardSize(), false);
 	mpInpColor->SetValue(mpEntity->GetBillboardColor(), false);
@@ -205,6 +245,10 @@ bool cEditorWindowEntityEditBoxBillboard::WindowSpecificInputCallback(iEditorInp
 		tString sType = cString::To8Char(mpInpType->GetEnumValue(mpInpType->GetValue()));
 
 		pAction = mpEntity->CreateSetPropertyActionString(eBillboardStr_Type, sType);
+	}
+	else if (apInput == mpInpKeepRot)
+	{
+		pAction = mpEntity->CreateSetPropertyActionBool(eBillboardBool_KeepRot, mpInpKeepRot->GetValue());
 	}
 	else if(apInput==mpInpOffset)
 	{

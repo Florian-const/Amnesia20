@@ -653,5 +653,12 @@
     <ClInclude Include="..\common\DirectoryHandler.h">
       <Filter>Common</Filter>
     </ClInclude>
+    <ClInclude Include="resource.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="ModelEditor.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="EntityEditor.ico" />
   </ItemGroup>
 </Project>

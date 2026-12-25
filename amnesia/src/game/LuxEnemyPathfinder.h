@@ -63,6 +63,7 @@ public:
 	bool IsMoving(){ return mbMoving;}
 	cVector3f GetNextGoalPos();
 	const cVector3f& GetFinalGoalPos();
+	bool GetFinalGoalDist(float& afDistance);
 
 	cAINodeContainer* GetNodeContainer(){ return mpNodeContainer;}
 

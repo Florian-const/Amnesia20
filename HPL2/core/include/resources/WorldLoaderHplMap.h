@@ -48,19 +48,28 @@ namespace hpl {
 	#define MAP_CACHE_FORMAT_MAGIC_NUMBER		0xF441451F
 #endif
 
-	// buzer: set it to some arbitrary large number so it won't interfere with other source mods
-	#define MAP_CACHE_FORMAT_VERSION			219676930
+	#define MAP_CACHE_FORMAT_VERSION			12
 	
 	//----------------------------------------
 	
 	class cHplMapStaticUserData
 	{
 	public:
+		cHplMapStaticUserData() : mvScale(1.0f), mbCollides(false),
+									mbCollidesCharacter(true),
+									mbCharCollider(false),
+									mbCombine(false),
+									mbVisible(true),
+									mbUseCollisionSkin(false) {}
+
 		cVector3f mvScale;
 		bool mbCollides;
+		bool mbCollidesCharacter;
 		bool mbCharCollider;
 		bool mbCombine;
 		bool mbVisible;
+		bool mbUseCollisionSkin;
+		tString msPhysicsMaterial;
 	};
 
 	typedef std::list<cHplMapStaticUserData*> tHplMapStaticUserDataList;
@@ -72,10 +81,22 @@ namespace hpl {
 	class cHplMapPhysicsObject
 	{
 	public:
+		cHplMapPhysicsObject()
+			: mpObject(NULL),
+			mpPhysicsMaterial(NULL),
+			mpUserData(NULL),
+			mbCharCollider(false),
+			mbCollidesCharacter(true),
+			mbUseCollisionSkin(false)
+		{
+		}
+
 		cSubMeshEntity *mpObject;
 		iPhysicsMaterial *mpPhysicsMaterial;
 		cHplMapStaticUserData *mpUserData;
 		bool mbCharCollider;
+		bool mbCollidesCharacter;
+		bool mbUseCollisionSkin;
 	};
 
 	//----------------------------------------
@@ -102,6 +123,7 @@ namespace hpl {
 		tString msMaterial;
 		bool mbCharCollider;
 		bool mbBlocksLight;
+
 		cMatrixf m_mtxTransform;
 		
 		tHplMapShapeVec mvColliders;

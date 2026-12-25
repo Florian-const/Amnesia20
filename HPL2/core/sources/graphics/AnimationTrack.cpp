@@ -209,7 +209,7 @@ namespace hpl {
 		//Not sure it is a good idea to clamp the length.
 		//But wrapping screws loop mode up. 
 		//Wrap(..., totalLength + kEpislon), migh work though.
-		afTime = cMath::Clamp(afTime, 0, fTotalAnimLength);
+		afTime = cMath::Clamp(afTime, 0.0f, fTotalAnimLength);
 
 		//If longer than max time return last frame and first
 		if(afTime >= mfMaxFrameTime)

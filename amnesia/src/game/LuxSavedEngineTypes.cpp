@@ -907,10 +907,10 @@ kEndSerialize()
 
 //------------------------------------------------------------------------
 
-void cEngineLight_SaveData::FromLight(iLight *apLight)
+void cEngineLight_SaveData::FromLight(iLight* apLight)
 {
 	bool bHasParent = true;
-	if(apLight->GetParent() == NULL && apLight->GetEntityParent()==NULL)
+	if (apLight->GetParent() == NULL && apLight->GetEntityParent() == NULL)
 	{
 		bHasParent = false;
 	}
@@ -920,17 +920,21 @@ void cEngineLight_SaveData::FromLight(iLight *apLight)
 
 	mbActive = apLight->IsActive();
 	mbVisible = apLight->GetVisibleVar();
-	
-	
-	if(bHasParent==false)
+
+	// Sync config applies to parented/entity-owned lights too.
+	msFlickerSyncLightName = apLight->GetFlickerSyncLightName();
+	mbFlickerSyncUseOnColor = apLight->GetFlickerSyncUseOnColor();
+	mbFlickerSyncUseOnRadius = apLight->GetFlickerSyncUseOnRadius();
+
+	if (bHasParent == false)
 	{
-		if(apLight->IsFading() && apLight->GetFlickerActive()==false)
+		if (apLight->IsFading() && apLight->GetFlickerActive() == false)
 		{
 			apLight->SetDiffuseColor(apLight->GetDestColor());
 			apLight->SetRadius(apLight->GetDestRadius());
 		}
 
-		if(apLight->GetFlickerActive())
+		if (apLight->GetFlickerActive())
 		{
 			mDiffuseColor = apLight->GetFlickerOnColor();
 			mfFarAttenuation = apLight->GetFlickerOnRadius();
@@ -941,8 +945,6 @@ void cEngineLight_SaveData::FromLight(iLight *apLight)
 			mfFarAttenuation = apLight->GetRadius();
 		}
 
-		//TODO: Add billboard attaching!
-		
 		mbFlickering = apLight->GetFlickerActive();
 		msFlickerOffSound = apLight->GetFlickerOffSound();
 		msFlickerOnSound = apLight->GetFlickerOnSound();
@@ -964,35 +966,47 @@ void cEngineLight_SaveData::FromLight(iLight *apLight)
 
 //------------------------------------------------------------------------
 
-void cEngineLight_SaveData::ToLight(iLight *apLight)
+void cEngineLight_SaveData::ToLight(iLight* apLight, cLuxMap* apMap)
 {
 	bool bHasParent = true;
-	if(apLight->GetParent() == NULL && apLight->GetEntityParent()==NULL)
+	if (apLight->GetParent() == NULL && apLight->GetEntityParent() == NULL)
 	{
 		bHasParent = false;
 	}
 
-	if(bHasParent==false)
+	if (bHasParent == false)
 	{
 		apLight->SetActive(mbActive);
 		apLight->SetVisible(mbVisible);
-	}
-	if(bHasParent==false)
-	{
+
 		apLight->SetDiffuseColor(mDiffuseColor);
 		apLight->SetRadius(mfFarAttenuation);
 
-		//TODO: Attach billboards.
+		apLight->SetFlickerActive(false);
+
+		apLight->SetFlicker(mFlickerOffColor, mfFlickerOffRadius,
+			mfFlickerOnMinLength, mfFlickerOnMaxLength,
+			msFlickerOnSound, msFlickerOnPS,
+			mfFlickerOffMinLength, mfFlickerOffMaxLength,
+			msFlickerOffSound, msFlickerOffPS,
+			mbFlickerFade, mfFlickerOnFadeMinLength, mfFlickerOnFadeMaxLength,
+			mfFlickerOffFadeMinLength, mfFlickerOffFadeMaxLength);
 
 		apLight->SetFlickerActive(mbFlickering);
-		apLight->SetFlicker(mFlickerOffColor,mfFlickerOffRadius,
-			mfFlickerOnMinLength,mfFlickerOnMaxLength,
-			msFlickerOnSound,msFlickerOnPS,
-			mfFlickerOffMinLength,mfFlickerOffMaxLength,
-			msFlickerOffSound,msFlickerOffPS,
-			mbFlickerFade,mfFlickerOnFadeMinLength,mfFlickerOnFadeMaxLength,
-			mfFlickerOffFadeMinLength, mfFlickerOffFadeMaxLength);
 	}
+
+	int lSyncLightID = -1;
+
+	if (msFlickerSyncLightName != "")
+	{
+		iLight* pSyncLight = apMap->GetWorld()->GetLight(msFlickerSyncLightName);
+		if (pSyncLight)
+			lSyncLightID = pSyncLight->GetUniqueID();
+	}
+
+	apLight->SetFlickerSyncLight(msFlickerSyncLightName, lSyncLightID);
+	apLight->SetFlickerSyncUseOnColor(mbFlickerSyncUseOnColor);
+	apLight->SetFlickerSyncUseOnRadius(mbFlickerSyncUseOnRadius);
 }
 
 //------------------------------------------------------------------------
@@ -1023,6 +1037,11 @@ kSerializeVar(mfFlickerOnFadeMinLength, eSerializeType_Float32)
 kSerializeVar(mfFlickerOnFadeMaxLength, eSerializeType_Float32)
 kSerializeVar(mfFlickerOffFadeMinLength, eSerializeType_Float32)
 kSerializeVar(mfFlickerOffFadeMaxLength, eSerializeType_Float32)
+
+kSerializeVar(msFlickerSyncLightName, eSerializeType_String)
+kSerializeVar(mbFlickerSyncUseOnColor, eSerializeType_Bool)
+kSerializeVar(mbFlickerSyncUseOnRadius, eSerializeType_Bool)
+
 kEndSerialize()
 
 //------------------------------------------------------------------------

@@ -38,7 +38,7 @@ namespace hpl {
 
 	float cGamepadSDL2::mfInvAxisMax = 1.0f/32767.5f;
 	//float cGamepadSDL2::mfDeadZoneRadius = 6553.5f*cGamepadSDL2::mfInvAxisMax;
-	float cGamepadSDL2::mfDeadZoneRadius = 0.333f;
+	float cGamepadSDL2::mfDeadZoneRadius = 0.01f;
 	float cGamepadSDL2::mfDeadZoneRadiusSqr = cGamepadSDL2::mfDeadZoneRadius*cGamepadSDL2::mfDeadZoneRadius;
 
 	//-----------------------------------------------------------------------

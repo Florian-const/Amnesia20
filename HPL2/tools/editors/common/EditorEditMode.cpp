@@ -47,6 +47,8 @@ iEditorEditMode::iEditorEditMode(iEditorBase *apEditor, const tString& asName)
 	msName = asName;
 
 	mpWindow = NULL;
+
+	mbDrawEditModeRings = true;
 }
 
 //---------------------------------------------------------------------
@@ -269,15 +271,61 @@ void iEditorEditModeObjectCreator::DrawPostGrid(cEditorWindowViewport* apViewpor
 	
 	apFunctions->SetDepthTest(true);
 	apFunctions->SetDepthWrite(false);
-
+	
 	cMatrixf mtxTransform = cMath::MatrixMul(cMath::MatrixTranslate(GetCreatorPosition()),
-			cMath::MatrixMul( cMath::MatrixRotate(GetCreatorRotation(), eEulerRotationOrder_XYZ),
+		cMath::MatrixMul(cMath::MatrixRotate(GetCreatorRotation(), eEulerRotationOrder_XYZ),
 			cMath::MatrixScale(GetCreatorScale())));
 
-	cColor col = mbPreCreationActive?cColor(0,1,0,1):cColor(1,0,0,1);
-	apFunctions->GetLowLevelGfx()->DrawSphere(mtxTransform.GetTranslation(),0.1f,col);
-
 	DrawObjectPreview(apViewport, apFunctions, mtxTransform, mbPreCreationActive);
+
+	////////////////////////////////////////////
+	//Draw a circle around the mouse
+	if(mbDrawEditModeRings)
+	{
+		const cVector3f vPos = mtxTransform.GetTranslation();
+		const cVector3f vFwd = apFunctions->GetFrustum()->GetForward();
+
+		float fCol = mbPreCreationActive ? 1.0f : 0.9f;
+		float fRadMul = mbPreCreationActive ? 1.1f : 1.0f;
+		float fBaseRad = 0.05f;
+
+		cColor cNormalColor(fCol, fCol, fCol, 1.0f);
+		cColor cOccludedColor(cNormalColor.r * 0.7f, cNormalColor.g * 0.6f, cNormalColor.b * 0.6f, cNormalColor.a);
+		
+		///////////////////
+		// Normal ring
+		apFunctions->SetDepthTest(false);
+		apFunctions->GetLowLevelGfx()->DrawCircleBillboard(vPos, fBaseRad * fRadMul, vFwd, cOccludedColor);
+		apFunctions->SetDepthTest(true);
+		apFunctions->GetLowLevelGfx()->DrawCircleBillboard(vPos, fBaseRad * fRadMul, vFwd, cNormalColor, 32, 2);
+		
+		///////////////////
+		// Special ring
+		bool bDrawSpecial = false;
+		if (GetName() == "Sounds")
+		{
+			fBaseRad = 1.0f;
+			fRadMul = 5.0f;
+			bDrawSpecial = true;
+		}
+		if (GetName() == "Lights" && mlSubType == eEditorEntityLightType_Point)
+		{
+			if (!mbPreCreationActive)
+			{
+				fBaseRad = 1.0f;
+				fRadMul = 1.0f;
+				bDrawSpecial = true;
+			}
+		}
+
+		if(bDrawSpecial)
+		{
+			apFunctions->SetDepthTest(false);
+			apFunctions->GetLowLevelGfx()->DrawCircleBillboard(vPos, fBaseRad * fRadMul, vFwd, cOccludedColor);
+			apFunctions->SetDepthTest(true);
+			apFunctions->GetLowLevelGfx()->DrawCircleBillboard(vPos, fBaseRad * fRadMul, vFwd, cNormalColor, 32, 2);
+		}
+	}
 
 	apFunctions->SetBlendMode(eMaterialBlendMode_None);
 }
@@ -379,7 +427,7 @@ bool iEditorEditModeObjectCreator::SetUpCreationData(iEntityWrapperData* apData)
 	apData->SetVec3f(eObjVec3f_Position, GetCreatorPosition());
 	apData->SetVec3f(eObjVec3f_Rotation, mvCreatorWorldRotation);
 	apData->SetVec3f(eObjVec3f_Scale, mvCreatorScale);
-	
+
 	return true;
 }
 

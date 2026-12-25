@@ -142,7 +142,6 @@ void cEditorObjectIndexEntryTexture::BuildThumbnail()
 
 	if(bIsUpdated || cPlatform::FileExists(sThumbnailFilename)==false)
 	{
-		pEditor->ShowLoadingWindow(_W("Loading"), _W("Creating Thumbnail"));
 		pEditor->GetThumbnailBuilder()->BuildThumbnailFromImage(sFilenameFullPath, _W(""));
 
 		if(bIsUpdated==false)
@@ -292,17 +291,27 @@ cTextureBrowserIcon::cTextureBrowserIcon(cEditorWindowTextureBrowser* apBrowser,
 	iEditorBase* pEditor = apBrowser->GetEditor();
 	cResources* pRes = pEditor->GetEngine()->GetResources();
 	cGraphics* pGfx = pEditor->GetEngine()->GetGraphics();
-	
+
 	mpBrowser = apBrowser;
 	mpEntry = apEntry;
 	mpSet = mpBrowser->GetEditor()->GetSet();
 	
+	const float fPadding = mpBrowser->GetEditor()->GetUserInterfacePadding();
+	const float fUIScale = mpBrowser->GetEditor()->GetUserInterfaceScale();
+	const float fFontY = mpSet->GetSkin()->GetFont(eGuiSkinFont_Default)->mvSize.y;
+
 	int lWidth = mpEntry->GetTextureSize().x;
 	int lHeight = mpEntry->GetTextureSize().y;
 
+	const float fImagePreviewSize = 128 * fUIScale;
+
 	///////////////////////////
 	// Background
-    mpIconBG = mpSet->CreateWidgetFrame(cVector3f(10,10,40), cVector2f(130,175), false, apWidget);
+	cVector2f vSize;
+	vSize.x = fImagePreviewSize + (fPadding*2);
+	vSize.y = fImagePreviewSize + (fPadding*2) + (fFontY * 3) + fPadding;
+
+    mpIconBG = mpSet->CreateWidgetFrame(cVector3f(fPadding, fPadding,40), vSize, false, apWidget);
 	mpIconBG->SetClipActive(false);
 	mpIconBG->AddCallback(eGuiMessage_MouseUp, this, kGuiCallback(Frame_OnMouseUp));
 	mpIconBG->AddCallback(eGuiMessage_MouseDoubleClick, this, kGuiCallback(Frame_OnDoubleClick));
@@ -312,68 +321,96 @@ cTextureBrowserIcon::cTextureBrowserIcon(cEditorWindowTextureBrowser* apBrowser,
 	///////////////////////////
 	// File name label
 	float fFrameMiddle = mpIconBG->GetSize().x*0.5f;
-	mpLabelName = mpSet->CreateWidgetLabel(cVector3f(fFrameMiddle, 130, 0.1f), -1, _W(""), mpIconBG);
-	mpLabelName->SetDefaultFontSize(11.5f);
+	cVector3f vPos = cVector3f(fFrameMiddle, fPadding + fImagePreviewSize, 0.1f);
+	mpLabelName = mpSet->CreateWidgetLabel(vPos, -1, _W(""), mpIconBG);
 	mpLabelName->SetTextAlign(eFontAlign_Center);
 
 	tWString sFullFilename = cString::To16Char(mpEntry->GetEntryName());
-	//Log("\tShowing texture %ls in browser\n", sFullFilename.c_str());
-	tWString sShortenedFilename;
-	if(mpLabelName->GetDefaultFontType()->GetLength(cVector2f(11.5f),sFullFilename.c_str()) > 125.0f)
-		sShortenedFilename = cString::SubW(sFullFilename,0, 10) + _W("...") + cString::GetFileExtW(sFullFilename);
-	else
-		sShortenedFilename = sFullFilename;
+	tWString sFilename = cString::RemoveSlashAtEndW(cString::GetPathLevelsW(sFullFilename, 1));
+	tWString sShortenedFilename = sFilename;
+
+	const float fMaxNameWidth = mpIconBG->GetSize().x - (fPadding * 2.0f);
+	cGuiSkinFont* pFont = mpSet->GetSkin()->GetFont(eGuiSkinFont_Default);
+
+	for (size_t i = 0; i < sFilename.length(); i += 5)
+	{
+		if (i == 0)
+		{
+			sShortenedFilename = sFilename;
+		}
+		else
+		{
+			const int lStart = (int)i;
+			const int lCount = (int)(sFilename.length() - i);
+
+			sShortenedFilename = _W("...") + cString::SubW(sFilename, lStart, lCount);
+		}
+
+		float fNameWidth = pFont->mpFont->GetLength(pFont->mvSize, sShortenedFilename.c_str());
+
+		if (fNameWidth <= fMaxNameWidth)
+			break;
+	}
+
 	mpLabelName->SetText(sShortenedFilename);
+	vPos.y += mpLabelName->GetSize().y;
 
 	//////////////////////////
 	// Size label
-	mpLabelSize = mpSet->CreateWidgetLabel(cVector3f(fFrameMiddle,145,0.1f), -1, _W(""), mpIconBG);
-	mpLabelSize->SetDefaultFontSize(10);
+	mpLabelSize = mpSet->CreateWidgetLabel(vPos, -1, _W(""), mpIconBG);
 	mpLabelSize->SetTextAlign(eFontAlign_Center);
 	mpLabelSize->SetText(cString::ToStringW(lWidth) + _W("x") + cString::ToStringW(lHeight));
+	vPos.y += mpLabelSize->GetSize().y;
 
 	/////////////////////////
 	// Type label
-	mpLabelType = mpSet->CreateWidgetLabel(cVector3f(fFrameMiddle,160,0.1f), -1, _W(""), mpIconBG);
-	mpLabelType->SetDefaultFontSize(10);
+	mpLabelType = mpSet->CreateWidgetLabel(vPos, -1, _W(""), mpIconBG);
 	mpLabelType->SetTextAlign(eFontAlign_Center);
 	tWString sLabel = mpEntry->GetTextureTypeString();
 	mpLabelType->SetText(sLabel);
+	vPos.y += mpLabelType->GetSize().y+fPadding;
 
+	vSize = mpIconBG->GetSize();
+	vSize.y = vPos.y;
+	mpIconBG->SetSize(vSize);
 
 	//////////////////////////////////////////
 	// Texture image
-	float fScale = 1;
 
-	if(lWidth == 1)
-		lWidth = 128;
-	if(lHeight == 1)
-		lHeight = 128;
+	int lPreviewWidth = lWidth;
+	int lPreviewHeight = lHeight;
 
-	if(lWidth > lHeight)
-	{
-		if(lWidth > 128)
-			fScale = 128.0f/lWidth;
-	}
-	else
-	{
-		if(lHeight > 128)
-			fScale = 128.0f/lHeight;
-	}
+	// Stretch 1D textures
+	if (lPreviewWidth == 1)
+		lPreviewWidth = (int)fImagePreviewSize;
 
-	mpTexture = mpSet->CreateWidgetImage("", 
-										 cVector3f(65,65,0.1f) - cVector3f(lWidth*fScale,lHeight*fScale,0)*0.5f, 
-										 cVector2f(lWidth*fScale, lHeight*fScale),
-										 eGuiMaterial_Diffuse, 
-										 false, 
-										 mpIconBG);
+	if (lPreviewHeight == 1)
+		lPreviewHeight = (int)fImagePreviewSize;
+
+	const float fLargestSide = (float)cMath::Max(lPreviewWidth, lPreviewHeight);
+	float fScale = 1.0f;
+
+	// All previews fill the ideal size
+	if (fLargestSide > 0.0f)
+		fScale = fImagePreviewSize / fLargestSide;
+
+	vPos.x = (fImagePreviewSize - (lPreviewWidth * fScale)) * 0.5f;
+	vPos.x += fPadding;
+	vPos.y = (fImagePreviewSize - (lPreviewHeight * fScale)) * 0.5f;
+	vPos.y += fPadding;
+	vPos.z = 0.1f;
+
+	vSize.x = lPreviewWidth * fScale;
+	vSize.y = lPreviewHeight * fScale;
+
+	mpTexture = mpSet->CreateWidgetImage("", vPos, vSize, eGuiMaterial_Diffuse, false, mpIconBG);
 
 	cEditorThumbnailBuilder* pThbBuilder = pEditor->GetThumbnailBuilder();
 	tWString sThumbFile = pThbBuilder->GetThumbnailNameFromFileW(cString::To16Char(apEntry->GetTextureFileFullPath()));
 	iTexture* pTex = pGfx->CreateTexture("", eTextureType_2D, eTextureUsage_Normal);
 	cBitmap* pBmp = pRes->GetBitmapLoaderHandler()->LoadBitmap(sThumbFile, 0);
 
-	if(pTex && pTex->CreateFromBitmap(pBmp))
+	if(pTex && pBmp && pTex->CreateFromBitmap(pBmp))
 	{
 		cGuiGfxElement* pGfxElem = mpSet->GetGui()->CreateGfxTexture(pTex, false, eGuiMaterial_Diffuse);
 		mpTexture->SetImage(pGfxElem);
@@ -402,7 +439,7 @@ cTextureBrowserIcon::~cTextureBrowserIcon()
 		if(mpLabelName) mpSet->DestroyWidget(mpLabelName);
 		if(mpLabelSize) mpSet->DestroyWidget(mpLabelSize);
 		if(mpLabelType) mpSet->DestroyWidget(mpLabelType);
-		if(mpTexture)
+		if(mpTexture && mpTexture->GetImage())
 		{
 			mpBrowser->GetEditor()->GetEngine()->GetGraphics()->DestroyTexture(mpTexture->GetImage()->GetTexture(0));
 			mpSet->DestroyWidget(mpTexture);
@@ -479,9 +516,11 @@ cEditorWindowTextureBrowser::cEditorWindowTextureBrowser(iEditorBase* apEditor,
 														 const tWString& asStartDir, 
 														 tWString& asTextureFilename, 
 														 void* apCallbackObject, tGuiCallbackFunc apCallback,
-														 const tWStringList& alstFilters) : iEditorWindowPopUp(apEditor, "Texture Browser",true,true,true, cVector2f(800,550)),
-																							iFileBrowser(asTextureFilename.empty()?asStartDir:cString::GetFilePathW(asTextureFilename)),
-																							msTextureFilename(asTextureFilename)
+														 const tWStringList& alstFilters) 
+	
+														: iEditorWindowPopUp(apEditor, "Texture Browser",true,true,true, cVector2f(800,550)),
+														iFileBrowser(asTextureFilename.empty() ? asStartDir : (cPlatform::FolderExists(asTextureFilename) ? asTextureFilename: cString::GetFilePathW(asTextureFilename))),
+														msTextureFilename(asTextureFilename)
 {
 	mpSelectedIcon = NULL;
 	mpEditor = apEditor;
@@ -574,32 +613,86 @@ kGuiCallbackDeclaredFuncEnd(cEditorWindowTextureBrowser,Frame_OnClick);
 
 void cEditorWindowTextureBrowser::OnInitLayout()
 {
+	const float fScale = mpEditor->GetUserInterfaceScale();
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fStartY = 35.0f * fScale;
 	iEditorWindowPopUp::OnInitLayout();
-	mpWindow->SetText(_W("Texture Browser"));
-	
-	mpComboBoxCurrentDirectory = mpSet->CreateWidgetComboBox(cVector3f(5,30,10), cVector2f(200,25), _W(""), mpWindow);
-	mpComboBoxCurrentDirectory->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(CurrentDirectory_OnSelectionChange));
 
-	mpListDirectories = mpSet->CreateWidgetListBox(cVector3f(10,60,10),cVector2f(150,425), mpWindow);
+	//////////////////////////////////////////////////////
+	
+	cVector2f vWinSize = cVector2f(800, 550);
+	vWinSize.x *= fScale;
+	vWinSize.y *= fScale;
+	
+	mpWindow->SetText(_W("Texture Browser"));
+	mpWindow->SetSize(vWinSize);
+
+	cVector3f vPos = cVector3f(fPadding, fStartY, 10);
+
+	float fInputWidth = 200 * fScale;
+
+	cWidgetGroup* pDirGroup = mpSet->CreateWidgetGroup(vPos, -1, _W("Directories"), mpWindow);
+	vPos.x = fPadding;
+	vPos.y = fPadding;
+
+	mpComboBoxCurrentDirectory = mpSet->CreateWidgetComboBox(vPos, fInputWidth, _W(""), pDirGroup);
+	mpComboBoxCurrentDirectory->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(CurrentDirectory_OnSelectionChange));
+	vPos.y += mpComboBoxCurrentDirectory->GetSize().y + fPadding;
+	
+	cVector2f vSize;
+	vSize.x = mpComboBoxCurrentDirectory->GetSize().x + (fPadding*2);
+	vSize.y = vWinSize.y - (pDirGroup->GetLocalPosition().y + fPadding);
+	pDirGroup->SetSize(vSize);
+
+	vSize.x = mpComboBoxCurrentDirectory->GetSize().x;
+	vSize.y = pDirGroup->GetSize().y - (mpComboBoxCurrentDirectory->GetLocalPosition().y + mpComboBoxCurrentDirectory->GetSize().y + (fPadding*2));
+
+	mpListDirectories = mpSet->CreateWidgetListBox(vPos, vSize, pDirGroup);
 	mpListDirectories->AddCallback(eGuiMessage_SelectionDoubleClick, this, kGuiCallback(DirectoryList_OnSelectionDblClick));
 
-	mpFrameTextures = mpSet->CreateWidgetFrame(cVector3f(175,60,1),cVector2f(600,425), true, mpWindow, false, true);
+	vPos.x = pDirGroup->GetLocalPosition().x + pDirGroup->GetSize().x + fPadding;
+	vPos.y = pDirGroup->GetLocalPosition().y;
+	vSize.x = ((((128.0f+20.0f) * 3.0f) + (10.0f * 4.0f)) * fScale)+mpSkin->GetAttribute(eGuiSkinAttribute_FrameSliderWidth).x;
+
+	mpFrameTextures = mpSet->CreateWidgetFrame(vPos, vSize, true, mpWindow, false, true);
 	mpFrameTextures->SetBackgroundZ(0);
-	mpFrameTextures->SetBackGroundColor(cColor(0.4f,1));
+
+	vWinSize = mpWindow->GetSize();
+	vWinSize.x = mpFrameTextures->GetLocalPosition().x + mpFrameTextures->GetSize().x + fPadding;
+	mpWindow->SetSize(vWinSize);
+
+	cColor frameCol = mpFrameTextures->GetBackGroundColor();
+	frameCol.r *= 0.5f; frameCol.g *= 0.5f;	frameCol.b *= 0.5f;
+	mpFrameTextures->SetBackGroundColor(frameCol);
 	mpFrameTextures->SetDrawBackground(true);
 	mpFrameTextures->AddCallback(eGuiMessage_MouseUp,this,kGuiCallback(Frame_OnClick));
 
+	
+	vPos.y = mpFrameTextures->GetLocalPosition().y + mpFrameTextures->GetSize().y + fPadding;
+	vPos.x = pDirGroup->GetLocalPosition().x + pDirGroup->GetSize().x + fPadding;
+
+	vSize.y = vWinSize.y - (mpFrameTextures->GetSize().y + mpFrameTextures->GetLocalPosition().y + (fPadding*2));
+	vSize.x = vWinSize.x - (pDirGroup->GetLocalPosition().x + pDirGroup->GetSize().x + (fPadding*2));
+
+	cWidgetGroup* pLowerGroup = mpSet->CreateWidgetGroup(vPos, vSize, _W(""), mpWindow);
+	
+	fInputWidth = 65.0f * fScale;
+	const tWStringVec vButtonText = { _W("OK"), _W("Cancel") };
+
+	vPos.y = fPadding;
+	vPos.x = pLowerGroup->GetSize().x - (fPadding + fInputWidth + fPadding + fInputWidth);
 	for(int i=0;i<2;++i)
 	{
-		mvButtons[i] = mpSet->CreateWidgetButton(0,cVector2f(70,25), _W(""), mpWindow);
+		mvButtons[i] = mpSet->CreateWidgetButton(vPos, cVector2f(fInputWidth, mpComboBoxCurrentDirectory->GetSize().y), _W(""), pLowerGroup);
 		mvButtons[i]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_OnPressed));
-	}
-	mvButtons[0]->SetPosition(cVector3f(650,490,10));
-	mvButtons[0]->SetText(_W("OK"));
-	mvButtons[1]->SetPosition(cVector3f(725,490,10));
-	mvButtons[1]->SetText(_W("Cancel"));
+		mvButtons[i]->SetText(vButtonText[i]);
 
-	mpLabelTextureFilename = mpSet->CreateWidgetTextBox(cVector3f(175,490,0.1f), cVector2f(375,25), _W(""), mpWindow);
+		vPos.x += fInputWidth + fPadding;
+	}
+
+	vPos.x = fPadding;
+	fInputWidth = pLowerGroup->GetSize().x - (vPos.x + (fPadding*3) + (fInputWidth * 2));
+	mpLabelTextureFilename = mpSet->CreateWidgetTextBox(vPos, fInputWidth, _W(""), pLowerGroup);
 }
 
 //----------------------------------------------------------------------------------------
@@ -638,11 +731,11 @@ void cEditorWindowTextureBrowser::PopulateDirList()
 
 void cEditorWindowTextureBrowser::PopulateTextureList()
 {
-	mpEditor->ShowLoadingWindow(_W("Loading"), _W("Loading textures"));
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fScale = mpEditor->GetUserInterfaceScale();
 
 	iEditorObjectIndex* pIndex = CreateIndex(GetCurrentFullPath());
 
-	//tWString sIndexFilename = mpEditor->GetTempDir() + sCurrentDir + _W(".tls");
 	tWString sThumbnailsDir = mpEditor->GetThumbnailDir();
 	iXmlDocument *pDoc = mpEditor->GetEngine()->GetResources()->GetLowLevel()->CreateXmlDocument();
 
@@ -653,16 +746,8 @@ void cEditorWindowTextureBrowser::PopulateTextureList()
     
 	//////////////////////////////
 	// Check if index exists
-	//bool bContentFilePresent = pDoc->CreateFromFile(sIndexFilename);
 
-	/*if(bContentFilePresent==false)
-	{
-		BuildContentFile(sIndexFilename);
-		pDoc->CreateFromFile(sIndexFilename);
-	}
-	*/
-
-	cVector3f vPos = cVector3f(10,10,0.1f);
+	cVector3f vPos = cVector3f(fPadding,fPadding,0.1f);
 	cVector2f vSelectedIconPos = 0;
 	const tIndexEntryMap& mapEntries = pIndex->GetRootDir()->GetEntries();
 	tIndexEntryMapConstIt itEntries = mapEntries.begin();
@@ -699,11 +784,17 @@ void cEditorWindowTextureBrowser::PopulateTextureList()
 			SetSelectedIcon(pIcon);
 		}
 
-		vPos.x += 180;
-		if((vPos.x + 175) > 600)
+		const cVector2f vEntrySize = pIcon->GetIconBGFrame()->GetSize();
+
+		const float fStepX = vEntrySize.x + fPadding;
+		const float fStepY = vEntrySize.y + fPadding;
+
+		vPos.x += fStepX;
+
+		if ((vPos.x + vEntrySize.x + fPadding) > mpFrameTextures->GetSize().x)
 		{
-			vPos.x = 10;
-			vPos.y += 180;
+			vPos.x = fPadding;
+			vPos.y += fStepY;
 		}
 	}
 
@@ -820,8 +911,6 @@ iEditorObjectIndex* cEditorWindowTextureBrowser::CreateIndex(const tWString& asF
 		pIndex->Refresh();
 		return pIndex;
 	}
-
-	mpEditor->ShowLoadingWindow(_W("Loading"), _W("Loading"));
 
     // TODO : look up in different object dirs
 	/*for(int i=0;i<(int)mvLookupDirs.size(); ++i)

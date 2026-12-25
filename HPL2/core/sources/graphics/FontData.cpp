@@ -347,6 +347,7 @@ namespace hpl {
 			lGlyphNum -= mlFirstChar;
 
 			cGlyph *pGlyph = GetGlyph(lGlyphNum);
+
 			if(pGlyph)
 			{
 				cVector2f vOffset(pGlyph->mvOffset * avSize);
@@ -354,7 +355,7 @@ namespace hpl {
 
 				fLength += pGlyph->mfAdvance*avSize.x; 
 			}
-			lCount++;
+			lCount++; 
 		}
 
 		return fLength;

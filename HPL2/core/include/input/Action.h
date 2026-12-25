@@ -109,6 +109,11 @@ namespace hpl {
 		bool DoubleTriggerd(float afLimit);
 
 		/**
+		* returns strongest active binding
+		*/
+		float GetValue();
+
+		/**
 		 * Resets the action to the current state, so no actions are triggered.
 		 */
 		void ResetToCurrentState();
@@ -121,7 +126,6 @@ namespace hpl {
 		iSubAction *GetSubAction(size_t alIdx){ return mvSubActions[alIdx];}
 		size_t GetSubActionNum(){ return mvSubActions.size();}
 
-		
 		const tString& GetName(){ return msName;}
 		int GetId(){ return mlId; }
 	private:

@@ -29,6 +29,7 @@
 #include "math/MathTypes.h"
 
 #include "graphics/Graphics.h"
+#include "graphics/TextureCreator.h"
 #include "graphics/Color.h"
 #include "graphics/LowLevelGraphics.h"
 #include "graphics/FontData.h"
@@ -48,12 +49,73 @@
 #include "gui/WidgetSlider.h"
 #include "gui/WidgetLabel.h"
 #include "gui/WidgetImage.h"
+#include "gui/WidgetGroup.h"
 
 #include "resources/Resources.h"
 #include "resources/XmlDocument.h"
 
 
 namespace hpl {
+
+	static float EncodeHDRRange(float fV)
+	{
+		const float fMax = 10.0f;
+		const float fOnePos = 2.0f / 3.0f; // where value "1.0" appears in preview
+
+		fV = cMath::Clamp(fV, 0.0f, fMax);
+
+		const float fK = (1.0f / fOnePos - 1.0f) / (fMax - 1.0f);
+
+		return fV / (fV + fK * (fMax - fV));
+	}
+
+	static float DecodeHDRRange(float fT)
+	{
+		const float fMax = 10.0f;
+		const float fOnePos = 2.0f / 3.0f;
+
+		fT = cMath::Clamp(fT, 0.0f, 1.0f);
+
+		const float fK = (1.0f / fOnePos - 1.0f) / (fMax - 1.0f);
+
+		return (fT * fK * fMax) / (1.0f - fT * (1.0f - fK));
+	}
+
+	static cColor GetDisplayColor(const cColor& hdrCol)
+	{
+		cColor out = hdrCol;
+
+		out.r = out.r / (1.0f + out.r);
+		out.g = out.g / (1.0f + out.g);
+		out.b = out.b / (1.0f + out.b);
+
+		out.a = hdrCol.a;
+		return out;
+	}
+
+	static unsigned char ToLDRPreviewByte(float fX)
+	{
+		fX = cMath::Clamp(fX, 0.0f, 1.0f);
+		return FloatColorToUChar(fX);
+	}
+
+	static unsigned char ToPreviewByte(float fX)
+	{
+		fX = fX / (1.0f + fX);
+		return FloatColorToUChar(fX);
+	}
+
+	static float EncodeSaturation(float fS)
+	{
+		fS = cMath::Clamp(fS, 0.0f, 1.0f);
+		return sqrtf(fS);
+	}
+
+	static float DecodeSaturation(float fT)
+	{
+		fT = cMath::Clamp(fT, 0.0f, 1.0f);
+		return fT * fT;
+	}
 
 	//-------------------------------------------------------------------------------
 
@@ -65,7 +127,8 @@ namespace hpl {
 
 	iGraphicPickerMode::iGraphicPickerMode(cGuiPopUpColorPicker* apPicker, 
 											const tWString& asName, int alSliderParamIndex, 
-											const cVector3f& avMaxValues) : mpPicker(apPicker), msName(asName), mlSliderParamIndex(alSliderParamIndex), mvMaxValues(avMaxValues)
+											const cVector3f& avMaxValues, int alDecimals) : mpPicker(apPicker), msName(asName), mlSliderParamIndex(alSliderParamIndex), 
+																							mvMaxValues(avMaxValues), mlDecimals(alDecimals)
 	{
 		mpBoxBmp = apPicker->mpColorBoxBitmap;
 		mpBoxTex = apPicker->mpColorBoxTexture;
@@ -179,8 +242,8 @@ namespace hpl {
 
 		const cVector2f& vSize = apWidget->GetSize();
 
-		mpPicker->mpSet->DrawGfx(mpPicker->mpGfxHMarker, vPos+cVector3f(0,mvColorMapPos.y*(vSize.y-1),0), cVector2f(vSize.x,1), cColor(mvColorMapPos.y,1), eGuiMaterial_Diffuse);
-		mpPicker->mpSet->DrawGfx(mpPicker->mpGfxVMarker, vPos+cVector3f(mvColorMapPos.x*(vSize.x-1),0,0), cVector2f(1,vSize.y), cColor(1,1), eGuiMaterial_Diffuse);
+		mpPicker->mpSet->DrawGfx(mpPicker->mpGfxHMarker, vPos+cVector3f(0,mvColorMapPos.y*(vSize.y-1),0), cVector2f(vSize.x,2 * mpPicker->mfUIScale), cColor(mvColorMapPos.y,1), eGuiMaterial_Diffuse);
+		mpPicker->mpSet->DrawGfx(mpPicker->mpGfxVMarker, vPos+cVector3f(mvColorMapPos.x*(vSize.x-1),0,0), cVector2f(2 * mpPicker->mfUIScale,vSize.y), cColor(1,1), eGuiMaterial_Diffuse);
 	}
 
 	//-------------------------------------------------------------------------------
@@ -193,7 +256,7 @@ namespace hpl {
 		vPos.z += 0.01f;
 
 		// Draws the marker on the slider
-		mpPicker->mpSet->DrawGfx(pPointer, vPos, cVector2f(20,1), mSliderMarkerCol, eGuiMaterial_Alpha);
+		mpPicker->mpSet->DrawGfx(pPointer, vPos, cVector2f(apWidget->GetSize().x,2*mpPicker->mfUIScale), mSliderMarkerCol, eGuiMaterial_Alpha);
 	}
 
 	//-------------------------------------------------------------------------------
@@ -201,10 +264,14 @@ namespace hpl {
 	void iGraphicPickerMode::UpdateSliderMarkerColor()
 	{
 		unsigned char pixelData[3];
-			
-		mpSliderBmp->GetPixel(0,0, 
-								cVector3l(cMath::FastPositiveFloatToInt(mfColorSliderPos*mpSliderBmp->GetSize().x),0,0), 
-								pixelData);
+
+		int lWidth = mpSliderBmp->GetSize().x;
+		int lX = cMath::FastPositiveFloatToInt(mfColorSliderPos * float(lWidth - 1));
+
+		if (lX < 0) lX = 0;
+		if (lX >= lWidth) lX = lWidth - 1;
+
+		mpSliderBmp->GetPixel(0, 0, cVector3l(lX, 0, 0), pixelData);
 
 		mSliderMarkerCol.r = 1.0f - UCharColorToFloat(pixelData[0]);
 		mSliderMarkerCol.g = 1.0f - UCharColorToFloat(pixelData[1]);
@@ -219,7 +286,8 @@ namespace hpl {
 
 	//-------------------------------------------------------------------------------
 
-	cHSBMode::cHSBMode(cGuiPopUpColorPicker* apPicker, int alIndex) : iGraphicPickerMode(apPicker, _W("HSB"), alIndex, cVector3f(360.0f, 1.0f, 1.0f))
+	cHSBMode::cHSBMode(cGuiPopUpColorPicker* apPicker, int alIndex, int alDecimals) : iGraphicPickerMode(apPicker, _W("HSB"), alIndex, 
+		cVector3f(360.0f, 1.0f, 10.0f), alDecimals)
 	{
 	}
 
@@ -233,35 +301,49 @@ namespace hpl {
 
 	void cHSBMode::OnSetBox(const cVector2f& avPos)
 	{
-		cVector2f vMapValues = cVector2f(mvMaxValues.v[mlRowIndex]*avPos.x, 
-			mvMaxValues.v[mlColIndex]*(1-avPos.y));
+		float fX = 0.0f;
+		float fY = 0.0f;
+
+		if		(mlRowIndex == 0)   fX = mvMaxValues.v[mlRowIndex] * avPos.x;
+		else if (mlRowIndex == 1)	fX = DecodeSaturation(avPos.x);
+		else						fX = DecodeHDRRange(avPos.x);
+
+		if		(mlColIndex == 0)   fY = mvMaxValues.v[mlColIndex] * (1.0f - avPos.y);
+		else if (mlColIndex == 1)	fY = DecodeSaturation(1.0f - avPos.y);
+		else						fY = DecodeHDRRange(1.0f - avPos.y);
+
+		cVector2f vMapValues(fX, fY);
 
 		bool bUpdateBox = false;
 
-		if(mpPicker->GetHSB().v[mlRowIndex]!=vMapValues.x)
+		if (mpPicker->GetHSB().v[mlRowIndex] != vMapValues.x)
 		{
 			bUpdateBox = true;
 			SetHSBValue(mlRowIndex, vMapValues.x);
 		}
 
-		if(mpPicker->GetHSB().v[mlColIndex]!=vMapValues.y)
+		if (mpPicker->GetHSB().v[mlColIndex] != vMapValues.y)
 		{
 			bUpdateBox = true;
 			SetHSBValue(mlColIndex, vMapValues.y);
 		}
 
-		if(bUpdateBox)	iGraphicPickerMode::OnSetBox(avPos);
+		if (bUpdateBox) iGraphicPickerMode::OnSetBox(avPos);
 	}
 
 	//-------------------------------------------------------------------------------
 
 	void cHSBMode::OnSetSlider(float afValue)
 	{
-		float fValue = mvMaxValues.v[mlSliderParamIndex]*afValue;
+		float fValue = 0.0f;
 
-		if(fValue==mpPicker->GetHSB().v[mlSliderParamIndex]) return;
+		if		(mlSliderParamIndex == 0) fValue = mvMaxValues.v[mlSliderParamIndex] * afValue;
+		else if (mlSliderParamIndex == 1) fValue = DecodeSaturation(afValue);
+		else                              fValue = DecodeHDRRange(afValue);
 
-		if(SetHSBValue(mlSliderParamIndex, fValue))
+		if (fValue == mpPicker->GetHSB().v[mlSliderParamIndex]) return;
+
+		if (SetHSBValue(mlSliderParamIndex, fValue))
 			iGraphicPickerMode::OnSetSlider(afValue);
 	}
 
@@ -270,8 +352,7 @@ namespace hpl {
 	void cHSBMode::OnInputEnterSpecific(cWidgetTextBox* apInput)
 	{
 		int lIndex = apInput->GetUserValue();
-		float fValue = apInput->GetNumericValue()* mvMaxValues.v[lIndex]/apInput->GetUpperBound();
-			
+		float fValue = apInput->GetNumericValue();
 		SetHSBValue(lIndex, fValue, false);
 	}
 
@@ -285,9 +366,6 @@ namespace hpl {
 
 		const cVector3l& vSize = mpBoxBmp->GetSize();
 		cVector3f vHSB;
-		cVector3f vStepAmounts = cVector3f(mvMaxValues.x/float(vSize.x-1), mvMaxValues.y/float(vSize.x-1), mvMaxValues.z/float(vSize.x-1));
-		cVector2f vStep;
-		cVector2l vIndices;
 		cColor temp;
 		unsigned char byteArray[4];
 		byteArray[3] = 255;
@@ -295,34 +373,35 @@ namespace hpl {
 		////////////////////////////////////////////////
 		// Sets up initial values and step sizes
 		vHSB.v[mlSliderParamIndex] = mpPicker->GetHSB().v[mlSliderParamIndex];
-		vHSB.v[mlRowIndex] = 0.0f;
-		vHSB.v[mlColIndex] = 0.0f;
-
-		vStep.x = vStepAmounts.v[mlRowIndex];
-		vStep.y = vStepAmounts.v[mlColIndex];
 		
 		////////////////////////////////////////////////////////////////
 		// Build the helper bitmap
-		for(int y=vSize.y-1; y>=0; --y)
+		for (int y = 0; y < vSize.y; ++y)
 		{
-			for(int x=0; x<vSize.x; ++x)
+			float fy = 1.0f - (float)y / float(vSize.y - 1);
+
+			for (int x = 0; x < vSize.x; ++x)
 			{
-				// Update temp color
+				float fx = (float)x / float(vSize.x - 1);
+
+				// Row axis
+				if		(mlRowIndex == 0)	vHSB.v[mlRowIndex] = mvMaxValues.v[mlRowIndex] * fx;
+				else if (mlRowIndex == 1)	vHSB.v[mlRowIndex] = DecodeSaturation(fx);
+				else						vHSB.v[mlRowIndex] = DecodeHDRRange(fx);
+
+				// Col axis
+				if		(mlColIndex == 0)	vHSB.v[mlColIndex] = mvMaxValues.v[mlColIndex] * fy;
+				else if (mlColIndex == 1)	vHSB.v[mlColIndex] = DecodeSaturation(fy);
+				else						vHSB.v[mlColIndex] = DecodeHDRRange(fy);
+
 				cMath::HSBToRGBHelper(vHSB, temp);
-				
-				// Convert to byte array
-				byteArray[0] = FloatColorToUChar(temp.r);
-				byteArray[1] = FloatColorToUChar(temp.g);
-				byteArray[2] = FloatColorToUChar(temp.b);
 
-				// Set to bitmap
+				byteArray[0] = ToPreviewByte(temp.r);
+				byteArray[1] = ToPreviewByte(temp.g);
+				byteArray[2] = ToPreviewByte(temp.b);
+
 				mpBoxBmp->SetPixel(0, 0, cVector3l(x, y, 0), byteArray);
-
-				vHSB.v[mlRowIndex] += vStep.x;
 			}
-			
-			vHSB.v[mlRowIndex] = 0.0f;
-			vHSB.v[mlColIndex] += vStep.y;
 		}
 		
 		////////////////////////////////////////////////////////////
@@ -335,54 +414,54 @@ namespace hpl {
 	void cHSBMode::RebuildSlider()
 	{
 		const cVector3l& vSize = mpSliderBmp->GetSize();
+		const cVector3f& vCurrentHSB = mpPicker->GetHSB();
+
 		cVector3f vHSB;
-		cVector3f vStepAmounts = cVector3f(mvMaxValues.x/float(vSize.x-1), mvMaxValues.y/float(vSize.x-1), mvMaxValues.z/float(vSize.x-1));
-		
 		cColor temp;
 		unsigned char byteArray[4];
 		byteArray[3] = 255;
 
-		vHSB.v[mlSliderParamIndex] = 0.0f;
-		vHSB.v[mlRowIndex] = mvMaxValues.v[mlRowIndex];
-		vHSB.v[mlColIndex] = mvMaxValues.v[mlColIndex];
-
-		float step = vStepAmounts.v[mlSliderParamIndex];
-		
-		bool bHue = mlSliderParamIndex==0;
-		if(bHue)
+		for (int x = 0; x < vSize.x; ++x)
 		{
-			/////////////////////////////////////////////////////////////////
-			// If Hue, display a nice and wonderful rainbow like slider
-			for(int x=0; x<vSize.x; ++x)
-			{			
-				cMath::HSBToRGBHelper(vHSB, temp);
+			float fPos = float(x) / float(vSize.x - 1);
 
-				byteArray[0] = FloatColorToUChar(temp.r);
-				byteArray[1] = FloatColorToUChar(temp.g);
-				byteArray[2] = FloatColorToUChar(temp.b);
-
-				mpSliderBmp->SetPixel(0, 0, cVector3l(x, 0, 0), byteArray);
-
-				vHSB.v[mlSliderParamIndex] += step;
-			}
-		}
-		else
-		{
-			/////////////////////////////////////////////////////////////////
-			// Else, a gray scale showing amount of each param set is enough
-			for(int x=0; x<vSize.x; ++x)
+			if (mlSliderParamIndex == 0)
 			{
-				byteArray[0] = byteArray[1] = byteArray[2] = FloatColorToUChar(vHSB.v[mlSliderParamIndex]);
-
-				mpSliderBmp->SetPixel(0, 0, cVector3l(x, 0, 0), byteArray);
-
-				vHSB.v[mlSliderParamIndex] += step;
+				vHSB.x = mvMaxValues.v[0] * fPos;
+				vHSB.y = 1.0f;
+				vHSB.z = 1.0f;
 			}
-		}
-		
+			else if (mlSliderParamIndex == 1)
+			{
+				vHSB.x = vCurrentHSB.x;
+				vHSB.y = DecodeSaturation(fPos);
+				vHSB.z = 1.0f;
+			}
+			else
+			{
+				vHSB.x = vCurrentHSB.x;
+				vHSB.y = 1.0f;
+				vHSB.z = DecodeHDRRange(fPos);
+			}
 
-		////////////////////////////////////////////////////////////
-		// Dump helper bitmap onto texture
+			cMath::HSBToRGBHelper(vHSB, temp);
+
+			if (mlSliderParamIndex == 2)
+			{
+				byteArray[0] = ToPreviewByte(temp.r);
+				byteArray[1] = ToPreviewByte(temp.g);
+				byteArray[2] = ToPreviewByte(temp.b);
+			}
+			else
+			{
+				byteArray[0] = ToLDRPreviewByte(temp.r);
+				byteArray[1] = ToLDRPreviewByte(temp.g);
+				byteArray[2] = ToLDRPreviewByte(temp.b);
+			}
+
+			mpSliderBmp->SetPixel(0, 0, cVector3l(x, 0, 0), byteArray);
+		}
+
 		mpSliderTex->SetRawData(0, 0, vSize, ePixelFormat_RGB, mpSliderBmp->GetData(0, 0)->mpData);
 	}
 
@@ -404,14 +483,34 @@ namespace hpl {
 	cVector2f cHSBMode::GetPosInMap()
 	{
 		const cVector3f& vHSB = mpPicker->GetHSB();
-		return cVector2f(vHSB.v[mlRowIndex]/mvMaxValues.v[mlRowIndex], 
-							1.0f-vHSB.v[mlColIndex]/mvMaxValues.v[mlColIndex]);
+
+		float x = 0.0f;
+		float y = 0.0f;
+
+		if (mlRowIndex == 0)      x = vHSB.v[mlRowIndex] / mvMaxValues.v[mlRowIndex];
+		else if (mlRowIndex == 1) x = EncodeSaturation(vHSB.v[mlRowIndex]);
+		else                      x = EncodeHDRRange(vHSB.v[mlRowIndex]);
+
+		if (mlColIndex == 0)      y = 1.0f - (vHSB.v[mlColIndex] / mvMaxValues.v[mlColIndex]);
+		else if (mlColIndex == 1) y = 1.0f - EncodeSaturation(vHSB.v[mlColIndex]);
+		else                      y = 1.0f - EncodeHDRRange(vHSB.v[mlColIndex]);
+
+		x = cMath::Clamp(x, 0.0f, 1.0f);
+		y = cMath::Clamp(y, 0.0f, 1.0f);
+
+		return cVector2f(x, y);
 	}
 
 	float cHSBMode::GetPosInSlider()
 	{
 		const cVector3f& vHSB = mpPicker->GetHSB();
-		return vHSB.v[mlSliderParamIndex]/mvMaxValues.v[mlSliderParamIndex];
+
+		if (mlSliderParamIndex == 0)
+			return cMath::Clamp(vHSB.v[mlSliderParamIndex] / mvMaxValues.v[mlSliderParamIndex], 0.0f, 1.0f);
+		else if (mlSliderParamIndex == 1)
+			return EncodeSaturation(vHSB.v[mlSliderParamIndex]);
+		else
+			return EncodeHDRRange(vHSB.v[mlSliderParamIndex]);
 	}
 
 	//-------------------------------------------------------------------------------
@@ -422,7 +521,7 @@ namespace hpl {
 
 	//-------------------------------------------------------------------------------
 
-	cRGBMode::cRGBMode(cGuiPopUpColorPicker* apPicker, int alSliderParamIndex) : iGraphicPickerMode(apPicker, _W("RGB"), alSliderParamIndex, cVector3f(1.0f))
+	cRGBMode::cRGBMode(cGuiPopUpColorPicker* apPicker, int alSliderParamIndex) : iGraphicPickerMode(apPicker, _W("RGB"), alSliderParamIndex, cVector3f(10.0f))
 	{
 	}
 
@@ -436,26 +535,23 @@ namespace hpl {
 
 	void cRGBMode::OnSetBox(const cVector2f& avPos)
 	{
-		cVector3l vSize = mpBoxBmp->GetSize()-1;
-		cVector3l vPos = cVector3l(int(avPos.x*vSize.x), int(avPos.y*vSize.y), 0);
+		cColor colRgb = mpPicker->GetColor();
 
-		unsigned char byteArray[3];
-		mpBoxBmp->GetPixel(0,0, vPos, byteArray);
+		colRgb.v[mlRowIndex] = DecodeHDRRange(avPos.x);
+		colRgb.v[mlColIndex] = DecodeHDRRange(1.0f - avPos.y);
 
-		SetRGB( UCharColorToFloat(byteArray[0]),
-				UCharColorToFloat(byteArray[1]),
-				UCharColorToFloat(byteArray[2]));
+		SetRGB(colRgb.r, colRgb.g, colRgb.b);
 
 		iGraphicPickerMode::OnSetBox(avPos);
 	}
 
 	void cRGBMode::OnSetSlider(float afValue)
 	{
-		afValue = mvMaxValues.v[mlSliderParamIndex]*afValue;
+		float fValue = DecodeHDRRange(afValue);
 
-		if(afValue==mpPicker->GetColor().v[mlSliderParamIndex]) return;
+		if (fValue == mpPicker->GetColor().v[mlSliderParamIndex]) return;
 
-		if(SetRGBValue(mlSliderParamIndex, afValue))
+		if (SetRGBValue(mlSliderParamIndex, fValue))
 			iGraphicPickerMode::OnSetSlider(afValue);
 	}
 
@@ -470,8 +566,8 @@ namespace hpl {
 	void cRGBMode::OnInputEnterSpecific(cWidgetTextBox* apInput)
 	{
 		int lIndex = apInput->GetUserValue();
-		float fValue = apInput->GetNumericValue() * mvMaxValues.v[mlSliderParamIndex]/apInput->GetUpperBound();
-			
+		float fValue = apInput->GetNumericValue();
+
 		SetRGBValue(lIndex, fValue, false);
 	}
 
@@ -480,33 +576,29 @@ namespace hpl {
 	void cRGBMode::RebuildBox()
 	{
 		const cVector3l& vSize = mpBoxBmp->GetSize();
-		cVector3f vRGB;
-		float fStep = 1.0f/float(vSize.x-1);
-		cColor temp;
+		cColor colRgb = mpPicker->GetColor();
 		unsigned char byteArray[4];
 		byteArray[3] = 255;
-		
-		vRGB.v[mlSliderParamIndex] = mpPicker->GetColor().v[mlSliderParamIndex];
-		vRGB.v[mlRowIndex] = 0.0f;
-		vRGB.v[mlColIndex] = 0.0f;
-				
-		for(int y=vSize.y-1; y>=0; --y)
+
+		for (int y = 0; y < vSize.y; ++y)
 		{
-			for(int x=0; x<vSize.x; ++x)
+			float fy = 1.0f - (float)y / float(vSize.y - 1);
+
+			for (int x = 0; x < vSize.x; ++x)
 			{
-				byteArray[0] = FloatColorToUChar(vRGB.x);
-				byteArray[1] = FloatColorToUChar(vRGB.y);
-				byteArray[2] = FloatColorToUChar(vRGB.z);
+				float fx = (float)x / float(vSize.x - 1);
+
+				colRgb.v[mlRowIndex] = DecodeHDRRange(fx);
+				colRgb.v[mlColIndex] = DecodeHDRRange(fy);
+
+				byteArray[0] = ToPreviewByte(colRgb.r);
+				byteArray[1] = ToPreviewByte(colRgb.g);
+				byteArray[2] = ToPreviewByte(colRgb.b);
 
 				mpBoxBmp->SetPixel(0, 0, cVector3l(x, y, 0), byteArray);
-
-				vRGB.v[mlRowIndex] += fStep;
 			}
-			
-			vRGB.v[mlRowIndex] = 0.0f;
-			vRGB.v[mlColIndex] += fStep;
 		}
-				
+
 		mpBoxTex->SetRawData(0, 0, vSize, ePixelFormat_RGB, mpBoxBmp->GetData(0, 0)->mpData);
 	}
 
@@ -515,27 +607,23 @@ namespace hpl {
 	void cRGBMode::RebuildSlider()
 	{
 		const cVector3l& vSize = mpSliderBmp->GetSize();
-		cVector3f vRGB;
+		cColor colRgb = mpPicker->GetColor();
 		unsigned char byteArray[4];
 		byteArray[3] = 255;
-		float step = 1.0f/float(vSize.x-1);
-				
-		vRGB.v[mlSliderParamIndex] = 0.0f;
-		vRGB.v[mlRowIndex] = 0.0f;
-		vRGB.v[mlColIndex] = 0.0f;
-		
-		for(int x=0; x<vSize.x; ++x)
-		{		
-			byteArray[0] = FloatColorToUChar(vRGB.x);
-			byteArray[1] = FloatColorToUChar(vRGB.y);
-			byteArray[2] = FloatColorToUChar(vRGB.z);
 
+		for (int x = 0; x < vSize.x; ++x)
+		{
+			float fPos = (float)x / float(vSize.x - 1);
+
+			colRgb.v[mlSliderParamIndex] = DecodeHDRRange(fPos);
+
+			byteArray[0] = ToPreviewByte(colRgb.r);
+			byteArray[1] = ToPreviewByte(colRgb.g);
+			byteArray[2] = ToPreviewByte(colRgb.b);
 
 			mpSliderBmp->SetPixel(0, 0, cVector3l(x, 0, 0), byteArray);
-						
-			vRGB.v[mlSliderParamIndex] += step;
 		}
-				
+
 		mpSliderTex->SetRawData(0, 0, vSize, ePixelFormat_RGB, mpSliderBmp->GetData(0, 0)->mpData);
 	}
 
@@ -551,13 +639,20 @@ namespace hpl {
 	cVector2f cRGBMode::GetPosInMap()
 	{
 		const cColor& col = mpPicker->GetColor();
-		return cVector2f(col.v[mlRowIndex], 1.0f-col.v[mlColIndex]);
+
+		float x = EncodeHDRRange(col.v[mlRowIndex]);
+		float y = 1.0f - EncodeHDRRange(col.v[mlColIndex]);
+
+		x = cMath::Clamp(x, 0.0f, 1.0f);
+		y = cMath::Clamp(y, 0.0f, 1.0f);
+
+		return cVector2f(x, y);
 	}
 
 	float cRGBMode::GetPosInSlider()
 	{
 		const cColor& col = mpPicker->GetColor();
-		return col.v[mlSliderParamIndex];
+		return EncodeHDRRange(col.v[mlSliderParamIndex]);
 	}
 
 	//-------------------------------------------------------------------------------
@@ -568,10 +663,6 @@ namespace hpl {
 
 	//-------------------------------------------------------------------------------
 
-	static cVector2f gvInputSize = cVector2f(55, 25);
-	static cVector2f gvInputFontSize = cVector2f(12);
-	static cVector3f gvInputOffset = cVector3f(30, -5, 0);
-
 	size_t cGuiPopUpColorPicker::mlRecentColorNum = 10;
 	tColorList cGuiPopUpColorPicker::mlstRecentColors = tColorList(mlRecentColorNum);
 
@@ -581,7 +672,7 @@ namespace hpl {
 											   cGuiSet* apSet, 
 											   cColor* apDestColor, 
 											   void *apCallbackObject, tGuiCallbackFunc apCallback,
-											   void *apUpdateColorCallbackObject, tGuiCallbackFunc apUpdateColorCallback) : iGuiPopUp(apSet, true, cVector2f(600,350))
+											   void *apUpdateColorCallbackObject, tGuiCallbackFunc apUpdateColorCallback) : iGuiPopUp(apSet, true, cVector2f(618,350))
 	{
 		mpCallbackObject = apCallbackObject;
 		mpCallback = apCallback;
@@ -590,6 +681,13 @@ namespace hpl {
 		SetUpdateColorCallback(apUpdateColorCallbackObject, apUpdateColorCallback);
 
 		mpCurrentMode = NULL;
+
+		mvInputFontSize = mpSkin->GetFont(eGuiSkinFont_Default)->mvSize;
+
+		mfRecentColorsSize = 12.0f * mfUIScale;
+		mfMiniPreviewSize = 50.0f * mfUIScale;
+		mfSlidersWidth = 25.0f * mfUIScale;
+		mfInputWidth = 200.0f * mfUIScale;
 
 		cGraphics* pGfx = mpGraphics;
 		iLowLevelGraphics* pLowLevelGfx = pGfx->GetLowLevel();
@@ -634,9 +732,11 @@ namespace hpl {
 		////////////////////////////////////////
 		// Build all GUI
 		cGui* pGui = mpSet->GetGui();
-		mpGfxBGPattern = pGui->CreateGfxImage("gui_def_colorpicker_bgpattern.tga", eGuiMaterial_Diffuse);
-		mpGfxColorPointer = pGui->CreateGfxImage("gui_def_colorpicker_pointer.tga", eGuiMaterial_Alpha);
-		mpGfxSliderPointer = pGui->CreateGfxImage("gui_def_colorpicker_pointer_slider.tga", eGuiMaterial_Alpha);
+		mpPreviewCheckerTex =	mpGraphics->GetTextureCreator()->CreateCheckerTexture("ColorPickerPreviewChecker",
+								(int)mfMiniPreviewSize, (int)mfMiniPreviewSize, 8 * (int)mfUIScale, cColor(0.75f, 1.0f), cColor(0.55f, 1.0f));
+
+		mpGfxBGPattern = mpSet->GetGui()->CreateGfxTexture(mpPreviewCheckerTex, false, eGuiMaterial_Diffuse);
+		mpGfxBG = pGui->CreateGfxFilledRect(cColor(1.0f, 1.0f), eGuiMaterial_Alpha);
 
 		// Build horizontal line marker
 		mpGfxHMarker = pGui->CreateGfxFilledRect(cColor(1,1), eGuiMaterial_Diffuse);
@@ -668,25 +768,27 @@ namespace hpl {
 	cGuiPopUpColorPicker::~cGuiPopUpColorPicker()
 	{
 		cGraphics* pGfx = mpGraphics;
-		
+		cGui* pGui = mpSet->GetGui();
+
 		hplDelete(mpColorBoxBitmap);
 		pGfx->DestroyTexture(mpColorBoxTexture);
 
 		hplDelete(mpColorSliderBitmap);
 		pGfx->DestroyTexture(mpColorSliderTexture);
 
-		cGui* pGui = mpSet->GetGui();
+		pGui->DestroyGfx(mpGfxBG);
 		pGui->DestroyGfx(mpGfxBGPattern);
+		pGui->DestroyGfx(mpGfxAlphaChecker);
 		pGui->DestroyGfx(mpGfxHMarker);
 		pGui->DestroyGfx(mpGfxVMarker);
-		pGui->DestroyGfx(mpGfxColorPointer);
-		pGui->DestroyGfx(mpGfxSliderPointer);
 
-		for(size_t i=0; i<mvPickerModeSwitches.size(); ++i)
+		pGfx->DestroyTexture(mpPreviewCheckerTex);
+		pGfx->DestroyTexture(mpAlphaCheckerTex);
+
+		for (size_t i = 0; i < mvPickerModeSwitches.size(); ++i)
 		{
 			iWidget* pCBMode = mvPickerModeSwitches[i];
 			iGraphicPickerMode* pMode = static_cast<iGraphicPickerMode*>(pCBMode->GetUserData());
-
 			hplDelete(pMode);
 		}
 	}
@@ -734,11 +836,12 @@ namespace hpl {
 	void cGuiPopUpColorPicker::LoadRecentColorList(cXmlElement* apElem)
 	{
 		mlstRecentColors.clear();
-		for(int i=1; i<=10; ++i)
+		for(int i=1; i<= mlRecentColorNum; ++i)
 		{
 			cColor c = apElem->GetAttributeColor("RecentColor"+cString::ToString(i, 1), cColor(0,1));
 			mlstRecentColors.push_back(c);			
 		}
+		UpdateRecentColorList();
 	}
 
 	void cGuiPopUpColorPicker::SaveRecentColorList(cXmlElement* apElem)
@@ -812,12 +915,12 @@ namespace hpl {
 		vMax.resize(3);
 
 		vMin[0] = 0;	vMax[0] = 360;
-		vMin[1] = 0;	vMax[1] = 100;
-		vMin[2] = 0;	vMax[2] = 100;
+		vMin[1] = 0;	vMax[1] = 1;
+		vMin[2] = 0;	vMax[2] = 10;
 
-		vModes.push_back(hplNew(cHSBMode,(this, 0)));
-		vModes.push_back(hplNew(cHSBMode,(this, 1)));
-		vModes.push_back(hplNew(cHSBMode,(this, 2)));
+		vModes.push_back(hplNew(cHSBMode, (this, 0, 0)));
+		vModes.push_back(hplNew(cHSBMode, (this, 1)));
+		vModes.push_back(hplNew(cHSBMode, (this, 2)));
 
 		CreateInputs(apParent, avPos, kGuiCallback(Color_InputValueEnter), vMin, vMax, mvHSBInputs, mvHSBValueUpdated, vModes);
 	}
@@ -832,43 +935,57 @@ namespace hpl {
 		vModes.push_back(hplNew(cRGBMode,(this, 1)));
 		vModes.push_back(hplNew(cRGBMode,(this, 2)));
 		
-		CreateInputs(apParent, avPos, kGuiCallback(Color_InputValueEnter), tFloatVec(3, 0.0f), tFloatVec(3, 255.0f), mvRGBInputs, mvRGBValueUpdated, vModes);
+		CreateInputs(apParent, avPos, kGuiCallback(Color_InputValueEnter), tFloatVec(3, 0.0f), tFloatVec(3, 10.0f), mvRGBInputs, mvRGBValueUpdated, vModes);
 	}
 
 	//-------------------------------------------------------------------------------
 
 	void cGuiPopUpColorPicker::CreateInputs(iWidget* apParent, cVector3f& avPos, tGuiCallbackFunc apCallback,
-											 const tFloatVec& avMin, const tFloatVec& avMax, std::vector<cWidgetTextBox*>& avContainer, tBoolVec& avUpdatedContainer, tColorPickerModeVec avModes)
+											const tFloatVec& avMin, const tFloatVec& avMax, std::vector<cWidgetTextBox*>& avContainer, 
+											tBoolVec& avUpdatedContainer, tColorPickerModeVec avModes)
 	{
 		cVector3f vPos = avPos;
 
+		float fCharW = mpSkin->GetFont(eGuiSkinFont_Default)->mpFont->GetLength(mvInputFontSize, _W("X:"));
+
+		
+
 		for(size_t i=0; i<avModes.size(); ++i)
-		{
+		{	
 			////////////////////////////////////////////////////////////////////////////////////////
 			// Checkbox / radio button wannabe, sets the contained mode to current if checked
 			iGraphicPickerMode* pMode = avModes[i];
+			const wchar_t sSubName = pMode->GetSubname();
 			cWidgetCheckBox* pCBModeSelector = mpSet->CreateWidgetCheckBox(vPos, -1, tWString(1,pMode->GetSubname()), apParent);
-			pCBModeSelector->SetDefaultFontSize(gvInputFontSize);
+			pCBModeSelector->SetDefaultFontSize(mvInputFontSize);
 			pCBModeSelector->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(PickerMode_OnSelect));
 			pCBModeSelector->SetUserData(pMode);
 			pCBModeSelector->SetUserValue((int)i);
 			mvPickerModeSwitches.push_back(pCBModeSelector);
 			
+			vPos.x = mvInputFontSize.y + fCharW + (mfUIPadding);
+
 			////////////////////////////////////////////////////////////////////////////////////////
 			// Textbox: Amount of this param
-			cWidgetTextBox* pInput = mpSet->CreateWidgetTextBox(gvInputOffset, gvInputSize, _W(""), pCBModeSelector, eWidgetTextBoxInputType_Numeric, 1);
-			pInput->SetDefaultFontSize(gvInputFontSize);
-			pInput->SetDecimals(0);
+			float fNumAdd = (sSubName == L'H') ? (360.0f / 10.0f) : 0.1f;
+
+			cWidgetTextBox* pInput = mpSet->CreateWidgetTextBox(0, mfInputWidth, _W(""), pCBModeSelector, eWidgetTextBoxInputType_Numeric, fNumAdd);
+			pInput->SetPosition(cVector3f(	vPos.x,
+											0 + (pCBModeSelector->GetSize().y - pInput->GetSize().y),
+											vPos.z)	);
+			pInput->SetDefaultFontSize(mvInputFontSize);
+			pInput->SetDecimals(avModes[i]->GetDecimals());
 			pInput->SetLowerBound(true, avMin[i]);
 			pInput->SetUpperBound(true, avMax[i]);
 			pInput->SetUserValue((int)i);
+			mpSet->AddToTabOrder(pInput);
 			if(apCallback) pInput->AddCallback(eGuiMessage_TextBoxEnter, this, apCallback);
 
 			avContainer.push_back(pInput);
 			avUpdatedContainer.push_back(true);
 
 			vPos.x = avPos.x;
-			vPos.y += gvInputSize.y+5.0f;
+			vPos.y += pInput->GetSize().y + (mfUIPadding*0.25f);
 		}
 
 		avPos = vPos;
@@ -905,12 +1022,7 @@ namespace hpl {
 
 	bool cGuiPopUpColorPicker::ColorFrame_OnDraw(iWidget* apWidget, const cGuiMessageData& aData)
 	{
-		cWidgetFrame* pFrame = static_cast<cWidgetFrame*>(apWidget);
-		cVector3f vPos = pFrame->GetGlobalPosition();
-		vPos.z += pFrame->GetBackgroundZ() - 0.1f;
-
-		mpSet->DrawGfx(mpGfxBGPattern, vPos, pFrame->GetSize());
-
+		DrawSplitColorPreview(static_cast<cWidgetFrame*>(apWidget));
 		return true;
 	}
 	kGuiCallbackDeclaredFuncEnd(cGuiPopUpColorPicker, ColorFrame_OnDraw);
@@ -936,6 +1048,15 @@ namespace hpl {
 
 	//-------------------------------------------------------------------------------
 
+	bool cGuiPopUpColorPicker::RecentColor_OnDraw(iWidget* apWidget, const cGuiMessageData& aData)
+	{
+		DrawSplitColorPreview(static_cast<cWidgetFrame*>(apWidget));
+		return true;
+	}
+	kGuiCallbackDeclaredFuncEnd(cGuiPopUpColorPicker, RecentColor_OnDraw);
+
+	//-------------------------------------------------------------------------------
+
 	bool cGuiPopUpColorPicker::Color_InputValueEnter(iWidget* apWidget, const cGuiMessageData& aData)
 	{
 		cWidgetTextBox* pInput = static_cast<cWidgetTextBox*>(apWidget);
@@ -951,7 +1072,7 @@ namespace hpl {
 	{
 		float fValue = mpInpAlpha->GetNumericValue();
 
-		mfAlpha = fValue/255.0f;
+		mfAlpha = cMath::Clamp(fValue, 0.0f, 1.0f);
 
 		UpdateColorRGB();
 
@@ -1123,12 +1244,12 @@ namespace hpl {
 	bool cGuiPopUpColorPicker::AlphaSlider_OnDraw(iWidget* apWidget, const cGuiMessageData& aData)
 	{
 		cVector3f vPos = apWidget->GetGlobalPosition();
-		float fValue = (1-mfAlpha);
-		vPos.y += fValue*255.0f;
+		float fValue = 1.0f - mfAlpha;
+		vPos.y += fValue * (apWidget->GetSize().y - 1.0f);
 		vPos.z += 0.01f;
 
 		// Draws the marker on the slider
-		mpSet->DrawGfx(mpGfxHMarker, vPos, cVector2f(20,1), cColor(fValue, 1), eGuiMaterial_Alpha);
+		mpSet->DrawGfx(mpGfxHMarker, vPos, cVector2f(apWidget->GetSize().x, 2 * mfUIScale), cColor(0.0f, 1.0f), eGuiMaterial_Alpha);
 
 		return true;
 	}
@@ -1151,12 +1272,19 @@ namespace hpl {
 		cWidgetTextBox* pTB = static_cast<cWidgetTextBox*>(apWidget);
 
 		int lMaxLength = pTB->GetMaxTextLength();
-		tWString sHex = pTB->GetText();
+		tWString sHexW = pTB->GetText();
 
-		int lDiff = lMaxLength - (int)sHex.length();
-		sHex.insert(sHex.end(), lDiff, _W('0'));
+		int lDiff = lMaxLength - (int)sHexW.length();
+		sHexW.insert(sHexW.end(), lDiff, _W('0'));
 
-		cMath::HexWToRGBAHelper(sHex, mColor);
+		tString sHex = cString::To8Char(sHexW);
+		mColor = cColor::FromHex(sHex);
+
+		mColor.r = cMath::Clamp(mColor.r, 0.0f, 1.0f);
+		mColor.g = cMath::Clamp(mColor.g, 0.0f, 1.0f);
+		mColor.b = cMath::Clamp(mColor.b, 0.0f, 1.0f);
+		mColor.a = cMath::Clamp(mColor.a, 0.0f, 1.0f);
+
 		mfAlpha = mColor.a;
 
 		UpdateRGBInputs(true);
@@ -1165,6 +1293,78 @@ namespace hpl {
 		return true;
 	}
 	kGuiCallbackDeclaredFuncEnd(cGuiPopUpColorPicker, HexInput_OnEnter);
+
+	//-------------------------------------------------------------------------------
+
+	static bool ToFloat(const tString& asText, float& afOut)
+	{
+		const char* pStart = asText.c_str();
+		char* pEnd = NULL;
+
+		afOut = strtof(pStart, &pEnd);
+
+		return pEnd != pStart &&
+			*pEnd == '\0' &&
+			std::isfinite(afOut);
+	}
+
+	bool cGuiPopUpColorPicker::VecInput_OnEnter(iWidget* apWidget, const cGuiMessageData& aData)
+	{
+		cWidgetTextBox* pTB = static_cast<cWidgetTextBox*>(apWidget);
+
+		tString sText = cString::To8Char(pTB->GetText());
+
+		tStringVec vParts;
+		tString sSep = ", \t\n\r";
+		cString::GetStringVec(sText, vParts, &sSep);
+
+		float fR, fG, fB, fA;
+
+		if (vParts.size() != 3 && vParts.size() != 4)
+		{
+			pTB->SetText(GetVecRGBAString(mColor));
+			return true;
+		}
+
+		if (!ToFloat(vParts[0], fR) ||
+			!ToFloat(vParts[1], fG) ||
+			!ToFloat(vParts[2], fB))
+		{
+			pTB->SetText(GetVecRGBAString(mColor));
+			return true;
+		}
+
+		cColor newColor = mColor;
+
+		newColor.r = cMath::Clamp(fR, 0.0f, 10.0f);
+		newColor.g = cMath::Clamp(fG, 0.0f, 10.0f);
+		newColor.b = cMath::Clamp(fB, 0.0f, 10.0f);
+
+		if (vParts.size() == 4)
+		{
+			if (!ToFloat(vParts[3], fA))
+			{
+				pTB->SetText(GetVecRGBAString(mColor));
+				return true;
+			}
+
+			newColor.a = cMath::Clamp(fA, 0.0f, 1.0f);
+			mfAlpha = newColor.a;
+			mbAlphaValueUpdated = true;
+		}
+
+		mColor = newColor;
+
+		UpdateRGBInputs(true);
+		UpdateColorRGB(true);
+
+		mpCurrentMode->RebuildBox();
+		mpCurrentMode->RebuildSlider();
+		mpCurrentMode->UpdateMarkers();
+
+		return true;
+	}
+	kGuiCallbackDeclaredFuncEnd(cGuiPopUpColorPicker, VecInput_OnEnter);
 
 	//-------------------------------------------------------------------------------
 
@@ -1180,21 +1380,78 @@ namespace hpl {
 	 */
 	void cGuiPopUpColorPicker::Init()
 	{
+		UpdateRecentColorList();
+
 		/////////////////////////////////
 		// Init widgets
 
 		// Main window
 		mpWindow->SetText(_W("Color Picker"));
 		mpWindow->SetStatic(false);
-				
-		cVector3f vPos = cVector3f(95,50,0.1f);
 		
+		const float fStartY = 35.0f * mfUIScale;
+
+		cVector3f vPos;
+		vPos.x = mfUIPadding;
+		vPos.y = fStartY;
+		vPos.z = 1.0f;
+
+		//////////////////////////////////////////////////////////////////////////////
+		// Init color previews
+		mpFCurrentColor = mpSet->CreateWidgetFrame(vPos, mfMiniPreviewSize, true, mpWindow);
+		mpFCurrentColor->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(ColorFrame_OnDraw));
+		mpFCurrentColor->SetDrawBackground(true);
+		mpFCurrentColor->SetBackGroundGfx(mpGfxBG);
+		mpFCurrentColor->SetBackgroundZ(0.1f);
+
+		vPos.x += mpFCurrentColor->GetSize().x / 2;
+		vPos.y += mpFCurrentColor->GetSize().y / 2;
+		vPos.z -= 0.4f;
+
+		mpFPreviousColor = mpSet->CreateWidgetFrame(vPos, mfMiniPreviewSize, true, mpWindow);
+		mpFPreviousColor->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(ColorFrame_OnDraw));
+		mpFPreviousColor->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(RecentColor_OnMouseDown));
+		mpFPreviousColor->SetBackGroundColor(mColor);
+		mpFPreviousColor->SetUserData(NULL);
+		mpFPreviousColor->SetDrawBackground(true);
+		mpFPreviousColor->SetBackGroundGfx(mpGfxBG);
+		mpFPreviousColor->SetBackgroundZ(0.1f);
+
+		/////////////////////////////////////////////////////////////////
+		// Recent color list
+		vPos.x = mpFPreviousColor->GetLocalPosition().x + mpFPreviousColor->GetSize().x + mfUIPadding;
+		vPos.x /= 2;
+		vPos.x -= mfRecentColorsSize / 2;
+		vPos.y += mpFPreviousColor->GetSize().y + mfUIPadding;
+
+		tColorListIt itRecent = mlstRecentColors.begin();
+		for (; itRecent != mlstRecentColors.end(); ++itRecent)
+		{
+			cColor color = *itRecent;
+
+			cWidgetFrame* pRecent = mpSet->CreateWidgetFrame(vPos, mfRecentColorsSize, true, mpWindow);
+			pRecent->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(RecentColor_OnMouseDown));
+			pRecent->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(RecentColor_OnDraw));
+			pRecent->SetBackGroundColor(color);
+			pRecent->SetBackGroundGfx(mpGfxBG);
+			pRecent->SetUserData(&*itRecent);
+
+			pRecent->SetDrawBackground(true);
+			pRecent->SetBackgroundZ(0.1f);
+
+			vPos.y += pRecent->GetSize().y + (mfUIPadding * 0.5f);
+		}
+
 		//////////////////////////////////////////////////////////////////////////////
 		// Init Color map and slider texture
+		const float fColorBoxSize = vPos.y - mpFCurrentColor->GetLocalPosition().y;
+		vPos.x = mpFPreviousColor->GetLocalPosition().x + mpFPreviousColor->GetSize().x + mfUIPadding;
+		vPos.y = mpFCurrentColor->GetLocalPosition().y;
+
 		cGuiGfxElement* pImg = NULL;
 
 		pImg = mpSet->GetGui()->CreateGfxTexture(mpColorBoxTexture, false, eGuiMaterial_Diffuse);
-		mpImgColorBox = mpSet->CreateWidgetImage("", vPos, 256, eGuiMaterial_Diffuse, false, mpWindow);
+		mpImgColorBox = mpSet->CreateWidgetImage("", vPos, fColorBoxSize, eGuiMaterial_Diffuse, false, mpWindow);
 		mpImgColorBox->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(Img_OnMouseDown));
 		mpImgColorBox->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(ColorBox_OnMouseMove));
 		mpImgColorBox->AddCallback(eGuiMessage_MouseUp, this, kGuiCallback(Img_OnMouseUp));
@@ -1202,12 +1459,15 @@ namespace hpl {
 		mpImgColorBox->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(ColorBox_OnDraw));
 		mpImgColorBox->SetImage(pImg);
 		
-		vPos.x += 255 + 25;
+		vPos.x += mpImgColorBox->GetSize().x + mfUIPadding;
+
+		//////////////////////////////////////
+		const cVector2f vSlidersSize = cVector2f(mfSlidersWidth, mpImgColorBox->GetSize().y);
 
 		pImg = mpSet->GetGui()->CreateGfxFilledRect(cColor(1,1), eGuiMaterial_Diffuse);
 		pImg->AddTexture(mpColorSliderTexture, cVector2f(1,0), cVector2f(1,1), cVector2f(0,1), cVector2f(0,0));
 		pImg->SetDestroyTexture(false);
-		mpImgColorSlider = mpSet->CreateWidgetImage("", vPos, cVector2f(20, 256), eGuiMaterial_Diffuse, false, mpWindow);
+		mpImgColorSlider = mpSet->CreateWidgetImage("", vPos, vSlidersSize, eGuiMaterial_Diffuse, false, mpWindow);
 		mpImgColorSlider->SetUserData((void*)kGuiCallback(ColorSlider_OnMouseMove));
 		mpImgColorSlider->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(Img_OnMouseDown));
 		mpImgColorSlider->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(Slider_OnMouseMove));
@@ -1215,28 +1475,42 @@ namespace hpl {
 		mpImgColorSlider->AddCallback(eGuiMessage_MouseMove, this, kGuiCallback(Slider_OnMouseMove));
 		mpImgColorSlider->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(ColorSlider_OnDraw));
 		mpImgColorSlider->SetImage(pImg);
-		vPos.x += 20 + 25;
+		vPos.x += mpImgColorSlider->GetSize().x + mfUIPadding;
 
 		// Create alpha slider
 		{
-			//mpImgAlphaSliderBG = mpSet->CreateWidgetImage("gui_def_colorpicker_bgpattern.tga", vPos, cVector2f(20, 256), eGuiMaterial_Diffuse, false, mpWindow);
-
-			unsigned char vByteArray[256*3];
-			float fStep = 1.0f/255.0f;
-			for(int i=0; i<256; ++i)
+			unsigned char vByteArray[256 * 4];
+			for (int i = 0; i < 256; ++i)
 			{
-				vByteArray[i*3] = vByteArray[i*3+1] = vByteArray[i*3+2] = FloatColorToUChar(float(i)*fStep);
+				float t = float(i) / 255.0f;
+
+				vByteArray[i * 4 + 0] = 255;
+				vByteArray[i * 4 + 1] = 255;
+				vByteArray[i * 4 + 2] = 255;
+				vByteArray[i * 4 + 3] = FloatColorToUChar(t);
 			}
 
 			iTexture* pAlphaSliderTexture = mpGraphics->GetLowLevel()->CreateTexture("AlphaSlider", eTextureType_1D, eTextureUsage_Normal);
-			pAlphaSliderTexture->CreateFromRawData(cVector3l(256,0,0), ePixelFormat_RGB, vByteArray);
+			pAlphaSliderTexture->CreateFromRawData(cVector3l(256,0,0), ePixelFormat_RGBA, vByteArray);
 
-			pImg = mpSet->GetGui()->CreateGfxFilledRect(cColor(1,1), eGuiMaterial_Diffuse);
+			pImg = mpSet->GetGui()->CreateGfxFilledRect(cColor(1,1), eGuiMaterial_Alpha);
 			pImg->AddTexture(pAlphaSliderTexture, cVector2f(1,0), cVector2f(1,1), cVector2f(0,1), cVector2f(0,0));
 			pImg->SetDestroyTexture(true);
 		}
 
-		mpImgAlphaSlider = mpSet->CreateWidgetImage("", vPos, cVector2f(20, 256), eGuiMaterial_Diffuse, false, mpWindow);
+		mpAlphaCheckerTex =
+			mpGraphics->GetTextureCreator()->CreateCheckerTexture("ColorPickerAlphaChecker",
+				(int)vSlidersSize.x, (int)vSlidersSize.y, 5 * (int)mfUIScale,
+				cColor(0.75f, 1.0f),
+				cColor(0.55f, 1.0f));
+
+		mpGfxAlphaChecker = mpSet->GetGui()->CreateGfxTexture(mpAlphaCheckerTex, false, eGuiMaterial_Diffuse);
+		mpImgAlphaSliderBG = mpSet->CreateWidgetImage("", vPos, vSlidersSize, eGuiMaterial_Diffuse, false, mpWindow);
+		mpImgAlphaSliderBG->SetImage(mpGfxAlphaChecker);
+
+		vPos.z += 1;
+
+		mpImgAlphaSlider = mpSet->CreateWidgetImage("", vPos, vSlidersSize, eGuiMaterial_Alpha, false, mpWindow);
 		mpImgAlphaSlider->SetUserData((void*)kGuiCallback(AlphaSlider_OnMouseMove));
 		mpImgAlphaSlider->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(Img_OnMouseDown));
 		mpImgAlphaSlider->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(Slider_OnMouseMove));
@@ -1246,127 +1520,102 @@ namespace hpl {
 
 		mpImgAlphaSlider->SetImage(pImg);
 
-		vPos.x += 20 + 25;
+		vPos.x += mpImgAlphaSlider->GetSize().x + mfUIPadding;
 		
 		/////////////////////////////////////////////////////////////////////////////
-		// Init HSB and RGB inputs
-		CreateHSBInputs(mpWindow, vPos);
-		CreateRGBInputs(mpWindow, vPos);
+		// Create Group
+		cWidgetGroup* pGroup = mpSet->CreateWidgetGroup(0, 0, _W("Values"), mpWindow);
+		cVector3f vGroupPos = vPos;
+		cVector2f vGroupSize;
+		vGroupSize.y = mpImgAlphaSlider->GetSize().y;
 
-		// Init Alpha input
+		pGroup->SetPosition(vGroupPos);
+		pGroup->SetSize(vGroupSize);
+
+		vPos.x = mfUIPadding;
+		vPos.y = mfUIPadding;
+
+		///////////////////////////////
+		// Init HSB and RGB inputs
+		CreateHSBInputs(pGroup, vPos);
+		vPos.y += mfUIPadding;
+		CreateRGBInputs(pGroup, vPos);
+
+		float fCharW = mpSkin->GetFont(eGuiSkinFont_Default)->mpFont->GetLength(mvInputFontSize, _W("X:"));
+
+		// Init Alpha input 
 		{
-			cVector3f vPosA = vPos + cVector3f(0,10,0);
-			mpCBAlpha = mpSet->CreateWidgetCheckBox(vPosA, 0, _W("A"), mpWindow);
-			mpCBAlpha->SetDefaultFontSize(gvInputFontSize);
+			mpCBAlpha = mpSet->CreateWidgetCheckBox(vPos, -1, _W("A"), pGroup);
+			mpCBAlpha->SetDefaultFontSize(mvInputFontSize);
 			mpCBAlpha->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(Alpha_Toggle));
 		
-			mpInpAlpha = mpSet->CreateWidgetTextBox(gvInputOffset, gvInputSize, _W(""), mpCBAlpha, eWidgetTextBoxInputType_Numeric);
-			mpInpAlpha->SetDefaultFontSize(gvInputFontSize);
+			vPos.x = mvInputFontSize.y + fCharW + (mfUIPadding);
+
+			mpInpAlpha = mpSet->CreateWidgetTextBox(-1, mfInputWidth, _W(""), mpCBAlpha, eWidgetTextBoxInputType_Numeric, 0.1f);
+			mpInpAlpha->SetPosition(	cVector3f(vPos.x,
+										0 + (mpCBAlpha->GetSize().y - mpInpAlpha->GetSize().y),
+										vPos.z));
+			mpInpAlpha->SetDefaultFontSize(mvInputFontSize);
 			mpInpAlpha->SetLowerBound(true, 0.0f);
-			mpInpAlpha->SetUpperBound(true, 255.0f);
-			mpInpAlpha->SetDecimals(0);
+			mpInpAlpha->SetUpperBound(true, 1.0f);
+			mpInpAlpha->SetDecimals(3);
 			mpInpAlpha->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(Alpha_InputValueEnter));
 			mbAlphaValueUpdated = true;
 
-			vPos.y += mpInpAlpha->GetSize().y+10;
+			mpSet->AddToTabOrder(mpInpAlpha);
 		}
+
+		vPos.y += mpInpAlpha->GetSize().y + mfUIPadding;
+		vPos.x = mfUIPadding;
 
 		// Init Hexcode input
 		{
-			cVector3f vPosHex = vPos;
-			vPosHex.y += 10;
-
-			cWidgetLabel* pLabel = mpSet->CreateWidgetLabel(vPosHex, 0, _W("Hex"), mpWindow);
-			pLabel->SetDefaultFontSize(gvInputFontSize);
+			cWidgetLabel* pLabel = mpSet->CreateWidgetLabel(vPos, 0, _W("Hex"), pGroup);
+			pLabel->SetDefaultFontSize(mvInputFontSize);
 			pLabel->SetAutogenerateSize(true);
+			vPos.x = mpCBAlpha->GetLocalPosition().x + mvInputFontSize.y + fCharW + (mfUIPadding);
 
-			/*mpInpHexRGB = mpSet->CreateWidgetTextBox(gvInputOffset, gvInputSize, _W(""), pLabel);
-			mpInpHexRGB->SetDefaultFontSize(gvInputFontSize);
-			mpInpHexRGB->SetMaxTextLength(8);
-			mpInpHexRGB->AddCallback(eGuiMessage_TextChange, this, kGuiCallback(HexInput_OnChangeText));
-			mpInpHexRGB->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(HexInput_OnEnter));
-			mpInpHexRGB->SetLegalCharCodeLimitEnabled(true);
-			mpInpHexRGB->AddLegalCharCodeRange(_W('0'), _W('9'));
-			mpInpHexRGB->AddLegalCharCodeRange(_W('A'), _W('F'));
-			mpInpHexRGB->AddLegalCharCodeRange(_W('a'), _W('f'));
-			*/
-
-			/*mpInpHexAlpha = mpSet->CreateWidgetTextBox(gvInputOffset+cVector3f(gvInputSize.x+5,0,0), gvInputSize*cVector2f(0.5f,1.0f), _W(""), pLabel);
-			mpInpHexAlpha->SetDefaultFontSize(gvInputFontSize);
-			mpInpHexAlpha->SetMaxTextLength(2);
-			mpInpHexAlpha->AddCallback(eGuiMessage_TextChange, this, kGuiCallback(HexInput_OnChangeText));
-			mpInpHexAlpha->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(HexInput_OnEnter));
-			mpInpHexAlpha->SetLegalCharCodeLimitEnabled(true);
-			mpInpHexAlpha->AddLegalCharCodeRange(_W('0'), _W('9'));
-			mpInpHexAlpha->AddLegalCharCodeRange(_W('A'), _W('F'));
-			mpInpHexAlpha->AddLegalCharCodeRange(_W('a'), _W('f'));
-			*/
-
-			mpInpHexRGBA = mpSet->CreateWidgetTextBox(gvInputOffset, gvInputSize+cVector2f(gvInputSize.x*0.333f,0), _W(""), pLabel);
-			mpInpHexRGBA->SetDefaultFontSize(gvInputFontSize);
+			mpInpHexRGBA = mpSet->CreateWidgetTextBox(vPos, mfInputWidth, _W(""), pGroup);
+			mpInpHexRGBA->SetDefaultFontSize(mvInputFontSize);
 			mpInpHexRGBA->SetMaxTextLength(8);
 			mpInpHexRGBA->AddCallback(eGuiMessage_TextChange, this, kGuiCallback(HexInput_OnChangeText));
 			mpInpHexRGBA->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(HexInput_OnEnter));
 			mpInpHexRGBA->SetLegalCharCodeLimitEnabled(false);
+			mpSet->AddToTabOrder(mpInpHexRGBA);
+			vPos.x = mfUIPadding;
+			vPos.y += mpInpHexRGBA->GetSize().y+ (mfUIPadding*0.25f);
 
-			vPos.y += mpInpHexRGBA->GetSize().y+10;
-
-			pLabel = mpSet->CreateWidgetLabel(vPos, 0, _W("Vec"), mpWindow);
-			pLabel->SetDefaultFontSize(gvInputFontSize);
+			pLabel = mpSet->CreateWidgetLabel(vPos, 0, _W("Vec"), pGroup);
+			pLabel->SetDefaultFontSize(mvInputFontSize);
 			pLabel->SetAutogenerateSize(true);
+			vPos.x = mpInpHexRGBA->GetLocalPosition().x;
 
-			mpInpVecRGBA = mpSet->CreateWidgetTextBox(gvInputOffset, gvInputSize+cVector2f(gvInputSize.x*0.333f,0), _W(""), pLabel);
-			mpInpVecRGBA->SetDefaultFontSize(gvInputFontSize);
-			mpInpVecRGBA->SetLegalCharCodeLimitEnabled(true);
-		}
-		
-		//////////////////////////////////////////////////////////////////////////////
-		// Init color previews
-		vPos = cVector3f(10, 50, 0.7f);
-		mpFCurrentColor = mpSet->CreateWidgetFrame(vPos,50,true,mpWindow);
-		mpFCurrentColor->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(ColorFrame_OnDraw));
-		mpFCurrentColor->SetDrawBackground(true);
-		mpFCurrentColor->SetBackgroundZ(0.1f);
-		
-		vPos.x += 25;
-		vPos.y += 25;
-		vPos.z -= 0.4f;
-
-		mpFPreviousColor = mpSet->CreateWidgetFrame(vPos,50,true,mpWindow);
-		mpFPreviousColor->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(ColorFrame_OnDraw));
-		mpFPreviousColor->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(RecentColor_OnMouseDown));
-		mpFPreviousColor->SetBackGroundColor(mColor);
-		mpFPreviousColor->SetUserData(NULL);
-		mpFPreviousColor->SetDrawBackground(true);
-		mpFPreviousColor->SetBackgroundZ(0.1f);
-
-		/////////////////////////////////////////////////////////////////
-		// Recent color list
-		vPos = cVector3f(40, 140, 0.1f);
-		tColorListIt itRecent = mlstRecentColors.begin();
-		for(; itRecent!=mlstRecentColors.end(); ++itRecent)
-		{
-			cColor color = *itRecent;
-			color.a = 1.0f;
-
-			cWidgetFrame* pRecent = mpSet->CreateWidgetFrame(vPos,cVector2f(12,12),true,mpWindow);
-			pRecent->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(RecentColor_OnMouseDown));
-			pRecent->SetBackGroundColor(color);
-			pRecent->SetUserData(&*itRecent);
-
-			pRecent->SetDrawBackground(true);
-			pRecent->SetBackgroundZ(0.1f);
-
-			vPos.y += pRecent->GetSize().y + 5;
+			mpInpVecRGBA = mpSet->CreateWidgetTextBox(vPos, mfInputWidth, _W(""), pGroup);
+			mpInpVecRGBA->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(VecInput_OnEnter));
+			mpInpVecRGBA->SetDefaultFontSize(mvInputFontSize);
+			mpSet->AddToTabOrder(mpInpVecRGBA);
+			//mpInpVecRGBA->SetLegalCharCodeLimitEnabled(true);
 		}
 
-		// Buttons
+		//////////////////////////////////////////
+		// Resize Group & Window
+		vGroupSize = pGroup->GetSize();
+		vGroupSize.x = mpInpVecRGBA->GetLocalPosition().x + mpInpVecRGBA->GetSize().x + mfUIPadding;
+		pGroup->SetSize(vGroupSize);
+
+		cVector2f vWinSize = mpWindow->GetSize();
+		vWinSize.x = pGroup->GetLocalPosition().x + pGroup->GetSize().x + mfUIPadding;
+		vWinSize.y = pGroup->GetLocalPosition().y + pGroup->GetSize().y + fStartY;
+		mpWindow->SetSize(vWinSize);
+
+		//////////////////////////////////////////
+		// Add Final Buttons
 		for(int i=0; i<3; ++i)
 		{
 			mvButtons[i] = mpSet->CreateWidgetButton(	0,
-														30,
+														-1,
 														_W(""), 
-														mpWindow);
+														pGroup);
 
 			mvButtons[i]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_Pressed));
 		}
@@ -1376,24 +1625,42 @@ namespace hpl {
 		mvButtons[0]->SetPosition(vPos);
 		mvButtons[0]->SetSize(23);
 
-		vPos = cVector3f(130, 320, 0.1f);		
-		mvButtons[1]->SetText(_W("Ok"));
+		/////////////////////////////////////
+
+		float fButtonsCenter = pGroup->GetSize().x / 2;
+		cVector2f vButtonSize;
+		vButtonSize.x = fButtonsCenter - (mfUIPadding * 1.5f);
+		vButtonSize.y = pGroup->GetSize().y - (mpInpVecRGBA->GetLocalPosition().y + mpInpVecRGBA->GetSize().y + (mfUIPadding * 2));
+
+		vPos.x = mfUIPadding;
+		vPos.y = mpInpVecRGBA->GetLocalPosition().y + mpInpVecRGBA->GetSize().y + mfUIPadding;
+
+		mvButtons[1]->SetText(_W("OK"));
 		mvButtons[1]->SetPosition(vPos);
-		mvButtons[1]->SetSize(cVector2f(70,20));
-		vPos.x += mvButtons[1]->GetSize().x + 20;
-		
+		mvButtons[1]->SetSize(vButtonSize);
+
+		vPos.x = fButtonsCenter + (mfUIPadding * 0.5f);
 		mvButtons[2]->SetText(_W("Cancel"));
 		mvButtons[2]->SetPosition(vPos);
-		mvButtons[2]->SetSize(cVector2f(70,20));
-
+		mvButtons[2]->SetSize(vButtonSize);
 
 		////////////////////////////////////////////////////////////////////
 		// Set GUI to initial state
+		mvPickerModeSwitches[0]->SetChecked(true, false);
+		mpCurrentMode = static_cast<iGraphicPickerMode*>(mvPickerModeSwitches[0]->GetUserData());
+
+		mpCBAlpha->SetChecked(true, false);
+		mpInpAlpha->SetEnabled(true);
+
+		mfAlpha = mColor.a;
+		mbAlphaValueUpdated = true;
+
 		UpdateRGBInputs(true);
 		UpdateColorRGB(true);
 
-		mvPickerModeSwitches[0]->SetChecked(true);
-		mpCBAlpha->SetChecked(true);
+		mpCurrentMode->RebuildSlider();
+		mpCurrentMode->RebuildBox();
+		mpCurrentMode->UpdateMarkers();;
 	}
 
 	//-------------------------------------------------------------------------------
@@ -1430,16 +1697,11 @@ namespace hpl {
 
 	void cGuiPopUpColorPicker::UpdateHSBInputs(bool abForce)
 	{
-		for(size_t i=0; i<mvHSBInputs.size(); ++i)
+		for (size_t i = 0; i < mvHSBInputs.size(); ++i)
 		{
-			if(abForce==false && mvHSBValueUpdated[i]==false) continue;
+			if (abForce == false && mvHSBValueUpdated[i] == false) continue;
 
-			// If fValue is Saturation or Brightness, do a lil conversion (from range 0-1 to 0-100) - Hue does not need conversion
-			float fValue = mvHSB.v[i];
-			if(i>0)								
-				fValue*=100.0f;
-			
-			mvHSBInputs[i]->SetNumericValue(fValue);
+			mvHSBInputs[i]->SetNumericValue(mvHSB.v[i]);
 			mvHSBValueUpdated[i] = false;
 		}
 	}
@@ -1450,21 +1712,21 @@ namespace hpl {
 	{
 		///////////////////////////////
 		// Update RGB
-		for(size_t i=0; i<mvRGBInputs.size(); ++i)
+		for (size_t i = 0; i < mvRGBInputs.size(); ++i)
 		{
-			if(abForce==false && mvRGBValueUpdated[i]==false) continue;
+			if (abForce == false && mvRGBValueUpdated[i] == false) continue;
 
-			float fValue = mColor.v[i]*255.0f;
-			
+			float fValue = mColor.v[i];
+
 			mvRGBInputs[i]->SetNumericValue(fValue);
 			mvRGBValueUpdated[i] = false;
 		}
 
 		///////////////////////////////
 		// Update alpha
-		if(abForce || mbAlphaValueUpdated)
+		if (abForce || mbAlphaValueUpdated)
 		{
-			mpInpAlpha->SetNumericValue(mColor.a*255.0f);
+			mpInpAlpha->SetNumericValue(mColor.a);
 			mbAlphaValueUpdated = false;
 		}
 	}
@@ -1476,38 +1738,47 @@ namespace hpl {
 		////////////////////////////////////////////////////
 		// Apply alpha if active
 		bool bAlphaActive = mpCBAlpha->IsChecked();
-		mColor.a = bAlphaActive? mfAlpha : 1.0f;
-	
-		cColor previewColor = mpFCurrentColor->GetBackGroundColor();
+		mColor.a = bAlphaActive ? mfAlpha : 1.0f;
 
-		if(abForce==false && 
-			previewColor.r==mColor.r && previewColor.g==mColor.g && previewColor.b==mColor.b &&
-			mColor.a==mfOldAlpha) return; 
+		cColor displayColor = GetDisplayColor(mColor);
+		if (mbShowTransPreview == false)
+			displayColor.a = 1.0f;
+
+		cColor currentDisplay = mpFCurrentColor->GetBackGroundColor();
+
+		if (abForce == false &&
+			currentDisplay.r == displayColor.r &&
+			currentDisplay.g == displayColor.g &&
+			currentDisplay.b == displayColor.b &&
+			currentDisplay.a == displayColor.a)
+		{
+			return;
+		}
 		
 		/////////////////////////////////////////////////////
 		// Color has changed, GUI needs update
-		previewColor = mColor;
-		if(mbShowTransPreview==false)
-			previewColor.a = 1.0f;
+		mpFCurrentColor->SetBackGroundColor(displayColor);
 
-		mpFCurrentColor->SetBackGroundColor(previewColor);
-		//mpInpHexRGB->SetText(cMath::RGBToHexW(mColor));
-		//mpInpHexAlpha->SetText(cMath::UCharToHexStringW(FloatColorToUChar(mfAlpha)));
-		mpInpHexRGBA->SetText(cMath::RGBAToHexW(mColor));
-		//mpImgAlphaSlider->SetColorMul(cColor(mColor.r, mColor.g, mColor.b, 1));
+		cColor hexColor = mColor;
+		hexColor.r = cMath::Clamp(hexColor.r, 0.0f, 1.0f);
+		hexColor.g = cMath::Clamp(hexColor.g, 0.0f, 1.0f);
+		hexColor.b = cMath::Clamp(hexColor.b, 0.0f, 1.0f);
+		hexColor.a = cMath::Clamp(hexColor.a, 0.0f, 1.0f);
 
-		tWString sVecRGBA;
-		for(int i=0;i<4;++i) 
-		{
-			if(i>0) sVecRGBA += _W(",");
-			sVecRGBA += cString::ToStringW(mColor.v[i], 3, true);
-		}
-		mpInpVecRGBA->SetText(sVecRGBA);
+		tString sHex = cColor::ToHex(hexColor);
+		mpInpHexRGBA->SetText(cString::To16Char(sHex));
+		
+		const bool bValidHex =
+			cMath::Abs(hexColor.r - mColor.r) < kEpsilonf &&
+			cMath::Abs(hexColor.g - mColor.g) < kEpsilonf &&
+			cMath::Abs(hexColor.b - mColor.b) < kEpsilonf;
 
-		// Call update callback if set
+		mpInpHexRGBA->SetEnabled(bValidHex);
+
+		mpInpVecRGBA->SetText(GetVecRGBAString(mColor));
+
 		cGuiMessageData data;
 		data.mpData = &mColor;
-
 		RunCallback(mpUpdateCallbackObject, mpUpdateCallback, NULL, data, false);
 
 		mfOldAlpha = mColor.a;
@@ -1538,10 +1809,65 @@ namespace hpl {
 		mlstRecentColors.remove(aX);
 		mlstRecentColors.push_front(aX);
 
-		while(mlstRecentColors.size()>mlRecentColorNum)
-			mlstRecentColors.pop_back();
+		UpdateRecentColorList();
 	}
 
+	//-------------------------------------------------------------------------------
+
+	void cGuiPopUpColorPicker::UpdateRecentColorList()
+	{
+		while (mlstRecentColors.size() > mlRecentColorNum)
+			mlstRecentColors.pop_back();
+
+		while (mlstRecentColors.size() < mlRecentColorNum)
+			mlstRecentColors.push_back(cColor(0, 1));
+	}
+
+	//-------------------------------------------------------------------------------
+
+	void cGuiPopUpColorPicker::DrawSplitColorPreview(cWidgetFrame* apFrame)
+	{
+		cVector3f vPos = apFrame->GetGlobalPosition();
+		cVector2f vSize = apFrame->GetSize();
+
+		vPos.z += apFrame->GetBackgroundZ() - 0.1f;
+
+		cColor colAlpha = apFrame->GetBackGroundColor();
+
+		cColor colSolid = colAlpha;
+		colSolid.a = 1.0f;
+
+		// Draw checker with trasnparent color on top
+		mpSet->DrawGfx(mpGfxBGPattern, vPos, vSize);
+		vPos.z += 0.1f;
+		mpSet->DrawGfx(mpGfxBG,	vPos,vSize,colAlpha,eGuiMaterial_Alpha);
+		
+		const float fDiagonal = sqrt(vSize.x * vSize.x + vSize.y * vSize.y);
+		const float fRgbWidth = fDiagonal + 2.0f;
+		const float fRgbHeight = cMath::Max(vSize.x, vSize.y) + 2.0f;
+
+		vSize = cVector2f(fRgbWidth, fRgbHeight);
+
+		// Custom bottom left pivot in bottom left of the screen
+		vPos = vPos + cVector3f(0, vSize.y - fRgbHeight, 0.02f);
+
+		mpSet->DrawGfx(mpGfxBG, vPos, vSize, colSolid, eGuiMaterial_Alpha, cMath::ToRad(-45.0f), true, cVector3f(0, fRgbHeight, 0));
+	}
+
+	//-------------------------------------------------------------------------------
+
+	tWString cGuiPopUpColorPicker::GetVecRGBAString(const cColor& aColor)
+	{
+		tWString sVecRGBA;
+
+		for (int i = 0; i < 4; ++i)
+		{
+			if (i > 0) sVecRGBA += _W(",");
+			sVecRGBA += cString::ToStringW(aColor.v[i], 3, true);
+		}
+
+		return sVecRGBA;
+	}
 	//-------------------------------------------------------------------------------
 
 };

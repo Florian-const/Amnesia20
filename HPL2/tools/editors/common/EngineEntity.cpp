@@ -91,8 +91,8 @@ bool iEngineEntity::CheckRayIntersect(cEditorWindowViewport* apViewport, cVector
 cBoundingVolume* iEngineEntity::GetRenderBV()
 {
 	if(mpEntity)
-		return mpEntity->GetBoundingVolume(); 
-	
+		return mpEntity->GetBoundingVolume();
+
 	return NULL;
 }
 //-----------------------------------------------------------------------
@@ -107,9 +107,7 @@ float iEngineEntityMesh::mfDisabledCoverage = 0.5f;
 
 //-----------------------------------------------------------------------
 
-iEngineEntityMesh::iEngineEntityMesh(iEntityWrapper* apParent) : iEngineEntity(apParent), mpMesh(NULL)
-{
-}
+iEngineEntityMesh::iEngineEntityMesh(iEntityWrapper* apParent) : iEngineEntity(apParent), mpMesh(NULL){}
 
 iEngineEntityMesh::~iEngineEntityMesh()
 {
@@ -141,6 +139,8 @@ void iEngineEntityMesh::SetUpMesh()
 		cSubMeshEntity* pSubMeshEntity = pMeshEntity->GetSubMeshEntity(i);
         pSubMeshEntity->SetUserData(mpParent);
 	}
+
+	
 }
 
 bool iEngineEntityMesh::Create(const tString& asName)
@@ -178,7 +178,8 @@ void iEngineEntityMesh::Update()
 void iEngineEntityMesh::UpdateVisibility()
 {
 	Update();
-	((cMeshEntity*)mpEntity)->SetVisible(mpParent->IsVisible() && mpParent->IsCulledByClipPlanes()==false);
+	bool bVisible = mpParent->IsVisible() && !mpParent->IsCulledByClipPlanes();
+	((cMeshEntity*)mpEntity)->SetVisible(bVisible);
 }
 
 //-----------------------------------------------------------------------
@@ -188,17 +189,38 @@ void iEngineEntityMesh::Draw(cEditorWindowViewport* apViewport, cRendererCallbac
 	if(abIsSelected==false)
 		return;
 
-	apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
 	apFunctions->SetDepthTest(true);
 	apFunctions->SetDepthWrite(false);
-
+	apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
+	
+	bool bLimitRender = apViewport->GetOverMaxDepthTestRenders();
+	
 	cMeshEntity* pMeshEntity = GetMeshEntity();
 	for(int i=0;i<pMeshEntity->GetSubMeshEntityNum();++i)
 	{
+
 		cSubMeshEntity* pSubMeshEntity = pMeshEntity->GetSubMeshEntity(i);
 		apFunctions->SetMatrix(pSubMeshEntity->GetModelMatrix(NULL));
-		apFunctions->DrawWireFrame(pSubMeshEntity->GetVertexBuffer(), aHighlightCol);
+		
+		////////////////////////
+		//Draw Wireframe Mesh
+		cColor cCol = aHighlightCol;
+		
+		//In front
+		cCol.a = 0.2f;
+		apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+		apFunctions->DrawWireFrame(pSubMeshEntity->GetVertexBuffer(), cCol, 2 * apViewport->GetEditor()->GetUserInterfaceScale());
+
+
+		//Behind
+		if(!bLimitRender)
+		{
+			cCol.a = 0.01f;
+			apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+			apFunctions->DrawWireFrame(pSubMeshEntity->GetVertexBuffer(), cCol, 1 * apViewport->GetEditor()->GetUserInterfaceScale());
+		}
 	}
+
 	apFunctions->SetMatrix(NULL);
 	apFunctions->SetBlendMode(eMaterialBlendMode_None);
 	apFunctions->SetDepthTest(false);
@@ -234,6 +256,13 @@ void iEngineEntityMesh::DrawProgram(cEditorWindowViewport* apViewport, cRenderer
 void iEngineEntityMesh::SetCastShadows(bool abX)
 {
 	((cMeshEntity*)mpEntity)->SetRenderFlagBit(eRenderableFlag_ShadowCaster,abX);
+}
+
+//-----------------------------------------------------------------------
+
+void iEngineEntityMesh::SetStatic(bool abX)
+{
+	((cMeshEntity*)mpEntity)->SetStatic(abX);
 }
 
 //-----------------------------------------------------------------------
@@ -339,6 +368,11 @@ cEngineEntityLoadedMeshAggregate::cEngineEntityLoadedMeshAggregate(iEntityWrappe
 	msFilename = asFilename;
 	mbLightsActive = true;
 	mbParticleSystemsActive = true;
+	mbBillboardsActive = true;
+
+	mlShadowBlur=-1;
+	mlShadowRes=-1;
+	mbOwnLightsCastShadow=true;
 }
 
 cEngineEntityLoadedMeshAggregate::~cEngineEntityLoadedMeshAggregate()
@@ -392,17 +426,48 @@ bool cEngineEntityLoadedMeshAggregate::Create(const tString& asName)
 void cEngineEntityLoadedMeshAggregate::Update()
 {
 	iEngineEntityMesh::Update();
+	iEditorWorld* pWorld = mpParent->GetEditorWorld();
 
 	bool bActive = mpParent->IsActive();
 	bool bVisible = mpParent->IsVisible();
-	iEditorWorld* pWorld = mpParent->GetEditorWorld();
-	bool bLightsVisible = pWorld->GetTypeVisibility(eEditorEntityType_Light);
-	bool bPSVisible = pWorld->GetTypeVisibility(eEditorEntityType_ParticleSystem);
 
+	///////////////
+	// Lights
+	bool bLightsVisible = pWorld->GetTypeVisibility(eEditorEntityType_Light) && pWorld->GetTypeActive(eEditorEntityType_Light);
 	for(int i=0;i<(int)mvLights.size();++i)
+	{
 		mvLights[i]->SetVisible(mbLightsActive && bLightsVisible && bActive && bVisible);
+	
+		if (mvLights[i]->GetLightType() == eLightType_Spot)
+		{
+			cLightSpot* pSpot = static_cast<cLightSpot*>(mvLights[i]);
+
+			if (mlShadowBlur > -1)
+			{
+				pSpot->SetShadowMapBlurAmount((eShadowMapBlurAmount)mlShadowBlur);
+			}
+			if (mlShadowRes > -1)
+			{
+				pSpot->SetShadowMapResolution((eShadowMapResolution)mlShadowRes);
+			}
+			if (pSpot->GetCastShadows() != mbOwnLightsCastShadow)
+			{
+				pSpot->SetCastShadows(mbOwnLightsCastShadow);
+			}
+		}
+	}
+	
+	///////////////
+	// Particle Systems
+	bool bPSVisible = pWorld->GetTypeVisibility(eEditorEntityType_ParticleSystem) && pWorld->GetTypeActive(eEditorEntityType_ParticleSystem);
 	for(int i=0;i<(int)mvParticleSystems.size();++i)
 		mvParticleSystems[i]->SetVisible(mbParticleSystemsActive && bPSVisible && bActive && bVisible);
+	
+	///////////////
+	// Billboards
+	bool bBBVisible = pWorld->GetTypeVisibility(eEditorEntityType_Billboard) && pWorld->GetTypeActive(eEditorEntityType_Billboard);
+	for (int i = 0; i < (int)mvBillboards.size(); ++i)
+		mvBillboards[i]->SetVisible(mbBillboardsActive && bBBVisible && bActive && bVisible);
 }
 
 //-----------------------------------------------------------------------

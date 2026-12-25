@@ -182,6 +182,30 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	float cAction::GetValue()
+	{
+		float fValue = 0.0f;
+
+		for (size_t i = 0; i < mvSubActions.size(); ++i)
+		{
+			iSubAction* pSubAction = mvSubActions[i];
+
+			if (pSubAction->IsTriggerd())
+			{
+				float fSubValue = pSubAction->GetValue();
+
+				if (fSubValue > fValue)
+				{
+					fValue = fSubValue;
+				}
+			}
+		}
+
+		return fValue;
+	}
+
+	//-----------------------------------------------------------------------
+
 	void cAction::ResetToCurrentState()
 	{
 		Update(0.01f);

@@ -49,6 +49,9 @@ namespace hpl {
 		void SetBackgroundZ(float afZ){mfBackgroundZ = afZ;}
 		float GetBackgroundZ(){ return mfBackgroundZ;}
 
+		void SetScrollAmount(int alScrollAmount) { mlScrollAmount = alScrollAmount; }
+		int GetScrollAmount() { return mlScrollAmount; }
+
 		void SetSelectedItem(int alX,bool abMoveList=false, 
 							 bool abGenerateCallback=true,
 							 eListBoxSelectType aType=eListBoxSelectType_Toggle,
@@ -64,7 +67,11 @@ namespace hpl {
 		void SetAllowMultiSelection(bool abX) { mbAllowMultiSelection = abX; }
 		bool GetAllowMultiSelection() { return mbAllowMultiSelection; }
 
+		void SetUseToolTipFromItems(bool abX) { mbToolTipFromItems = abX; }
+
 		void ClearSelection();
+
+		void ClearItems();
 
 		virtual cVector3f GetItemStartPos();
 
@@ -75,7 +82,10 @@ namespace hpl {
 
 		bool GetIsLocked() { return mbLocked; }
 		void SetIsLocked(bool abX) { mbLocked = abX; }
-        		
+        
+		virtual float GetRowHeight() const { return mvDefaultFontSize.y; }
+		virtual float GetItemRowHeight(int lIdx) const { return GetRowHeight(); }
+
 	protected:
 		/////////////////////////
 		// Own functions
@@ -91,12 +101,17 @@ namespace hpl {
 		bool MoveSlider(iWidget* apWidget, const cGuiMessageData& aData);
 		kGuiCallbackDeclarationEnd(MoveSlider);	
 
+		float GetListVisibleHeight();
+		float GetItemFullHeight(int alIdx);
+		int GetVisibleItemCount(int alFirst);
+		int GetMaxFirstItem();
+		float GetBlankRowsHeight();
+
 		/////////////////////////
 		// Implemented functions
 		void OnChangeSize();
 		void OnLoadGraphics();
 		void OnInit();
-
 
 		void OnDraw(float afTimeStep, cGuiClipRegion* apClipRegion);
 		void OnDrawAfterClip(float afTimeStep, cGuiClipRegion* apClipRegion);
@@ -122,6 +137,8 @@ namespace hpl {
 		float mfBackgroundZ;
 		float mfSliderWidth;
 
+		int mlScrollAmount;
+
 		int mlFirstItem;
 		int mlMaxItems;
 
@@ -144,8 +161,12 @@ namespace hpl {
 		bool mbSelectionUpdated;
 		bool mbClearingSelection;
 
+		bool mbToolTipFromItems;
+
 		int mlNumItems;
 		int mlNumBlankRows;
+
+		int mlHoverIndex;
 
 		bool mbLocked;
 	};

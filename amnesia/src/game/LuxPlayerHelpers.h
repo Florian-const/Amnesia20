@@ -23,6 +23,7 @@
 //----------------------------------------------
 
 #include "LuxBase.h"
+#include "LuxHandObject.h"
 
 //----------------------------------------------
 
@@ -45,10 +46,18 @@ public:
 
 	void Update(float afTimeStep);
 
+	float GetSleepTime() { return mfSleepTime; }
+
+	int GetTotalCollapseCount() { return mlGlobalSanityCollapseCounter; }
+
 private:
 	bool mbActive;
 
+	int mlGlobalSanityCollapseCounter;
+
 	int mlState;
+
+	float mfCollapseEventSpeedMul;
 
 	float mfHeightAddCollapseSpeed;
 	float mfHeightAddAwakeSpeed;
@@ -64,6 +73,9 @@ private:
 	float mfSleepSpeedMul;
 	float mfWakeUpSpeedMul;
 	
+	bool mbAllowFade;
+	bool mbUpdateView;
+	bool mbPlayedSound;
 	tString msStartSound;
 	tString msAwakenSound;
 	tString msSleepLoopSound;
@@ -75,6 +87,7 @@ private:
 	
 	float mfHeightAdd;
 	float mfRoll;
+	float mfLayRoll;
 
 	float mfT;
 	float mfRandomCount;
@@ -184,20 +197,19 @@ public:
 	void OnDraw(float afFrameTime);
 
 private:
-	std::vector<cGuiGfxElement*> mvNoiseGfx;
+	cLinearOscillation mHurtOscill;
+	cGuiGfxElement* mpHurtGfx;
+
 	float mfEffectStartHealth;	
 	float mfMinMoveMul;
 	float mfMaxPantCount;
 	float mfPantSpeed;
 	float mfPantSize;
 
-	int mlCurrentNoise;
-	float mfNoiseUpdateCount;
+	cColor mHurtFinalColor;
+	float mfVignetteStartHealth;
+	float mfHurtAlpha;
 
-	float mfNoiseAlpha;
-	float mfNoiseFreq;
-	cColor mNoiseColor;
-	
 	float mfPantCount;
 	float mfPantPosAdd;
 	float mfPantPosAddVel;
@@ -207,6 +219,23 @@ private:
 	float mfHealthRegainSpeed;
 	float mfHealthRegainLimit;
 };
+
+//----------------------------------------------
+
+class cLuxFlashbackEntry
+{
+public:
+	cLuxFlashbackEntry(){}
+	cLuxFlashbackEntry(const tString& asVoiceFile, const tString& asEfxFile, const tString& asTxtCat, const tString& asTxtEntry)
+		: msVoiceFile(asVoiceFile), msEffectFile(asEfxFile), msTextCat(asTxtCat), msTextEntry(asTxtEntry) {}
+
+	tString msVoiceFile;
+	tString msEffectFile;
+	tString msTextCat;
+	tString msTextEntry;
+};
+
+typedef std::vector<cLuxFlashbackEntry> tLuxFlashbackEntryVec;
 
 //----------------------------------------------
 
@@ -222,6 +251,7 @@ public:
 
 typedef std::list<cLuxFlashbackData> tLuxFlashbackDataList;
 typedef tLuxFlashbackDataList::iterator tLuxFlashbackDataListIt;
+typedef std::map<tString, tLuxFlashbackEntryVec> tLuxFlashbackEntryMap;
 
 //----------------------------------------------
 
@@ -236,16 +266,31 @@ public:
 	
 	void Start(const tString &asFlashbackFile, const tString &asCallback);
 
+	void Skip();
+
 	void Update(float afTimeStep);
 
 	void OnDraw(float afFrameTime);
 
 	bool IsActive(){ return mbActive; }
 
+	void PreloadFlashbackFile(const tString& asFlashbackFile);
+	void ClearPreloadedFlashbackData();
 private:
+	bool LoadFlashbackFileData(const tString& asFlashbackFile, tLuxFlashbackEntryVec& avEntries);
+
+	void Begin(const tString &asFlashbackFile, const tString &asCallback);
+
+	void QueueFlashback(const tString& asFlashbackFile, const tString& asCallback);
+
 	void LoadAndPlayFlashbackFile(const tString& asFlashbackFile);
+	
+	bool GetPlayerInPotentialDanger();
+
+	const tLuxFlashbackEntryVec* GetFlashbackFileData(const tString& asFlashbackFile);
 
 	//Data
+	tLuxFlashbackEntryMap m_mapFlashbackEntries;
 	float mfRadialBlurSize;
 	float mfRadialBlurStartDist;
 	float mfWorldSoundVolume;
@@ -253,13 +298,16 @@ private:
 	float mfRunSpeedMul;
 
 	//Variables
+	float mfQueuedStartDelay;
+	float mfFlashbackSafeTime;
 	float mfFlashDelay;
+
 	bool mbActive;
 	float mfFlashbackStartCount;
 	tString msFlashbackFile;
 	tString msCallback;
 	tLuxFlashbackDataList mlstFlashbackQueue;
-	
+	cColor mFlashColor;
 };
 
 //---------------------------------------------
@@ -275,12 +323,16 @@ public:
 
 	void Reset();
 
-	void SetTarget(const cVector3f &avTargetPos, float afSpeedMul, float afMaxSpeed, const tString& asAtTargetCallback);
+	void SetTarget(const cVector3f &avTargetPos, float afSpeedMul, float afMaxSpeed, const tString& asAtTargetCallback, int alPriority=1);
 	
+	int GetPriority() const { return mlPriority; }
+
 	void SetActive(bool abX);
 	bool IsActive(){ return mbActive;}
 
+	void SetDisabled(bool abX) { mbDisabled = abX; }
 private:
+	bool mbDisabled;
 	bool mbActive;
 	cVector3f mvTargetPos;
 
@@ -289,6 +341,8 @@ private:
 	float mfMaxSpeed;
 
 	tString msAtTargetCallback;
+
+	int mlPriority;
 
 	float mfDestFovMul;
 	float mfFov;
@@ -309,6 +363,8 @@ public:
 
 	void StartHit();
 	void SetSanityLost();
+	const float GetSanityAdd(eLuxPlayerSanityBoost aType) { return mvSanityAdd[aType] ;}
+	const float GetSanityAddEffectThresh() { return mfSanityAddEffectThreshold; }
 
 	void Update(float afTimeStep);
 
@@ -336,6 +392,7 @@ private:
 
 	bool mbHitIsUpdated;
 	bool mbSanityLostIsUpdated;
+	bool mbBroadcastedZero;
 
 	float mfPantCount;
 
@@ -377,6 +434,28 @@ private:
 	float mfCheckNearEnemyInterval;
 	float mfNearEnemyDecrease;
 	float mfNearCritterDecrease;
+
+	float mvSanityAdd[eLuxPlayerSanityBoost_LastEnum];
+	float mfSanityAddEffectThreshold;
+};
+
+//----------------------------------------------
+
+class cLuxLanternActivationBuffer
+{
+public:
+	void Reset();
+	void Queue(bool abActive, bool abUseEffects, bool abCheckForOilAndItems, bool abCheckIfAllowed);
+	bool Update(float afTimeStep);
+
+	bool mbPending;
+	bool mbActive;
+	bool mbUseEffects;
+	bool mbCheckForOilAndItems;
+	bool mbCheckIfAllowed;
+
+private:
+	float mfTimeLeft;
 };
 
 //----------------------------------------------
@@ -397,38 +476,60 @@ public:
 	void CreateWorldEntities(cLuxMap *apMap);
 	void DestroyWorldEntities(cLuxMap *apMap);
 
-	void SetActive(bool abX, bool abUseEffects, bool abCheckForOilAndItems=true, bool abCheckIfAllowed=true);
-	bool IsActive(){ return mbActive;}
+	const tString& GetHandObjectName() const {return msHandObjectName;}
 
+	void SetActive(bool abX, bool abUseEffects, bool abCheckForOilAndItems=true, bool abCheckIfAllowed=true);
+	void ForceSetActive(bool abActive);
+	bool IsActive(){ return mbActive;}
 	void SetDisabled(bool abX);
 	bool GetDisabled(){ return mbDisabled;}
 
-	iLight* GetLight(){ return mpLight;}
+	void SetCastShadows(bool abX);
+	bool GetCastShadows() { return mbCastShadows; }
+
+	void SetLightBrightnessMul(float afX, float afTime, bool abPlaySound=false);
+	const float GetLanternLightBrigthnessMul() { return mfLanternLightBrigthnessMul; }
+	const float GetLanternLightBrigthnessTempMul();
 
 private:
+	iLuxHandObject* mpHandObject;
+	tString msHandObjectName;
+	float mfLanternLightBrigthnessMul;
+	float mfRunningBrightnessMul;
+	bool mbLowOilDimBrightness;
+
 	cColor mDefaultColor;
 	float mfRadius;
 	tString msGobo;
-	bool mbCastShadows;
 	cVector3f mvLocalOffset;
 	tString msTurnOnSound;
 	tString msTurnOffSound;
 	tString msOutOfOilSound;
 	tString msDisabledSound;
 	float mfLowerOilSpeed;
-	float mfFadeLightOilAmount;
 	
+	float mfOilPenalty;
+	tString msHandsFlickSound;
+
+	cLuxLanternActivationBuffer mBuffer;
+
+	bool mbBuffered;
 	bool mbDisabled;
 	bool mbActive;
 	float mfAlpha;
-	cLightPoint *mpLight;
-	
+
+	bool mbCastShadows;
+	bool mbCastShadowsSync;
+
+	float mfDrawActionRollAmount;
+	float mfDrawActionRollSpeed;
 };
 
 //----------------------------------------------
 
 class cLuxPlayerDeath : public iLuxPlayerHelper
 {
+friend class cLuxPlayer;
 public:
 	cLuxPlayerDeath(cLuxPlayer *apPlayer);
 	~cLuxPlayerDeath();
@@ -439,11 +540,8 @@ public:
 
 	void Reset();
 
-	void Start();
-
 	void Update(float afTimeStep);
 	void PostUpdate(float afTimeStep);
-
 
 	void OnDraw(float afFrameTime);
 
@@ -460,10 +558,12 @@ public:
 	const tString& GetHintCat(){ return msHintCat; }
 	const tString& GetHintEntry(){ return msHintEntry; }
 
-
-
 private:
+	void Start(eLuxPlayerDeathType aType);
+
 	void ResetGame();
+
+	eLuxPlayerDeathType mType;
 
 	bool mbToMainMenu;
 	bool mbActive;
@@ -474,6 +574,9 @@ private:
 
 	tString msStartSound;
 	tString msAwakenSound;
+	
+	tString msDeathSoundHard;
+	float mfDeathTimeHard;
 
 	bool mbSkipStartSound;
 
@@ -506,7 +609,12 @@ private:
 	cGuiGfxElement *mpWhiteModGfx;
 
 	iFontData *mpFont;
-    	
+	cVector2f mvFontSize;
+
+	float mfTextWrapMaxX;
+	float mfTextX;
+	float mfTextY;
+	float mfTextZoomStartMul;
 	float mfFadeAlpha;
 	float mfTextAlpha1;
 	float mfTextAlpha2;
@@ -524,21 +632,28 @@ private:
 
 class cLuxPlayerLean : public iLuxPlayerHelper
 {
-public:	
-	cLuxPlayerLean(cLuxPlayer *apPlayer);
+public:
+	cLuxPlayerLean(cLuxPlayer* apPlayer);
 	~cLuxPlayerLean();
-	
-	void CreateWorldEntities(cLuxMap *apMap);
-	void DestroyWorldEntities(cLuxMap *apMap);
+
+	void CreateWorldEntities(cLuxMap* apMap);
+	void DestroyWorldEntities(cLuxMap* apMap);
 
 	void Update(float afTimeStep);
 
 	void SetLean(float afMul);
 	void AddLean(float afAdd);
 
+	bool IsLeaning() { return cMath::Abs(mfRotation) > kEpsilonf; }
+
+	void SetDisabled(bool abX) { mbEnabled = !abX; }
+	bool GetEnabled() { return mbEnabled; }
+
 	void Reset();
 private:
 	iCollideShape *mpHeadShape;
+
+	bool mbEnabled;
 
 	float mfDir;
 	float mfDirAdd;
@@ -614,6 +729,10 @@ private:
 	float mfFlashAlphaOutSpeed;
 	float mfFlashAlpha;
 	bool mbFlashActive;
+	cVector2f mvDamageImgSizes[eLuxDamageType_LastEnum];
+	float mvDamageSmearSpeed[eLuxDamageType_LastEnum];
+	float mvDamageFadeMul[eLuxDamageType_LastEnum];
+	float mfDamageFadeMul_HardDifficulty;
 };
 
 
@@ -631,14 +750,16 @@ public:
 
 	void OnMapEnter(cLuxMap *apMap);
 
-	float GetExtendedLightLevel(){ return mfExtendedLightLevel;}
-	float GetNormalLightLevel(){ return mfNormalLightLevel;}
+	float GetNormalLightLevel()			{ return mfNormalLightLevel;}
+	float GetExtendedLightLevel()		{ return mfExtendedLightLevelNoLantern; }
+	float GetAverageForwardLightLevel() { return mfAverageForwardLightLevelNoLantern; }
 
 private:
-	float mfExtendedLightLevel;	//Uses longer range on point lights
-	float mfNormalLightLevel;	//Uses normal radius
-	float mfUpdateCount;
+	float mfExtendedLightLevelNoLantern;		//Stores the light level without the lantern light
+	float mfNormalLightLevel;					//Uses normal radius
+	float mfAverageForwardLightLevelNoLantern;	//Uses forward vec without the lantern light
 
+	float mfUpdateCount;
 	float mfRadiusAdd;
 };
 
@@ -663,7 +784,7 @@ public:
 
 	cLightPoint* GetAmbientLight(){ return mpAmbientLight;}
 
-	bool InDarkness();
+	bool InDarkness(bool abIncludeLanternLight=true, bool abForward=false);
 
 	void SetActive(bool abX);
 
@@ -673,11 +794,12 @@ private:
 	float mfMinDarknessLightLevel;
 	
 	float mfAmbientLightMinLightLevel;
-	float mfAmbientLightRadius;
+	float mfAmbientLightRadius[4];
 	float mfAmbientLightIntensity;
 	float mfAmbientLightFadeInTime;
 	float mfAmbientLightFadeOutTime;
 	cColor mAmbientLightColor;
+	tString msAmbientLightFalloffMap;
 
 	tString msLoopSoundFile;
 	float mfLoopSoundVolume;
@@ -698,9 +820,99 @@ private:
 	bool mbAmbientLightIsOn;
 
 	bool mbActive;
+	float mfInDarknessTotalTime;
 };
 
 //----------------------------------------------
 
+class iLuxPlayerFear// : public iLuxPlayerHelper
+{
+friend class cLuxPlayer_SaveData;
+public:
+	iLuxPlayerFear(cLuxPlayer* apPlayer);
+	virtual ~iLuxPlayerFear();
+	
+	virtual void Update(float afTimeStep);
 
-#endif // LUX_MAP_HANDLER_H
+	void Reset();
+	virtual void OnReset(){}
+
+	float GetFear() const { return mfFear; }
+	void SetFear(float afX);
+
+	void SetActive(bool abX) { mbActive = abX; }
+	bool GetIsActive() const { return mbActive; }
+
+	void SetIncSpeed(float afX) { mfIncSpeed = afX; }
+	float GetIncSpeed() const { return mfIncSpeed; }
+ 
+	void SetDecSpeed(float afX) { mfDecSpeed = afX; }
+	float GetDecSpeed() const { return mfDecSpeed; }
+
+	void SetLowerLimit(float afX);
+	float GetLowerLimit() const { return mfLowerLimit; }
+	
+	void SetUpperLimit(float afX);
+	float GetUpperLimit() const { return mfUpperLimit; }
+
+protected:
+	cLuxPlayer* mpPlayer;
+
+	bool mbActive;
+
+	/* Implementation's responsibility to determine if
+	 * the fear is supposed to be increasing
+		*/
+	bool mbIncrease;
+
+	float mfFear;
+	float mfDecSpeed;
+	float mfIncSpeed;
+
+	float mfLowerLimit;
+	float mfUpperLimit;
+};
+
+//----------------------------------------------
+
+class iLuxPlayerFearType
+{
+public:
+	virtual ~iLuxPlayerFearType();
+	virtual iLuxPlayerFear* CreateFear(cLuxPlayer* apPlayer) = 0;
+};
+
+//----------------------------------------------
+
+class cLuxPlayerFearType_Darkness : public iLuxPlayerFearType
+{
+public:
+	cLuxPlayerFearType_Darkness();
+	virtual ~cLuxPlayerFearType_Darkness();
+
+	virtual iLuxPlayerFear* CreateFear(cLuxPlayer* apPlayer);
+};
+
+//----------------------------------------------
+
+class cLuxPlayerFear_Darkness : public iLuxPlayerFear
+{
+public:
+	cLuxPlayerFear_Darkness(cLuxPlayer* apPlayer);
+	virtual ~cLuxPlayerFear_Darkness();
+
+	virtual void Update(float afTimeStep);
+	virtual void OnReset();
+
+	float GetLightExposureTime() { return mfLightExposureTime; }
+	void SetLightExposureTime(float afTime) { mfLightExposureTime = afTime;}
+
+private:
+	// Protection time earned by avoiding the dark
+	float mfLightExposureTime;
+	float mfMaxLightExposureTime;
+};
+
+//----------------------------------------------
+
+#endif // LUX_PLAYER_HELPERS_H

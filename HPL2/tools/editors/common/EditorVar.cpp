@@ -19,8 +19,9 @@
 
 #include "EditorVar.h"
 #include "EditorWindow.h"
-
-//--------------------------------------------------------------------
+#include "EditorEditMode.h"
+ 
+ //--------------------------------------------------------------------
 
 
 //--------------------------------------------------------------------------------
@@ -39,9 +40,10 @@
 
 //--------------------------------------------------------------------------------
 
-iEditorVar::iEditorVar(eVariableType aType)
+iEditorVar::iEditorVar(eVariableType aType, eVariableInputType aInpType)
 {
 	mType = aType;
+	mInputType = aInpType;
 	mpExtData = NULL;
 }
 
@@ -63,7 +65,8 @@ bool iEditorVar::Create(cXmlElement* apElement)
 		return false;
 
 	msDefaultValue = cString::To16Char(apElement->GetAttributeString("DefaultValue"));
-	msDescription = cString::To16Char(apElement->GetAttributeString("Description"));
+	msDescription  = cString::To16Char(apElement->GetAttributeString("Description"));
+	msCodeSnippet  = cString::To16Char(apElement->GetAttributeString("CodeSnippet"));
 
 	if(msDefaultValue==_W(""))
 		msDefaultValue = cString::To16Char(apElement->GetAttributeString("Value"));
@@ -192,7 +195,7 @@ kGuiCallbackDeclaredFuncEnd(iEditorVarInput,OnValueEnter);
 
 //--------------------------------------------------------------------------------
 
-cEditorVarBool::cEditorVarBool() : iEditorVar(eVariableType_Bool)
+cEditorVarBool::cEditorVarBool() : iEditorVar(eVariableType_Bool, eVariableInputType_Bool)
 {
 }
 
@@ -263,7 +266,7 @@ cEditorVarInputBool::cEditorVarInputBool(cEditorVarInstance* apVar,
 
 //--------------------------------------------------------------------------------
 
-cEditorVarFloat::cEditorVarFloat() : iEditorVar(eVariableType_Float)
+cEditorVarFloat::cEditorVarFloat() : iEditorVar(eVariableType_Float, eVariableInputType_Float)
 {
 }
 
@@ -277,7 +280,7 @@ cEditorVarFloat::cEditorVarFloat() : iEditorVar(eVariableType_Float)
 
 iEditorVarInput* cEditorVarFloat::CreateSpecificInput(iEditorWindow* apWindow, iWidget* apParent, cEditorVarInstance* apVar)
 {
-	return hplNew(cEditorVarInputFloat,(apVar, apWindow, apParent));
+	return hplNew(cEditorVarInputFloat, (apVar, apWindow, apParent));
 }
 
 //--------------------------------------------------------------------------------
@@ -334,7 +337,7 @@ cEditorVarInputFloat::cEditorVarInputFloat(cEditorVarInstance* apVar,
 
 //--------------------------------------------------------------------------------
 
-cEditorVarInt::cEditorVarInt() : iEditorVar(eVariableType_Int)
+cEditorVarInt::cEditorVarInt() : iEditorVar(eVariableType_Int, eVariableInputType_Int)
 {
 }
 
@@ -400,7 +403,7 @@ cEditorVarInputInt::cEditorVarInputInt(cEditorVarInstance* apVar,
 
 //--------------------------------------------------------------------------------
 
-cEditorVarString::cEditorVarString() : iEditorVar(eVariableType_String)
+cEditorVarString::cEditorVarString() : iEditorVar(eVariableType_String, eVariableInputType_String)
 {
 }
 
@@ -414,7 +417,19 @@ cEditorVarString::cEditorVarString() : iEditorVar(eVariableType_String)
 
 iEditorVarInput* cEditorVarString::CreateSpecificInput(iEditorWindow* apWindow, iWidget* apParent, cEditorVarInstance* apVar)
 {
-	return hplNew(cEditorVarInputString, (apVar, apWindow, apParent));
+	iEditorVarInput* pInput = hplNew(cEditorVarInputString, (apVar, apWindow, apParent));
+	const tWString& sCodeSnip = apVar->GetVarType()->GetCodeSnippet();
+
+	if (sCodeSnip != _W(""))
+	{
+		cEditorInputText* pT = static_cast<cEditorInputText*>(pInput->GetInput());
+
+		pT->SetCopyText(sCodeSnip);
+		pT->SetCopyButtonEnabled(true);
+		pT->UpdateLayout();
+	}
+
+	return pInput;
 }
 
 //--------------------------------------------------------------------------------
@@ -468,7 +483,7 @@ cEditorVarInputString::cEditorVarInputString(cEditorVarInstance* apVar,
 
 //--------------------------------------------------------------------------------
 
-cEditorVarVector2f::cEditorVarVector2f() : iEditorVar(eVariableType_Vec2)
+cEditorVarVector2f::cEditorVarVector2f() : iEditorVar(eVariableType_Vec2, eVariableInputType_Vector2f)
 {
 }
 
@@ -537,7 +552,7 @@ cEditorVarInputVector2f::cEditorVarInputVector2f(cEditorVarInstance* apVar,
 
 //--------------------------------------------------------------------------------
 
-cEditorVarVector3f::cEditorVarVector3f() : iEditorVar(eVariableType_Vec3)
+cEditorVarVector3f::cEditorVarVector3f() : iEditorVar(eVariableType_Vec3, eVariableInputType_Vector3f)
 {
 }
 
@@ -603,7 +618,7 @@ cEditorVarInputVector3f::cEditorVarInputVector3f(cEditorVarInstance* apVar,
 
 //--------------------------------------------------------------------------------
 
-cEditorVarColor::cEditorVarColor() : iEditorVar(eVariableType_Color)
+cEditorVarColor::cEditorVarColor() : iEditorVar(eVariableType_Color, eVariableInputType_Color)
 {
 }
 
@@ -671,7 +686,7 @@ cEditorVarInputColor::cEditorVarInputColor(cEditorVarInstance* apVar,
 
 //--------------------------------------------------------------------------------
 
-cEditorVarEnum::cEditorVarEnum() : iEditorVar(eVariableType_Enum)
+cEditorVarEnum::cEditorVarEnum() : iEditorVar(eVariableType_Enum, eVariableInputType_Enum)
 {
 }
 
@@ -776,7 +791,7 @@ cEditorVarInputEnum::cEditorVarInputEnum(cEditorVarInstance* apVar,
 
 //--------------------------------------------------------------------------------
 
-cEditorVarFile::cEditorVarFile() : iEditorVar(eVariableType_String)
+cEditorVarFile::cEditorVarFile() : iEditorVar(eVariableType_String, eVariableInputType_File)
 {
 }
 
@@ -1236,7 +1251,7 @@ void cEditorClassInstance::CopyFromInstance(cEditorClassInstance* apInstance)
 
 cEditorVarInputPanel* cEditorClassInstance::CreateInputPanel(iEditorWindow* apWindow, iWidget* apParent, bool abRows)
 {
-	cEditorVarInputPanel* pPanel = hplNew(cEditorVarInputPanel,(this));
+	cEditorVarInputPanel* pPanel = hplNew(cEditorVarInputPanel, (this));
 	pPanel->SetDeployInputsOnRows(abRows);
 	pPanel->Create(apWindow, apParent);
 
@@ -1270,41 +1285,155 @@ cEditorVarInputPanel::~cEditorVarInputPanel()
 
 void cEditorVarInputPanel::Create(iEditorWindow* apWindow, iWidget* apWidget)
 {
+	///////////////////////
+	// Setup frame
 	cGuiSet* pSet = apWindow->GetSet();
-	mpHandle = pSet->CreateWidgetFrame(0,apWidget->GetSize()-4,false, apWidget, false, true);
+	mpHandle = pSet->CreateWidgetFrame(0, apWidget->GetSize(), false, apWidget, false, true);
 	mpHandle->SetName("InputPanel");
-
-	cVector3f vPos = cVector3f(0,0,0.1f);
-
+	cVector3f vPos = cVector3f(0, 0, 0.1f);
 	float fContainerWidth = apWidget->GetSize().x;
+	const float fOnRowsInputSize = 200.0f * apWindow->GetEditor()->GetUserInterfaceScale();
+	const float fPadding = apWindow->GetEditor()->GetUserInterfacePadding();
+
+	///////////////////////
+	// Loop Instance Vars
+	tWString sPreviousFirstWords = _W("");
 
 	for(int i=0;i<mpClass->GetVarInstanceNum();++i)
 	{
+		///////////////////////
+		// Create inputs
 		cEditorVarInstance* pVar = mpClass->GetVarInstance(i);
 		iEditorVarInput* pInput = pVar->CreateInput(apWindow, mpHandle);
 		if(pInput)
 		{
+			const eVariableType varType = pVar->GetVarType()->GetType();
+			const eVariableInputType inputType = pVar->GetVarType()->GetInputType();
+
 			if(mbDeployInputsOnRows)
 			{
-				if(vPos.x+pInput->GetInput()->GetSize().x> fContainerWidth)
+
+				if(vPos.x + fOnRowsInputSize > fContainerWidth)
 				{
+					const cVector2f vInputSize = pInput->GetInput()->GetSize();
+					
 					vPos.x = 0;
-					vPos.y += 50;
+					vPos.y += fPadding*2;
+					vPos.y += vInputSize.y;
 				}
 			}
 
+			///////////////////////
+			// Format inputs in panel
 			pInput->SetPanel(this);
 
-			pInput->GetInput()->SetPosition(vPos);
+			const tWString& sVarName = pVar->GetVarType()->GetName();
+			tWString sCurrentFirstWords = cString::GetFirstWordsW(sVarName, 2);
+
+			if (!mbDeployInputsOnRows && sPreviousFirstWords != _W(""))
+			{
+				float fWPadding = fPadding*.5f;
+
+				if (sCurrentFirstWords != sPreviousFirstWords)
+					fWPadding *= 2.0f;
+
+				vPos.y += fPadding;
+			}
+
+			cVector3f vInputPos = vPos;
+
+			if (mbDeployInputsOnRows)
+			{
+				///////////////////////
+				// Center these
+				switch (inputType)
+				{
+				case eVariableInputType_Bool:
+				case eVariableInputType_Color:
+					vInputPos.y += mpHandle->GetDefaultFontSize().y;
+				}
+			}
+
+
+			pInput->GetInput()->SetPosition(vInputPos);
 			pInput->GetInput()->SetLayoutStyle(eEditorInputLayoutStyle_ColumnLabelOnTop);
+
+			///////////////////////
+			// Adjust size
+			cVector2f vSize = 0;
+			
+			if (mbDeployInputsOnRows)
+			{
+				vSize = fOnRowsInputSize;
+			}
+			else
+			{
+				const float fScrollBarSize = apWidget->GetSet()->GetSkin()->GetAttribute(eGuiSkinAttribute_SliderButtonSize).x;
+
+				vSize = cVector2f(
+					mpHandle->GetSize().x - ((fPadding * 2) + fScrollBarSize),
+					pInput->GetInput()->GetInputWidget()->GetSize().y);
+			}
+
+			///////////////////////
+			// Add copy button and snippet
+			if (varType == eVariableType_String)
+			{
+				const tWString& sCodeSnip = pVar->GetVarType()->GetCodeSnippet();
+				if (sCodeSnip != _W(""))
+				{
+					cEditorInputText* pT = static_cast<cEditorInputText*>(pInput->GetInput());
+					pT->SetCopyText(sCodeSnip);
+					pT->SetCopyButtonEnabled(true);
+				}
+			}
+
+			switch (inputType)
+			{
+				case eVariableInputType_String:
+				case eVariableInputType_Float:
+				case eVariableInputType_Int:
+				case eVariableInputType_Vector2f:
+				case eVariableInputType_Vector3f:
+				{
+					cEditorInputText* pText = static_cast<cEditorInputText*>(pInput->GetInput());
+
+					if (inputType != eVariableInputType_String)
+						pText->SetDecimals(3);
+
+					pText->SetTextBoxWidth(vSize.x);
+					break;
+				}
+				case eVariableInputType_File:
+				{
+					cEditorInputFile* pF = static_cast<cEditorInputFile*>(pInput->GetInput());
+					pF->SetTextBoxWidth(vSize.x);
+					break;
+				}
+				case eVariableInputType_Enum:
+				{
+					cEditorInputEnum* pE = static_cast<cEditorInputEnum*>(pInput->GetInput());
+					pE->GetInputWidget()->SetSize(cVector2f(vSize.x, pE->GetInputWidget()->GetSize().y));
+					break;
+				}
+
+			}
+
 			pInput->GetInput()->UpdateLayout();
 
 			mvInputs.push_back(pInput);
 
-			if(mbDeployInputsOnRows)
-				vPos.x += pInput->GetInput()->GetSize().x + 15.0f;
+			///////////////////////
+			// Advance
+			if (mbDeployInputsOnRows)
+			{
+				vPos.x += fOnRowsInputSize + fPadding;
+			}
 			else
-				vPos.y += pInput->GetInput()->GetSize().y + 10.0f;
+			{
+				vPos.y += pInput->GetInput()->GetSize().y;
+				sPreviousFirstWords = sCurrentFirstWords;
+			}
 		}
 	}
 }

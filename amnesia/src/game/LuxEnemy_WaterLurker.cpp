@@ -138,7 +138,7 @@ void cLuxEnemy_WaterLurker::OnAfterWorldLoad()
 
 void cLuxEnemy_WaterLurker::UpdateEnemySpecific(float afTimeStep)
 {
-	}	
+}	
 
 //-----------------------------------------------------------------------
 
@@ -158,19 +158,7 @@ bool cLuxEnemy_WaterLurker::StateEventImplement(int alState, eLuxEnemyStateEvent
 		ChangeState(eLuxEnemyState_Idle);	
 
 	kLuxOnMessage(eLuxEnemyMessage_FoodInRange)
-		cAINode *pNode = mpPathfinder->GetNodeAtPos(apMessage->mvCustomValue, 0, 1.5f, true, true, true, NULL);
-		if(pNode)
-		{
-			gpBase->mpDebugHandler->AddMessage(_W("Found food!"),false);
-
-			mvTempPos = pNode->GetPosition();
-			ChangeState(eLuxEnemyState_Search);	
-			gpBase->mpMusicHandler->RemoveEnemy(eLuxEnemyMusic_Attack,this);
-		}
-		else
-		{
-			gpBase->mpDebugHandler->AddMessage(_W("Found food but no node.."),false);
-		}
+		GoToFood(apMessage->mvCustomValue);
 
 	////////////////////////////////
 	// Idle
@@ -325,7 +313,7 @@ bool cLuxEnemy_WaterLurker::StateEventImplement(int alState, eLuxEnemyStateEvent
 		////////////////////////////////
 		//Search for food and eat it!
 		kLuxOnMessage(eLuxEnemyMessage_TimeOut)
-			cLuxProp_Object *pFood = GetClosestFood(3.5f,mfPlayerDetectionHeight);
+			cLuxProp_Object *pFood = GetClosestFood(3.5f, mfPlayerDetectionHeight);
 			if(pFood)
 			{
 				iPhysicsBody *pFoodBody = pFood->GetBody(0);
@@ -335,7 +323,16 @@ bool cLuxEnemy_WaterLurker::StateEventImplement(int alState, eLuxEnemyStateEvent
                 pFoodBody->AddImpulse(vToFeet*2.5f);				
 
 				SplashWater(eWaterLurkerSplash_Eat);
-				pFood->GiveDamage(mfEatDamage, 10);
+
+				float fDamageMul = 1.0f;
+				
+				switch (gpBase->GetDifficulty())
+				{
+				case eLuxDifficultyLevel_Easy: fDamageMul = 0.75f; break;
+				case eLuxDifficultyLevel_Hard: fDamageMul = 1.5f; break;
+				}
+
+				pFood->GiveDamage(mfEatDamage * fDamageMul, 10);
 				gpBase->mpDebugHandler->AddMessage(_W("took bite!!"),false);
 				gpBase->mpDebugHandler->AddMessage(_W("Health: ")+cString::ToStringW(pFood->GetHealth()),false);
 			
@@ -345,7 +342,16 @@ bool cLuxEnemy_WaterLurker::StateEventImplement(int alState, eLuxEnemyStateEvent
 			else
 			{
 				gpBase->mpDebugHandler->AddMessage(_W("No more food!!"),false);
-				ChangeState(eLuxEnemyState_GoHome);
+
+				if (gpBase->GetDifficulty() == eLuxDifficultyLevel_Easy && mbPlayerDetected)
+				{
+					// We are in "hunt debt" now that hunt was skipped when detected during a feast
+					ChangeState(eLuxEnemyState_Hunt);
+				}
+				else
+				{
+					ChangeState(eLuxEnemyState_GoHome);
+				}
 			}
 
 		////////////////////////////////
@@ -357,10 +363,18 @@ bool cLuxEnemy_WaterLurker::StateEventImplement(int alState, eLuxEnemyStateEvent
 		////////////////////////////////
 		//Player detection, only hunt if player is really close.
 		kLuxOnMessage(eLuxEnemyMessage_PlayerDetected)
-			if(DistToPlayer2D() < 2.0f)
-				ChangeState(eLuxEnemyState_Hunt);
-			else
-				mbPlayerDetected = false;
+
+			if (gpBase->GetDifficulty() != eLuxDifficultyLevel_Easy)
+			{
+				if (DistToPlayer2D() < 2.0f)
+				{
+					ChangeState(eLuxEnemyState_Hunt);
+				}
+				else
+				{
+					mbPlayerDetected = false;
+				}
+			}
 
 
 		////////////////////////
@@ -374,10 +388,27 @@ bool cLuxEnemy_WaterLurker::StateEventImplement(int alState, eLuxEnemyStateEvent
 		///////////////////////
 		// Enter
 		kLuxOnEnter
+			bool bHunt = false;
+
 			if(PlayerIsDetected()==false)
 			{
 				ChangeState(eLuxEnemyState_GoHome);	
 				mbCausesSanityDecrease = false;
+			}
+			else if (gpBase->GetDifficulty() == eLuxDifficultyLevel_Easy && mPreviousState == eLuxEnemyState_Eat)
+			{
+				float fPlayerDist = DistToPlayer2D();
+
+				cLuxProp_Object* pFood = GetClosestFood(fPlayerDist, mfPlayerDetectionHeight);
+
+				if (pFood)
+				{
+					GoToFood(pFood->GetBody(0)->GetLocalPosition());
+				}
+				else
+				{
+					bHunt = true;
+				}
 			}
 			else if(mPreviousState == eLuxEnemyState_AttackMeleeShort)
 			{
@@ -385,20 +416,25 @@ bool cLuxEnemy_WaterLurker::StateEventImplement(int alState, eLuxEnemyStateEvent
 			}
 			else
 			{
-				ChangeSoundState(eLuxEnemySoundState_Hunt);
-
-				SetMoveSpeed(eLuxEnemyMoveSpeed_Run);
-				SendMessage(eLuxEnemyMessage_TimeOut, 0.1f, true);
-				SendMessage(eLuxEnemyMessage_TimeOut_2, 0.1f, true);
-				gpBase->mpMusicHandler->AddEnemy(eLuxEnemyMusic_Attack,this);
-				mbCausesSanityDecrease = true;
+				bHunt = true;
 			}
 			
+		if (bHunt)
+		{
+			ChangeSoundState(eLuxEnemySoundState_Hunt);
+
+			SetMoveSpeed(eLuxEnemyMoveSpeed_Run);
+			SendMessage(eLuxEnemyMessage_TimeOut, 0.1f, true);
+			SendMessage(eLuxEnemyMessage_TimeOut_2, 0.1f, true);
+			gpBase->mpMusicHandler->AddEnemy(eLuxEnemyMusic_Attack, this);
+			mbCausesSanityDecrease = true;
+		}
+
 		///////////////////////
 		// Leave
 		kLuxOnLeave
 			SetMoveSpeed(eLuxEnemyMoveSpeed_Walk);
-		
+
 		///////////////////////
 		// Movement effect
 		kLuxOnMessage(eLuxEnemyMessage_TimeOut_2)
@@ -434,6 +470,13 @@ bool cLuxEnemy_WaterLurker::StateEventImplement(int alState, eLuxEnemyStateEvent
 		////////////////////////
 		// Overload global
 		kLuxOnMessage(eLuxEnemyMessage_FoodInRange)
+			
+			if (gpBase->GetDifficulty() == eLuxDifficultyLevel_Easy)
+			{
+				mbCausesSanityDecrease = false;
+				GoToFood(apMessage->mvCustomValue);
+			}
+
 
 	////////////////////////////////
 	// Hunt Pause
@@ -552,12 +595,12 @@ void cLuxEnemy_WaterLurker::OnRenderSolidImplemented(cRendererCallbackFunctions*
 {
 	iPhysicsWorld *pPhysicsWorld = mpMap->GetPhysicsWorld();
 
-	mpCharBody->GetCurrentBody()->RenderDebugGeometry(apFunctions->GetLowLevelGfx(), cColor(1,1));
+	mpCharBody->GetCurrentBody()->RenderDebugGeometry(apFunctions->GetLowLevelGfx(), cColor(1,1), 2);
 
 	if(mCurrentState == eLuxEnemyState_AttackMeleeShort || mCurrentState== eLuxEnemyState_BreakDoor)
 	{
 		pPhysicsWorld->RenderShapeDebugGeometry(GetAttackShape(0), GetDamageShapeMatrix(cVector3f(0,0,1)), apFunctions->GetLowLevelGfx(),
-												cColor(1,0,0,1));
+												cColor(1,0,0,1), 2);
 	}
 }
 
@@ -591,6 +634,26 @@ void cLuxEnemy_WaterLurker::SplashWater(eWaterLurkerSplash aType)
 	else if(aType == eWaterLurkerSplash_Attack)	sSound = msSplashSound_Attack;
 
 	PlaySound(sSound);
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxEnemy_WaterLurker::GoToFood(const cVector3f& avFoodPos)
+{
+	cAINode* pNode = mpPathfinder->GetNodeAtPos(avFoodPos, 0, 1.5f, true, true, true, NULL);
+
+	if (pNode)
+	{
+		gpBase->mpDebugHandler->AddMessage(_W("Found food!"), false);
+
+		mvTempPos = pNode->GetPosition();
+		ChangeState(eLuxEnemyState_Search);
+		gpBase->mpMusicHandler->RemoveEnemy(eLuxEnemyMusic_Attack, this);
+	}
+	else
+	{
+		gpBase->mpDebugHandler->AddMessage(_W("Found food but no node.."), false);
+	}
 }
 
 //-----------------------------------------------------------------------

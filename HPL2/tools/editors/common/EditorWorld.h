@@ -60,7 +60,7 @@ public:
 	////////////////////////////////////////////////////////
 	// ID management
 	bool IsIDInUse(int alID);
-	int GetFreeID () { return mlIDCounter++; }
+	int GetFreeID() { return mlIDCounter++; }
 	int AddIDRedirection(int alOldID);
 
 	////////////////////////////////////////////////////////
@@ -80,9 +80,9 @@ public:
 	////////////////////////////////////////////////////////
 	// Loading / Saving
 	virtual bool Load(iXmlDocument* apXmlDoc);
-	virtual cXmlElement* GetWorldDataElement(iXmlDocument* apXmlDoc)=0;
+	virtual cXmlElement* GetWorldDataElement(iXmlDocument* apXmlDoc) = 0;
 	virtual void LoadWorldData(cXmlElement* apWorldDataElement);
-	virtual cXmlElement* GetWorldObjectsElement(cXmlElement* apWorldDataElement)=0;
+	virtual cXmlElement* GetWorldObjectsElement(cXmlElement* apWorldDataElement) = 0;
 	virtual void LoadWorldObjects(cXmlElement* apWorldObjectsElement);
 	virtual bool CustomCategoryLoader(cXmlElement* apWorldObjectsElement, cXmlElement* apCategoryElement) { return false; }
 
@@ -90,9 +90,9 @@ public:
 	void SetLoadErrorMessage(const tWString& asX) { msLoadErrorMsg = asX; }
 
 	virtual bool Save(iXmlDocument* apXmlDoc);
-	virtual cXmlElement* CreateWorldDataElement(iXmlDocument* apXmlDoc)=0;
+	virtual cXmlElement* CreateWorldDataElement(iXmlDocument* apXmlDoc) = 0;
 	virtual void SaveWorldData(cXmlElement* apWorldDataElement);
-	virtual cXmlElement* CreateWorldObjectsElement(cXmlElement* apWorldDataElement)=0;
+	virtual cXmlElement* CreateWorldObjectsElement(cXmlElement* apWorldDataElement) = 0;
 	virtual void SaveWorldObjects(cXmlElement* apWorldObjectsElement, tEntityWrapperList& alstEntities);
 	virtual bool CustomCategorySaver(cXmlElement* apWorldObjectsElement) { return false; }
 
@@ -101,7 +101,7 @@ public:
 	virtual void ExportObjects(const tString& asX, tEntityWrapperList& alstEntsToExport);
 
 
-	bool IsModified() { return mlNumModifications!=mlLastSavedModification; }
+	bool IsModified() { return mlNumModifications != mlLastSavedModification; }
 	unsigned int GetNumModifications() { return mlNumModifications; }
 	unsigned int GetLastSavedModification() { return mlLastSavedModification; }
 	void UpdateSavedModifications() { mlLastSavedModification = mlNumModifications; }
@@ -110,7 +110,7 @@ public:
 
 	///////////////////////////////////////////////////////
 	// Object Naming
-    bool IsNameAvailable(const tString& asName);
+	bool IsNameAvailable(const tString& asName);
 
 	tString GenerateName(const tString& asBaseName);
 
@@ -120,11 +120,11 @@ public:
 	iEntityWrapper* CreateEntityWrapperFromXMLElement(cXmlElement* apElement);
 
 	void SetUpEntityWrapper(iEntityWrapper* apEntity,
-							const cVector3f& avPosition=0,
-							const cVector3f& avRotation=0,
-							const cVector3f& avScale=1);
+		const cVector3f& avPosition = 0,
+		const cVector3f& avRotation = 0,
+		const cVector3f& avScale = 1);
 
-	void DestroyEntityWrapper(iEntityWrapper* apEntity, bool abRemoveFromWorld=true);
+	void DestroyEntityWrapper(iEntityWrapper* apEntity, bool abRemoveFromWorld = true);
 
 	void AddEntityType(iEntityWrapperType* apType);
 	iEntityWrapperType* GetEntityTypeByName(const tString&);
@@ -155,6 +155,10 @@ public:
 	bool GetGlobalAmbientLightEnabled();
 	bool GetGlobalPointLightEnabled();
 
+	void SetGlobalLightPosition(const cVector3f& avPos);
+
+	void UpdateGlobalLightColor();
+
 	///////////////////////////////
 	// Object Visibility
 	void SetTypeVisibility(int alTypeID, bool abX);
@@ -166,21 +170,24 @@ public:
 	void SetTypeActive(int alTypeID, bool abX);
 	bool GetTypeActive(int alTypeID);
 
+	void SetShowInvisibleMeshes(bool abX);
+	bool GetShowInvisibleMeshes() { return mbShowInvisibleMeshes; }
+
 	///////////////////////////////
 	// Clip planes
 	cEditorClipPlane* AddClipPlane();
-	void RemoveClipPlane(int alIdx, bool abDestroy=true);
-	void RemoveClipPlane(cEditorClipPlane* apPlane, bool abDestroy=true);
-	void ClearClipPlanes(bool abDestroyPlanes=true);
+	void RemoveClipPlane(int alIdx, bool abDestroy = true);
+	void RemoveClipPlane(cEditorClipPlane* apPlane, bool abDestroy = true);
+	void ClearClipPlanes(bool abDestroyPlanes = true);
 
-	cEditorClipPlane* GetClipPlane(int alIdx) 
+	cEditorClipPlane* GetClipPlane(int alIdx)
 	{
-		if(alIdx<0 || alIdx>(int)mvClipPlanes.size()) return NULL; 
-		else return mvClipPlanes[alIdx]; 
+		if (alIdx<0 || alIdx>(int)mvClipPlanes.size()) return NULL;
+		else return mvClipPlanes[alIdx];
 	}
 	tEditorClipPlaneVec& GetClipPlanes() { return mvClipPlanes; }
 	void SetClipPlanes(const tEditorClipPlaneVec& avX);
-	void SetClipPlanesUpdated() { mbClipPlanesUpdated=true; }
+	void SetClipPlanesUpdated() { mbClipPlanesUpdated = true; }
 
 	bool ClipPlaneNumUpdated() { bool bUpdated = mbClipPlaneNumUpdated; mbClipPlaneNumUpdated = false; return bUpdated; }
 
@@ -222,6 +229,8 @@ public:
 	///////////////////////////////
 	// Fog
 	void SetShowFog(bool abX);
+
+	// Global Fog
 	void SetFogActive(bool abX);
 	void SetFogCulling(bool abX);
 	void SetFogStart(float afX);
@@ -237,11 +246,18 @@ public:
 	float GetFogFalloffExp();
 	const cColor& GetFogColor();
 
+	void SetColorBalance(const tString& asTextureFile, float afStrength);
+	const tString& GetColorBalanceTexture();
+	float GetColorBalanceStrength();
+
 	const cVector3f& GetMinPosition() { return mvMinPos; }
 	const cVector3f& GetMaxPosition() { return mvMaxPos; }
 	void AddOutlierEntity(iEntityWrapper* apEnt);
 
 protected:
+
+	virtual void BeforeSave(){}
+
 	///////////////////////////////////////////////////////
 	// Data
 	iEditorBase* mpEditor;
@@ -273,6 +289,7 @@ protected:
 	std::map<tString,tStringVec> mmapFileIndices;
 
 	bool mbVisibilityUpdated;
+	bool mbShowInvisibleMeshes;
 
 	cEntityPicker* mpPicker;
 	cSurfacePicker* mpSurfacePicker;

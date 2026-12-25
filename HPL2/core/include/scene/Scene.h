@@ -72,7 +72,7 @@ namespace hpl {
 	{
 	public:
 		cScene(cGraphics *apGraphics,cResources *apResources, cSound* apSound, cPhysics *apPhysics,
-				cSystem *apSystem, cAI *apAI,cGui *apGui, cHaptic *apHaptic);
+				cSystem *apSystem, cAI *apAI,cGui *apGui, cHaptic *apHaptic, float afMaxTimeStep);
 		~cScene();
 
 		void Reset();
@@ -117,6 +117,7 @@ namespace hpl {
 		cAI *mpAI;
 		cGui *mpGui;
 		cHaptic *mpHaptic;
+		float mfMaxTimeStep;
 
 		cViewport *mpCurrentListener;
 

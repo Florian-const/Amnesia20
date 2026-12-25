@@ -18,24 +18,54 @@
  */
 
 #include "impl/SqScript.h"
-#include "system/LowLevelSystem.h"
 #include "system/String.h"
-#include "system/Platform.h"
 #include "math/Math.h"
-#include <stdio.h>
+#include "system/Platform.h"
 #include "impl/scripthelper.h"
-#include "resources/BinaryBuffer.h"
-#include "resources/Resources.h"
 
 namespace hpl {
 
+
 	//////////////////////////////////////////////////////////////////////////
-	// PUBLIC DATA
+	// STATIC FUNCS
 	//////////////////////////////////////////////////////////////////////////
 
-	//-----------------------------------------------------------------------
+	static int IncludeCallback(const char* alInclude, const char* alFrom, CScriptBuilder* apCSBuilder, void*)
+	{
+		tString sBase = alFrom ? alFrom : "";
+		size_t p1 = sBase.find_last_of('/');
+		size_t p2 = sBase.find_last_of('\\');
+		size_t lPos = (p1 == tString::npos) ? p2 : (p2 == tString::npos ? p1 : (p1 > p2 ? p1 : p2));
+		tString sDirectory = (lPos == tString::npos) ? "" : sBase.substr(0, lPos + 1);
+		tString sPath = sDirectory + alInclude;
 
-	#define kEncryptKey 0x4516FFDD
+		tWString sPathW = cString::To16Char(sPath);
+		FILE* pFile = cPlatform::OpenFile(sPathW, _W("rb"));
+		if (!pFile) {
+			Error("Couldn't include script file '%s'!\n", sPath.c_str());
+			return -1;
+		}
+
+		fseek(pFile, 0, SEEK_END);
+		long lLen = ftell(pFile);
+		if (lLen < 0) { 
+			Error("Include read failed: ftell() error for '%s'\n", sPath.c_str());
+			fclose(pFile); 
+			return -1; 
+		}
+		fseek(pFile, 0, SEEK_SET);
+
+		tString sCode;  
+		sCode.resize((size_t)lLen + 1, '\0');
+		if (lLen && fread(&sCode[0], (size_t)lLen, 1, pFile) != 1) { 
+			Error("Include read failed: fread() error for '%s'\n", sPath.c_str());
+			fclose(pFile); 
+			return -1; 
+		}
+		fclose(pFile);
+
+		return apCSBuilder->AddSectionFromMemory(sCode.c_str(), sPath.c_str()) < 0 ? -1 : 0;
+	}
 
 	//-----------------------------------------------------------------------
 
@@ -53,6 +83,9 @@ namespace hpl {
 		mpScriptOutput = apScriptOutput;
 		mlHandle = alHandle;
 
+		mpScriptBuilder = hplNew(CScriptBuilder, ());
+		mpScriptBuilder->SetIncludeCallback(IncludeCallback, nullptr);
+
 		mpContext = mpScriptEngine->CreateContext();
 
 		//Create a unique module name
@@ -63,6 +96,7 @@ namespace hpl {
 
 	cSqScript::~cSqScript()
 	{
+		hplDelete(mpScriptBuilder);
 		mpScriptEngine->DiscardModule(msModuleName.c_str());
 		mpContext->Release();
 	}
@@ -74,105 +108,62 @@ namespace hpl {
 	//////////////////////////////////////////////////////////////////////////
 
 	//-----------------------------------------------------------------------
-
+	
 	bool cSqScript::CreateFromFile(const tWString& asFileName, tString *apCompileMessages)
 	{
 		SetFullPath(asFileName);
 
-		tWString sExt = cString::ToLowerCaseW(cString::GetFileExtW(asFileName));
+		if (apCompileMessages)
+			apCompileMessages->clear();
 
-		/////////////////////////////////////////
-		// Load file
-		int lLength = 0;
-		char *pCharBuffer = NULL;
-		
-		/////////////////////////////////////
-		// Normal load
-		if(sExt == _W("hps"))
+		mpScriptOutput->Clear();
+
+		if (mpScriptEngine->GetModule(msModuleName.c_str(), asGM_ONLY_IF_EXISTS))
+			mpScriptEngine->DiscardModule(msModuleName.c_str());
+
+		if (mpScriptBuilder->StartNewModule(mpScriptEngine, msModuleName.c_str()) < 0)
 		{
-			pCharBuffer = LoadCharBuffer(asFileName,lLength);
-			if(pCharBuffer==NULL){
-				Error("Couldn't load script '%s'!\n",asFileName.c_str());
-				return false;
-			}
-		}
-		/////////////////////////////////////
-		// Compressed load
-		else if(cResources::GetCreateAndLoadCompressedMaps())
-		{
-			cBinaryBuffer compBuffer;
-			if(compBuffer.Load(asFileName)==false)
-			{
-				//Log("Could not load compressed map!\n");
-				return false;
-			}
-
-			int lKey = kEncryptKey;
-			compBuffer.XorTransform((char*)&lKey, sizeof(lKey));
-
-			cBinaryBuffer textBuff;
-			if(textBuff.DecompressAndAddFromBuffer(&compBuffer, false)==false)
-			{
-				//Log("Could not decompress map!\n");
-				return false;
-			}
-
-			textBuff.SetPos(0);
-			lLength = (int)textBuff.GetSize();
-			pCharBuffer = hplNewArray(char,lLength);
-			textBuff.GetCharArray(pCharBuffer, lLength);
-		}
-
-		/////////////////////////////////////////
-		// Save compressed
-		if(sExt == _W("hps") && cResources::GetCreateAndLoadCompressedMaps())
-		{
-			tWString sCompFile = cString::SetFileExtW(asFileName,_W("chps"));
-
-			//Only recreate if file does not exist or if out of date.
-			if(	cPlatform::FileExists(sCompFile)==false || 
-				cPlatform::FileModifiedDate(sCompFile) < cPlatform::FileModifiedDate(asFileName))
-			{
-				cBinaryBuffer textBuff;
-				textBuff.AddCharArray(pCharBuffer, lLength);
-
-				cBinaryBuffer compBuff;
-				compBuff.CompressAndAdd(textBuff.GetDataPointer(), textBuff.GetSize());
-
-				int lKey = kEncryptKey;
-				compBuff.XorTransform((char*)&lKey, sizeof(lKey));
-
-				compBuff.Save(sCompFile);
-			}
-		}
-		
-		/////////////////////////////////////////
-		// Create module
-		mpModule = mpScriptEngine->GetModule(msModuleName.c_str(), asGM_ALWAYS_CREATE);
-		if(mpModule->AddScriptSection("main", pCharBuffer, lLength)<0)
-		{
-			Error("Couldn't add script '%s'!\n",asFileName.c_str());
-			hplDeleteArray(pCharBuffer);
+			if (apCompileMessages) *apCompileMessages = mpScriptOutput->GetMessage();
+			Error("Couldn't start new module '%s'!\n", msModuleName.c_str());
+			mpScriptOutput->Clear();
 			return false;
 		}
 
-		int lBuildOutput = mpModule->Build();
-		if(apCompileMessages) *apCompileMessages = mpScriptOutput->GetMessage();
-
-		if(lBuildOutput<0)
+		tString sFileName8 = cString::To8Char(asFileName);
+		if (mpScriptBuilder->AddSectionFromFile(sFileName8.c_str()) < 0)
 		{
-			Error("Couldn't build script '%s'!\n",cString::To8Char(asFileName).c_str());
+			if (apCompileMessages) *apCompileMessages = mpScriptOutput->GetMessage();
+			Error("Couldn't add script '%s'!\n", sFileName8.c_str());
+			mpScriptOutput->Clear();
+			return false;
+		}
+
+		if (mpScriptBuilder->BuildModule() < 0)
+		{
+			if (apCompileMessages)
+				*apCompileMessages = mpScriptOutput->GetMessage();
+
+			Error("Couldn't build script '%s'!\n", sFileName8.c_str());
 			Log("------- SCRIPT OUTPUT BEGIN --------------------------\n");
 			mpScriptOutput->Display();
 			mpScriptOutput->Clear();
 			Log("------- SCRIPT OUTPUT END ----------------------------\n");
-			
-			hplDeleteArray(pCharBuffer);
 			return false;
 		}
-		mpScriptOutput->Clear();
 
-		hplDeleteArray(pCharBuffer);
+		mpModule = mpScriptEngine->GetModule(msModuleName.c_str(), asGM_ONLY_IF_EXISTS);
+		if (!mpModule)
+		{
+			if (apCompileMessages) *apCompileMessages = mpScriptOutput->GetMessage();
+			Error("Couldn't create script module '%s'!\n", msModuleName.c_str());
+			mpScriptOutput->Clear();
+			return false;
+		}
+
+		if (apCompileMessages)
+			*apCompileMessages = mpScriptOutput->GetMessage();
+
+		mpScriptOutput->Clear();
 		return true;
 	}
 
@@ -199,6 +190,23 @@ namespace hpl {
 		return true;
 	}
 
+	
+	//-----------------------------------------------------------------------
+
+	bool cSqScript::RunFuncFloat(const tString& asFuncName, float asFloatArg0)
+	{
+		int alHandle = mpModule->GetFunctionIdByName(asFuncName.c_str());
+		if (alHandle == asNO_FUNCTION) {
+			return false;
+		}
+
+		mpContext->Prepare(alHandle);
+		mpContext->SetArgFloat(0, asFloatArg0);
+		mpContext->Execute();
+
+		return true;
+	}
+
 	//-----------------------------------------------------------------------
 
 	bool cSqScript::Run(int alHandle)
@@ -218,28 +226,6 @@ namespace hpl {
 	// PRIVATE METHODS
 	//////////////////////////////////////////////////////////////////////////
 
-	//-----------------------------------------------------------------------
-
-	char* cSqScript::LoadCharBuffer(const tWString& asFileName, int& alLength)
-	{
-		FILE *pFile = cPlatform::OpenFile(asFileName, _W("rb"));
-		if(pFile==NULL){
-			return NULL;
-		}
-
-		fseek(pFile,0,SEEK_END);
-		int lLength = (int)ftell(pFile);
-		rewind(pFile);
-		
-		alLength = lLength;
-
-		char *pBuffer = hplNewArray(char,lLength);
-		fread(pBuffer, lLength, 1, pFile);
-
-		fclose(pFile);
-
-		return pBuffer;
-	}
 
 	//-----------------------------------------------------------------------
 

@@ -37,6 +37,31 @@
 
 namespace hpl {
 
+	//-----------------------------------------------------------------------
+
+	//////////////////////////////////////////////////////////////////////////
+	// COLLIDE SHAPE SWEEP
+	//////////////////////////////////////////////////////////////////////////
+
+	cCollideShapeSweepResult::cCollideShapeSweepResult()
+	{
+		Reset();
+	}
+
+	void cCollideShapeSweepResult::Reset()
+	{
+		mbCollide = false;
+		mfFraction = 1.0f;
+		mfDepth = 0.0f;
+
+		mvPoint = cVector3f(0);
+		mvNormal = cVector3f(0);
+
+		mpBody = NULL;
+	}
+
+	//-----------------------------------------------------------------------
+
 	//////////////////////////////////////////////////////////////////////////
 	// CONSTRUCTORS
 	//////////////////////////////////////////////////////////////////////////
@@ -65,6 +90,7 @@ namespace hpl {
 
 	void iPhysicsWorld::Update(float afTimeStep)
 	{
+
 		//Clear all contact points.
 		mvContactPoints.clear();
 
@@ -397,7 +423,6 @@ namespace hpl {
 			pBody->SetScrapeSoundEntity(NULL);
 		}
 
-
 		////////////////////////////
 		// Joints
 		tPhysicsJointListIt jointIt = mlstJoints.begin();
@@ -503,6 +528,116 @@ namespace hpl {
 		//Log("--------------\n");
 		
 		return bCollide;
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool iPhysicsWorld::CheckShapeWorldSweep(	cCollideShapeSweepResult& aResult,
+												iCollideShape* apShape,
+												const cMatrixf& a_mtxStart,
+												const cVector3f& avMove,
+												iPhysicsBody* apSkipBody,
+												bool abSkipStatic,
+												bool abIsCharacter,
+												bool abCollideCharacter,
+												int alMinPushStrength,
+												tFlag alCollideFlags)
+	{
+		aResult.Reset();
+
+		if (avMove.SqrLength() < kEpsilonf)
+			return false;
+
+		////////////////////////////////
+		// BV at start
+		cBoundingVolume startBV = apShape->GetBoundingVolume();
+		startBV.SetTransform(cMath::MatrixMul(a_mtxStart, startBV.GetTransform()));
+
+		////////////////////////////////
+		// BV at end
+		cMatrixf mtxEnd = a_mtxStart;
+		mtxEnd.SetTranslation(a_mtxStart.GetTranslation() + avMove);
+
+		cBoundingVolume endBV = apShape->GetBoundingVolume();
+		endBV.SetTransform(cMath::MatrixMul(mtxEnd, endBV.GetTransform()));
+
+		////////////////////////////////
+		// BV for the span of the whole sweep
+
+		const cVector3f vStartMin = startBV.GetMin();
+		const cVector3f vStartMax = startBV.GetMax();
+
+		const cVector3f vEndMin = endBV.GetMin();
+		const cVector3f vEndMax = endBV.GetMax();
+
+		cVector3f vSweepMin(
+			cMath::Min(vStartMin.x, vEndMin.x),
+			cMath::Min(vStartMin.y, vEndMin.y),
+			cMath::Min(vStartMin.z, vEndMin.z) );
+
+		cVector3f vSweepMax(
+			cMath::Max(vStartMax.x, vEndMax.x),
+			cMath::Max(vStartMax.y, vEndMax.y),
+			cMath::Max(vStartMax.z, vEndMax.z) );
+
+		cBoundingVolume sweepBV;
+		sweepBV.SetLocalMinMax(vSweepMin, vSweepMax);
+
+		////////////////////////////////
+		// Get colliders
+		mvTempBodies.resize(0);
+		GetBodiesInBV(&sweepBV, &mvTempBodies);
+
+		////////////////////////////////
+		// Get earliest collision
+		for (size_t i = 0; i < mvTempBodies.size(); ++i)
+		{
+			iPhysicsBody* pBody = mvTempBodies[i];
+
+			if (pBody->IsActive() == false) continue;
+
+			if (pBody->IsCharacter() && abCollideCharacter == false)
+				continue;
+
+			if (pBody == apSkipBody)
+				continue;
+
+			if (abSkipStatic && pBody->GetMass() == 0 && pBody->IsCharacter() == false)
+				continue;
+
+			if (abIsCharacter && pBody->GetCollideCharacter() == false)
+				continue;
+
+			if (abIsCharacter == false && pBody->GetCollide() == false)
+				continue;
+
+			if (alMinPushStrength > pBody->GetPushStrength())
+				continue;
+
+			if ((alCollideFlags & pBody->GetCollideFlags()) == 0)
+				continue;
+
+			if (cMath::CheckBVIntersection(sweepBV, *pBody->GetBoundingVolume()) == false)
+				continue;
+
+			cCollideShapeSweepResult bodyResult;
+
+			bool bRet = CheckShapeCollisionSweep(apShape, a_mtxStart, avMove, pBody->GetShape(), pBody->GetLocalMatrix(), bodyResult, true);
+
+			if (bRet == false)
+				continue;
+
+			////////////////////////////////
+			// Keep the earliest collision
+
+			if (aResult.mbCollide == false || bodyResult.mfFraction < aResult.mfFraction)
+			{
+				aResult = bodyResult;
+				aResult.mpBody = pBody;
+			}
+		}
+
+		return aResult.mbCollide;
 	}
 
 	//-----------------------------------------------------------------------

@@ -26,6 +26,7 @@ using namespace hpl;
 
 #include "EditorWindow.h"
 #include "EditorViewport.h"
+#include "EditorSelection.h"
 
 //--------------------------------------------------------------------
 
@@ -35,8 +36,6 @@ class cEditorGrid;
 class cDrawGridCallback;
 class cEditorWindowViewport;
 class cEditorWindowViewportCamera;
-
-
 
 enum eEditorWindowViewportPreset
 {
@@ -82,7 +81,9 @@ public:
 class cEditorWindowViewport : public iEditorWindow, public iEditorViewport
 {
 public:
-	cEditorWindowViewport(iEditorBase* apEditor, iFrameBuffer* apFB, bool abAddViewMenu=true);
+	cEditorWindowViewport(iEditorBase* apEditor, 
+		iFrameBuffer* apFB, 
+		bool abAddViewMenu=true);
 	~cEditorWindowViewport();
 
 	void SetFocused(bool abX);
@@ -96,6 +97,9 @@ public:
 
 	void SetDrawAxes(bool abX) { mbDrawAxes = abX; }
 	bool GetDrawAxes() { return mbDrawAxes; }
+
+	uint16_t GetViewportWrapperDrawBitMask() { return mVPDrawBitMask; }
+	void SetViewportWrapperDrawBitMask(uint16_t alMask) { mVPDrawBitMask = alMask; }
 
 	void SetPreset(eEditorWindowViewportPreset aPreset);
 
@@ -116,6 +120,9 @@ public:
 	void SetEnlarged(bool abX);
 	bool IsEnlarged() { return (mvSize==mvEnlargedSize); }
 
+	const int MAX_DEPTHTEST_RENDERS = 5;
+	bool GetOverMaxDepthTestRenders() { return mpEditor->GetSelection()->GetNumEntities() > MAX_DEPTHTEST_RENDERS; }
+
 	/////////////////////////////////
 	// DEBUG
 	cVector3f vDebugLineStart;
@@ -135,6 +142,10 @@ protected:
 	kGuiCallbackDeclarationEnd(MenuView_Presets);
 	bool MenuView_Rendering(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(MenuView_Rendering);
+	bool MenuView_WrapperWidgets(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(MenuView_WrapperWidgets);
+	bool MenuView_WrapperWidgetsToggle(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(MenuView_WrapperWidgetsToggle);
 
 	// iEditorViewport Callbacks implementation
 	bool OnViewportUpdate(const cGuiMessageData& aData);
@@ -179,11 +190,13 @@ protected:
 	cWidgetMenuItem* mpMainMenuRenderModes[2];
 	cWidgetMenuItem* mpMainMenuShowGrid;
 	cWidgetMenuItem* mpMainMenuShowAxes;
+	cWidgetMenuItem* mpMainMenuWrapperWidgets[eEditorWindowViewportWrapperTypes_LastEnum];
+	uint16_t mVPDrawBitMask;
 
 	// Layout specific
 	cWidgetLabel* mpPresetLabel;
 
-	cGuiGfxElement* mpGfxRedFrame;
+	cGuiGfxElement* mpGfxViewportFrame;
 	cGuiGfxElement* mpGfxPointerTumble;
 	cGuiGfxElement* mpGfxPointerTrack;
 	cGuiGfxElement* mpGfxPointerZoom;
@@ -197,6 +210,10 @@ protected:
 	cVector2l mvNormalFBSize;
 
 	cGuiGlobalShortcut* mpShortcutToggleGrid;
+	cGuiGlobalShortcut* mpShortcutToggleAxis;
+
+private:
+	bool mbViewModeCursor;
 };
 
 //---------------------------------------------------------

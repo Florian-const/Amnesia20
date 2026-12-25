@@ -32,10 +32,14 @@ using namespace hpl;
 
 //----------------------------------------------
 
-#define kTranslate(sCategory, sEntry) gpBase->mpEngine->GetResources()->Translate(sCategory, sEntry)
+#define kTranslate(sCategory, sEntry) gpBase->Translate(sCategory, sEntry)
 
 #define kCopyToVar(aVar, aVal)	(aVar->aVal = aVal)
 #define kCopyFromVar(aVar, aVal)(aVal = aVar->aVal)
+
+//----------------------------------------------
+
+#define DEV_PROFILE		_W("_developer")
 
 //----------------------------------------------
 
@@ -49,46 +53,12 @@ enum eLuxAxis
 
 //----------------------------------------------
 
-enum eLuxAchievement
+enum eLuxCustomStoriesScope
 {
-	eLuxAchievement_Insanity = 0, // Platinum ¡DO NOT USE THIS!
-
-	// tdd
-	eLuxAchievement_Alchemist,
-	eLuxAchievement_EscapeArtist,
-	eLuxAchievement_Descendant,
-	eLuxAchievement_Pipeworker,
-	eLuxAchievement_Restorer,
-	eLuxAchievement_Survivor,
-	eLuxAchievement_Sacrifice,
-	eLuxAchievement_Benefactor,
-	eLuxAchievement_Illuminatus,
-	eLuxAchievement_NOPE,
-	eLuxAchievement_Quitter,
-
-	///////////////////////
-	// HARDMODE
-	eLuxAchievement_Masochist,
-
-
-	// justine
-	eLuxAchievement_Egotist,
-	eLuxAchievement_Altruist,
-	eLuxAchievement_Vacillator,
-	eLuxAchievement_StillAlive,
-
-	//general
-	eLuxAchievement_MasterArchivist,
-
-	eLuxAchievement_LastEnum,
-	
-	// pig
-	eLuxAchievement_TheTeeth,
-	eLuxAchievement_TheThroat,
-	eLuxAchievement_TheGut,
-	eLuxAchievement_TheEntrails,
-	eLuxAchievement_TheHeart,
-	eLuxAchievement_Insomniac
+	eLuxCustomStoriesScope_Local,
+	eLuxCustomStoriesScope_Workshop, 
+	eLuxCustomStoriesScope_Global,
+	eLuxCustomStoriesScope_LastEnum,
 };
 
 //----------------------------------------------
@@ -100,6 +70,7 @@ enum eLuxInputState
 	eLuxInputState_MainMenu,
 	eLuxInputState_Inventory,
 	eLuxInputState_Journal,
+	eLuxInputState_Chest,
 	eLuxInputState_Debug,
 	eLuxInputState_PreMenu,
 	eLuxInputState_Credits,
@@ -155,6 +126,7 @@ enum eLuxAreaType
 	eLuxAreaType_Examine,
 	eLuxAreaType_Sign,
 	eLuxAreaType_SlimeDamage,
+	eLuxAreaType_Reverb,
 
 	eLuxAreaType_LastEnum
 };
@@ -208,6 +180,27 @@ enum eLuxItemType
 	eLuxItemType_LastEnum
 };
 
+/* Used for map item randomization
+	*/
+enum eLuxItemRandomCategory
+{
+	eLuxItemRandomCategory_Consumable,
+	eLuxItemRandomCategory_Journal,
+	eLuxItemRandomCategory_Puzzle,
+
+	eLuxItemRandomCategory_LastEnum
+};
+
+//----------------------------------------------
+
+enum eLuxHardSaveType
+{
+	eLuxHardSaveType_Resume,	 // Purged on permadeath
+	eLuxHardSaveType_Checkpoint, 
+
+	eLuxHardSaveType_LastEnum
+};
+
 //----------------------------------------------
 
 enum eLuxEnemyMessage
@@ -242,6 +235,13 @@ enum eLuxEnemyMessage
 
 	eLuxEnemyMessage_Reset,
 
+	eLuxEnemyMessage_PlayerLight,
+	eLuxEnemyMessage_PlayerLightSeen,
+	eLuxEnemyMessage_PlayerSanityZero,
+	eLuxEnemyMessage_PlayerBleeding,
+
+	eLuxEnemyMessage_PlayerHeldObjectSeen,
+
 	eLuxEnemyMessage_LastEnum
 };
 
@@ -256,6 +256,13 @@ enum eLuxEnemyMusic
 
 //----------------------------------------------
 
+enum eLuxEnemyPlayerLightPhase
+{
+	eLuxEnemyPlayerLightPhase_Start,
+	eLuxEnemyPlayerLightPhase_Check
+};
+
+//----------------------------------------------
 
 enum eLuxHandObjectType
 {
@@ -309,6 +316,88 @@ enum eLuxPlayerState
 
 //----------------------------------------------
 
+enum eLuxPlayerSanityBoost
+{
+	eLuxPlayerSanityBoost_Default,
+	eLuxPlayerSanityBoost_DefaultSmall,
+	eLuxPlayerSanityBoost_ItemPickup,
+	eLuxPlayerSanityBoost_ItemUse,
+	eLuxPlayerSanityBoost_DiaryPickup,
+	eLuxPlayerSanityBoost_NotePickup,
+	eLuxPlayerSanityBoost_EnemyEvasion,
+	eLuxPlayerSanityBoost_EnemyFlinch,
+	eLuxPlayerSanityBoost_EnemyDistraction,
+	eLuxPlayerSanityBoost_MemoryStone,
+	eLuxPlayerSanityBoost_TinderboxUse,
+	eLuxPlayerSanityBoost_Healed,
+	eLuxPlayerSanityBoost_LanternRefill,
+	eLuxPlayerSanityBoost_Flashback,
+	eLuxPlayerSanityBoost_QuestComplete,
+	eLuxPlayerSanityBoost_QuestAdd,
+
+	eLuxPlayerSanityBoost_LastEnum
+};
+
+//----------------------------------------------
+
+enum eLuxPlayerFear
+{
+	eLuxPlayerFear_Darkness,
+	eLuxPlayerFear_LastEnum
+};
+
+//----------------------------------------------
+
+enum eLuxPlayerDeathType
+{
+	eLuxPlayerDeathType_Normal,
+	eLuxPlayerDeathType_OutOfBounds,
+
+	eLuxPlayerDeathType_LastEnum
+};
+
+//----------------------------------------------
+
+enum eLuxPlayerLookSpeedMul
+{
+	eLuxPlayerLookSpeedMul_Script,
+	eLuxPlayerLookSpeedMul_AimAssist,
+
+	eLuxPlayerLookSpeedMul_LastEnum
+};
+
+//----------------------------------------------
+
+/* TODO: */
+
+//enum eLuxPlayerFovMul
+//{
+//	
+//};
+
+//enum eLuxPlayerAspectMul
+//{
+//	
+//};
+
+//enum eLuxPlayerRollType
+//{
+//	
+//};
+
+//----------------------------------------------
+
+enum eLuxFocusIconStyle
+{
+	eLuxFocusIconStyle_Default,
+	eLuxFocusIconStyle_Modern,
+	eLuxFocusIconStyle_Simple,
+
+	eFocusIconStyle_LastEnum,
+};
+
+//----------------------------------------------
+
 enum eLuxUpdateableMessage
 {
 	eLuxUpdateableMessage_SaveMainConfig,
@@ -321,6 +410,7 @@ enum eLuxUpdateableMessage
 	eLuxUpdateableMessage_LoadFonts,
 
 	eLuxUpdateableMessage_OnGameStart,
+	eLuxUpdateableMessage_OnInputStateChange,
 
 	eLuxUpdateableMessage_OnMapEnter,
 	eLuxUpdateableMessage_OnMapLeave,
@@ -343,6 +433,8 @@ enum eLuxHeadPosAdd
 	eLuxHeadPosAdd_Script,
 	eLuxHeadPosAdd_Hurt,
 	eLuxHeadPosAdd_InsanityCollapse,
+	eLuxHeadPosAdd_Crouch,
+	eLuxHeadPosAdd_Sway,
 
 	eLuxHeadPosAdd_LastEnum
 };
@@ -394,7 +486,8 @@ enum eLuxAction
 	eLuxAction_ReloadMap,
 	eLuxAction_QuickSave,
 	eLuxAction_QuickLoad,
-	eLuxAction_FastForward,
+	eLuxAction_CycleSpeedMul,
+	eLuxAction_FlyCam,
 
 	eLuxAction_Inventory,
 	eLuxAction_Journal,
@@ -409,7 +502,6 @@ enum eLuxAction
 
 	eLuxAction_LeanRight,
 	eLuxAction_LeanLeft,
-	eLuxAction_Lean,
 
 	eLuxAction_Attack,
 	eLuxAction_Interact,
@@ -460,10 +552,12 @@ enum eLuxFocusCrosshair
 	eLuxFocusCrosshair_Default,
 	eLuxFocusCrosshair_Grab,
 	eLuxFocusCrosshair_Push,
+	eLuxFocusCrosshair_PushTwoHand,
 	eLuxFocusCrosshair_Ignite,
 	eLuxFocusCrosshair_Pick,
 	eLuxFocusCrosshair_LevelDoor,
 	eLuxFocusCrosshair_Ladder,
+	eLuxFocusCrosshair_Item,
 
     eLuxFocusCrosshair_LastEnum
 };
@@ -475,8 +569,19 @@ enum eLuxDamageType
 	eLuxDamageType_BloodSplat,
 	eLuxDamageType_Claws,
 	eLuxDamageType_Slash,
+	eLuxDamageType_AcidSplat,
 
 	eLuxDamageType_LastEnum
+};
+
+//----------------------------------------------
+
+enum eLuxFallDamageType
+{
+	eLuxFallDamageType_Ground,
+	eLuxFallDamageType_Ladder,
+	
+	eLuxFallDamageType_LastEnum
 };
 
 //----------------------------------------------
@@ -504,6 +609,41 @@ enum eLuxProgressLogLevel
 
 	eLuxProgressLogLevel_LastEnum,
 };
+
+//----------------------------------------------
+
+enum eLuxDifficultyLevel
+{
+	eLuxDifficultyLevel_None,
+	eLuxDifficultyLevel_Easy,
+	eLuxDifficultyLevel_Normal,
+	eLuxDifficultyLevel_Hard,
+
+	eLuxDifficultyLevel_LastEnum,
+};
+
+//----------------------------------------------
+
+enum eLuxReverbSize
+{
+	eLuxReverbSize_None,
+	eLuxReverbSize_Small,
+	eLuxReverbSize_Medium,
+	eLuxReverbSize_Large,
+	
+	eLuxReverbSize_LastEnum
+};
+
+static const tString ReverbSizeToString(eLuxReverbSize aSize)
+{
+	switch(aSize)
+	{
+	case eLuxReverbSize_Small:	return "Small";
+	case eLuxReverbSize_Medium: return "Medium";
+	case eLuxReverbSize_Large:	return "Large";
+	}
+	return "None";
+}
 
 //----------------------------------------------
 
@@ -548,6 +688,10 @@ public:
 
 //----------------------------------------------
 
+struct cLuxInputStateChangeData;
+
+//----------------------------------------------
+
 extern cLuxIdPair LuxGetIdPairFromBody(iPhysicsBody *apBody);
 
 //----------------------------------------------
@@ -572,6 +716,7 @@ public:
 	iFontData* LoadFont(const tString& asFile);
 
 	virtual void OnGameStart(){}
+	virtual void OnInputStateChange(cLuxInputStateChangeData*apData){}
 
 	virtual void OnMapEnter(cLuxMap *apMap){}
 	virtual void OnMapLeave(cLuxMap *apMap){}
@@ -600,6 +745,9 @@ public:
 
 		case eLuxUpdateableMessage_OnGameStart:
 			OnGameStart(); break;
+
+		case eLuxUpdateableMessage_OnInputStateChange:
+			OnInputStateChange((cLuxInputStateChangeData*)apData); break;
 
 		case eLuxUpdateableMessage_LoadMainConfig:
 			LoadMainConfig(); break;
@@ -669,7 +817,8 @@ public:
 
 	virtual int GetBodyNum()=0;
 	virtual iPhysicsBody* GetBody(int alIdx)=0;
-	
+	virtual iPhysicsBody* GetMainBody() { return GetBodyNum() > 0 ? GetBody(0) : NULL; }
+
 	void CheckCollisionCallback(const tString& asName, cLuxMap *apMap);
 	bool CheckEntityCollision(iLuxEntity*apEntity, cLuxMap *apMap);
 
@@ -770,6 +919,19 @@ typedef tLuxUseItemCallbackList::iterator tLuxUseItemCallbackListIt;
 
 //----------------------------------------------
 
+class cLuxInteractCallback : public iSerializable
+{
+	kSerializableClassInit(cLuxInteractCallback)
+public:
+	tString msInteractCallback;
+	bool mbInteractCallbackRemove;
+};
+
+typedef std::list<cLuxInteractCallback*> tLuxInteractCallbackList;
+typedef tLuxInteractCallbackList::iterator tLuxInteractCallbackListIt;
+
+//----------------------------------------------
+
 class cLuxNote : public iSerializable
 {
 	kSerializableClassInit(cLuxNote)
@@ -854,6 +1016,21 @@ public:
 	bool mbColliding;
 };
 
+//----------------------------------------------
+
+class cLuxPlayTimeTracker;
+
+class cLuxPlayTime_SaveData : public iSerializable
+{
+	kSerializableClassInit(cLuxPlayTime_SaveData)
+public:
+	cLuxPlayTime_SaveData() : mfPlayTime(0.0) {}
+
+	void FromPlayTimeTracker(cLuxPlayTimeTracker* apTracker);
+	void ToPlayTimeTracker(cLuxPlayTimeTracker* apTracker);
+
+	float mfPlayTime;
+};
 
 //----------------------------------------------
 
@@ -892,5 +1069,67 @@ private:
 };
 
 //----------------------------------------
+
+class cLuxProp_Item;
+
+class cLuxNode_Item
+{
+public:
+	cLuxNode_Item(const tString& asName, const cVector3f& avSize, const cMatrixf& a_mtxTransform, const eLuxDifficultyLevel aMinDiff=eLuxDifficultyLevel_Hard);
+
+	const tString& GetName() const { return msName; }
+
+	const cVector3f& GetSize() const { return mvSize; }
+	const cMatrixf& GetTransform() const { return m_mtxTransform; }
+
+	cVector3f GetPosition() const { return m_mtxTransform.GetTranslation(); }
+
+	bool GetOccupied() const { return mbOccupied; }
+	void SetOccupied(bool abOccupied) { mbOccupied = abOccupied; }
+
+	void SetMinDifficulty(eLuxDifficultyLevel aMinDiff) { mMinDifficultyLevel = aMinDiff; }
+	eLuxDifficultyLevel GetMinDifficulty() { return mMinDifficultyLevel; }
+
+	void SetSpecificEntityNames(const tString& asData);
+	void SetSpecificEntityNames(const tStringVec& avNames);
+
+	bool HasSpecificEntityNames() const;
+	bool AcceptsSpecificEntity(const tString& asEntityName) const;
+
+	const tStringVec& GetSpecificEntityNames() const { return mvSpecificEntityNames; }
+
+	void SetItemSettings(eLuxItemRandomCategory aCategory, bool abAllowed, float afMaxDistance);
+
+	void SetFitCheck(bool abFitCheck) { mbFitCheck = abFitCheck; }
+	bool GetFitCheck() const { return mbFitCheck; }
+	bool CanAccept(eLuxItemRandomCategory aCategory, const cVector3f& avOriginalItemPosition, const eLuxDifficultyLevel alCurrentDiff) const;
+	
+	cVector3f GetPlacementPosition(iPhysicsBody* apItemBody) const;
+	bool FindPlacement(iPhysicsWorld* apPhysicsWorld, iPhysicsBody* apItemBody, cMatrixf& a_mtxPlacement) const;
+
+private:
+	bool AllowsCategory(eLuxItemRandomCategory aCategory) const;
+	float GetMaxDistance(eLuxItemRandomCategory aCategory) const;
+
+	tString msName;
+	cVector3f mvSize;
+	cMatrixf m_mtxTransform;
+
+	bool mbOccupied;
+
+	eLuxDifficultyLevel mMinDifficultyLevel;
+
+	bool mbAllowConsumable;
+	bool mbAllowJournal;
+	bool mbAllowPuzzle;
+	bool mbFitCheck;
+
+	tStringVec mvSpecificEntityNames;
+
+	float mfConsumableMaxDistance;
+	float mfJournalMaxDistance;
+	float mfPuzzleMaxDistance;
+};
+
 
 #endif // LUX_TYPES_H

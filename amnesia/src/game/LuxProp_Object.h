@@ -152,6 +152,7 @@ private:
 
 	//General
 	eLuxObjectType mObjectType;
+	eLuxPropType mPropType;
 
 	//Vars
 	bool mbBroken;

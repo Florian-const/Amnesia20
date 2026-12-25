@@ -41,7 +41,7 @@ namespace hpl {
 
 		mpNewtonWorld = pNWorld->GetNewtonWorld();
 
-		if(alMatId==-1)
+		if (alMatId == -1)
 		{
 			mlMaterialId = NewtonMaterialCreateGroupID(mpNewtonWorld);
 		}
@@ -49,6 +49,8 @@ namespace hpl {
 		{
 			mlMaterialId = alMatId;
 		}
+
+		mlSkinMaterialId = NewtonMaterialCreateGroupID(mpNewtonWorld);
 
 		//Setup default properties
 		mFrictionMode = ePhysicsMaterialCombMode_Average;
@@ -168,24 +170,44 @@ namespace hpl {
 				pMat->mElasticityMode);
 
 			//If the material is the same do not blend.
-			if(pMat == this){
-				frictionMode = 	ePhysicsMaterialCombMode_Average;
-				elasticityMode = ePhysicsMaterialCombMode_Average;
+			if(pMat == this)
+			{
+				frictionMode	= ePhysicsMaterialCombMode_Average;
+				elasticityMode  = ePhysicsMaterialCombMode_Average;
 			}
 
+			for (int lPass = 0; lPass < 3; ++lPass)
+			{
+				int lMaterialIdA = mlMaterialId;
+				int lMaterialIdB = pMat->mlMaterialId;
+				float fThickness = 0.0f;
 
-			NewtonMaterialSetDefaultElasticity(mpNewtonWorld,mlMaterialId,pMat->mlMaterialId,
-				Combine(elasticityMode,mfElasticity, pMat->mfElasticity));
+				if (lPass == 1)
+				{
+					lMaterialIdA = mlSkinMaterialId;
+					fThickness = 0.01f;
+				}
+				else if (lPass == 2)
+				{
+					lMaterialIdB = pMat->mlSkinMaterialId;
+					fThickness = 0.01f;
+				}
 
-			NewtonMaterialSetDefaultFriction(mpNewtonWorld,mlMaterialId,pMat->mlMaterialId,
-				Combine(frictionMode,mfStaticFriction, pMat->mfStaticFriction),
-				Combine(frictionMode,mfKineticFriction, pMat->mfKineticFriction));
+				if (fThickness > 0.0f)
+					NewtonMaterialSetSurfaceThickness(mpNewtonWorld, lMaterialIdA, lMaterialIdB, fThickness);
 
-			NewtonMaterialSetContinuousCollisionMode(mpNewtonWorld,mlMaterialId,pMat->mlMaterialId,
-													1);
+				NewtonMaterialSetDefaultElasticity(	mpNewtonWorld, lMaterialIdA, lMaterialIdB,
+													Combine(elasticityMode,mfElasticity, pMat->mfElasticity));
 
-			NewtonMaterialSetCollisionCallback(mpNewtonWorld,mlMaterialId,pMat->mlMaterialId,
-												(void*)NULL,OnAABBOverlapCallback,ContactsProcessCallback);
+				NewtonMaterialSetDefaultFriction(	mpNewtonWorld, lMaterialIdA, lMaterialIdB,
+													Combine(frictionMode,mfStaticFriction, pMat->mfStaticFriction),
+													Combine(frictionMode,mfKineticFriction, pMat->mfKineticFriction));
+
+				NewtonMaterialSetContinuousCollisionMode(mpNewtonWorld, lMaterialIdA, lMaterialIdB, 1);
+
+				NewtonMaterialSetCollisionCallback(	mpNewtonWorld, lMaterialIdA, lMaterialIdB,
+													(void*)NULL,OnAABBOverlapCallback,ContactsProcessCallback);
+			}
 		}
 	}
 
@@ -344,6 +366,9 @@ namespace hpl {
 			lContactNum++;
 		}
 
+		if (lContactNum == 0)
+			return;
+
 		////////////////////////////////
 		//End contact process
 		iPhysicsMaterial *pMaterial1 = pContactBody1->GetMaterial();
@@ -363,10 +388,14 @@ namespace hpl {
 			pContactBody1->GetUseSurfaceEffects() && pContactBody2->GetUseSurfaceEffects() &&
 			pContactBody1->GetBuoyancyActive()==false && pContactBody2->GetBuoyancyActive()==false)
 		{
+			cVector3f vNorm =					contactData.mvContactNormal;
+			if (vNorm.SqrLength() > kEpsilonf)  vNorm.Normalize();
+			else								vNorm = cVector3f(0, 1, 0);
+
 			pMaterial1->GetSurfaceData()->CreateImpactEffect(contactData.mfMaxContactNormalSpeed,
 																contactData.mvContactPosition,
 																lContactNum,pMaterial2->GetSurfaceData(),
-																pContactBody1->GetWorld());
+																pContactBody1->GetWorld(), vNorm);
 
 			int lPrio1 = pMaterial1->GetSurfaceData()->GetPriority();
 			int lPrio2 = pMaterial2->GetSurfaceData()->GetPriority();

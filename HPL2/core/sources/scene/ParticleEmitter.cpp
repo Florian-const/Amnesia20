@@ -37,9 +37,24 @@
 #include "scene/World.h"
 
 #include "scene/ParticleSystem.h"
-
+#include "scene/ParticleEmitter_UserData.h"
 
 namespace hpl {
+
+	//-----------------------------------------------------------------------
+
+	float iParticleEmitter::mfGlobalDeathPSSpawnInterval = 1.0f / 90.0f;
+	float iParticleEmitter::mfGlobalDeathPSBudget = mfGlobalDeathPSSpawnInterval;
+
+	void iParticleEmitter::UpdateGlobalDeathPSBudget(float afTimeStep)
+	{
+		mfGlobalDeathPSBudget += afTimeStep;
+
+		if (mfGlobalDeathPSBudget > mfGlobalDeathPSSpawnInterval)
+			mfGlobalDeathPSBudget = mfGlobalDeathPSSpawnInterval;
+	}
+	
+	//-----------------------------------------------------------------------
 
 	//////////////////////////////////////////////////////////////////////////
 	// DATA LOADER
@@ -112,6 +127,10 @@ namespace hpl {
 		mpVtxBuffer->CreateElementArray(eVertexBufferElement_Color0,eVertexBufferElementFormat_Float,4);
 		mpVtxBuffer->CreateElementArray(eVertexBufferElement_Texture0,eVertexBufferElementFormat_Float,3);
 		
+		// required for solid diffuse + normal map
+		mpVtxBuffer->CreateElementArray(eVertexBufferElement_Normal, eVertexBufferElementFormat_Float, 3);
+		mpVtxBuffer->CreateElementArray(eVertexBufferElement_Texture1Tangent, eVertexBufferElementFormat_Float, 4);
+
 		//////////////////////////////////
 		//Fill the indices with quads
 		for(int i=0;i<(int)alMaxParticles;i++)
@@ -131,13 +150,19 @@ namespace hpl {
 			mpVtxBuffer->AddVertexVec3f(eVertexBufferElement_Texture0, cVector3f(1,0,0));
 		}
 
+		for (int i = 0; i < (int)alMaxParticles * 4; ++i)
+		{
+			mpVtxBuffer->AddVertexVec3f(eVertexBufferElement_Normal, cVector3f(0, 0, 1));
+			mpVtxBuffer->AddVertexVec4f(eVertexBufferElement_Texture1Tangent, cVector3f(1, 0, 0), -1.0f);
+		}
+
 		//////////////////////////////////
 		//Set default values for pos and col
 		for(int i=0;i<(int)alMaxParticles*4;i++){
 			mpVtxBuffer->AddVertexVec3f(eVertexBufferElement_Position, 0);
 			mpVtxBuffer->AddVertexColor(eVertexBufferElement_Color0, cColor(1,1));
 		}
-		
+
 		////////////////////////////////////
 		// Compile vertex buffer
 		mpVtxBuffer->Compile(0);
@@ -169,7 +194,8 @@ namespace hpl {
 		mCoordSystem = eParticleEmitterCoordSystem_World;
 		
 		mbUsesDirection = false;	//If Direction should be udpdated
-		
+
+		mbAffectedByLightLevel = true;
 	}
 
 	//-----------------------------------------------------------------------
@@ -196,7 +222,7 @@ namespace hpl {
 	{
 		//Check so that there is any subdivision and that no sub divison axis is
 		//equal or below zero
-		if( (avSubDiv.x > 1 || avSubDiv.x > 1) && (avSubDiv.x >0 && avSubDiv.y >0))
+		if ((avSubDiv.x > 1 || avSubDiv.y > 1) && (avSubDiv.x > 0 && avSubDiv.y > 0))
 		{
 			int lSubDivNum = avSubDiv.x * avSubDiv.y;
 
@@ -260,6 +286,7 @@ namespace hpl {
 			}
 		}
 
+		Update(afTimeStep);
 		UpdateMotion(afTimeStep);
 
 		SetTransformUpdated();
@@ -305,6 +332,21 @@ namespace hpl {
 		apTex[2] = aPos.z;
 	}
 
+	static inline void SetVec3(float* apData, const cVector3f& avVec)
+	{
+		apData[0] = avVec.x;
+		apData[1] = avVec.y;
+		apData[2] = avVec.z;
+	}
+
+	static inline void SetTangent4(float* apData, const cVector3f& avVec, float afHandedness)
+	{
+		apData[0] = avVec.x;
+		apData[1] = avVec.y;
+		apData[2] = avVec.z;
+		apData[3] = afHandedness;
+	}
+
 	bool iParticleEmitter::UpdateGraphicsForViewport(cFrustum *apFrustum,float afFrameTime)
 	{
 		//if(mbUpdateGfx == false) return;
@@ -314,6 +356,8 @@ namespace hpl {
 		float *pPosArray = mpVtxBuffer->GetFloatArray(eVertexBufferElement_Position);
 		float *pColArray = mpVtxBuffer->GetFloatArray(eVertexBufferElement_Color0);
 
+		float* pNormalArray = mpVtxBuffer->GetFloatArray(eVertexBufferElement_Normal);
+		float* pTangentArray = mpVtxBuffer->GetFloatArray(eVertexBufferElement_Texture1Tangent);
 
 		//////////////////////////
 		// Set up color mul
@@ -323,10 +367,36 @@ namespace hpl {
 		if(mpParentSystem->mbFadeAtDistance)
 		{
 			float fDistSqr = cMath::Vector3DistSqr(mpParentSystem->GetBoundingVolume()->GetWorldCenter(), apFrustum->GetOrigin());
-			float fMinStart = mpParentSystem->mfMinFadeDistanceStart;
-			float fMaxStart = mpParentSystem->mfMaxFadeDistanceStart;
-			float fMinEnd = mpParentSystem->mfMinFadeDistanceEnd;
-			float fMaxEnd = mpParentSystem->mfMaxFadeDistanceEnd;
+			float fMinStart, fMaxStart, fMinEnd, fMaxEnd;
+
+			//Min (close)
+			fMinStart = mpParentSystem->mfMinFadeDistanceStart;
+			fMinEnd = mpParentSystem->mfMinFadeDistanceEnd;
+
+			//Max (far)
+			fMaxStart = mpParentSystem->mfMaxFadeDistanceStart;
+			fMaxEnd = mpParentSystem->mfMaxFadeDistanceEnd;
+
+			if(mpParentSystem->GetInFog())
+			{
+				float fFogStart		= mpParentSystem->GetInFogProperties().x;
+				float fFogEnd		= mpParentSystem->GetInFogProperties().y;
+				float fAlphaFactor	= mpParentSystem->GetInFogProperties().z;
+
+				const float fAlpha	= cMath::Clamp(fAlphaFactor, 0.0f, 1.0f);
+				const float fStart  = (1.0f - fAlpha) * fMaxStart + fAlpha * fFogStart;
+				const float fEnd	= (1.0f - fAlpha) * fMaxEnd   + fAlpha * fFogEnd;
+
+				fMaxStart = cMath::Min(fMaxStart, fStart);
+				fMaxEnd   = cMath::Min(fMaxEnd, fEnd);
+
+				if (fMaxStart <= fMinStart) {
+					fMaxStart = fMinStart + 1.0f;
+				}
+				if (fMaxEnd <= fMinEnd) {
+					fMaxEnd = fMinEnd + 1.0f;
+				}
+			}
 
 			///////////
 			// Below min
@@ -487,6 +557,9 @@ namespace hpl {
 				int lVtxStride = mpVtxBuffer->GetElementNum(eVertexBufferElement_Position);
 				int lVtxQuadSize = lVtxStride*4;
 
+				int lNormalStride = mpVtxBuffer->GetElementNum(eVertexBufferElement_Normal);
+				int lTangentStride = mpVtxBuffer->GetElementNum(eVertexBufferElement_Texture1Tangent);
+
 				for(int i=0;i<(int)mlNumOfParticles;i++)
 				{
 					cParticle *pParticle = mvParticles[i];
@@ -494,8 +567,8 @@ namespace hpl {
 					//This is not the fastest thing possible
 					cVector3f vParticlePos = pParticle->mvPos;
 
-
-					if(mCoordSystem == eParticleEmitterCoordSystem_Local){
+					if(mCoordSystem == eParticleEmitterCoordSystem_Local)
+					{
 						vParticlePos = cMath::MatrixMul(mpParentSystem->GetWorldMatrix(), vParticlePos);
 					}
 
@@ -503,14 +576,21 @@ namespace hpl {
 
 
 					// NEW
-
 					cVector3f vParticleSize = pParticle->mvSize;
 					cColor finalColor = pParticle->mColor * colorMul;
 
-					if ( mbUsePartSpin )
-					{
-						cMatrixf mtxRotationMatrix = cMath::MatrixRotateZ(pParticle->mfSpin);
+					cVector3f vNormal(0, 0, 1);
+					cVector3f vTangent(1, 0, 0);
+					float fTangentW = -1.0f;
 
+					if (mbUsePartSpin)
+					{
+						float fCos = cosf(pParticle->mfSpin);
+						float fSin = sinf(pParticle->mfSpin);
+
+						vTangent = cVector3f(fCos, fSin, 0);
+						
+						cMatrixf mtxRotationMatrix = cMath::MatrixRotateZ(pParticle->mfSpin);
 
 						SetPos(&pPosArray[i*lVtxQuadSize + 0*lVtxStride], vPos + cMath::MatrixMul(mtxRotationMatrix, vAdd[0]*vParticleSize));
 						SetCol(&pColArray[i*16 + 0*4], finalColor);
@@ -542,6 +622,13 @@ namespace hpl {
 						SetCol(&pColArray[i*16 + 3*4], finalColor);
 
 					}
+
+					for (int v = 0; v < 4; ++v)
+					{
+						SetVec3(	&pNormalArray[i  * 4 * lNormalStride  + v * lNormalStride],	 vNormal);
+						SetTangent4(&pTangentArray[i * 4 * lTangentStride + v * lTangentStride], vTangent, fTangentW);
+					}
+
 				}
 			}
 			//////////////////////////////////////////////////
@@ -555,8 +642,7 @@ namespace hpl {
 				{
 					cParticle *pParticle = mvParticles[i];
 
-					//This is not the fastest thing possible...
-
+					//This is not the fastest thing possible
 					cVector3f vParticlePos1 = pParticle->mvPos;
 					cVector3f vParticlePos2 = pParticle->mvLastPos;
 
@@ -628,25 +714,35 @@ namespace hpl {
 				int lVtxStride = mpVtxBuffer->GetElementNum(eVertexBufferElement_Position);
 				int lVtxQuadSize = lVtxStride*4;
 
-				for(int i=0;i<(int)mlNumOfParticles;i++)
+				for (int i = 0; i < (int)mlNumOfParticles; i++)
 				{
-					cParticle *pParticle = mvParticles[i];
+					cParticle* pParticle = mvParticles[i];
 
 					//This is not the fastest thing possible
 					cVector3f vParticlePos = pParticle->mvPos;
 
-
-					if(mCoordSystem == eParticleEmitterCoordSystem_Local){
+					if (mCoordSystem == eParticleEmitterCoordSystem_Local) {
 						vParticlePos = cMath::MatrixMul(mpParentSystem->GetWorldMatrix(), vParticlePos);
 					}
 
 					cVector3f vPos = vParticlePos;//cMath::MatrixMul(apCamera->GetViewMatrix(), vParticlePos);
-					cVector2f &vSize = pParticle->mvSize;
+					cVector2f& vSize = pParticle->mvSize;
 
-					vAdd[0] = mvRight	* vSize.x	 +	mvForward * vSize.y;
-					vAdd[1] = mvRight * -vSize.x	 +	mvForward * vSize.y;
-					vAdd[2] = mvRight * -vSize.x	 +	mvForward * -vSize.y;
-					vAdd[3] = mvRight	* vSize.x	 +	mvForward * -vSize.y;
+					cVector3f vRight = mvRight;
+					cVector3f vForward = mvForward;
+
+					if (mbUsePartSpin)
+					{
+						float fCos = cosf(pParticle->mfSpin);
+						float fSin = sinf(pParticle->mfSpin);
+						vRight = mvRight * fCos + mvForward * fSin;
+						vForward = mvRight * (-fSin) + mvForward * fCos;
+					}
+
+					vAdd[0] = vRight * vSize.x + vForward * vSize.y;
+					vAdd[1] = vRight * -vSize.x + vForward * vSize.y;
+					vAdd[2] = vRight * -vSize.x + vForward * -vSize.y;
+					vAdd[3] = vRight * vSize.x + vForward * -vSize.y;
 
 					cColor finalColor = pParticle->mColor * colorMul;
 
@@ -667,15 +763,24 @@ namespace hpl {
 			mpVtxBuffer->SetElementNum(mlNumOfParticles * 6);
 
 			//Update the vertex buffer data
+			tVertexElementFlag updateFlags = eVertexElementFlag_Position | eVertexElementFlag_Color0 | eVertexElementFlag_Normal | eVertexElementFlag_Texture1;
 
-			if(mvSubDivUV.size() > 1)
-				mpVtxBuffer->UpdateData(eVertexElementFlag_Position | eVertexElementFlag_Color0 | eVertexElementFlag_Texture0, false);
-			else
-				mpVtxBuffer->UpdateData(eVertexElementFlag_Position | eVertexElementFlag_Color0, false);
+			if (mvSubDivUV.size() > 1)
+			{
+				updateFlags |= eVertexElementFlag_Texture0;
+			}
 
+			mpVtxBuffer->UpdateData(updateFlags, false);
 		}
 		
 		return true;
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool iParticleEmitter::GetAffectedByLightLevel() const
+	{
+		return mpParentSystem->GetAffectedByLightLevel() && mbAffectedByLightLevel;
 	}
 
 	//-----------------------------------------------------------------------
@@ -697,32 +802,32 @@ namespace hpl {
 
 	cBoundingVolume* iParticleEmitter::GetBoundingVolume()
 	{
-		if(mbUpdateBV)
+		if (mbUpdateBV)
 		{
-            cVector3f vMin;
+			cVector3f vMin;
 			cVector3f vMax;
 
-			if(mlNumOfParticles >0)
+			if (mlNumOfParticles > 0)
 			{
 				//Make a bounding volume that encompasses start pos too!
 				vMin = GetWorldPosition();
 				vMax = GetWorldPosition();
 
-				for(int i=0;i<(int)mlNumOfParticles;i++)
+				for (int i = 0; i < (int)mlNumOfParticles; i++)
 				{
-					cParticle *pParticle = mvParticles[i];
+					cParticle* pParticle = mvParticles[i];
 
 					//X
-					if(pParticle->mvPos.x < vMin.x)		 vMin.x = pParticle->mvPos.x;
-					else if(pParticle->mvPos.x > vMax.x) vMax.x = pParticle->mvPos.x;
+					if (pParticle->mvPos.x < vMin.x)		 vMin.x = pParticle->mvPos.x;
+					else if (pParticle->mvPos.x > vMax.x) vMax.x = pParticle->mvPos.x;
 
 					//Y
-					if(pParticle->mvPos.y < vMin.y)		 vMin.y = pParticle->mvPos.y;
-					else if(pParticle->mvPos.y > vMax.y) vMax.y = pParticle->mvPos.y;
+					if (pParticle->mvPos.y < vMin.y)		 vMin.y = pParticle->mvPos.y;
+					else if (pParticle->mvPos.y > vMax.y) vMax.y = pParticle->mvPos.y;
 
 					//Z
-					if(pParticle->mvPos.z < vMin.z)		 vMin.z = pParticle->mvPos.z;
-					else if(pParticle->mvPos.z > vMax.z) vMax.z = pParticle->mvPos.z;
+					if (pParticle->mvPos.z < vMin.z)		 vMin.z = pParticle->mvPos.z;
+					else if (pParticle->mvPos.z > vMax.z) vMax.z = pParticle->mvPos.z;
 				}
 			}
 			else
@@ -733,17 +838,17 @@ namespace hpl {
 
 			/////////////////////////7
 			// Add size for axis
-			if(mDrawType == eParticleEmitterType_Axis)
+			if (mDrawType == eParticleEmitterType_Axis)
 			{
-				if(mlAxisDrawUpdateCount != GetMatrixUpdateCount())
+				if (mlAxisDrawUpdateCount != GetMatrixUpdateCount())
 				{
 					mlAxisDrawUpdateCount = GetMatrixUpdateCount();
 					cMatrixf mtxInv = cMath::MatrixInverse(GetWorldMatrix());
 					mvRight = mtxInv.GetRight();
 					mvForward = mtxInv.GetForward();
 				}
-				
-				cVector3f vAdd = mvRight*mvMaxDrawSize.x + mvForward*mvMaxDrawSize.y;
+
+				cVector3f vAdd = mvRight * mvMaxDrawSize.x + mvForward * mvMaxDrawSize.y;
 
 				vMax += vAdd;
 				vMin -= vAdd;
@@ -752,15 +857,24 @@ namespace hpl {
 			// Add size for other particle types.
 			else
 			{
-				vMax += cVector3f(mvMaxDrawSize.x,mvMaxDrawSize.y, mvMaxDrawSize.x);
-				vMin -= cVector3f(mvMaxDrawSize.x,mvMaxDrawSize.y, mvMaxDrawSize.x);
+				vMax += cVector3f(mvMaxDrawSize.x, mvMaxDrawSize.y, mvMaxDrawSize.x);
+				vMin -= cVector3f(mvMaxDrawSize.x, mvMaxDrawSize.y, mvMaxDrawSize.x);
 			}
-			
+
+			//////////////////////////
+			// In case a particle goes to sleep early,
+			// the bv may be so small it never gets awakened.
+			if (mlSleepCount <= 0)
+			{
+				vMin.y -= 20.0f;
+				vMax.y += 20.0f;
+			}
+
 			mBoundingVolume.SetLocalMinMax(vMin, vMax);
 
 			//Log("Min: (%f, %f, %f) Max: (%f, %f, %f)\n", vMin.x, vMin.y, vMin.z, vMax.x,vMax.y,vMax.z);
 
-			if(mCoordSystem == eParticleEmitterCoordSystem_Local)
+			if (mCoordSystem == eParticleEmitterCoordSystem_Local)
 			{
 				mBoundingVolume.SetTransform(mpParentSystem->GetWorldMatrix());
 			}

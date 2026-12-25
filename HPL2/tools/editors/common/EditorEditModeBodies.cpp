@@ -53,67 +53,50 @@ cEditorEditModeBodies::cEditorEditModeBodies(iEditorBase* apEditor,
 
 //-----------------------------------------------------------------
 
-void cEditorEditModeBodies::DrawObjectPreview(cEditorWindowViewport* apViewport, cRendererCallbackFunctions *apFunctions, const cVector3f& avPos, bool abPreCreationActive)
+void cEditorEditModeBodies::DrawObjectPreview(cEditorWindowViewport* apViewport, cRendererCallbackFunctions *apFunctions, const cMatrixf& amtxTransform, bool abPreCreationActive)
 {
 	apFunctions->SetMatrix(NULL);
-	apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
+	apFunctions->SetBlendMode(eMaterialBlendMode_None);
 	apFunctions->SetTextureRange(NULL,0);
 	apFunctions->SetProgram(NULL);
 	
 	apFunctions->SetDepthTest(true);
 	apFunctions->SetDepthWrite(false);
 
-	apFunctions->GetLowLevelGfx()->DrawSphere(mpEditor->GetPosOnGridFromMousePos(),0.1f,cColor(1,0,0,1));
-
 	eEditorBodyShape shapeType = ((cEditorWindowBodies*)mpWindow)->GetBodyShapeType();
 	cBoundingVolume shapeBV;
-
+	
 	switch(shapeType)
 	{
 	case eEditorBodyShape_Box:		shapeBV.SetSize(cVector3f(1)); 
 									break;
-	case eEditorBodyShape_Sphere:	shapeBV.SetSize(cVector3f(2)); //diameter = radius*2 = 2
+	case eEditorBodyShape_Sphere:	shapeBV.SetSize(cVector3f(2));		//diameter = radius*2 = 2
 									break;
 	case eEditorBodyShape_Cylinder:	shapeBV.SetSize(cVector3f(2,1,2));  //diameter = radius*2 = 2
 									break;
-	case eEditorBodyShape_Capsule:	shapeBV.SetSize(cVector3f(2,1,2));  //diameter = radius*2 = 2
+	case eEditorBodyShape_Capsule:	shapeBV.SetSize(cVector3f(2));  //diameter = radius*2 = 2
 									break;
 	default:						shapeBV.SetSize(cVector3f(1)); 
 									break;
 	}
 
 	const cVector3f& vBVMin = shapeBV.GetMin();
-	const cVector3f& vBVMax = shapeBV.GetMax();
-	
-	cMatrixf mtxObject = cMath::MatrixTranslate(avPos);
+	const cVector3f& vBVMax = shapeBV.GetMax();	
+	cMatrixf mtxObject = amtxTransform;
 	
 	apFunctions->SetMatrix(&mtxObject);
-		
 
-	if(abPreCreationActive)
-	{
-		apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
-		apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vBVMin,vBVMax, cColor(1,0,0,0.6f));
-		apFunctions->SetDepthTestFunc(eDepthTestFunc_Less);
-		apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vBVMin,vBVMax, cColor(0,1,0,0.6f));
-	
-		/////////////////////////////////////////
-		// Draw Textured Mesh
-		//iVertexBuffer* pShapeVtxBuffer = mpEditor->GetBodyShapeVertexBuffer(shapeType);
-		//if(pShapeVtxBuffer)
-		//{
-		//	apFunctions->SetVertexBuffer(pShapeVtxBuffer);
-		//	apFunctions->DrawCurrent();
-		//}
-	}
-	else
-	{
-		apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vBVMin,vBVMax, cColor(1,0.5f));
-	}
+	cColor colFront = abPreCreationActive ? cColor(1, 1, 1, 0.35f) : cColor(1, 1, 1, 0.8f);
+	cColor colBack = abPreCreationActive ? cColor(1, 0.5, 0.5, 0.5f) : cColor(1, 0.9f, 0.9f, 0.3f);
+
+	apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+	apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vBVMin, vBVMax, colBack);
+
+	apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+	apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vBVMin, vBVMax, colFront, 2);
 
 	apFunctions->SetBlendMode(eMaterialBlendMode_None);
-	apFunctions->SetMatrix(NULL);	
-
+	apFunctions->SetMatrix(NULL);
 }
 
 //-----------------------------------------------------------------

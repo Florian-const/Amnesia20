@@ -58,7 +58,7 @@ using namespace hpl;
 
 //--------------------------------------------------------------------
 
-cParticleEditor::cParticleEditor() : iEditorBase(_W("Particle Systems"), _W("*.ps"))
+cParticleEditor::cParticleEditor() : iEditorBase(_W("Particle Systems"), _W("*.ps"), eEditor_Particle, "ParticleEditor")
 {
 }
 
@@ -132,6 +132,18 @@ bool cParticleEditor::MainMenu_ItemClick(iWidget* apWidget, const cGuiMessageDat
 		Command_Load();
 	}
 	///////////////////////////////////////////////
+	// Menu Item "File.OpenFolder"
+	else if (apWidget == mpMainMenuProjectDir)
+	{
+		Command_OpenProjectDir();
+	}
+	///////////////////////////////////////////////
+	// Menu Item "File.Backups"
+	else if (apWidget == mpMainMenuBackup)
+	{
+		Command_Backups();
+	}
+	///////////////////////////////////////////////
 	// Menu Item "File.Exit"
 	else if(apWidget==mpMainMenuExit)
 	{
@@ -171,7 +183,41 @@ bool cParticleEditor::MainMenu_ItemClick(iWidget* apWidget, const cGuiMessageDat
 
 		((cParticleEditorWorld*)mpEditorWorld)->SetBGColor(col[i]);
 	}
+	///////////////////////////////////////////////
+	// Menu Item "View.ShowAxes"
+	else if (apWidget == mpShowAxis)
+	{
+		GetFocusedViewport()->SetDrawAxes(!mpShowAxis->IsChecked());
+	}
+	///////////////////////////////////////////////
+	// Menu Item "View.ShowGrid"
+	else if (apWidget == mpShowGrid)
+	{
+		GetFocusedViewport()->SetDrawGrid(!mpShowGrid->IsChecked());
+	}
+	///////////////////////////////////////////////
+	// Menu Item "View.Reset"
+	else if (apWidget == mpResetView)
+	{
+		cEditorViewportCamera* pCam = GetFocusedViewport()->GetVCamera();
+		pCam->SetCameraPosition(pCam->GetCameraPosition() - pCam->GetTargetPosition());
+		pCam->SetTargetPosition(cVector3f(0));
+		GetFocusedViewport()->GetGrid()->SetHeight(0);
+	}
+	///////////////////////////////////////////////
+	// Menu Item "Controls.LTCam"
+	else if (apWidget == mpLTCam)
+	{
+		bool bChecked = mpLTCam->IsChecked();
+		cEditorViewportCamera* pCam = GetFocusedViewport()->GetVCamera();
+		pCam->LockToGrid(!bChecked);
 
+		if (!bChecked)
+		{
+			float fHeight = pCam->GetTargetPosition().y;
+			GetFocusedViewport()->GetGrid()->SetHeight(fHeight);
+		}
+	}	
 	UpdateMenu();
 
 	return true;
@@ -267,6 +313,10 @@ void cParticleEditor::UpdateMenu()
 		bool bChecked = colBG==col[i];
 		mpMISetColor[i]->SetChecked(bChecked);
 	}
+
+	mpLTCam->SetChecked(	GetFocusedViewport()->GetVCamera()->IsLockedToGrid());
+	mpShowGrid->SetChecked(	GetFocusedViewport()->GetDrawGrid());
+	mpShowAxis->SetChecked(	GetFocusedViewport()->GetDrawAxes());
 }
 
 //--------------------------------------------------------------------
@@ -293,11 +343,13 @@ cWidgetMainMenu* cParticleEditor::CreateMainMenu()
 	pItem = mpMainMenu->AddMenuItem(_W("File"));
 	mpMainMenuNew = pItem->AddMenuItem(_W("New"));
 	mpMainMenuNew->AddCallback(eGuiMessage_ButtonPressed,this,kGuiCallback(MainMenu_ItemClick));
+	mpMainMenuNew->AddShortcut(eKeyModifier_Ctrl, eKey_N);
 
 	pItem->AddSeparator();
 
 	mpMainMenuLoad = pItem->AddMenuItem(_W("Open"));
 	mpMainMenuLoad->AddCallback(eGuiMessage_ButtonPressed,this,kGuiCallback(MainMenu_ItemClick));
+	mpMainMenuLoad->AddShortcut(eKeyModifier_Ctrl, eKey_O);
 
 	pItem->AddSeparator();
 
@@ -307,6 +359,7 @@ cWidgetMainMenu* cParticleEditor::CreateMainMenu()
 
 	mpMainMenuSaveAs = pItem->AddMenuItem(_W("Save as"));
 	mpMainMenuSaveAs->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+	mpMainMenuSaveAs->AddShortcut(eKeyModifier_Shift, eKey_S);
 
 	pItem->AddSeparator();
 
@@ -314,8 +367,17 @@ cWidgetMainMenu* cParticleEditor::CreateMainMenu()
 
 	pItem->AddSeparator();
 
+	mpMainMenuProjectDir = pItem->AddMenuItem(_W("Open folder"));
+	mpMainMenuProjectDir->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+
+	mpMainMenuBackup = pItem->AddMenuItem(_W("Backups"));
+	mpMainMenuBackup->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+
+	pItem->AddSeparator();
+
 	mpMainMenuExit = pItem->AddMenuItem(_W("Quit"));
 	mpMainMenuExit->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+	mpMainMenuExit->AddShortcut(eKeyModifier_None, eKey_Escape);
 #if defined(_WIN32)
 	mpMainMenuExit->AddShortcut(eKeyModifier_Alt, eKey_F4);
 #elif defined(__linux__)
@@ -333,30 +395,77 @@ cWidgetMainMenu* cParticleEditor::CreateMainMenu()
 	pItem->AddSeparator();
 	mpMainMenuOptions = pItem->AddMenuItem(_W("Options"));
 	mpMainMenuOptions->AddCallback(eGuiMessage_ButtonPressed,this,kGuiCallback(MainMenu_ItemClick));
+	mpMainMenuOptions->AddShortcut(0, eKey_SemiColon);
 
+	////////////////////////////////
 	// View Menu
-	tWString sColors[] = { _W("Black"),_W("Grey"), _W("White") };
 	pItem = mpMainMenu->AddMenuItem(_W("View"));
+
+	// Show floor/floor
 	pSubItem = pItem->AddMenuItem(_W("Room"));
 	mpMIShowFloor = pSubItem->AddMenuItem(_W("Show floor"));
 	mpMIShowFloor->AddCallback(eGuiMessage_ButtonPressed,this,kGuiCallback(MainMenu_ItemClick));
+	mpMIShowFloor->AddShortcut(0, eKey_F);
+	
 	mpMIShowWalls = pSubItem->AddMenuItem(_W("Show walls"));
 	mpMIShowWalls->AddCallback(eGuiMessage_ButtonPressed,this,kGuiCallback(MainMenu_ItemClick));
+	mpMIShowWalls->AddShortcut(0, eKey_W);
+
+	// Background Colors
 	pSubItem = pItem->AddMenuItem(_W("BG Color"));
+	tWString sColors[] = { _W("Black"),_W("Grey"), _W("White") };
+	eKey cColKey[3] = { eKey_1, eKey_2,eKey_3 };
 	for(int i=0;i<3;++i)
 	{
 		mpMISetColor[i] = pSubItem->AddMenuItem(sColors[i]);
 		mpMISetColor[i]->AddCallback(eGuiMessage_ButtonPressed,this,kGuiCallback(MainMenu_ItemClick));
+		mpMISetColor[i]->AddShortcut(0, cColKey[i]);
 	}
+	// Show Axes
+	mpShowAxis = pItem->AddMenuItem(_W("Draw Axes"));
+	mpShowAxis->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+	mpShowAxis->AddShortcut(0, eKey_X);
+
+	// Show Grid
+	mpShowGrid = pItem->AddMenuItem(_W("Draw Grid"));
+	mpShowGrid->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+	mpShowGrid->AddShortcut(0, eKey_G);
+
+	// Reset Camera
+	mpResetView = pItem->AddMenuItem(_W("Reset"));
+	mpResetView->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+	mpResetView->AddShortcut(eKeyModifier_Ctrl, eKey_R);
+
+	////////////////////////////////
+	// Controls Menu
+	pItem = mpMainMenu->AddMenuItem(_W("Controls"));
+	
+	// Lock Camera to Grid
+	mpLTCam = pItem->AddMenuItem(_W("Lock Camera to Grid"));
+	mpLTCam->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+	mpLTCam->AddShortcut(0, eKey_T);
 
 	return mpMainMenu;
 
 }
 
 void cParticleEditor::SetUpWindowAreas()
-{
-	SetLayoutVec3f(eLayoutVec3_ViewportAreaPos, cVector3f(512, mpMainMenu->GetSize().y+3,1));
-	SetLayoutVec2f(eLayoutVec2_ViewportAreaSize, cVector2f(512));
+{	
+	///////////////////////////////////
+	// Size and Pos
+	float fMainMenuOffset = mpMainMenu->GetSize().y + (3*mfUIScale);
+
+	cVector3f vViewportPos;
+	vViewportPos.x = mvScreenSize.x / 2;
+	vViewportPos.y = fMainMenuOffset;
+	vViewportPos.z = 1;
+
+	cVector2f vViewportSize;
+	vViewportSize.x = mvScreenSize.x - vViewportPos.x;
+	vViewportSize.y = mvScreenSize.y - vViewportPos.y;
+
+	SetLayoutVec3f(eLayoutVec3_ViewportAreaPos,  vViewportPos);
+	SetLayoutVec2f(eLayoutVec2_ViewportAreaSize, vViewportSize);
 }
 
 void cParticleEditor::CreateViewports()
@@ -369,7 +478,7 @@ void cParticleEditor::CreateViewports()
 	pViewport->SetEngineViewportPositionAndSize(0, GetLayoutVec2l(eLayoutVec2_ViewportAreaSize));
 	
 	pViewport->SetNormalPosition(GetLayoutVec3f(eLayoutVec3_ViewportAreaPos));
-	pViewport->SetNormalSize(GetLayoutVec2f(eLayoutVec2_ViewportAreaSize) + cVector2f(0,200));
+	pViewport->SetNormalSize(GetLayoutVec2f(eLayoutVec2_ViewportAreaSize));
 	pViewport->SetEngineViewportNormalPosition(cVector2l(0));
 	pViewport->SetEngineViewportNormalSize(GetLayoutVec2l(eLayoutVec2_ViewportAreaSize));
 
@@ -377,7 +486,8 @@ void cParticleEditor::CreateViewports()
 	pViewport->SetDrawDebug(false);
 
 	pViewport->GetVCamera()->LockToGrid(false);
-	
+	pViewport->SetDrawGrid(true);
+
 	AddWindow(pViewport);
 
 	mvViewports.push_back(pViewport);
@@ -430,19 +540,23 @@ void cParticleEditor::OnPostUpdateLayout()
 	///////////////////////////////////////
 	// Update Recent Files
 	mpMainMenuRecent->ClearMenuItems();
-	mpMainMenuRecent->SetEnabled(mlstRecentFiles.empty()==false);
-	for(tWStringListIt it=mlstRecentFiles.begin(); it!=mlstRecentFiles.end();++it)
-	{
-		tWString sRecent = *it;
+	mpMainMenuRecent->SetEnabled(!mlstRecentFiles.empty());
 
-		if(sRecent==_W(""))
+	int lItemIndex = 0;
+	for (tWStringListRevIt it = mlstRecentFiles.rbegin(); it != mlstRecentFiles.rend(); ++it, ++lItemIndex)
+	{
+		tWString& sRecent = *it;
+		if (sRecent == _W("")) continue;
+		if (!cPlatform::FileExists(sRecent)) continue;
+
+		cWidgetMenuItem* pItem = mpMainMenuRecent->AddMenuItem(sRecent);
+		pItem->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(RecentFileCallback));
+
+		int iKeyCode = (int)eKey_1 + lItemIndex;
+		if (iKeyCode <= (int)eKey_9)
+			pItem->AddShortcut(eKeyModifier_Ctrl, (eKey)iKeyCode);
+		else
 			break;
-		
-		if(cPlatform::FileExists(sRecent))
-		{
-			cWidgetMenuItem* pItem = mpMainMenuRecent->AddMenuItem(sRecent);
-			pItem->AddCallback(eGuiMessage_ButtonPressed,this, kGuiCallback(RecentFileCallback));
-		}
 	}
 	UpdateEditMenu();
 }
@@ -470,17 +584,19 @@ void cParticleEditor::OnLoadConfig()
 	//////////////////////////////////////////////////////////////
 	// Set up loading stuff that is specific to this editor, 
 	// and stuff like log filename (this is done pre engine creation)
-	tWString sConfigFile = GetHomeDir() + _W("ParticleEditor.cfg");
+	tWString sConfigFile = GetHomeDir() + cString::To16Char(GetCurrentEditorName()) + _W(".cfg");
 
 	mpLocalConfig = hplNew(cConfigFile, ( sConfigFile));
 	mpLocalConfig->Load();
 
-	SetSettingValue("ScreenWidth", mpLocalConfig->GetString("Screen","Width","1024"));
-	SetSettingValue("ScreenHeight", mpLocalConfig->GetString("Screen","Height","768"));
-	SetSettingValue("FullScreen", mpLocalConfig->GetString("Screen","Fullscreen","false"));
+	SetSettingValue("ScreenWidth", mpLocalConfig->GetString("Screen","Width","1820"));
+	SetSettingValue("ScreenHeight", mpLocalConfig->GetString("Screen","Height","980"));
+	SetSettingValue("Fullscreen", mpLocalConfig->GetString("Screen","Fullscreen","false"));
+
+	SetSettingValue("UIScale", mpLocalConfig->GetString("Screen", "UIScale", "100"));
 
 	 // Set Input config
-	SetSettingValue("TumbleFactor", mpLocalConfig->GetString("Input", "TumbleSpeed", "0.005"));
+	SetSettingValue("TumbleFactor", mpLocalConfig->GetString("Input", "TumbleFactor", "0.005"));
 	SetSettingValue("TrackFactor", mpLocalConfig->GetString("Input", "TrackFactor", "0.01"));
 	SetSettingValue("ZoomFactor", mpLocalConfig->GetString("Input", "ZoomFactor", "0.001"));
 	SetSettingValue("MouseWheelZoom", mpLocalConfig->GetString("Input", "MouseWheelZoom", "0.1"));
@@ -490,9 +606,28 @@ void cParticleEditor::OnLoadConfig()
 
 	mpActionHandler->SetMaxUndoSize(mpLocalConfig->GetInt("Options","UndoStackSize", 10));
 
+	SetSettingValue("BGColor", mpLocalConfig->GetColor("Personalization", "BGColor", cColor(-1)).ToFileString());
+	SetSettingValue("GridColor", mpLocalConfig->GetColor("Personalization", "GridColor", cColor(0.6f, 0.3f)).ToFileString());
+	SetSettingValue("GridSize", cString::ToString(mpLocalConfig->GetFloat("Personalization", "GridSize", 40.0f)));
+	SetSettingValue("GridThickness", cString::ToString(mpLocalConfig->GetFloat("Personalization", "GridThickness", 1.0f)));
+
+	SetAutoSaveIntervalMinutes(mpLocalConfig->GetInt("Options", "AutoSaveIntervalMinutes", 15));
+	SetMaxAutoSaves(mpLocalConfig->GetInt("Options", "MaxAutoSaves", 5));
+
+	{
+		tString sSkin = mpLocalConfig->GetString("Personalization", "Skin", "gui_default_2.0.skin");
+		sSkin = cString::RemoveSlashAtEnd(sSkin);
+
+		tString sSkinSetting = cString::SetFileExt(sSkin, "skin");
+		tString sSkinGuiFolder = cString::GetFileName(cString::SetFileExt(sSkin, ""));
+
+		SetSettingValue("Skin", sSkinSetting);
+		msEditorGuiFolder = cString::To16Char("editor/" + sSkinGuiFolder);
+	}
+
 	/////////////////////////////////
 	// Recent files setup
-	for(int i=0;i<10;++i)
+	for(int i=0;i< iEditorBase::kMaxRecentFiles; ++i)
 	{
 		tWString sRecent = mpLocalConfig->GetStringW("RecentUsedFiles", "RecentFile" + cString::ToString(i+1), _W(""));
 
@@ -508,7 +643,7 @@ void cParticleEditor::OnLoadConfig()
 	}
 
 	// Window caption
-	msCaption = "HPL Particle Editor";
+	msCaption = "HPL2.0 Particle Editor";
 	
 	SetLogFile(GetHomeDir() + _W("ParticleEditor.log"));
 
@@ -525,6 +660,8 @@ void cParticleEditor::OnSaveConfig()
 	mpLocalConfig->SetString("Screen","Height", GetSetting("ScreenHeight"));
 	mpLocalConfig->SetString("Screen","Fullscreen", GetSetting("Fullscreen"));
 
+	mpLocalConfig->SetString("Screen", "UIScale", GetSetting("UIScale"));
+
 	mpLocalConfig->SetString("Input", "TumbleFactor", GetSetting("TumbleFactor"));
 	mpLocalConfig->SetString("Input", "TrackFactor", GetSetting("TrackFactor"));
 	mpLocalConfig->SetString("Input", "ZoomFactor", GetSetting("ZoomFactor"));
@@ -533,8 +670,16 @@ void cParticleEditor::OnSaveConfig()
 	mpLocalConfig->SetString("Options", "RotateSnap", GetSetting("RotateSnap"));
 	mpLocalConfig->SetString("Options", "ScaleSnap", GetSetting("ScaleSnap"));
 
-
 	mpLocalConfig->SetInt("Options","UndoStackSize",(int)mpActionHandler->GetMaxUndoSize());
+
+	mpLocalConfig->SetString("Personalization", "Skin", GetSetting("Skin"));
+	mpLocalConfig->SetColor("Personalization", "BGColor", cString::ToColor(GetSetting("BGColor").c_str(), cColor(-1)));
+	mpLocalConfig->SetColor("Personalization", "GridColor", cString::ToColor(GetSetting("GridColor").c_str(), cColor(0.6f, 0.3f)));
+	mpLocalConfig->SetFloat("Personalization", "GridSize", cString::ToFloat(GetSetting("GridSize").c_str(), 40.0f));
+	mpLocalConfig->SetFloat("Personalization", "GridThickness", cString::ToFloat(GetSetting("GridThickness").c_str(), 1.0f));
+
+	mpLocalConfig->SetInt("Options", "AutoSaveIntervalMinutes", GetAutoSaveIntervalMinutes());
+	mpLocalConfig->SetInt("Options", "MaxAutoSaves", GetMaxAutoSaves());
 
 	// Save recent file names
 	int i=0;

@@ -25,10 +25,12 @@
 #include "math/MathTypes.h"
 #include "graphics/GraphicsTypes.h"
 #include "physics/PhysicsTypes.h"
+#include "scene/Camera.h"
 
 #include "physics/CollideData.h"
 
 #include "engine/SaveGame.h"
+#include "engine/Engine.h"
 
 namespace hpl {
 
@@ -82,6 +84,24 @@ namespace hpl {
 	typedef cSTLIterator<iPhysicsBody*, tPhysicsBodyList, tPhysicsBodyListIt> cPhysicsBodyIterator;
 	typedef cSTLIterator<iPhysicsJoint*, tPhysicsJointList, tPhysicsJointListIt> cPhysicsJointIterator;
 
+	//----------------------------------------------------
+	
+	class cCollideShapeSweepResult
+	{
+	public:
+		cCollideShapeSweepResult();
+		void Reset();
+
+		bool mbCollide;
+		float mfFraction;
+
+		cVector3f mvPoint;
+		cVector3f mvNormal;
+		float mfDepth;
+
+		iPhysicsBody* mpBody;
+	};
+	
 	//----------------------------------------------------
 
 	class iPhysicsWorld
@@ -238,9 +258,9 @@ namespace hpl {
 							bool abUsePrefilter=false)=0;
 
 		virtual void RenderShapeDebugGeometry(	iCollideShape *apShape, const cMatrixf& a_mtxTransform, 
-												iLowLevelGraphics *apLowLevel, const cColor& aColor)=0;
+												iLowLevelGraphics *apLowLevel, const cColor& aColor, float afLineThickness)=0;
 		
-		virtual void RenderDebugGeometry(iLowLevelGraphics *apLowLevel, const cColor& aColor)=0;
+		virtual void RenderDebugGeometry(iLowLevelGraphics *apLowLevel, const cColor& aColor, float afLineThickness, cFrustum* apFrustum=NULL)=0;
 
 		virtual bool CheckShapeCollision(	iCollideShape* apShapeA, const cMatrixf& a_mtxA,
 										iCollideShape* apShapeB, const cMatrixf& a_mtxB,
@@ -257,6 +277,25 @@ namespace hpl {
 										tFlag alCollideFlags = eFlagBit_All, 
 										bool abDebug=false);
 		
+		bool CheckShapeWorldSweep(	cCollideShapeSweepResult& aResult,
+									iCollideShape* apShape,
+									const cMatrixf& a_mtxStart,
+									const cVector3f& avMove,
+									iPhysicsBody* apSkipBody,
+									bool abSkipStatic,
+									bool abIsCharacter,
+									bool abCollideCharacter,
+									int alMinPushStrength,
+									tFlag alCollideFlags);
+
+		virtual bool CheckShapeCollisionSweep(	iCollideShape* apShapeA,
+												const cMatrixf& a_mtxA,
+												const cVector3f& avMoveA,
+												iCollideShape* apShapeB,
+												const cMatrixf& a_mtxB,
+												cCollideShapeSweepResult& aResult,
+												bool abCorrectNormalDirection) = 0;
+
 		void DestroyAll();
 
 		cWorld* GetWorld(){ return mpWorld;}
@@ -273,6 +312,7 @@ namespace hpl {
 		tPhysicsControllerList mlstControllers;
 		tPhysicsRopeList mlstRopes;
 		cWorld *mpWorld;
+		cEngine* mpEngine;
 
 		std::vector<iPhysicsBody*> mvTempBodies;
 

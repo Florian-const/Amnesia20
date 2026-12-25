@@ -43,6 +43,7 @@ class cEditorGrid;
 class cEntityCustomVar;
 
 class cEditorWindowEntitySearch;
+class cEditorWindowOptions;
 
 class cModelEditorEditModeToolbox;
 class cModelEditorLowerToolbar;
@@ -78,6 +79,8 @@ public:
 
 	void SetUpClassDefinitions(cEditorUserClassDefinitionManager* apManager);
 
+	void ToggleTestWindow() { mbToggleTestWindow=true; }
+
 protected:
 	///////////////////////////
 	// Own functions
@@ -94,7 +97,6 @@ protected:
 	kGuiCallbackDeclarationEnd(MeshImport_Callback);
 
 	bool OnChangeFlags(int alFlags);
-
 	
 	void UpdateEditMenu();
 
@@ -134,6 +136,8 @@ protected:
 	cWidgetMenuItem* mpMainMenuLoad;
 	cWidgetMenuItem* mpMainMenuRecent;
 	cWidgetMenuItem* mpMainMenuImport;
+	cWidgetMenuItem* mpMainMenuProjectDir;
+	cWidgetMenuItem* mpMainMenuBackup;
 	cWidgetMenuItem* mpMainMenuExit;
 
 	// Edit menu
@@ -142,8 +146,15 @@ protected:
 	cWidgetMenuItem* mpMainMenuDelete;
 	cWidgetMenuItem* mpMainMenuClone;
 	cWidgetMenuItem* mpMainMenuSearch;
+	cWidgetMenuItem* mpMainMenuOptions;
 	cWidgetMenuItem* mpMainMenuGroup;
 	
+	// Create Menu
+	cWidgetMenuItem* mpMainMenuCreateMat;
+	cWidgetMenuItem* mpMainMenuCreatePS;
+
+	cEditorWindowOptions* mpWindowOptions;
+
 	// Settings menu
 	cWidgetMenuItem* mpMainMenuUserSettings;
 	cWidgetMenuItem* mpMainMenuAnimations;
@@ -156,7 +167,8 @@ protected:
 	iEditorWindow* mpTestWindow;
 	int mlLastTestAnimation;
 	iEditorWindow* mpWindowAnimations;
-	
+	bool mbToggleTestWindow;
+
 	///////////////////////
 	// Config stuff
 	cConfigFile* mpLocalConfig;

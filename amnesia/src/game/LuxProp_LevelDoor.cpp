@@ -83,6 +83,7 @@ void cLuxPropLoader_LevelDoor::LoadInstanceVariables(iLuxProp *apProp, cResource
 cLuxProp_LevelDoor::cLuxProp_LevelDoor(const tString &asName, int alID, cLuxMap *apMap) : iLuxProp(asName,alID,apMap, eLuxPropType_LevelDoor)
 {
 	mfLockedCount =0;
+	mfLoadMapInteractCount =1.0f;
 }
 
 //-----------------------------------------------------------------------
@@ -108,22 +109,26 @@ bool cLuxProp_LevelDoor::CanInteract(iPhysicsBody *apBody)
 
 bool cLuxProp_LevelDoor::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
 {
-	if(mbLocked)
+	if (mfLoadMapInteractCount <= 0)
 	{
-		//Wait until last locked message until showing a new.
-		if(mfLockedCount <=0)
+		if(mbLocked)
 		{
-			gpBase->mpHelpFuncs->PlayGuiSoundData(msLockedSound,eSoundEntryType_World);
-			if(msLockedTextCat != "" && msLockedTextEntry != "")
+			//Wait until last locked message until showing a new.
+			if(mfLockedCount <=0)
 			{
-				gpBase->mpMessageHandler->SetMessage(kTranslate(msLockedTextCat, msLockedTextEntry), 0);
+				gpBase->mpHelpFuncs->PlayGuiSoundData(msLockedSound,eSoundEntryType_World, true);
+				if(msLockedTextCat != "" && msLockedTextEntry != "")
+				{
+					gpBase->mpMessageHandler->SetMessage(kTranslate(msLockedTextCat, msLockedTextEntry), 0);
+				}
+				mfLockedCount = 2.0f;
 			}
-			mfLockedCount = 2.0f;
 		}
-	}
-	else
-	{
-		gpBase->mpMapHandler->ChangeMap(msMapFile,msStartPos, msEnterSound, msExitSound);
+		else
+		{
+			if(msMapFile != "")
+			gpBase->mpMapHandler->ChangeMap(msMapFile,msStartPos, msEnterSound, msExitSound);
+		}
 	}
 
 	return true;
@@ -150,12 +155,18 @@ void cLuxProp_LevelDoor::UpdatePropSpecific(float afTimeStep)
 	{
 		mfLockedCount -= afTimeStep;
 	}
+
+	if (mfLoadMapInteractCount > 0)
+	{
+		mfLoadMapInteractCount -= afTimeStep;
+	}
 }
 
 //-----------------------------------------------------------------------
 
 eLuxFocusCrosshair cLuxProp_LevelDoor::GetFocusCrosshair(iPhysicsBody *apBody, const cVector3f &avPos)
 {
+	if (mCustomFocusCrossHair) return mCustomFocusCrossHair;
 	return eLuxFocusCrosshair_LevelDoor;
 }
 

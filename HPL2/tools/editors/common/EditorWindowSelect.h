@@ -64,6 +64,8 @@ protected:
 	void OnUpdate(float afTimeStep);
 	void OnSetActive(bool abX);
 
+	cVector2f mvScreenSize;
+
 	eSelectToolMode mToolMode;
 
 	cWidgetGroup* mpObjectTypeGroup;

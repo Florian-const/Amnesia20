@@ -63,7 +63,7 @@ namespace hpl {
 		
 		bool AddFromFile(const tWString& asFile, bool abAddResourceDirs, const tWString& asAltPath = _W(""));
 		
-		const tWString& Translate(const tString& asCat, const tString& asName);
+		const tWString& Translate(const tString& asCat, const tString& asName, bool abSilent=false, bool* apFound=NULL);
 
 		tLanguageCategoryMap* GetCategoryMap(){ return &m_mapCategories;}
         

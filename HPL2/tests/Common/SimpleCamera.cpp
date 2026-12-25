@@ -20,13 +20,17 @@
 #include "stdafx.h"
 #include "SimpleCamera.h"
 
-cSimpleCamera::cSimpleCamera(const tString& asAppName,cEngine *apGame, cWorld *apWorld, float afSpeed,cVector3f avStartPos,bool abShowFPS, bool abLoadSkin)
+cSimpleCamera::cSimpleCamera(const tString& asAppName, cEngine* apGame, cWorld* apWorld,
+								float afSpeed, cVector3f avStartPos, bool abShowFPS, cGuiSkin* asGuiSkin,
+								bool abLoadSkin)
 : iUpdateable("SimpleCamera")
 {
 	msAppName = asAppName;
 
 	mpEngine = apGame;
 	mfSpeed = afSpeed;
+
+	mpGuiSkin = asGuiSkin;
 
 	///////////////////////////////////////////
 	//Add actions
@@ -89,7 +93,7 @@ cSimpleCamera::cSimpleCamera(const tString& asAppName,cEngine *apGame, cWorld *a
 	mpGui = mpEngine->GetGui();
 	if(abLoadSkin)
 	{
-		mpGuiSkin = mpGui->CreateSkin("gui_default.skin");
+	//	mpGuiSkin = mpGui->CreateSkin("gui_default.skin");
 		mpGuiSet = mpGui->CreateSet("Text", mpGuiSkin);
 	}
 	else
@@ -100,6 +104,8 @@ cSimpleCamera::cSimpleCamera(const tString& asAppName,cEngine *apGame, cWorld *a
 	mpGui->SetFocus(mpGuiSet);
 	mpGuiSet->SetDrawMouse(false);
 	
+	mbAltCursor = false;
+
 	//Debug:
 	//mpGui->SetFocus(mpGuiSet);
 	//mpGuiSet->SetDrawMouse(true);
@@ -272,13 +278,29 @@ void cSimpleCamera::Update(float afFrameTime)
 	{
 		bool bAltDown = mpEngine->GetInput()->IsTriggerd("Alt");
 
-		cVector2l vAbsRel = mpEngine->GetInput()->GetMouse()->GetRelPosition();
-		cVector2f vRel = cVector2f((float)vAbsRel.x,(float)vAbsRel.y) / mpEngine->GetGraphics()->GetLowLevel()->GetScreenSizeFloat();
+		cVector2f vAbsRel = mpEngine->GetInput()->GetMouse()->GetRelPosition();
+		cVector2f vRel = cVector2f(vAbsRel.x,vAbsRel.y) / mpEngine->GetGraphics()->GetLowLevel()->GetScreenSizeFloat();
 		
 		if(mbCameraInMouseMode)
 		{
 			if(mpCamera->GetUp().y < 0)	vRel.x = -vRel.x;
 			
+			//////////////////////
+			// Cursor
+			if (mpGuiSet && mpGuiSet->GetCurrentPointer() == NULL)
+			{
+				if (bAltDown)
+				{
+					mbAltCursor = true;
+					mpGuiSet->GetGui()->SetSystemCursor(eSystemCursorType_Move);
+				}
+				else if (mbAltCursor)
+				{
+					mpGuiSet->GetGui()->SetSystemCursor(eSystemCursorType_Normal);
+					mbAltCursor = false;
+				}
+			}
+
 			//////////////////////
 			// Camera Rotation
 			if( (mpEngine->GetInput()->IsTriggerd("RightMouse") && !bAltDown) ||
@@ -303,8 +325,6 @@ void cSimpleCamera::Update(float afFrameTime)
 			{
 				mfMouseCameraDistance += vRel.y * mfMouseCameraDistance * 3.2f;
 			}
-		
-			
 
 			if(mfMouseCameraDistance > 100) mfMouseCameraDistance = 100;
 			if(mfMouseCameraDistance < 0.01f) mfMouseCameraDistance = 0.01f;
@@ -315,24 +335,28 @@ void cSimpleCamera::Update(float afFrameTime)
 			vForward.y=0; vForward.Normalize();
 			cVector3f vRight = mpCamera->GetRight();
 			vRight.y=0; vRight.Normalize();
-			float fSpeed = 2.0f * afFrameTime * mfMouseCameraDistance;
+			float fSpeed = afFrameTime * mfMouseCameraDistance;
+			float fPanSpeed = 0.25f * mfMouseCameraDistance;
 			cVector3f vUp = cVector3f(0,1,0);
 
 			if(bAltDown && mpEngine->GetInput()->IsTriggerd("MiddleMouse"))
 			{
-				cVector3f vRightMove = vRight;vRightMove.y=0;
-				cVector3f vFwdMove = vForward;vFwdMove.y=0;
+				cVector3f	vRightMove = vRight;
+							vRightMove.y=0;
 
-				mvMouseCameraPos += vRightMove * fSpeed * vRel.x * -30;
-				mvMouseCameraPos += vFwdMove * fSpeed * vRel.y * 30;
+				cVector3f	vFwdMove = vForward;
+							vFwdMove.y=0;
+
+				mvMouseCameraPos += vRightMove * fPanSpeed * vRel.x * -30;
+				mvMouseCameraPos += vFwdMove * fPanSpeed * vRel.y * 30;
 			}
 
-			if(mpEngine->GetInput()->IsTriggerd(1)) mvMouseCameraPos += vForward * fSpeed;
-			if(mpEngine->GetInput()->IsTriggerd(2)) mvMouseCameraPos -= vForward * fSpeed;
-			if(mpEngine->GetInput()->IsTriggerd(3)) mvMouseCameraPos += vRight * fSpeed;
-			if(mpEngine->GetInput()->IsTriggerd(4)) mvMouseCameraPos -= vRight * fSpeed;;
-			if(mpEngine->GetInput()->IsTriggerd(5)) mvMouseCameraPos += vUp * fSpeed;
-			if(mpEngine->GetInput()->IsTriggerd(6)) mvMouseCameraPos -= vUp * fSpeed;
+			if (mpEngine->GetInput()->IsTriggerd(1)) mvMouseCameraPos += vForward * fSpeed;
+			if (mpEngine->GetInput()->IsTriggerd(2)) mvMouseCameraPos -= vForward * fSpeed;
+			if (mpEngine->GetInput()->IsTriggerd(3)) mvMouseCameraPos += vRight * fSpeed;
+			if (mpEngine->GetInput()->IsTriggerd(4)) mvMouseCameraPos -= vRight * fSpeed;
+			if (mpEngine->GetInput()->IsTriggerd(5)) mvMouseCameraPos += vUp * fSpeed;
+			if (mpEngine->GetInput()->IsTriggerd(6)) mvMouseCameraPos -= vUp * fSpeed;
 
 			//////////////////////////////////////
 			// Set Camera properties
@@ -384,11 +408,11 @@ void cSimpleCamera::Update(float afFrameTime)
 			////////////////////
 			//Position
 			cVector3f vAdd(0);
-			if(mpEngine->GetInput()->IsTriggerd(1)) vAdd.z += mfSpeed * fMul;
-			if(mpEngine->GetInput()->IsTriggerd(2)) vAdd.z += -mfSpeed* fMul;
-			if(mpEngine->GetInput()->IsTriggerd(3)) vAdd.x += mfSpeed * fMul;
+			if(mpEngine->GetInput()->IsTriggerd(1)) vAdd.z +=  mfSpeed * fMul;
+			if(mpEngine->GetInput()->IsTriggerd(2)) vAdd.z += -mfSpeed * fMul;
+			if(mpEngine->GetInput()->IsTriggerd(3)) vAdd.x +=  mfSpeed * fMul;
 			if(mpEngine->GetInput()->IsTriggerd(4)) vAdd.x += -mfSpeed * fMul;
-			if(mpEngine->GetInput()->IsTriggerd(5)) vAdd.y += mfSpeed * fMul;
+			if(mpEngine->GetInput()->IsTriggerd(5)) vAdd.y +=  mfSpeed * fMul;
 			if(mpEngine->GetInput()->IsTriggerd(6)) vAdd.y += -mfSpeed * fMul;
 
 			vCamPos += vRight*vAdd.x + vUp*vAdd.y + vFwd*vAdd.z;
@@ -399,8 +423,8 @@ void cSimpleCamera::Update(float afFrameTime)
 			if(mpEngine->GetInput()->IsTriggerd(7)) vRot.z += 1.2f * fMul;
 			if(mpEngine->GetInput()->IsTriggerd(8)) vRot.z += -1.2f * fMul;
 			
-			cVector2l vAbsRel = mpEngine->GetInput()->GetMouse()->GetRelPosition();
-			cVector2f vRel = cVector2f((float)vAbsRel.x,(float)vAbsRel.y) / mpEngine->GetGraphics()->GetLowLevel()->GetScreenSizeFloat();
+			cVector2f vAbsRel = mpEngine->GetInput()->GetMouse()->GetRelPosition();
+			cVector2f vRel = cVector2f(vAbsRel.x,vAbsRel.y) / mpEngine->GetGraphics()->GetLowLevel()->GetScreenSizeFloat();
 			vRot.y += vRel.x * 1.7f;
 			vRot.x += vRel.y * 1.7f;
 
@@ -428,10 +452,15 @@ void cSimpleCamera::Update(float afFrameTime)
 			if(mpEngine->GetInput()->IsTriggerd(7)) mpCamera->AddRoll(1.2f * fMul);
 			if(mpEngine->GetInput()->IsTriggerd(8)) mpCamera->AddRoll(-1.2f * fMul);
 
-			cVector2l vAbsRel = mpEngine->GetInput()->GetMouse()->GetRelPosition();
-			cVector2f vRel = cVector2f((float)vAbsRel.x,(float)vAbsRel.y) / mpEngine->GetGraphics()->GetLowLevel()->GetScreenSizeFloat();
-			mpCamera->AddYaw(-vRel.x * 1.7f);
-			mpCamera->AddPitch(-vRel.y * 1.7f);
+			cVector2f vAbsRel = mpEngine->GetInput()->GetMouse()->GetRelPosition();
+			float fScreenHeight = mpEngine->GetGraphics()->GetLowLevel()->GetScreenSizeFloat().y;
+
+			cVector2f vRel = vAbsRel / fScreenHeight;
+
+			const float fMouseSensitivity = 3.5f;
+
+			mpCamera->AddYaw(-vRel.x * fMouseSensitivity);
+			mpCamera->AddPitch(-vRel.y * fMouseSensitivity);
 		}
 	}
 }
@@ -442,8 +471,18 @@ void cSimpleCamera::OnDraw(float afFrameTime)
 {
 	if(mpFont && mbDrawFPS)
 	{
-		mpGuiSet->DrawFont(mpFont, cVector3f(5,5,5),12, cColor(1,1), _W("AvgFrame: %f  FPS: %f Avg: %f"), mpEngine->GetAvgFrameTimeInMS(),mpEngine->GetFPS(), mfAvgFrameTime);
+		float fScale = 1.0f;
+
+		if (mpGuiSkin)
+			fScale = mpGuiSkin->GetScale();
+
+		mpGuiSet->DrawFont(mpFont, cVector3f(5* fScale, 5 * fScale,5),12 * fScale, cColor(1,1), _W("AvgFrame: %f  FPS: %f Avg: %f"), mpEngine->GetAvgFrameTimeInMS(),mpEngine->GetFPS(), mfAvgFrameTime);
 	}
+}
+
+void cSimpleCamera::OnQuit()
+{
+	mpEngine->Exit();
 }
 
 void cSimpleCamera::OnPostRender(float afFrameTime)

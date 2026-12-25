@@ -34,6 +34,8 @@ namespace hpl{
 
 	int cGLSLProgram::mlCurrentProgram =0;
 
+	static bool gbLogMissingSamplers = false;
+
 	//-----------------------------------------------------------------------
 
 	//////////////////////////////////////////////////////////////////////////
@@ -121,8 +123,19 @@ namespace hpl{
 				
 				//Log("Setting %s to %d\n",sSamplerName.c_str(), lUnit);
 				GLint lVarHandle = glGetUniformLocation(mlHandle,sSamplerName.c_str());
-				if(lVarHandle<0){
-					Error("Sampler %s does not exist, could not bind it to unit %d\n",sSamplerName.c_str(),lUnit);
+				
+				if(lVarHandle<0)
+				{
+					if (gbLogMissingSamplers)
+					{
+						/* Not necessarily an error, some samplers are omitted intentionally,
+						 * glGetUniformLocation returns -1 even for valid shaders. 
+						 */
+						Log("Sampler %s does not exist, could not bind it to unit %d\n\t- SHADER: %s\n\n",
+							sSamplerName.c_str(),lUnit, 
+							cString::To8Char(mpShader[eGpuShaderType_Fragment]->GetFullPath()).c_str());
+					}
+
 					continue;
 				}
 			

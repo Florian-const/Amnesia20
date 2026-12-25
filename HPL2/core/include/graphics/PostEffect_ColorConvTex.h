@@ -25,19 +25,34 @@
 namespace hpl {
 
 	//------------------------------------------
+
+	enum ePostEffectColorConvMode
+	{
+		ePostEffectColorConvMode_Colored,
+		ePostEffectColorConvMode_Monochromatic,
+		ePostEffectColorConvMode_PreserveLuma,
+
+		ePostEffectColorConvMode_LastEnum
+	};
+
+	//------------------------------------------
 	
 	class cPostEffectParams_ColorConvTex : public iPostEffectParams
 	{
 	public:
-		cPostEffectParams_ColorConvTex() : iPostEffectParams("ColorConvTex"),  
+		cPostEffectParams_ColorConvTex() : iPostEffectParams("ColorConvTex"),
 			msTextureFile(""),
-			mfFadeAlpha(1)
+			mfFadeAlpha(1),
+			mMode(ePostEffectColorConvMode_Colored),
+			mvLumWeights(kLumWeightR, kLumWeightG, kLumWeightB)
 		{}
 		
 		kPostEffectParamsClassInit(cPostEffectParams_ColorConvTex)
 		
 		tString msTextureFile;
 		float mfFadeAlpha;
+		ePostEffectColorConvMode mMode;
+		cVector3f mvLumWeights;
 	};
 
 	//------------------------------------------
@@ -52,7 +67,7 @@ namespace hpl {
 		iPostEffect *CreatePostEffect(iPostEffectParams *apParams);
 	
 	private:
-		iGpuProgram *mpProgram[2]; //0=no fade, 1=fade
+		iGpuProgram* mpColorConvProgram;
 	};
 	
 	//------------------------------------------
@@ -63,16 +78,31 @@ namespace hpl {
 		cPostEffect_ColorConvTex(cGraphics *apGraphics, cResources *apResources, iPostEffectType *apType);
 		~cPostEffect_ColorConvTex();
 
+		void FadeTo(const tString& asTexture, float afDuration, float afStrength);
+		void FadeOut(float afDuration);
+		void SetStrength(float afStrength);
+
 	private:
 		void OnSetParams();
 		iPostEffectParams *GetTypeSpecificParams() { return &mParams; }
-		
 		iTexture* RenderEffect(iTexture *apInputTexture, iFrameBuffer *apFinalTempBuffer);
+		
+		iTexture* LoadTexture(const tString& asTexture);
+		void SetTexture();
+		void ClearState();
 
-		iTexture *mpColorConvTex;
+		iTexture* mpCurrentConvTex;
+		float mfCurrentStrength;
+		
+		iTexture* mpTargetConvTex;
+		float mfTargetStrength;
 
-		cPostEffectType_ColorConvTex* mpSpecificType;
+		float mfTransition;
+		float mfTransitionSpeed;
+		bool mbTransitioning;
+		bool mbClearOnTransitionComplete;
 
+		cPostEffectType_ColorConvTex* mpColorConvType;
 		cPostEffectParams_ColorConvTex mParams;
 	};
 

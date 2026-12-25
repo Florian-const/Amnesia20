@@ -48,8 +48,7 @@ iLuxEntity::iLuxEntity(const tString &asName, int alID, cLuxMap *apMap, eLuxEnti
 
 	mCustomFocusCrossHair = eLuxFocusCrosshair_Default;
 
-	msInteractCallback = "";
-	mbInteractCallbackRemove = true;
+	mlstInteractCallbacks.clear();
 
 	msLookAtCallback = "";
 	mbLookAtCallbackRemove = true;
@@ -74,6 +73,9 @@ iLuxEntity::~iLuxEntity()
 		iLuxCollideCallbackContainer *pParent = *it;
 		pParent->RemoveCollideCallbackInstantly(this);
 	}
+
+	STLDeleteAll(mlstInteractCallbacks);
+	mlstInteractCallbacks.clear();
 
 	STLDeleteAll(mvConnections);
 
@@ -109,7 +111,7 @@ cSoundEntity* iLuxEntity::PlaySound(const tString& asName, const tString& asFile
 
 	cSoundEntity *pSound = mpMap->GetWorld()->CreateSoundEntity(msName + "_" + asName,asFile,abRemoveWhenDone);
 	iEntity3D *pAttachEnt = GetAttachEntity();
-	if(pSound && pAttachEnt)
+	if(pSound && pAttachEnt)	
 	{
 		if(abAttach)	pAttachEnt->AddChild(pSound);
 		else			pSound->SetPosition(pAttachEnt->GetWorldPosition());
@@ -131,11 +133,48 @@ void iLuxEntity::RunCallbackFunc(const tString& asType)
 
 void iLuxEntity::RunInteractCallbackFunc()
 {
-	if(msInteractCallback=="")return;
-	
-	mpMap->RunScript(msInteractCallback + "(\""+msName+"\")");
-	
-	if(mbInteractCallbackRemove) msInteractCallback = "";
+	std::vector<cLuxInteractCallback> vCallbacks;
+	vCallbacks.reserve(mlstInteractCallbacks.size());
+
+	for (tLuxInteractCallbackListIt it = mlstInteractCallbacks.begin();
+		it != mlstInteractCallbacks.end();
+		++it)
+	{
+		cLuxInteractCallback* pCallback = *it;
+		if (pCallback == NULL) continue;
+		if (pCallback->msInteractCallback == "") continue;
+
+		cLuxInteractCallback interactCallback;
+		interactCallback.msInteractCallback			= pCallback->msInteractCallback;
+		interactCallback.mbInteractCallbackRemove	= pCallback->mbInteractCallbackRemove;
+		vCallbacks.push_back(interactCallback);
+	}
+
+	for (size_t i = 0; i < vCallbacks.size(); ++i)
+	{
+		const cLuxInteractCallback& callBack = vCallbacks[i];
+
+		mpMap->RunScript(callBack.msInteractCallback + "(\"" + msName + "\")");
+
+		if (callBack.mbInteractCallbackRemove)
+		{
+			for (tLuxInteractCallbackListIt it = mlstInteractCallbacks.begin();
+				it != mlstInteractCallbacks.end(); )
+			{
+				cLuxInteractCallback* pCallback = *it;
+				if (pCallback && pCallback->msInteractCallback == callBack.msInteractCallback)
+				{
+					it = mlstInteractCallbacks.erase(it);
+					hplDelete(pCallback);
+					break;
+				}
+				else
+				{
+					++it;
+				}
+			}
+		}
+	}
 }
 
 //-----------------------------------------------------------------------
@@ -163,10 +202,45 @@ void iLuxEntity::RemoveCollideCallbackParent(iLuxCollideCallbackContainer* apCal
 
 //-----------------------------------------------------------------------
 
-void iLuxEntity::SetPlayerInteractCallback(const tString &asCallbackFunc, bool abRemoveWhenInteracted)
+void iLuxEntity::AddPlayerInteractCallback(const tString &asCallbackFunc, bool abRemoveWhenInteracted)
 {
-	msInteractCallback = asCallbackFunc;
-	mbInteractCallbackRemove = abRemoveWhenInteracted;
+	if (asCallbackFunc == "") return;
+
+	for (tLuxInteractCallbackListIt it = mlstInteractCallbacks.begin(); it != mlstInteractCallbacks.end(); ++it)
+	{
+		cLuxInteractCallback* pCallback = *it;
+		if (pCallback == NULL) continue;
+
+		if (pCallback->msInteractCallback == asCallbackFunc)
+		{
+			pCallback->mbInteractCallbackRemove = abRemoveWhenInteracted;
+			return;
+		}
+	}
+
+	cLuxInteractCallback* pCallback = hplNew(cLuxInteractCallback, ());
+	pCallback->msInteractCallback = asCallbackFunc;
+	pCallback->mbInteractCallbackRemove = abRemoveWhenInteracted;
+
+	mlstInteractCallbacks.push_back(pCallback);
+}
+void iLuxEntity::SetPlayerInteractCallback(const tString& asCallbackFunc, bool abRemoveWhenInteracted)
+{
+	STLDeleteAll(mlstInteractCallbacks);
+	mlstInteractCallbacks.clear();
+
+	if (asCallbackFunc == "") return;
+
+	cLuxInteractCallback* pCallback		= hplNew(cLuxInteractCallback, ());
+	pCallback->msInteractCallback		= asCallbackFunc;
+	pCallback->mbInteractCallbackRemove = abRemoveWhenInteracted;
+
+	mlstInteractCallbacks.push_back(pCallback);
+}
+void iLuxEntity::RemovePlayerInteractCallbacks()
+{
+	STLDeleteAll(mlstInteractCallbacks);
+	mlstInteractCallbacks.clear();
 }
 
 //-----------------------------------------------------------------------
@@ -175,6 +249,11 @@ void iLuxEntity::SetPlayerLookAtCallback(const tString &asCallbackFunc, bool abR
 {
 	msLookAtCallback = asCallbackFunc;
 	mbLookAtCallbackRemove = abRemoveWhenLookedAt;
+}
+
+void iLuxEntity::RemovePlayerLookAtCallback()
+{
+	msLookAtCallback.clear();
 }
 
 //-----------------------------------------------------------------------
@@ -446,6 +525,13 @@ void cLuxEntityConnection_SaveData::ToConnection(cLuxEntityConnection *apConnect
 
 //-----------------------------------------------------------------------
 
+kBeginSerializeBase(cLuxInteractCallback)
+kSerializeVar(msInteractCallback, eSerializeType_String)
+kSerializeVar(mbInteractCallbackRemove, eSerializeType_Bool)
+kEndSerialize()
+
+//-----------------------------------------------------------------------
+
 kBeginSerializeBaseVirtual(iLuxEntity_SaveData)
 kSerializeVar(msName,eSerializeType_String)
 kSerializeVar(mbFullGameSave,eSerializeType_Bool)
@@ -454,14 +540,12 @@ kSerializeVar(mlEntityType,eSerializeType_Int32)
 kSerializeVar(mlID,eSerializeType_Int32)
 
 kSerializeVar(mfMaxFocusDistance, eSerializeType_Float32)
+kSerializeVar(mCustomFocusCrossHair, eSerializeType_Int32)
 
 kSerializeVar(mbInteractionDisabled, eSerializeType_Bool)
 
 kSerializeVar(msCallbackFunc, eSerializeType_String)
 kSerializeVar(msConnectionStateChangeCallback, eSerializeType_String)
-
-kSerializeVar(msInteractCallback,eSerializeType_String)
-kSerializeVar(mbInteractCallbackRemove,eSerializeType_Bool)
 
 kSerializeVar(msLookAtCallback,eSerializeType_String)
 kSerializeVar(mbLookAtCallbackRemove,eSerializeType_Bool)
@@ -469,6 +553,7 @@ kSerializeVar(mbIsLookedAt,eSerializeType_Bool)
 
 kSerializeClassContainer(mvConnections, cLuxEntityConnection_SaveData, eSerializeType_Class)
 kSerializeClassContainer(mlstCollideCallbacks, cLuxCollideCallback_SaveData, eSerializeType_Class)
+kSerializeClassContainer(mlstInteractCallbacks, cLuxInteractCallback, eSerializeType_Class)
 
 kEndSerialize()
 
@@ -485,12 +570,10 @@ void iLuxEntity::SaveToSaveData(iLuxEntity_SaveData* apSaveData)
 	kCopyToVar(apSaveData, mbInteractionDisabled);
 
 	kCopyToVar(apSaveData, mfMaxFocusDistance);
+	kCopyToVar(apSaveData, mCustomFocusCrossHair);
 
 	kCopyToVar(apSaveData, msCallbackFunc);
 	kCopyToVar(apSaveData, msConnectionStateChangeCallback);
-
-	kCopyToVar(apSaveData, msInteractCallback);
-	kCopyToVar(apSaveData, mbInteractCallbackRemove);
 
 	kCopyToVar(apSaveData, msLookAtCallback);
 	kCopyToVar(apSaveData, mbLookAtCallbackRemove);
@@ -500,6 +583,16 @@ void iLuxEntity::SaveToSaveData(iLuxEntity_SaveData* apSaveData)
     for(size_t i=0; i<mvConnections.size();++i)
 	{
 		apSaveData->mvConnections[i].FromConnection(mvConnections[i]);
+	}
+
+	for (tLuxInteractCallbackListIt it = mlstInteractCallbacks.begin(); it != mlstInteractCallbacks.end(); ++it)
+	{
+		cLuxInteractCallback* pCallback = *it;
+		cLuxInteractCallback saveCallback;
+		saveCallback.msInteractCallback			= pCallback->msInteractCallback;
+		saveCallback.mbInteractCallbackRemove	= pCallback->mbInteractCallbackRemove;
+
+		apSaveData->mlstInteractCallbacks.Add(saveCallback);
 	}
 
 	for(tLuxCollideCallbackListIt it = mlstCollideCallbacks.begin(); it != mlstCollideCallbacks.end(); ++it)
@@ -523,12 +616,10 @@ void iLuxEntity::LoadFromSaveData(iLuxEntity_SaveData* apSaveData)
 	kCopyFromVar(apSaveData, mbInteractionDisabled);
 
 	kCopyFromVar(apSaveData, mfMaxFocusDistance);
+	kCopyFromVar(apSaveData, mCustomFocusCrossHair);
 
 	kCopyFromVar(apSaveData, msCallbackFunc);
 	kCopyFromVar(apSaveData, msConnectionStateChangeCallback);
-
-	kCopyFromVar(apSaveData, msInteractCallback);
-	kCopyFromVar(apSaveData, mbInteractCallbackRemove);
 
 	kCopyFromVar(apSaveData, msLookAtCallback);
 	kCopyFromVar(apSaveData, mbLookAtCallbackRemove);
@@ -554,6 +645,18 @@ void iLuxEntity::SetupSaveData(iLuxEntity_SaveData *apSaveData)
 		
 		saveCallback.ToCallback(mpMap, this, pCallback);
 		mlstCollideCallbacks.push_back(pCallback);
+	}
+
+	cContainerListIterator<cLuxInteractCallback> it2 = apSaveData->mlstInteractCallbacks.GetIterator();
+	while (it2.HasNext())
+	{
+		cLuxInteractCallback& saveCallback = it2.Next();
+		cLuxInteractCallback* pCallback = hplNew(cLuxInteractCallback, ());
+
+		pCallback->msInteractCallback = saveCallback.msInteractCallback;
+		pCallback->mbInteractCallbackRemove = saveCallback.mbInteractCallbackRemove;
+
+		mlstInteractCallbacks.push_back(pCallback);
 	}
 }
 

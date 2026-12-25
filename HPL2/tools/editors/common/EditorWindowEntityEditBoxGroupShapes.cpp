@@ -59,12 +59,16 @@ cEditorWindowEntityEditBoxGroupShapes::~cEditorWindowEntityEditBoxGroupShapes()
 
 void cEditorWindowEntityEditBoxGroupShapes::Create()
 {
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	cVector2f vButtonSize; 
+	vButtonSize.x = mpBGFrame->GetSize().x - (fPadding * 2);
+	vButtonSize.y = mpSkin->GetFont(eGuiSkinFont_Default)->mvSize.y*2.0f;
 	cWidgetButton** vButtons[2] = { &mpBCreateBody, &mpBDetachFromBody };
 
-	cVector3f vPos = cVector3f(15,20,0.1f);
+	cVector3f vPos = cVector3f(fPadding,fPadding,0.1f);
 	for(int i=0;i<2;++i)
 	{
-		*vButtons[i] = mpSet->CreateWidgetButton(vPos + cVector3f(0,(float)i*30,0), cVector2f(160,25), _W(""), mpBGFrame);
+		*vButtons[i] = mpSet->CreateWidgetButton(vPos + cVector3f(0,(float)i*(vButtonSize.y+(fPadding*0.5f)),0), vButtonSize, _W(""), mpBGFrame);
 		(*vButtons[i])->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_OnPressed));
 	}
 

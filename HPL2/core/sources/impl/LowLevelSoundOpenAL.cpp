@@ -37,6 +37,15 @@
 
 namespace hpl {
 
+	static eOALEffectType SoundEffectTypeToOALEffectType(eSoundEffectType aType)
+	{
+		switch (aType)
+		{
+		case eSoundEffectType_Reverb: return eOALEffectType_Reverb;
+		}
+		return eOALEffectType_Null;
+	}
+
 	//-----------------------------------------------------------------------
 
 	cSoundDeviceIdentifierOpenAL::cSoundDeviceIdentifierOpenAL(int alID, const tString& asName, bool abDefault)
@@ -209,7 +218,7 @@ namespace hpl {
 */
 	//-----------------------------------------------------------------------
 
-	void cLowLevelSoundOpenAL::Init(int alSoundDeviceID, bool abUseEnvAudio,int alMaxChannels, 
+	void cLowLevelSoundOpenAL::Init(int alSoundDeviceID, bool abUseEnvAudio, bool abUseHRTF, int alMaxChannels, 
 									int alStreamUpdateFreq, bool abUseThreading, bool abUseVoiceManagement,
 									int alMaxMonoSourceHint, int alMaxStereoSourceHint,
 									int alStreamingBufferSize, int alStreamingBufferCount, bool abEnableLowLevelLog)
@@ -219,12 +228,13 @@ namespace hpl {
 		//cOpenALSoundEnvironment* pEnv = hplNew(cOpenALSoundEnvironment,());
 
 		mbLogSounds = abEnableLowLevelLog;
-		
+		mlMaxChannels = alMaxChannels;
+
 		Log(" Initializing OpenAL\n");
 
 		cOAL_Init_Params initParams;
 		initParams.mbVoiceManagement = abUseVoiceManagement;
-		initParams.mlNumSourcesHint = alMaxChannels;
+		initParams.mlNumSourcesHint = mlMaxChannels;
 		initParams.mlUpdateFreq = alStreamUpdateFreq;
 		initParams.mlStreamingBufferCount = alStreamingBufferCount;
 		initParams.mlStreamingBufferSize = alStreamingBufferSize;
@@ -234,6 +244,7 @@ namespace hpl {
 		initParams.mlOutputFreq = 44100;
 		initParams.msDeviceName = "";
 		initParams.mbUseEFX = abUseEnvAudio;
+		initParams.mbUseHRTF = abUseHRTF;
 
 		if(mbLogSounds)
 			Log("  Sound logging enabled\n");
@@ -388,43 +399,17 @@ namespace hpl {
 		}
 
 		mlCurrentSoundDevID = alSoundDeviceID;
-		Log("Success!\n");
+		Log("\nSuccess Initializing OpenAL\n");
 	
 		OAL_SetDistanceModel(eOAL_DistanceModel_None);
 
-		
-		//Log("  Device name: %s\n", OAL_Info_GetDeviceName() );
-		Log("  Number of mono sources: %d\n", OAL_Info_GetNumSources());
-		Log("  Streaming setup: %d Buffers x %d bytes each\n", OAL_Info_GetStreamBufferCount(), OAL_Info_GetStreamBufferSize());
+		Log("\tOpenAL Vendor: %s,\n\tOpenAL Renderer: %s,\n\tOpenAL Ver. %d.%d\n", OAL_Info_GetVendorName(), OAL_Info_GetRendererName(), OAL_Info_GetMajorVersion(), OAL_Info_GetMinorVersion());
+		Log("\tOpenAL n. of slots: %d\n", OAL_Info_GetNumSlots());
+		Log("\tOpenAL n. of sends: %d\n", OAL_Info_GetNumSends());
+		Log("\tOpenAL n. of mono sources: %d\n", OAL_Info_GetNumSources());
+		Log("\tOpenAL streaming setup: %d buffers, %d bytes each\n", OAL_Info_GetStreamBufferCount(), OAL_Info_GetStreamBufferSize());
+		Log("\tOpenAL EFX: %s\n\n", OAL_Info_IsEFXActive() ? "true" : "false");
 
-        //Log(" Vendor name: %s\n", pDeviceInfo->sVendorName );
-		//Log(" Renderer: %s\n", pDeviceInfo->sRenderer );
-		//Log("  OpenAL Version Supported: %d.%d\n", OAL_Info_GetMajorVersion(), OAL_Info_GetMinorVersion() );
-		//Log("  Available extensions:\n");
-		//for ( int i = 0; i < OAL_ pDeviceInfo->vsExtensions->size(); ++i )
-			//Log(" \t%s\n", (*pDeviceInfo->vsExtensions)[i].c_str());
-
-		#ifdef _WIN32
-		if(abUseEnvAudio)
-		{
-			mbEnvAudioEnabled = OAL_Info_IsEFXActive();
-			mpEffect = OAL_Effect_Reverb_Create();
-			if (mbEnvAudioEnabled && (mpEffect != NULL))
-			{
-				//SetSoundEnvironment(NULL);
-				OAL_EffectSlot_AttachEffect(0, (cOAL_Effect*)mpEffect);
-				OAL_EffectSlot_SetAutoAdjust(0, false);
-
-				SetEnvVolume(1.0f);
-
-				Log("  Setting up Environmental Audio...Success.\n");
-			}
-			else
-				Log("  Setting up Environmental Audio...Failed.\n");
-		}
-		#endif
-			      
-				
 		//Default listener settings.
 		float Pos[3] = {0,0,0};
 		float Vel[3] = {0,0,0};
@@ -440,7 +425,6 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-
 	void cLowLevelSoundOpenAL::SetEnvVolume( float afEnvVolume )
 	{
 		if (!mbEnvAudioEnabled)
@@ -452,6 +436,98 @@ namespace hpl {
 			afEnvVolume = 1;
 		mfEnvVolume = afEnvVolume;
 		OAL_EffectSlot_SetGain(0, mfEnvVolume);
+	}
+
+	//-----------------------------------------------------------------------
+	
+	int cLowLevelSoundOpenAL::CreateEffectAndAddToAuxSlot(eSoundEffectType aType, const tString& asName, const iSoundEffectParams*apParams, int alSlot, bool abAutoAdjust)
+	{
+		if(!OAL_Info_IsEFXActive())
+		{
+			Error("Couldn't create sound effect %s at slot %d, EFX not active!", asName.c_str(), alSlot);
+			return -1;
+		}
+
+		eOALEffectType effectType = SoundEffectTypeToOALEffectType(aType);
+		if (effectType ==eOALEffectType_Null)
+		{
+			Error("Couldn't create sound effect %s at slot %d, unsupported type (%d)!", asName.c_str(), alSlot, (int)aType);
+			return -1;
+		}
+		
+		cOAL_Effect* pEffect = OAL_Effect_Create(effectType, asName);
+		if (!pEffect)
+		{
+			Error("Couldn't create sound effect %s at slot %d!", asName.c_str(), alSlot);
+			return -1;
+		}
+
+		if (apParams)
+		{
+			if (apParams->GetType() != aType || !ApplyEffectParameters(pEffect, apParams))
+				Warning("Couldn't set sound effect parameters for %s at slot %d!", asName.c_str(), alSlot);
+		}
+
+		int lSlot = OAL_EffectSlot_AttachEffect(alSlot, pEffect);
+		if (lSlot < 0)
+		{
+			Error("Couldn't create sound effect %s, slot not available!", asName.c_str());
+			OAL_Effect_Destroy(pEffect);
+			return -1;
+		}
+
+		OAL_EffectSlot_SetAutoAdjust(lSlot, abAutoAdjust);
+
+		return lSlot;
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cLowLevelSoundOpenAL::ApplyEffectParameters(cOAL_Effect* apEffect, const iSoundEffectParams* apParams)
+	{
+		switch (apParams->GetType())
+		{
+			case eSoundEffectType_Reverb:
+			{
+				const cSoundEffect_ReverbParams* pRevParams = static_cast<const cSoundEffect_ReverbParams*>(apParams);
+				cOAL_Effect_Reverb* pRevEffect = static_cast<cOAL_Effect_Reverb*>(apEffect);
+
+				pRevEffect->SetDensity(pRevParams->mfDensity);
+				pRevEffect->SetDiffusion(pRevParams->mfDiffusion);
+
+				pRevEffect->SetGain(pRevParams->mfGain);
+				pRevEffect->SetGainHF(pRevParams->mfGainHF);
+				pRevEffect->SetGainLF(pRevParams->mfGainLF);
+
+				pRevEffect->SetDecayTime(pRevParams->mfDecayTime);
+				pRevEffect->SetDecayHFRatio(pRevParams->mfDecayHFRatio);
+				pRevEffect->SetDecayLFRatio(pRevParams->mfDecayLFRatio);
+
+				pRevEffect->SetReflectionsGain(pRevParams->mfReflectionsGain);
+				pRevEffect->SetReflectionsDelay(pRevParams->mfReflectionsDelay);
+
+				pRevEffect->SetLateReverbGain(pRevParams->mfLateReverbGain);
+				pRevEffect->SetLateReverbDelay(pRevParams->mfLateReverbDelay);
+
+				pRevEffect->SetEchoTime(pRevParams->mfEchoTime);
+				pRevEffect->SetEchoDepth(pRevParams->mfEchoDepth);
+				pRevEffect->SetModulationTime(pRevParams->mfModulationTime);
+				pRevEffect->SetModulationDepth(pRevParams->mfModulationDepth);
+
+				pRevEffect->SetAirAbsorptionGainHF(pRevParams->mfAirAbsorptionGainHF);
+
+				pRevEffect->SetHFReference(pRevParams->mfHFReference);
+				pRevEffect->SetLFReference(pRevParams->mfLFReference);
+
+				pRevEffect->SetRoomRolloffFactor(pRevParams->mfRoomRolloffFactor);
+
+				pRevEffect->SetDecayHFLimit(pRevParams->mbDecayHFLimit);
+
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	//-----------------------------------------------------------------------

@@ -29,6 +29,7 @@
 #include "engine/Engine.h"
 #include "scene/Scene.h"
 #include "scene/World.h"
+#include "graphics/LowLevelGraphics.h"
 
 namespace hpl {
 	//////////////////////////////////////////////////////////////////////////
@@ -273,9 +274,9 @@ namespace hpl {
 		
 		mpCurrentBody->SetMass(0);
 		mpCurrentBody->SetGravity(false);
+		mpCurrentBody->SetCollideFlags(eFlagBit_All);
 		mpCurrentBody->SetIsCharacter(true);
 		mpCurrentBody->SetCharacterBody(this);
-		mpCurrentBody->SetCollideFlags(mlCollideFlags);
 		mpCurrentBody->SetCollideCharacter(true);
 		
 		mvShapes.push_back(mpCurrentShape);
@@ -296,7 +297,11 @@ namespace hpl {
 		mbTestCollision = true;
 
 		mbEntitySmoothYPos = false;
-		mlEntitySmoothYPosNum = 20;
+		mbSmoothedEntityPosInitialized = false;
+		mbSmoothedEntityYPosInitialized = false;
+
+		mfEntitySmoothPosSpeed = 0.0f;
+		mfEntitySmoothYPosSpeed = 0.0f;
 
 		mbDisableDiagSpeedBoost = true;
 
@@ -323,10 +328,21 @@ namespace hpl {
 			mfMoveOppositeDirAccMul[i] = 1;
 		}
 
+		mfMoveInput[eCharDir_Forward] = 0.0f;
+		mfMoveInput[eCharDir_Right] = 0.0f;
+
 		mbMovedLastUpdate = false;
+
+		mfTimedMoveRemaining[eCharDir_Forward] = 0.0f;
+		mfTimedMoveRemaining[eCharDir_Right] = 0.0f;
+		mfTimedMoveAmount[eCharDir_Forward] = 0.0f;
+		mfTimedMoveAmount[eCharDir_Right] = 0.0f;
 
 		mbDeaccelerateMoveSpeedInAir = false;
 		
+		mvMidAirDir = 0;
+		mbCapturedMidAirDir = false;
+
 		mvForce = cVector3f(0,0,0);
 		mvVelocity = cVector3f(0,0,0);
 
@@ -349,22 +365,31 @@ namespace hpl {
 
 		mpUserData = NULL;
 
-		mlCameraSmoothPosNum =0;
-		mlEntitySmoothPosNum =0;
+		mvSmoothedCameraPos = 0;
+		mbSmoothedCameraPosInitialized = false;
 
-		mlOnGroundCount = 0;
-		mlMaxOnGroundCount = 12;
+		mfOnGroundTime = 0.0f;
+		mfMaxOnGroundTime = 12.0f/60.0f;
 
 		mfMaxStepHeight = mvSize.y *0.2f;
-		mfMaxStepHeightInAir = mfMaxStepHeight;
 		mfStepClimbSpeed = 1.0f;
-		mfClimbForwardMul = 1.0f;
 		mfClimbHeightAdd = 0.01f;
 		mbClimbing = false;
-		mbAccurateClimbing = false;
-
 		mfCheckStepClimbCount = 0;
 		mfCheckStepClimbInterval = 1/20.0f;
+
+		mbDrawClimbDebug = false;
+		mvStepRayStart.clear();
+		mvStepRayEnd.clear();
+		mvStepRayHitPos.clear();
+		mvStepRayHitNormal.clear();
+		mbStepRayHit.clear();
+
+		mvStepTopRayStart.clear();
+		mvStepTopRayEnd.clear();
+		mvStepTopRayHitPos.clear();
+		mvStepTopRayHitNormal.clear();
+		mbStepTopRayHit.clear();
 
 		mfGroundFriction = 6.0f;
 		mfAirFriction = 0.3f;
@@ -419,12 +444,52 @@ namespace hpl {
 		hplDelete(mpCollidePushCallback);
 		hplDelete(mpRayCallback);
 	}
-
+	
 	//-----------------------------------------------------------------------
 
 	//////////////////////////////////////////////////////////////////////////
 	// PUBLIC METHODS
 	//////////////////////////////////////////////////////////////////////////
+
+	//-----------------------------------------------------------------------
+
+	void iCharacterBody::RenderSolid(cRendererCallbackFunctions* apFunctions)
+	{
+		iLowLevelGraphics* pGfx = apFunctions->GetLowLevelGfx();
+
+		if (!mbDrawClimbDebug) return;
+
+		////////////////////////////
+		// Horizontal obstacle rays
+		/* These test the vertical wall of the obstacle
+		 */
+		for (size_t i = 0; i < mvStepRayStart.size(); ++i)
+		{
+			// main rays
+			pGfx->DrawLine(mvStepRayStart[i], mvStepRayEnd[i], cColor(0, 1, 0, 1), 3.0f);
+		
+			// draw contact point
+			pGfx->DrawSphere(mvStepRayHitPos[i], 0.02f, cColor(1, 0, 0, 1), 3.0f);
+			// draw contact normal
+			pGfx->DrawLine(mvStepRayHitPos[i], mvStepRayHitPos[i] + mvStepRayHitNormal[i] * 0.5f, cColor(1, 0, 0, 1), 3.0f);
+		}
+
+		////////////////////////////
+		// Vertical top/surface rays
+		/* These test the horizontal surface of the obstacle
+		 */
+		for (size_t i = 0; i < mvStepTopRayStart.size(); ++i)
+		{
+			// main rays
+			pGfx->DrawLine(mvStepTopRayStart[i], mvStepTopRayEnd[i],cColor(1, 1, 0, 1), 3.0f);
+
+			// draw contact point
+			pGfx->DrawSphere(mvStepTopRayHitPos[i], 0.02f, cColor(1, 0, 1, 1), 3.0f);
+			// draw contact normal
+			pGfx->DrawLine(mvStepTopRayHitPos[i], mvStepTopRayHitPos[i] + mvStepTopRayHitNormal[i] * 0.2f, cColor(1, 0.2f, 1,1), 3.0f);
+		}
+
+	}
 
 	//-----------------------------------------------------------------------
 
@@ -569,7 +634,6 @@ namespace hpl {
 	{
 		return mfMoveSpeed[aDir];
 	}
-
 	void iCharacterBody::SetMoveAcc(eCharDir aDir, float afX)
 	{
 		mfMoveAcc[aDir] = afX;
@@ -592,9 +656,9 @@ namespace hpl {
 
 	cVector3f iCharacterBody::GetVelocity(float afFrameTime)
 	{
-		if(afFrameTime <=0) return 0;
-		
-        return (mvPosition - mvLastPosition) / afFrameTime;
+		if (afFrameTime <= 0) return 0;
+
+		return (mvPosition - mvLastPosition) / afFrameTime;
 	}
 
 	//-----------------------------------------------------------------------
@@ -608,12 +672,14 @@ namespace hpl {
 
 		mpCurrentBody->SetPosition(avPos);
 		
-		if(!abSmooth){
-			mlstCameraPos.clear();
-			mlstEntityPos.clear();
-			mlstEntityYPositions.clear();
+		if(!abSmooth)
+		{
+			mbSmoothedCameraPosInitialized	= false;
+			mbSmoothedEntityPosInitialized	= false;
+			mbSmoothedEntityYPosInitialized	= false;
 		}
-	}
+	}	
+	
 	const cVector3f& iCharacterBody::GetPosition()
 	{
 		return mvPosition;
@@ -763,6 +829,8 @@ namespace hpl {
 	void iCharacterBody::ResetClimbing()
 	{
 		mbClimbing = false;
+		mbDrawClimbDebug = false;
+		mfCheckStepClimbCount = mfCheckStepClimbInterval * 2;
 	}
 	
 	//-----------------------------------------------------------------------
@@ -783,14 +851,117 @@ namespace hpl {
 	}
 
 	//-----------------------------------------------------------------------
+
+	void iCharacterBody::AddImpulse(const cVector3f& avImpulse)
+	{
+		mvVelocity += avImpulse * (1.0f / mfMass);
+	}
+
+	//-----------------------------------------------------------------------
 	
+	void iCharacterBody::AddMoveInput(eCharDir aDir, float afInput)
+	{
+		mfMoveInput[aDir] = cMath::Clamp(mfMoveInput[aDir] + afInput, -1.0f, 1.0f);
+	}
+
+	void iCharacterBody::ResetMoveInput()
+	{
+		mfMoveInput[eCharDir_Forward] = 0.0f;
+		mfMoveInput[eCharDir_Right] = 0.0f;
+	}
+
+	//-----------------------------------------------------------------------
+
+	float iCharacterBody::GetIntendedMoveSpeed() const
+	{
+		float fForwardInput = mfMoveInput[eCharDir_Forward];
+		float fRightInput = mfMoveInput[eCharDir_Right];
+
+		float fDiagMul = 1.0f;
+
+		if (mbDisableDiagSpeedBoost && fForwardInput != 0.0f && fRightInput != 0.0f)
+		{
+			fDiagMul = 0.7071f;
+		}
+
+		float fForwardMax = fForwardInput >= 0.0f ? mfMaxPosMoveSpeed[eCharDir_Forward] : cMath::Abs(mfMaxNegMoveSpeed[eCharDir_Forward]);
+		float fRightMax = fRightInput >= 0.0f ? mfMaxPosMoveSpeed[eCharDir_Right] : cMath::Abs(mfMaxNegMoveSpeed[eCharDir_Right]);
+
+		float fForwardSpeed = fForwardMax * cMath::Abs(fForwardInput);
+		float fRightSpeed = fRightMax * cMath::Abs(fRightInput);
+
+		fForwardSpeed = cMath::Min(fForwardSpeed, fForwardMax * fDiagMul);
+		fRightSpeed = cMath::Min(fRightSpeed, fRightMax * fDiagMul);
+
+		return std::sqrtf( fForwardSpeed * fForwardSpeed + fRightSpeed * fRightSpeed );
+	}
+
+	float iCharacterBody::GetMaxIntendedMoveSpeed() const
+	{
+		float fForwardInput = mfMoveInput[eCharDir_Forward];
+		float fRightInput = mfMoveInput[eCharDir_Right];
+
+		float fDiagMul = 1.0f;
+
+		if (mbDisableDiagSpeedBoost && fForwardInput != 0.0f && fRightInput != 0.0f)
+		{
+			fDiagMul = 0.7071f;
+		}
+
+		float fForwardMax = 0.0f;
+		float fRightMax = 0.0f;
+
+		if (fForwardInput != 0.0f)
+		{
+			fForwardMax = fForwardInput >= 0.0f ? mfMaxPosMoveSpeed[eCharDir_Forward] : cMath::Abs(mfMaxNegMoveSpeed[eCharDir_Forward]);
+
+			fForwardMax *= fDiagMul;
+		}
+
+		if (fRightInput != 0.0f)
+		{
+			fRightMax = fRightInput >= 0.0f ? mfMaxPosMoveSpeed[eCharDir_Right] : cMath::Abs(mfMaxNegMoveSpeed[eCharDir_Right]);
+
+			fRightMax *= fDiagMul;
+		}
+
+		return std::sqrtf(fForwardMax * fForwardMax + fRightMax * fRightMax);
+	}
+
+	//-----------------------------------------------------------------------
+
 	void iCharacterBody::Move(eCharDir aDir, float afMul)
 	{
-		if(mfMoveDelayCount>0) return; //Just skip any movement.
+		if (mfMoveDelayCount > 0) return;
 
-		mfCurrentMoveAcc[aDir] += afMul;
+		AddMoveInput(aDir, afMul);
+
+		bool bStick = cMath::Abs(afMul) < 1.0f;
+
+		if (bStick)
+		{
+			float fTarget = (afMul > 0.f)
+				? mfMaxPosMoveSpeed[aDir] * afMul
+				: mfMaxNegMoveSpeed[aDir] * cMath::Abs(afMul);
+
+			if (mfMoveSpeed[aDir] < fTarget)      mfCurrentMoveAcc[aDir] += 1.f;
+			else if (mfMoveSpeed[aDir] > fTarget) mfCurrentMoveAcc[aDir] -= 1.f;
+
+		}
+		else 
+		{
+			mfCurrentMoveAcc[aDir] += afMul;
+		}
 
 		mbMoving[aDir] = true;
+	}
+
+	//-----------------------------------------------------------------------
+
+	void iCharacterBody::MoveFor(eCharDir aDir, float afMul, float afDuration)
+	{
+		mfTimedMoveAmount[aDir] = afMul;
+		mfTimedMoveRemaining[aDir] = afDuration;
 	}
 
 	//-----------------------------------------------------------------------
@@ -979,6 +1150,17 @@ namespace hpl {
 		//Update some step climbing variables.
 		UpdateStepClimbing(afTimeStep);
 
+		//Update timed movement.
+		for (int i = 0; i < eCharDir_LastEnum; ++i)
+		{
+			if (mfTimedMoveRemaining[i] > 0.0f)
+			{
+				Move((eCharDir)i, mfTimedMoveAmount[i]);
+
+				mfTimedMoveRemaining[i] = cMath::Max(0.0f, mfTimedMoveRemaining[i] - afTimeStep);
+			}
+		}
+
 		//Update the position according to speed and heading
 		cVector3f vPosAdd = UpdatePostionFromCharSpeed(afTimeStep);
 
@@ -1020,10 +1202,12 @@ namespace hpl {
 
 		//////////////////////////////
 		//Update attached objects
-		UpdateCamera();
-		UpdateEntity();
+		UpdateCamera(afTimeStep);
+		UpdateEntity(afTimeStep);
 
 		PostUpdateConnection(afTimeStep);
+
+		ResetMoveInput();
 	}
 	
 	//-----------------------------------------------------------------------
@@ -1066,7 +1250,7 @@ namespace hpl {
 
 	bool iCharacterBody::IsOnGround()
 	{
-		return mlOnGroundCount >0;
+		return mfOnGroundTime > 0.0f;
 	}
 
 	//-----------------------------------------------------------------------
@@ -1506,12 +1690,67 @@ namespace hpl {
 			mfCurrentMoveAcc[i] = 0;	//Reset
 		}
 		
-		//Init variables
-		cVector3f vPosAdd =0;
+		/////////////////////////////////////////
+		//Handle air strafing
+		cVector3f vPosAdd = 0;
+		bool bIsOnGround = mfOnGroundTime > mfMaxOnGroundTime - (1.0f / 60.0f);
+
+		if (!bIsOnGround && !mbCapturedMidAirDir)
+		{
+			mvMidAirDir = mvForward * mfMoveSpeed[eCharDir_Forward]
+						+ mvRight	* mfMoveSpeed[eCharDir_Right];
+		
+			mbCapturedMidAirDir = true;
+
+		}
+		else if (bIsOnGround && mbCapturedMidAirDir)
+		{
+			mbCapturedMidAirDir = false;
+		}
 
 		//Movement velocity
-		vPosAdd += mvForward * mfMoveSpeed[eCharDir_Forward] * afTimeStep;
-		vPosAdd += mvRight * mfMoveSpeed[eCharDir_Right] * afTimeStep;
+		if (bIsOnGround)
+		{
+			cVector3f vMoveVel = mvForward * mfMoveSpeed[eCharDir_Forward] + mvRight * mfMoveSpeed[eCharDir_Right];
+
+			//////////////////
+			// Step climbing, add a little horizontal boost
+			if (mbClimbing)
+			{
+				cVector3f vInputDir = mvForward * mfMoveInput[eCharDir_Forward] + mvRight * mfMoveInput[eCharDir_Right];
+
+				float fInputLength = vInputDir.Length();
+
+				if (fInputLength > kEpsilonf)
+				{
+					vInputDir.x /= fInputLength;
+					vInputDir.y /= fInputLength;
+					vInputDir.z /= fInputLength;
+
+					float fMinSpeed = 2.6f * cMath::Min(fInputLength, 1.0f);
+
+					float fCurrentSpeed = cMath::Vector3Dot(vMoveVel, vInputDir);
+
+					if (fCurrentSpeed >= 0.0f && fCurrentSpeed < fMinSpeed)
+					{
+						vMoveVel += vInputDir * (fMinSpeed - fCurrentSpeed);
+					}
+				}
+			}
+
+			vPosAdd += vMoveVel * afTimeStep;
+
+			mbCapturedMidAirDir = false;
+		}
+		else if (!bIsOnGround && mbCapturedMidAirDir && GravityIsActive())
+		{
+			vPosAdd = mvMidAirDir * afTimeStep;
+		}
+		else
+		{
+			mbCapturedMidAirDir = false;
+		}
+		
 
 		//TODO: This does not work when one lowers the speed (since it also caps max speed!). So leave in strafe bug / trick for now!
 		//Make sure speed is not greater than max forward.
@@ -1552,6 +1791,8 @@ namespace hpl {
 
 	void iCharacterBody::CheckMoveCollision(const cVector3f &avPosAdd, float afTimeStep)
 	{
+		cVector3f vOldPosition = mvPosition;
+
 		//NOTE: We do not skip this test since we always need at least one test for collision, even if the
 		//		character never moved.
 		
@@ -1607,103 +1848,228 @@ namespace hpl {
 			}
 		}
 
-
 		/////////////////////////////
 		//Always check climbing!
-		CheckStepClimbing(avPosAdd,afTimeStep);
+		CheckStepClimbing(avPosAdd);
 	}
 
 	//-----------------------------------------------------------------------
 
-	void iCharacterBody::CheckStepClimbing(const cVector3f &avPosAdd, float afTimeStep)
+	void iCharacterBody::CheckStepClimbing(const cVector3f& avPosAdd)
 	{
-		if(mfCheckStepClimbCount > 0) return;
-		if(avPosAdd.SqrLength() < kEpsilonf) return;
-		
-		//Send a ray in front of the player.
-		float fRadius = mpCurrentShape->GetRadius();
-		float fPosAddLength = avPosAdd.Length();
-		float fForwadAdd = cMath::Max(fPosAddLength, 0.05f);
-		
-		//The direction of the movement.
-		cVector3f vMoveDir = cMath::Vector3Normalize(avPosAdd);
+		//////////////
+		// Update throttle
+		if(mfCheckStepClimbCount > 0.0f) return;
 
-		cVector3f vStepAdd[3];
-		cVector3f vStart[3];
-		cVector3f vEnd[3];
-		bool bCollided[3];
-		float fMinDist[3];
-		int lNumRays= mbAccurateClimbing ? 3 : 1;
-		
-		/////////////////////////////////
-		//Calculate the different movements
-		vStepAdd[0] = vMoveDir*(fRadius+fForwadAdd);
+		bool bFirmlyOnGround = mfOnGroundTime > mfMaxOnGroundTime - (4.0f / 60.0f);
+		if (!bFirmlyOnGround && !mbClimbing) return;
 
-		if(mbAccurateClimbing)
+		mbClimbing = false;
+
+		cVector3f vUp = mbCustomGravity ? cMath::Vector3Normalize(mvCustomGravity * -1) : cVector3f(0, 1, 0);
+		cVector3f vMove = avPosAdd - vUp * cMath::Vector3Dot(avPosAdd, vUp);
+
+		if (vMove.SqrLength() <= kEpsilonf * kEpsilonf)
 		{
-			cVector3f vRightDir = cMath::MatrixMul(cMath::MatrixRotateY(kPi4f),vMoveDir);
-			vStepAdd[1] = (vRightDir*fRadius)+(vMoveDir*fForwadAdd);
-
-			cVector3f vLeftDir = cMath::MatrixMul(cMath::MatrixRotateY(-kPi4f),vMoveDir);
-			vStepAdd[2] = (vLeftDir*fRadius)+(vMoveDir*fForwadAdd);
+			mfCheckStepClimbCount = mfCheckStepClimbInterval;
+			mbDrawClimbDebug = false;
+			return;
 		}
 
-		/////////////////////////////////
-		//Shot the rays
-		// Shoot from middle of body, making max climb height no higher than that!
-		for(int i=0; i< lNumRays; ++i)
-		{
-			vStart[i] = mvPosition+ vStepAdd[i];//mvPosition + cVector3f(0,mvSize.y/2,0)+ vStepAdd[i];
-			vEnd[i] = vStart[i] - cVector3f(0,mvSize.y/2.0f,0);//cVector3f(0,mvSize.y,0);
+		mbDrawClimbDebug = true;
 
-			bCollided[i] = CheckRayIntersection(vStart[i],vEnd[i],&fMinDist[i], NULL);
+		/////////////
+		// Setup
+		cVector3f vMoveDir = cMath::Vector3Normalize(vMove);
+		cVector3f vFeetPos = GetFeetPosition();
+		float fIntendedSpeed = GetIntendedMoveSpeed();
+		float fMaxIntendedSpeed = GetMaxIntendedMoveSpeed();
+
+		float fSpeedMul = 0.0f;
+
+		if (fMaxIntendedSpeed > 0.0f)
+		{
+			fSpeedMul = cMath::Clamp(fIntendedSpeed / fMaxIntendedSpeed, 0.0f, 1.0f);
 		}
-		
 
-		bool bFirmlyOnGround = mlOnGroundCount > mlMaxOnGroundCount-4;
-		float fMaxHeight = (bFirmlyOnGround || mbClimbing) ? mfMaxStepHeight : mfMaxStepHeightInAir;
+		const float fMinRayLength = 0.28f;	// when moving slow
+		const float fMaxRayLength = 0.35f;	// when moving fast
 
-		/////////////////////////////////
-		// Check if the step can be climbed.
-		for(int i=0; i< lNumRays; ++i)
+		float fRayLength = fMinRayLength + (fMaxRayLength - fMinRayLength) * fSpeedMul;
+		float fPlayerBodyShapeRadius = mpCurrentShape->GetRadius();
+
+		const int lNumRays = 4;
+		const int lNumTopRays = 4;
+
+		////////////////////////////
+		/* Test step top surface
+		 */
+
+		mvStepTopRayStart.resize(lNumTopRays);
+		mvStepTopRayEnd.resize(lNumTopRays);
+		mvStepTopRayHitPos.resize(lNumTopRays);
+		mvStepTopRayHitNormal.resize(lNumTopRays);
+		mbStepTopRayHit.assign(lNumTopRays, false);
+
+		const float fTopProbeEdgeOffset = 0.01f;
+		const float fTopProbeStartHeight = mfMaxStepHeight + 0.01f;
+		const float fTopProbeEndHeight = 0.01f;
+
+		for (int i = 0; i < lNumTopRays; ++i)
 		{
-			if(bCollided[i]==false) continue;
+			float fT = (lNumTopRays > 1) ? (float)i / (float)(lNumTopRays - 1) : 0.0f;
+
+			float fForwardOffset = fTopProbeEdgeOffset + (fRayLength - fTopProbeEdgeOffset) * fT;
+			cVector3f vProbePos = vFeetPos + vMoveDir * (fPlayerBodyShapeRadius + fForwardOffset);
 			
-			float fHeight = mvSize.y/2.0f - fMinDist[i];
+			//////////////
+			// Ray start
+			mvStepTopRayStart[i] = vProbePos + vUp * fTopProbeStartHeight;
 
-			if(fHeight <= fMaxHeight && fHeight>0.025f)
+			//////////////
+			// Ray end
+			mvStepTopRayEnd[i] = vProbePos + vUp * fTopProbeEndHeight;
+
+			float fHitDistance = 0.0f;
+
+			mbStepTopRayHit[i] = CheckRayIntersection(mvStepTopRayStart[i], mvStepTopRayEnd[i], &fHitDistance, &mvStepTopRayHitNormal[i]);
+
+			if (mbStepTopRayHit[i])
 			{
-				//Check if there is any collision on the new pos
-				cVector3f vStepPos = mvPosition + cVector3f(0,fHeight+mfClimbHeightAdd,0)+ (vMoveDir*fForwadAdd*mfClimbForwardMul);
-				
-				if(CheckCharacterFits(vStepPos))
+				mvStepTopRayHitPos[i] = mvStepTopRayStart[i] - vUp * fHitDistance;
+			}
+		}
+
+		/* If any the rays hit, check if the surface is not a steep slope
+		 */
+		int lWalkableTopRay = -1;
+		float fCandidateStepHeight = 0.0f;
+		float fLowestTopHitHeight = FLT_MAX;
+		const float fMinStepHeight = 0.002f;
+
+		for (int i = 0; i < lNumTopRays; ++i)
+		{
+			if (!mbStepTopRayHit[i]) continue;
+
+			//////////////////
+			// Walkable slope
+			float fSlopeDot = cMath::Vector3Dot(mvStepTopRayHitNormal[i], vUp);
+			//float fSlopeAngle = cMath::ToDeg(acosf(cMath::Clamp(fSlopeDot, -1.0f, 1.0f)));
+
+			if (fSlopeDot < mfMaxNoSlideSlopeAngleCos) continue;
+
+			//////////////////
+			// No raised / too raised
+			float fStepHeight = cMath::Vector3Dot( mvStepTopRayHitPos[i] - vFeetPos, vUp );
+			if (fStepHeight <= fMinStepHeight || fStepHeight > mfMaxStepHeight + 0.001f) continue;
+
+			////////////////////////////////////
+			// Positoin on the step top/surface
+			// but align with the cylinder edge so slopes don't falsely return false
+			const float fFitInset = 0.01f;
+			cVector3f vCandidateFeetPos = mvStepTopRayHitPos[i] - vMoveDir * (fPlayerBodyShapeRadius + fFitInset) + vUp * mfClimbHeightAdd;
+
+			//////////////////
+			// Check if the character fits
+			if (!CheckCharacterFits(vCandidateFeetPos, true)) continue;
+
+			if (fStepHeight < fLowestTopHitHeight)
+			{
+				fLowestTopHitHeight = fStepHeight;
+				lWalkableTopRay = i;
+				fCandidateStepHeight = fStepHeight;
+			}
+		}
+
+		////////////////////////////
+		/* Horizontal rays from body feet
+		 */
+
+		mvStepRayStart.resize(lNumRays);
+		mvStepRayEnd.resize(lNumRays);
+		mvStepRayHitPos.resize(lNumRays);
+		mvStepRayHitNormal.resize(lNumRays);
+		mbStepRayHit.resize(lNumRays);
+
+		const float fBodyRayInset = 0.02f;
+
+		bool bFoundBlockingSurface = false;
+
+		if (lWalkableTopRay < 0)
+		{
+			mbClimbing = false;
+			mfCheckStepClimbCount = mfCheckStepClimbInterval;
+			return;
+		}
+
+		for (int i = 0; i < lNumRays; ++i)
+		{
+			float fRayHeight;
+
+			//////////////////////////////////////
+			// Top rays tell us where the top is
+			if (i == 0)
+				fRayHeight = fLowestTopHitHeight - 0.003f;
+			else if (i == 1)
+				fRayHeight = fLowestTopHitHeight * 0.75f;
+			else if (i == 2)
+				fRayHeight = fMinStepHeight * 0.5f;
+			else
+				fRayHeight = fMinStepHeight*0.8f;
+
+			fRayHeight = cMath::Max(fRayHeight, 0.001f); // not on the floor!
+
+			cVector3f vBodyEdge = vFeetPos + vUp * fRayHeight + vMoveDir * fPlayerBodyShapeRadius;
+
+			//////////////
+			// Ray start
+			mvStepRayStart[i] = vBodyEdge - vMoveDir * fBodyRayInset;
+
+			//////////////
+			// Ray end
+			mvStepRayEnd[i] = vBodyEdge + vMoveDir * fRayLength;
+
+			float fRayHitDistance = 0.0f;
+
+			mbStepRayHit[i] = CheckRayIntersection(mvStepRayStart[i], mvStepRayEnd[i], &fRayHitDistance, &mvStepRayHitNormal[i]);
+			
+			if (mbStepRayHit[i])
+			{
+				mvStepRayHitPos[i] = mvStepRayStart[i] + vMoveDir * fRayHitDistance;
+
+				//////////////////
+				// Too steep to walk on
+				float fSlopeDot = cMath::Vector3Dot(mvStepRayHitNormal[i], vUp);
+
+				if (fSlopeDot < mfMaxNoSlideSlopeAngleCos)
 				{
-					//Climb the stair.
-					mvPosition.y += mfStepClimbSpeed * afTimeStep;
-					mbClimbing = true;
+					bFoundBlockingSurface = true;
 					break;
 				}
 			}
 		}
 
-		mfCheckStepClimbCount = mfCheckStepClimbInterval;
+		mbClimbing = bFoundBlockingSurface;
+		mfCheckStepClimbCount = mbClimbing ? mfCheckStepClimbInterval / 3.0f : mfCheckStepClimbInterval;
 	}
 
 	//-----------------------------------------------------------------------
 
 	void iCharacterBody::UpdateStepClimbing(float afTimeStep)
 	{
-		if(mbClimbing)
+		//////////////////
+		// Actual position change needs to happen every frame!
+		if (mbClimbing)
 		{
-			mfCheckStepClimbCount =0;	//If climbing, we always check
-			mlOnGroundCount = mlMaxOnGroundCount;
-		}
-		else
-		{
-			mfCheckStepClimbCount -= afTimeStep;
+			cVector3f vUp = mbCustomGravity ? cMath::Vector3Normalize(mvCustomGravity * -1) : cVector3f(0, 1, 0);
+			mvPosition += vUp * mfStepClimbSpeed * afTimeStep;
+
+			mfOnGroundTime = mfMaxOnGroundTime;
 		}
 
-		mbClimbing = false;
+		//////////////////
+		// Handle Updates
+		mfCheckStepClimbCount = cMath::Max(0.0f, mfCheckStepClimbCount - afTimeStep);
 	}
 
 	//-----------------------------------------------------------------------
@@ -1843,12 +2209,12 @@ namespace hpl {
 				//Check if the push back is mostly up and velocity points down, else decrement, ie signal that the player is not on ground.
 				if(mvVelocity.y && cMath::Vector3Normalize(vPushBack).y >= 0.001f)
 				{
-					mlOnGroundCount = mlMaxOnGroundCount;
+					mfOnGroundTime = mfMaxOnGroundTime;
 				}
 				else
 				{
-					mlOnGroundCount--;
-					if(mlOnGroundCount<0) mlOnGroundCount =0;
+					mfOnGroundTime -= afTimeStep;
+					if (mfOnGroundTime < 0.0f) mfOnGroundTime = 0.0f;
 				}
 				
 				
@@ -1884,15 +2250,15 @@ namespace hpl {
 			else
 			{
 				//Decerement the ground count,
-				mlOnGroundCount--;
-				if(mlOnGroundCount<0) mlOnGroundCount =0;
+				mfOnGroundTime -= afTimeStep;
+				if (mfOnGroundTime < 0.0f) mfOnGroundTime = 0.0f;
 
 				//Calculate the new velocity
 				vNewVelocity.y += mvVelocity.y;
 
 				///////////////////////////
 				//If no collision and on ground and not climbing then cast ray to get ground normal
-				if(mlOnGroundCount > 0 && mbClimbing==false)
+				if(mfOnGroundTime > 0.0f && mbClimbing==false)
 				{
 					mpRayCallback->Clear();
 					cVector3f vStart = GetFeetPosition() + cVector3f(0,0.001f,0);
@@ -1952,7 +2318,7 @@ namespace hpl {
 			{
 				continue;
 			}
-
+			 
 			collideData.SetMaxSize(32);
 			bool bRet = mpWorld->CheckShapeCollision(pBody->GetShape(),pBody->GetLocalMatrix(),
 													mpCurrentShape,mtxTransform,
@@ -1992,143 +2358,155 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-
-	void iCharacterBody::UpdateCamera()
+	void iCharacterBody::UpdateCamera(float afTimeStep)
 	{
-		if(mpCamera==NULL) return;
+		if (mpCamera == NULL) return;
 
-		//////////////////
-		//Get the camera pos add.
-		cVector3f vAdd=0;
+		cVector3f vAdd = 0;
 		vAdd.y += mvCameraPosAdd.y;
 		vAdd += mvRight * mvCameraPosAdd.x;
 		vAdd += mvForward * mvCameraPosAdd.z;
 
 		float fMainHeight = mvShapes[0]->GetSize().y;
 
-		///////////////////////////////
-		//Do NOT do any smoothing
-		if(mlCameraSmoothPosNum <=0)
+		////////////////////////////
+		// Base camera position
+		cVector3f vBaseTargetPos =
+			mvPosition +
+			cVector3f(0, fMainHeight - mvSize.y / 2.0f, 0);
+
+		////////////////////////////
+		// No smoothing
+		if (mfCameraSmoothSpeed <= 0.0f)
 		{
-			cVector3f vPos = mvPosition + cVector3f(0,fMainHeight - mvSize.y/2.0f,0);
-			mpCamera->SetPosition(vPos + vAdd);
-		}
-		///////////////////////////////
-		//Smooth the camera position
-		else
-		{
-			//////////////////////////////
-			//Add the newest position.
-			cVector3f vHeadPos = mvPosition + cVector3f(0,fMainHeight - mvSize.y/2.0f,0);
-			mlstCameraPos.push_back(vHeadPos);
-			
-			//If to too large remove the oldest.
-			if((int)mlstCameraPos.size() > mlCameraSmoothPosNum)
-			{
-				mlstCameraPos.erase(mlstCameraPos.begin());
-			}
+			mvSmoothedCameraPos = vBaseTargetPos;
+			mbSmoothedCameraPosInitialized = false;
 
-			float fPositionNum = (float)mlstCameraPos.size();
-
-			/////////////////////////////////////////
-			//Add all positions and devide by the number of em.
-			//that way we get the average
-			cVector3f vTotalPos(0,0,0);
-			tVector3fListIt it=mlstCameraPos.begin();
-			for(; it!= mlstCameraPos.end(); ++it)
-			{
-				vTotalPos += *it;
-			}
-
-			cVector3f vPos = vTotalPos / fPositionNum;
-			
-			//////////////////////////////////
-			// Set up new position
-			cVector3f vFirstSize = mvShapes[0]->GetSize();
-
-			//cVector3f vHeadPos = (vPos - cVector3f(0,mvSize.y/2.0f,0)) + cVector3f(0,vFirstSize.y,0);
-			
-			mpCamera->SetPosition(vPos + vAdd);
+			mpCamera->SetPosition(vBaseTargetPos + vAdd);
+			mpCamera->SetYaw(mfYaw);
+			return;
 		}
 
-		//No need to smooth this yaw.
+		////////////////////////////
+		// Skip smoothing first time
+		if (!mbSmoothedCameraPosInitialized)
+		{
+			mvSmoothedCameraPos = vBaseTargetPos;
+			mbSmoothedCameraPosInitialized = true;
+
+			mpCamera->SetPosition(mvSmoothedCameraPos + vAdd);
+			mpCamera->SetYaw(mfYaw);
+			return;
+		}
+
+		////////////////////////////
+		// Smoothing
+		float fAlpha = 1.0f - expf(-mfCameraSmoothSpeed * afTimeStep);
+
+		if (fAlpha > 1.0f) fAlpha = 1.0f;
+		if (fAlpha < 0.0f) fAlpha = 0.0f;
+
+		mvSmoothedCameraPos.x = cMath::Interpolate(mvSmoothedCameraPos.x, vBaseTargetPos.x, fAlpha);
+		mvSmoothedCameraPos.y = cMath::Interpolate(mvSmoothedCameraPos.y, vBaseTargetPos.y, fAlpha);
+		mvSmoothedCameraPos.z = cMath::Interpolate(mvSmoothedCameraPos.z, vBaseTargetPos.z, fAlpha);
+		
+		mpCamera->SetPosition(mvSmoothedCameraPos + vAdd);
 		mpCamera->SetYaw(mfYaw);
 	}
 
 	//-----------------------------------------------------------------------
 
 
-	void iCharacterBody::UpdateEntity()
+	void iCharacterBody::UpdateEntity(float afTimeStep)
 	{
-		if(mpEntity==NULL) return;
+		if (mpEntity == NULL) return;
 
 		///////////////////////////////
-		//Y Position Smoothing
+		// Y Smoothing
 		float fSmoothY = mvPosition.y;
-		if(mbEntitySmoothYPos)
-		{
-			fSmoothY =0.0f;
-			mlstEntityYPositions.push_back(mvPosition.y);
-			if((int)mlstEntityYPositions.size() > mlEntitySmoothYPosNum) 
-				mlstEntityYPositions.pop_front();
-			
-			//Iterate values and get average
-			for(tFloatListIt it = mlstEntityYPositions.begin(); it != mlstEntityYPositions.end(); ++it)
-			{
-				fSmoothY += *it;
-			}
-			fSmoothY = fSmoothY / (float)mlstEntityYPositions.size();
-		}
 
-		///////////////////////////////
-		//Do NOT do any smoothing
-		if(mlEntitySmoothPosNum <=0)
+		if (mbEntitySmoothYPos && mfEntitySmoothYPosSpeed > 0.0f)
 		{
-			cMatrixf mtxEntity = cMath::MatrixRotateY(mfYaw);
-			mtxEntity.SetTranslation(cVector3f(mvPosition.x, fSmoothY, mvPosition.z));
-			
-			mpEntity->SetMatrix(cMath::MatrixMul(mtxEntity,m_mtxEntityOffset));
+			if (!mbSmoothedEntityYPosInitialized)
+			{
+				mfSmoothedEntityYPos = mvPosition.y;
+				mbSmoothedEntityYPosInitialized = true;
+			}
+			else
+			{
+				float fAlphaY = 1.0f - expf(-mfEntitySmoothYPosSpeed * afTimeStep);
+
+				if (fAlphaY > 1.0f) fAlphaY = 1.0f;
+				if (fAlphaY < 0.0f) fAlphaY = 0.0f;
+
+				mfSmoothedEntityYPos = cMath::Interpolate(
+					mfSmoothedEntityYPos,
+					mvPosition.y,
+					fAlphaY
+				);
+			}
+
+			fSmoothY = mfSmoothedEntityYPos;
 		}
-		//Smooth the entity position
+		///////////////////////////////
+		// No Y Smoothing
 		else
 		{
-			/////////////////////////////////
-			//Add the newest position.
-			mlstEntityPos.push_back(mvPosition);
-			
-			//If to too large remove the oldest.
-			if((int)mlstEntityPos.size() > mlEntitySmoothPosNum)
-			{
-				mlstEntityPos.erase(mlstEntityPos.begin());
-			}
-
-			float fPositionNum = (float)mlstEntityPos.size();
-
-			//////////////////////////////////
-			//Add all positions and devide by the number of em.
-			//that way we get the average
-			cVector3f vTotalPos(0,0,0);
-			tVector3fListIt it=mlstEntityPos.begin();
-			for(; it!= mlstEntityPos.end(); ++it)
-			{
-				vTotalPos += *it;
-			}
-
-			cVector3f vPos = vTotalPos / fPositionNum;
-			if(mbEntitySmoothYPos) vPos.y = fSmoothY;
-		
-			//////////////////////////////////
-			// Set up new matrix
-			cMatrixf mtxEntity = m_mtxMove;
-			mtxEntity.SetTranslation(0);
-			
-			mtxEntity = cMath::MatrixMul(m_mtxEntityPostOffset,mtxEntity);
-			mtxEntity.SetTranslation(mtxEntity.GetTranslation() + vPos);
-			
-			mtxEntity = cMath::MatrixMul(mtxEntity,m_mtxEntityOffset);
-			
-			mpEntity->SetMatrix(mtxEntity);
+			mbSmoothedEntityYPosInitialized = false;
+			mfSmoothedEntityYPos = mvPosition.y;
 		}
+
+		///////////////////////////////
+		// No smoothing
+		if (mfEntitySmoothPosSpeed <= 0.0f)
+		{
+			mvSmoothedEntityPos = mvPosition;
+			mbSmoothedEntityPosInitialized = false;
+
+			cMatrixf mtxEntity = cMath::MatrixRotateY(mfYaw);
+			mtxEntity.SetTranslation(cVector3f(mvPosition.x, fSmoothY, mvPosition.z));
+
+			mpEntity->SetMatrix(cMath::MatrixMul(mtxEntity, m_mtxEntityOffset));
+			return;
+		}
+
+		///////////////////////////////
+		// Smoothing
+		if (!mbSmoothedEntityPosInitialized)
+		{
+			mvSmoothedEntityPos = mvPosition;
+			mbSmoothedEntityPosInitialized = true;
+		}
+		else
+		{
+			float fAlpha = 1.0f - expf(-mfEntitySmoothPosSpeed * afTimeStep);
+
+			if (fAlpha > 1.0f) fAlpha = 1.0f;
+			if (fAlpha < 0.0f) fAlpha = 0.0f;
+
+			mvSmoothedEntityPos.x = cMath::Interpolate(mvSmoothedEntityPos.x, mvPosition.x, fAlpha);
+			mvSmoothedEntityPos.y = cMath::Interpolate(mvSmoothedEntityPos.y, mvPosition.y, fAlpha);
+			mvSmoothedEntityPos.z = cMath::Interpolate(mvSmoothedEntityPos.z, mvPosition.z, fAlpha);
+		}
+
+		cVector3f vPos = mvSmoothedEntityPos;
+
+		if (mbEntitySmoothYPos)
+		{
+			vPos.y = fSmoothY;
+		}
+
+		//////////////////////////////////
+		// Set up new matrix
+		cMatrixf mtxEntity = m_mtxMove;
+		mtxEntity.SetTranslation(0);
+
+		mtxEntity = cMath::MatrixMul(m_mtxEntityPostOffset, mtxEntity);
+		mtxEntity.SetTranslation(mtxEntity.GetTranslation() + vPos);
+
+		mtxEntity = cMath::MatrixMul(mtxEntity, m_mtxEntityOffset);
+
+		mpEntity->SetMatrix(mtxEntity);
 	}
 
 	//-----------------------------------------------------------------------

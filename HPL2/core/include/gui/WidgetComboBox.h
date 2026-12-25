@@ -50,6 +50,7 @@ namespace hpl {
 
 		void SetDefaultFontSize(const cVector2f& avSize);
 		
+		cWidgetTextBox* GetTextBox() {return mpText;}
 	protected:
 		/////////////////////////
 		// Own functions
@@ -118,11 +119,15 @@ namespace hpl {
 		float mfButtonWidth;
 		float mfSliderWidth;
 
+		cVector3f mvButtonHoverArrowSetColor;
+
 		int mlMouseOverSelection;
 		int mlSelectedItem;
 		int mlFirstItem;
 		int mlMaxItems;
 		int mlItemsShown;
+
+		cGuiGfxElement *mpGfxButton;
 
 		cGuiGfxElement *mpGfxBackground;
 

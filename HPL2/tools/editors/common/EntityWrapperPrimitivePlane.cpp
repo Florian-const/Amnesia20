@@ -323,7 +323,7 @@ bool cEntityWrapperPrimitivePlane::SetProperty(int alPropID, const float& afX)
 }
 
 
-void cEntityWrapperPrimitivePlane::Draw(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode, bool abIsSelected,
+void cEntityWrapperPrimitivePlane::DrawImpl(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode, bool abIsSelected,
 										const cColor& aHighlightCol, const cColor& aDisabledCol)
 {
 	if(abIsSelected==false) return;
@@ -331,11 +331,25 @@ void cEntityWrapperPrimitivePlane::Draw(cEditorWindowViewport* apViewport, cRend
 	apFunctions->SetProgram(NULL);
 	apFunctions->SetMatrix(NULL);
 	apFunctions->SetTextureRange(NULL,0);
-	apFunctions->SetBlendMode(eMaterialBlendMode_None);
-
+	apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
+	bool bLimitRender = apViewport->GetOverMaxDepthTestRenders();
+	const float fLineScale = apViewport->GetEditor()->GetUserInterfaceScale();
+	/////////////////
+	//Draw box 
 	cBoundingVolume* pBV = mpEngineEntity->GetRenderBV();
 
-	apFunctions->GetLowLevelGfx()->DrawBoxMinMax(pBV->GetMin(), pBV->GetMax(), cColor(1));
+	apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+	apFunctions->GetLowLevelGfx()->DrawBoxMinMax(pBV->GetMin(), pBV->GetMax(), cColor(1,1), 3* fLineScale);
+
+	if (!bLimitRender)
+	{
+		apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+		apFunctions->GetLowLevelGfx()->DrawBoxMinMax(pBV->GetMin(), pBV->GetMax(), cColor(1, 1, 1, 0.25f), 1 * fLineScale);
+	}
+
+	//reset
+	apFunctions->SetBlendMode(eMaterialBlendMode_None);
+	apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
 }
 
 //------------------------------------------------------------------------
@@ -460,8 +474,14 @@ void cEntityWrapperPrimitivePlane::UpdateUVMapping()
 		pVertexCoords+=4;
 		pTexCoords+=3;
 	}
-
-	pVB->UpdateData(eVertexElementFlag_Texture0, false);
+	
+	pVB->Compile(eVertexCompileFlag_CreateTangents);
+	pVB->UpdateData(
+		eVertexElementFlag_Texture0 |
+		eVertexElementFlag_User0 |
+		eVertexElementFlag_User1,
+		false
+	);
 }
 
 //------------------------------------------------------------------------

@@ -37,8 +37,8 @@ public:
 	void Reset();
 
 	const tString& GetMaterial();
-	cVector3f GetTileAmount();
-	cVector3f GetTileOffset();
+	cVector2f GetTileAmount();
+	cVector2f GetTileOffset();
 	float GetTextureAngle();
 	bool GetAlignToWorld();
 	bool GetCollides();
@@ -69,8 +69,8 @@ protected:
 
 	// Plane
 	cEditorInputNumber* mpInpTextureAngle;
-	cEditorInputVec3* mpInputTileAmount;
-	cEditorInputVec3* mpInputTileOffset;
+	cEditorInputVec2* mpInputTileAmount;
+	cEditorInputVec2* mpInputTileOffset;
 	cEditorInputBool* mpInputAlignToWorld;
 
 	tWStringVec mvFilesToLoad;

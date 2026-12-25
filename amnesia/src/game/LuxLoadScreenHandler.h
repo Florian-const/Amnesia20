@@ -54,7 +54,7 @@ public:
 	/**
 	* Called when game loading is done. Must be called after DrawGameScreen has been called!
 	*/
-	void GameScreenLoadDone(const tString& asEndSound, float afLoadTime);
+	void GameScreenLoadDone(const tString& asEndSound);
 	
 	void DrawGameScreen();
 	void DrawMenuScreen();
@@ -74,6 +74,9 @@ public:
 	const tString& GetLoadTextImage(){ return msLoadTextImage;}
 	int GetLoadTextEntryRandomNum(){ return mlTextRandomNum; }
 
+	/* Forces the next load to show this one without affecting the ordering of a properly set up load screen sequence. */
+	void SetupOneShotLoadText(const tString& asCat, const tString& asEntry, const tString& asImage);
+
 private:
 	void Exit();
 	tString GetGameScreenTextEntry();
@@ -83,6 +86,8 @@ private:
 	void DrawGameState(float afFrameTime);
 	void DrawGameScreen(cGuiSet *apSet);
 	
+	cVector2f GetProperLoadingGraphicSize(cVector2f avImageSize);
+
 	//////////////////
 	// Data
 	cGui *mpGui;
@@ -102,6 +107,10 @@ private:
 	cVector3f mvGuiSetStartPos;
 
 	iFontData *mpFontDefault;
+	cColor mFontDefaultColor = cColor(1, 1);
+	iFontData* mpFontLoading;
+	cColor mFontLoadColor;
+	cColor mFontLoadSpecialColor;
 
 	cVector2f mvLoadingFontSize;
 	cVector2f mvTextFontSize;
@@ -110,9 +119,9 @@ private:
 	float mfTextAloneY;
 	float mfImageY;
 	float mfTextMaxWidth;
+	float mfTextPadY;
 
 	float mfFadeOutTime;
-	float mfTextDurationMul;
 
 	//////////////////
 	// Variables
@@ -128,11 +137,23 @@ private:
 	tString msGameScreenEndSound;
 
 	float mfLoadingAlpha;
+	float mfLoadTextAlpha;
     float mfAlpha;
-	float mfExtraTime;
 	eLuxLoadScreenState mState;
 	tString msCurrentGameScreenTextEntry;
 	tString msCurrentGameScreenImage;
+
+	bool mbOneShotLoadText;
+
+	tString msOneShotLoadTextCat;
+	tString msOneShotLoadTextEntry;
+	tString msOneShotLoadTextImage;
+
+	tString msCurrentGameScreenTextCat;
+
+	cLinearOscillation mContinuePromptOscill;
+	float mfContinueAlpha;
+	bool mbExitRequested;
 };
 
 //----------------------------------------------

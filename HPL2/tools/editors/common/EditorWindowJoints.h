@@ -46,14 +46,13 @@ protected:
 
  	void ResetInputs();
 
-	bool WindowSpecificInputCallback(iEditorInput* apInput);
-
+	bool SelectJoint(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(SelectJoint);
 
 	////////////////////////////////////////////////////
 	// Data
 	// Layout stuff
 	cWidgetComboBox *mpJointSelection;
-	cEditorInputEnum* mpInpJointType;
 };
 
 //----------------------------------------------------------

@@ -84,8 +84,8 @@ namespace hpl {
 		void SetDestroyTexture(bool abX){mbDestroyTexture = abX;}
 		bool GetDestroyTexture(){ return mbDestroyTexture;}
 		
-		iTexture * GetTexture(int alIdx){ return mvTextures[alIdx];}
-		cFrameSubImage * GetImage(int alIdx){ return mvImages[alIdx];}
+		iTexture * GetTexture(int alIdx=0){ return mvTextures[alIdx];}
+		cFrameSubImage * GetImage(int alIdx=0){ return mvImages[alIdx];}
 
 		void SetOffset(const cVector3f& avOffset){mvOffset = avOffset;}
 		const cVector3f& GetOffset()const { return mvOffset;}

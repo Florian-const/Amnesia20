@@ -165,7 +165,7 @@ void cLuxSavedGameEntity::ToEntity(cLuxMap *apMap,iLuxEntity *apEntity)
 void cLuxSavedGameEnemy::FromEnemy(iLuxEnemy *apEnemy)
 {
 	mlID = apEnemy->GetID();
-	mbActive = false; //apEnemy->IsActive();
+	mbActive = apEnemy->IsActive();
 	if(apEnemy->GetHealth() <=0) mbActive = false;
 
 	///////////////////////
@@ -262,6 +262,7 @@ void cLuxSavedGameMap::DestroyAll()
 	mlstVars.Clear();
 	mlstTimers.Clear();
 	mvUseItemCallbacks.Clear();
+	mvUseItemCallbacks.Clear();
 
 	mlstPlayerCollideCallbacks.Clear();
 
@@ -315,6 +316,11 @@ void cLuxSavedGameMap::FromMap(cLuxMap *apMap)
 	mfFogEnd = pWorld->GetFogEnd();
 	mfFogFalloffExp = pWorld->GetFogFalloffExp();
 	mFogColor = pWorld->GetFogColor();
+
+	/////////////////////////////////
+	// Color balance
+	msColorBalanceTexture = pWorld->GetColorBalanceTexture();
+	mfColorBalanceStrength = pWorld->GetColorBalanceStrength();
 
 	/////////////////////
 	//Vars
@@ -460,8 +466,17 @@ void cLuxSavedGameMap::FromMap(cLuxMap *apMap)
 					mlstEntityFunc_Look.Add(cLuxSavedGameEntityFunc(pEntity->GetID(), pEntity->msLookAtCallback, pEntity->mbLookAtCallbackRemove));
 				
 				// Interact
-				if(pEntity->msInteractCallback != "") 
-					mlstEntityFunc_Interact.Add(cLuxSavedGameEntityFunc(pEntity->GetID(), pEntity->msInteractCallback, pEntity->mbInteractCallbackRemove));
+				if(!pEntity->mlstInteractCallbacks.empty())
+				{
+					for (tLuxInteractCallbackListIt it = pEntity->mlstInteractCallbacks.begin(); it != pEntity->mlstInteractCallbacks.end(); ++it)
+					{
+						cLuxInteractCallback* pCallback = *it;
+						if (pCallback == NULL) continue;
+						if (pCallback->msInteractCallback == "") continue;
+
+						mlstEntityFunc_Interact.Add(cLuxSavedGameEntityFunc(pEntity->GetID(), pCallback->msInteractCallback, pCallback->mbInteractCallbackRemove));
+					}
+				}
 
 				// Callback
 				if(pEntity->msCallbackFunc != "") 
@@ -594,6 +609,10 @@ static bool ExistsInSet(T aVar, std::set<T> &aSet)
 
 void cLuxSavedGameMap::ToMap(cLuxMap *apMap)
 {
+	////////////////////////////////
+	// Do not re-randomize the items
+	apMap->SetItemRandomizationDone();
+
 	/////////////////////////////////
 	// Init
 	cWorld *pWorld = apMap->GetWorld();
@@ -630,6 +649,9 @@ void cLuxSavedGameMap::ToMap(cLuxMap *apMap)
 	pWorld->SetFogFalloffExp(mfFogFalloffExp);
 	pWorld->SetFogColor(mFogColor);
 	
+	/////////////////////////////////
+	// Color balance
+	pWorld->FadeColorBalanceTo(msColorBalanceTexture, mfColorBalanceStrength, 0.0f);// mfColorBalanceFadeDuration);
 
 	/////////////////////
 	//Script Vars
@@ -741,9 +763,11 @@ void cLuxSavedGameMap::ToMap(cLuxMap *apMap)
 			if(pEntity->GetFullGameSave()) continue;
 
 			pEntity->SetPlayerLookAtCallback("", false);
-			pEntity->SetPlayerInteractCallback("", false);
 			pEntity->SetCallbackFunc("");
 			pEntity->SetConnectionStateChangeCallback("");
+
+			STLDeleteAll(pEntity->mlstInteractCallbacks);
+			pEntity->mlstInteractCallbacks.clear();
 		}
 
 		///////////////////
@@ -765,7 +789,9 @@ void cLuxSavedGameMap::ToMap(cLuxMap *apMap)
 			cLuxSavedGameEntityFunc& saveFunc = it.Next();
 			iLuxEntity *pEntity = apMap->GetEntityByID(saveFunc.mlID);
 			if(pEntity)
-				pEntity->SetPlayerInteractCallback(saveFunc.msFunc, saveFunc.mbAutoRemove);
+			{ 
+				pEntity->AddPlayerInteractCallback(saveFunc.msFunc, saveFunc.mbAutoRemove);
+			}
 		}
 
 		///////////////////
@@ -801,7 +827,7 @@ void cLuxSavedGameMap::ToMap(cLuxMap *apMap)
 			iLight *pLight = pWorld->GetLightFromUniqueID(saveLight.mlID);
 			if(pLight)
 			{
-				saveLight.ToLight(pLight);	
+				saveLight.ToLight(pLight, apMap);	
 			}
 			else
 			{
@@ -1235,6 +1261,9 @@ kSerializeVar(mfFogEnd, eSerializeType_Float32)
 kSerializeVar(mfFogFalloffExp, eSerializeType_Float32)
 kSerializeVar(mFogColor, eSerializeType_Color)
 
+kSerializeVar(msColorBalanceTexture, eSerializeType_String)
+kSerializeVar(mfColorBalanceStrength, eSerializeType_Float32)
+
 kSerializeClassContainer(mlstFullEntities, iLuxEntity_SaveData, eSerializeType_ClassPointer)
 
 kSerializeClassContainer(mlstCollideAndConnectEntities, cLuxSavedGameEntity, eSerializeType_ClassPointer)
@@ -1262,7 +1291,7 @@ kSerializeVarContainer(mlstLockedLevelDoors, eSerializeType_Int32)
 kSerializeVarContainer(mlstActiveItems, eSerializeType_Int32)
 kSerializeVarContainer(mlstOpenChests, eSerializeType_Int32)
 kSerializeVarContainer(mlstUnbrokenItemContainers, eSerializeType_Int32)
-kSerializeVarContainer(mlstBrokenContainersWithActiveItem, eSerializeType_Int32)
+kSerializeVarContainer(mlstBrokenContainersWithActiveItem, eSerializeType_Int32)	
 kSerializeVarContainer(mlstUnlitLamps, eSerializeType_Int32)
 
 kEndSerialize()

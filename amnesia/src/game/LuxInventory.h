@@ -38,6 +38,7 @@ enum eLuxInventoryFader
 	eLuxInventoryFader_Health,
 	eLuxInventoryFader_Tinderbox,
 	eLuxInventoryFader_Oil,
+	eLuxInventoryFader_Coins,
 
 	eLuxInventoryFader_LastEnum
 };
@@ -118,12 +119,6 @@ private:
 	bool OnMouseDown(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(OnMouseDown);
 
-	bool OnMouseUp(iWidget* apWidget, const cGuiMessageData& aData);
-	kGuiCallbackDeclarationEnd(OnMouseUp);
-
-	bool OnMouseDoubleClick(iWidget* apWidget, const cGuiMessageData& aData);
-	kGuiCallbackDeclarationEnd(OnMouseDoubleClick);
-
 	bool OnMouseEnter(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(OnMouseEnter);
 
@@ -138,13 +133,6 @@ private:
 
 	bool OnUIButtonPress(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(OnUIButtonPress);
-
-	bool OnUIButtonRelease(iWidget* apWidget, const cGuiMessageData& aData);
-	kGuiCallbackDeclarationEnd(OnUIButtonRelease);
-
-	bool OnUIButtonDoublePress(iWidget* apWidget, const cGuiMessageData& aData);
-	kGuiCallbackDeclarationEnd(OnUIButtonDoublePress);
-	
 
 	bool OnUpdate(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(OnUpdate);
@@ -203,17 +191,19 @@ public:
 	void LoadScript();
 
 	cLuxInventory_Item* AddItem(const tString& asName, eLuxItemType aType,
-								const tString& asSubTypeName, const tString& asImageName,
-								float afAmount, const tString & asVal,const tString& asExtraVal,
-								bool* apRemoveItemProp=NULL);
+		const tString& asSubTypeName, const tString& asImageName,
+		float afAmount, const tString& asVal, const tString& asExtraVal,
+		bool* apRemoveItemProp = NULL);
 	void RemoveItem(const tString& asName);
 	void RemoveItem(cLuxInventory_Item *apItem);
 	void RemoveItemOfType(eLuxItemType aType);
+	void RemoveAllItems();
 	int GetItemIndex(cLuxInventory_Item *apItem);
 	bool ItemExists(cLuxInventory_Item *apItem){ return GetItemIndex(apItem) >= 0; }
 	cLuxInventory_Item* GetItem(const tString& asName);
 	cLuxInventory_Item* GetItemFromSubType(const tString& asSubType);
 	bool HasItemOfType(eLuxItemType aType);
+	int GetItemsOfTypeCount(eLuxItemType aType);
 
 	void AddCombineCallback(const tString& asName,
 							const tString& asItemA, const tString& asItemB,
@@ -223,10 +213,19 @@ public:
 
 	void RunScript(const tString& asCommand);
 	bool RecompileScript(tString *apOutput);
+	const tWString& GetScriptFileFullPath() { return msScriptFileFullPath; }
+
+	bool GetScriptCompileFailed() { return mbScriptCompileFailed; }
+	const tString& GetScriptErrorMessage() { return msScriptErrorMessage; }
+	void ClearScriptError();
 
 	void SetDescTextFromItem(cLuxInventory_Item *apItem);
 
 	void OpenJournal();
+
+	void ActivateItem(cLuxInventory_Item* apItem, int alSlotIndex);
+	bool CancelPickedItem();
+	void CombineItems(cLuxInventory_Item* apEquippedItem, cLuxInventory_Item* apItemB, int alSlotIndex);
 
 	////////////////////////
 	// Properties
@@ -251,46 +250,56 @@ public:
 	cLuxInventory_Item* GetItem(int alIdx){ return mvItems[alIdx];}
 	int GetItemNum(){ return (int)mvItems.size();}
 	
-	void SetEquippedHandItem(cLuxInventory_Item *apItem);
+	bool SetEquippedHandItem(cLuxInventory_Item *apItem);
 	cLuxInventory_Item* GetEquippedHandItem(){ return mpEquippedItem; }
 
 	eLuxItemType GetItemTypeFromString(const tString& asType);
 	iLuxItemType * GetItemTypeData(eLuxItemType aType){ return mvItemTypes[aType];}
 
-
 	bool GetPickedItemMoved() { return mbPickedObjectMoved; }
 	double GetItemPickedAt() { return mfPickedUpAt; }
 
-#ifdef USE_GAMEPAD
+	bool CanShowPlayerStatus() const;
+
 	void AppDeviceWasPlugged();
 	void AppDeviceWasRemoved();
-#endif
 
 private:
 	///////////////////////
 	// Helper methods
-	void DrawDescTextRow(const tWString& asText, const cColor& aCol);
+	void DrawDescTextRow(const tWString& asText, const std::vector<cTextInlineGfx>& avGfx, const cColor& aCol);
 
 	void ResetSessionVars();
 
 	bool CheckSpecialCombineAction(cLuxInventory_Item *apItemA, cLuxInventory_Item *apItemB, int alSlotIndex);
 
-	void CreateBackground();
-	void RenderBackgroundImage();
-	void CreateScreenTextures();
-	void DestroyBackground();
-
 	void CreateGui();
 
 	void DrawElementAtCenter(const cVector3f& avCenter, cGuiGfxElement* apGfx, float afAlpha, const cVector2f& avSize=-1, bool abMulColWithAlpha=false);
 
-#ifdef USE_GAMEPAD
+	cVector2f GetProperImgSize(cVector2f avOrigSize, float afTargetX);
+
 	tWString ParseStringForGamepadIconsRemoval(const tWString & asCurrentText);
 	tWString AddGamepadTextAtPosition(const tWString& asCommand, int alPosition);
-#endif
+
+	cLuxInventory_Slot* Slot(int alColumn, int alRow) { return mvSlots[(alRow - 1) * mlLayout_SlotsColumns + (alColumn - 1)]; }
+	void SetupFocusNavigation();
+	void ResetWidgetFocusNavigation();
+
+	void UpdateDrawCursor();
+	void RefreshDesc();
+
+	cVector2f GetItemDrawSize(cLuxInventory_Item* apItem);
 
 	///////////////////////
 	// Gui callbacks
+
+	// Coins
+	bool CoinsOnDraw(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(CoinsOnDraw);
+
+	bool CoinsOnUpdate(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(CoinsOnUpdate);
 
 	// Sanity
 	bool SanityOnDraw(iWidget* apWidget, const cGuiMessageData& aData);
@@ -313,8 +322,11 @@ private:
 	bool OilOnUpdate(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(OilOnUpdate);
 
-	bool OilOnMouseUp(iWidget* apWidget, const cGuiMessageData& aData);
-	kGuiCallbackDeclarationEnd(OilOnMouseUp);
+	bool OilOnMouseDown(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(OilOnMouseDown);
+	
+	bool OilUIButtonPress(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(OilUIButtonPress);
 
 	// Tinderbox
 	bool TinderboxOnDraw(iWidget* apWidget, const cGuiMessageData& aData);
@@ -364,9 +376,11 @@ private:
 	bool InventoryWidgetOnLoseUINavFocus(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(InventoryWidgetOnLoseUINavFocus);
 
-	
 	bool InventoryDrawFocus(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(InventoryDrawFocus);
+
+	bool InventoryBgDummyMouseDown(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(InventoryBgDummyMouseDown);
 
 	/**
 	 * Draws a frame around a given widget using some given graphics
@@ -393,10 +407,15 @@ private:
 	kGuiCallbackDeclarationEnd(OnDrawInvWidget);
 
 	///////////////////////
+	// Vars
+	bool mbDifficultyLayoutInitialized;
+	bool mbReducedDifficultyLayout;
+
+	///////////////////////
 	// Settings
 	float mfFadeInTime;
 	float mfFadeOutTime;
-	
+
 	///////////////////////
 	// Data
 	cGui *mpGui;
@@ -407,11 +426,21 @@ private:
 	cGuiSet *mpGuiSet;
 
 	iScript *mpScript;
+	tWString msScriptFileFullPath;
+	bool mbScriptCompileFailed;
+	tString msScriptErrorMessage;
 
 	iFontData *mpFontDefault;
 	iFontData *mpFontHeader;
+	iFontData *mpFontCounter;
 
 	cViewport *mpViewport;
+
+	///////////////////////
+	// Overlay
+	void UpdateInventoryOverlay(float afTimeStep);
+	cGuiGfxElement* mpInventoryOverlay;
+	float mfInventoryOverlayAlpha;
 
 	std::vector<iLuxItemType*> mvItemTypes;
 
@@ -425,11 +454,6 @@ private:
 	cVector2f mvGuiSetSize;
 	cVector2f mvGuiSetOffset;
 	cVector3f mvGuiSetStartPos;
-
-	iTexture *mpScreenTexture;
-	cGuiGfxElement *mpScreenGfx;
-	iTexture *mpScreenBgTexture;
-	cGuiGfxElement *mpScreenBgGfx;
 
 	cGuiGfxElement* mpFrameHealthCorners[4];
 	cGuiGfxElement* mpFrameHealthBorders[4];
@@ -452,6 +476,8 @@ private:
 	cVector3f mvOilBubblePos[3];
 	float mvOilBubbleSpeed[3];
 	float mfOilMovementT;
+	float mfSmoothPlayerOil;
+	float mfOilLiquidUpdateSpeedMul;
 
 	cGuiGfxElement *mpTinderbox;
 
@@ -459,8 +485,7 @@ private:
 
 	cGuiGfxElement *mpWhiteGfx;
 
-	iGpuProgram *mpEffectProgram;
-
+	iWidget * mpCoinsWidget;
 	iWidget * mpHealthWidget;
 	iWidget * mpSanityWidget;
 	iWidget * mpTinderboxWidget;
@@ -470,23 +495,34 @@ private:
 	////////////////////////
 	// Layout properties
 	cVector3f mvLayout_PopUpMessageCenter;
+	eLuxDifficultyLevel mShowPlayerStatusMaxDiff;
 
 	// Journal
 	cVector3f mvLayout_JournalCenter;
 	cVector3f mvLayout_JournalLabelCenter;
+	bool mbJournalDrawFrame;
 	cVector2f mvLayout_JournalFrameSize;
 	cVector2f mvLayout_JournalFrameHPadding;
 	cVector2f mvLayout_JournalFrameVPadding;
 	cVector3f mvLayout_JournalFrameOffset;
 
+	cVector3f mvLayout_JournalCenterHardDifficulty;
+	cVector3f mvLayout_JournalLabelCenterHardDifficulty;
+	cVector3f mvLayout_TinderboxesCenterHardDifficulty;
+	cVector3f mvLayout_TinderboxesLabelCenterHardDifficulty;
+
 	// Item Slot
 	tString msLayout_SlotGfx;
 	cVector2f mvLayout_SlotSize;
 	cColor mLayout_SlotColor;
+	bool mbDrawInventorySlot;
 
 	tString msLayout_SlotMouseOverGfx;
 	cColor mLayout_SlotMouseOverColor;
 	cVector3f mvLayout_SlotMouseOverOffset;
+	bool mbDrawInventorySlotGlow;
+	float mfSlotMouseOverFadeInMul;
+	float mfSlotMouseOverFadeOutMul;
 
 	float mfLayout_SlotPulsatingMin;
 	float mfLayout_SlotPulsatingAmp;
@@ -508,9 +544,20 @@ private:
 	cVector2f mvLayout_SlotGridVExtension;
 	cVector3f mvLayout_SlotsGridOffset;
 
+	// Coins
+	cVector3f mvLayout_CoinsCenter;
+	cVector3f mvLayout_CoinsLabelStartPos;
+	bool mbCoinsDrawFrame;
+	bool mbDrawCoins;
+	cVector2f mvLayout_CoinsFrameSize;
+	cVector2f mvLayout_CoinsFrameHPadding;
+	cVector2f mvLayout_CoinsFrameVPadding;
+	cVector3f mvLayout_CoinsFrameOffset;
+
 	// Sanity
 	cVector3f mvLayout_SanityCenter;
 	cVector3f mvLayout_SanityLabelCenter;
+	bool mbSanityDrawFrame;
 	cVector2f mvLayout_SanityFrameSize;
 	cVector2f mvLayout_SanityFrameHPadding;
 	cVector2f mvLayout_SanityFrameVPadding;
@@ -519,6 +566,7 @@ private:
 	// Health
 	cVector3f mvLayout_HealthCenter;
 	cVector3f mvLayout_HealthLabelCenter;
+	bool mbHealthDrawFrame;
 	cVector2f mvLayout_HealthFrameSize;
 	cVector2f mvLayout_HealthFrameHPadding;
 	cVector2f mvLayout_HealthFrameVPadding;
@@ -527,6 +575,7 @@ private:
 	// Tinderboxes
 	cVector3f mvLayout_TinderboxesCenter;
 	cVector3f mvLayout_TinderboxesLabelCenter;
+	bool mbTinderboxesDrawFrame;
 	cVector2f mvLayout_TinderboxesFrameSize;
 	cVector2f mvLayout_TinderboxesFrameHPadding;
 	cVector2f mvLayout_TinderboxesFrameVPadding;
@@ -535,14 +584,19 @@ private:
 	// Oil
 	cVector3f mvLayout_OilCenter;
 	cVector3f mvLayout_OilLabelCenter;
+	bool mbOilDrawFrame;
 	cVector2f mvLayout_OilFrameSize;
 	cVector2f mvLayout_OilFrameHPadding;
 	cVector2f mvLayout_OilFrameVPadding;
 	cVector3f mvLayout_OilFrameOffset;
+	float mfLayout_OilBubblesSpeed;
+	float mfLayout_OilBubblesRandPos;
+	cVector2f mvLayout_OilLiquidSizeMul;
 
 	// Item text
 	cVector3f mvLayout_ItemHeaderCenter;
 	cVector3f mvLayout_ItemDescCenter;
+	bool mbItemTextDrawFrame;
 	cVector2f mvLayout_ItemTextFrameSize;
 	cVector2f mvLayout_ItemTextFrameHPadding;
 	cVector2f mvLayout_ItemTextFrameVPadding;
@@ -571,9 +625,11 @@ private:
 	
 	tWString msHeaderText;
 	tWString msNormalText;
+	std::vector<cTextInlineGfx> mvNormalTextGfx;
 
 	tWString msOldHeaderText;
 	tWString msOldNormalText;
+	std::vector<cTextInlineGfx> mvOldNormalTextGfx;
 	float mfOldDescTextAlpha;
 
 	tWString msMessageText;
@@ -589,6 +645,7 @@ private:
 	iWidget *mpLastCurrentWidget;
 
 	cLuxInventory_Item *mpEquippedItem;
+	cLuxInventory_Item* mpUsedWorldItem;
 
 	std::vector<cGuiGfxElement*> mvGridLines;
 

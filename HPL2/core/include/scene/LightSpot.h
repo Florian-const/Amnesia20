@@ -65,10 +65,14 @@ namespace hpl {
 		bool CollidesWithBV(cBoundingVolume *apBV);
 		bool CollidesWithFrustum(cFrustum *apFrustum);
 
+		cColor GetContributionAtPoint(const cVector3f& avPoint) override;
+
 	private:
+		void OnTransformUpdated() override;
+
 		void ExtraXMLProperties(TiXmlElement *apMainElem);
 		void UpdateBoundingVolume();
-		
+		float GetConeFalloff(float afSpotFalloffCoord);
 
         cMatrixf m_mtxProjection;
 		cMatrixf m_mtxViewProj;
@@ -94,6 +98,10 @@ namespace hpl {
 		int mlViewProjMatrixCount;
 		int mlViewMatrixCount;
 		int mlFrustumMatrixCount;
+
+		tFloatVec mvSpotFalloffCache;
+		cVector3f mvContributionForward;
+		bool mbContributionTransformUpdated;
 	};
 
 };

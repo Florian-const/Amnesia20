@@ -71,6 +71,31 @@ private:
 
 //----------------------------------------------
 
+class cLuxPostEffect_Hurt : public iLuxPostEffect
+{
+public:
+	cLuxPostEffect_Hurt(cGraphics* apGraphics, cResources* apResources);
+	~cLuxPostEffect_Hurt();
+
+	void Update(float afTimeStep);
+
+	void SetIntensity(float afX) { mfIntensity = cMath::Clamp(afX, 0.0f, 1.0f); }
+
+private:
+
+	iTexture* RenderEffect(iTexture* apInputTexture, iFrameBuffer* apFinalTempBuffer);
+	iGpuProgram* mpProgram;
+
+	float mfIntensity;
+	float mfT;
+
+	float mfNoiseStrength;
+	float mfNoiseSize;
+	float mfNoiseUpdateFreq;
+};
+
+//----------------------------------------------
+
 
 class cLuxPostEffectHandler : public iLuxUpdateable
 {
@@ -83,6 +108,7 @@ public:
 	void Reset();
 
 	cLuxPostEffect_Insanity* GetInsanity(){ return mpInsanity; }
+	cLuxPostEffect_Hurt* GetHurt() { return mpHurt; }
 
 private:
 	void LoadMainConfig();
@@ -91,6 +117,7 @@ private:
 	void AddEffect(iLuxPostEffect *apPostEffect, int alPrio);
 
 	cLuxPostEffect_Insanity *mpInsanity;
+	cLuxPostEffect_Hurt* mpHurt;
 
 	std::vector<iLuxPostEffect*> mvPostEffects;
 	

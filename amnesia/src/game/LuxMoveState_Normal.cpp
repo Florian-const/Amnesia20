@@ -40,8 +40,9 @@ cLuxMoveState_Normal_Callback::cLuxMoveState_Normal_Callback(cLuxMoveState_Norma
 void cLuxMoveState_Normal_Callback::OnGravityCollide(iCharacterBody *apCharBody, iPhysicsBody *apBody, cCollideData *apCollideData)
 {
 	//Check if there is enough speed for a bounce!
-	if(	apCollideData->mvContactPoints[0].mvNormal.y > 0.001f &&
-		apCharBody->GetForceVelocity().y < -mpMoveState->mfMinHitGroundBounceSpeed)
+	const float fCharBodyVelY = apCharBody->GetForceVelocity().y;
+
+	if(	apCollideData->mvContactPoints[0].mvNormal.y > 0.001f && fCharBodyVelY < -mpMoveState->mfMinHitGroundBounceSpeed)
 	{
 		if(mpMoveState->mbHeadGroundBounceActive == false)
 		{
@@ -50,7 +51,10 @@ void cLuxMoveState_Normal_Callback::OnGravityCollide(iCharacterBody *apCharBody,
 			mpMoveState->mfBounceSpeedMul = 1.0f;
 			mpMoveState->FootSound(eLuxFootSound_Landing);
 
-			mpMoveState->FallDamage(apCharBody->GetForceVelocity().y);
+			gpBase->mpPlayer->AddActionRoll(mpMoveState->mfBounceActionRollAmount * (-fCharBodyVelY / mpMoveState->mfMinHitGroundBounceSpeed), 
+											mpMoveState->mfBounceActionRollSpeed);
+
+			gpBase->mpPlayer->FallDamage(fCharBodyVelY, eLuxFallDamageType_Ground);
 		}
 	}
 }
@@ -72,6 +76,7 @@ cLuxMoveState_Normal::cLuxMoveState_Normal(cLuxPlayer *apPlayer) : iLuxMoveState
 	mbRunning = false;
 	mbCrouching = false;
 	mbJumping = false;
+	fSwayCount = 0;
 
 	////////////////////////////
 	// Sounds
@@ -101,10 +106,20 @@ cLuxMoveState_Normal::cLuxMoveState_Normal(cLuxPlayer *apPlayer) : iLuxMoveState
 
 	////////////////////////////
 	// Set up jumping
+	mfJumpCooldownLimit = gpBase->mpGameCfg->GetFloat("Player_Movement_Normal", "JumpCooldown", 0);
 	mfMaxJumpCount =gpBase->mpGameCfg->GetFloat("Player_Movement_Normal","MaxJumpCount",0);
 	mfJumpCount = mfMaxJumpCount;
 	mfJumpStartForce = gpBase->mpGameCfg->GetFloat("Player_Movement_Normal","JumpStartForce",0);
 	mfJumpCrouchStartForce = gpBase->mpGameCfg->GetFloat("Player_Movement_Normal","JumpCrouchStartForce",0);
+	mfJumpOffStartForce = gpBase->mpGameCfg->GetFloat("Player_Movement_Normal", "JumpOffStartForce", 0);
+
+	mfJumpActionRollAmount	= gpBase->mpGameCfg->GetFloat("Player_Movement_Normal", "JumpActionRollAmount", 1.0f);
+	mfJumpActionRollSpeed	= gpBase->mpGameCfg->GetFloat("Player_Movement_Normal", "JumpActionRollSpeed",	90.0f);
+
+	////////////////////////////
+	// Set up crouching
+	mfCrouchActionRollAmount	= gpBase->mpGameCfg->GetFloat("Player_Movement_Normal", "CrouchActionRollAmount", 0.52f);
+	mfCrouchActionRollSpeed		= gpBase->mpGameCfg->GetFloat("Player_Movement_Normal", "CrouchActionRollSpeed",  75.0f);
 
 	////////////////////////////
 	// Set up bobbing
@@ -135,24 +150,6 @@ cLuxMoveState_Normal::cLuxMoveState_Normal(cLuxPlayer *apPlayer) : iLuxMoveState
 	mfClimbLedgeCheckDistFromTop = gpBase->mpGameCfg->GetFloat("Player_Movement_ClimbLedge","ClimbLedgeCheckDistFromTop",0);
 	mfClimbLedgeCheckDistTopToEnd = gpBase->mpGameCfg->GetFloat("Player_Movement_ClimbLedge","ClimbLedgeCheckDistTopToEnd",0);
 	mfClimbLedgeMaxPushDist = gpBase->mpGameCfg->GetFloat("Player_Movement_ClimbLedge","CheckMaxPushDist",0);
-
-
-	////////////////////////////
-	// Set up fall damage
-	mfFallDamageBounceSizeMul = gpBase->mpGameCfg->GetFloat("Player_General","FallDamageBounceSizeMul",0);
-	mfFallDamageBounceSpeedMul = gpBase->mpGameCfg->GetFloat("Player_General","FallDamageBounceSpeedMul",0);
-
-	mfFallDamageSpeed_Min = gpBase->mpGameCfg->GetFloat("Player_General","FallDamageSpeed_Min",0);
-	mfFallDamage_Min = gpBase->mpGameCfg->GetFloat("Player_General","FallDamage_Min",0);
-	msFallDamageSound_Min = gpBase->mpGameCfg->GetString("Player_General","FallDamageSound_Min","");
-
-	mfFallDamageSpeed_Med = gpBase->mpGameCfg->GetFloat("Player_General","FallDamageSpeed_Med",0);
-	mfFallDamage_Med = gpBase->mpGameCfg->GetFloat("Player_General","FallDamage_Med",0);
-	msFallDamageSound_Med = gpBase->mpGameCfg->GetString("Player_General","FallDamageSound_Med","");
-
-	mfFallDamageSpeed_Max = gpBase->mpGameCfg->GetFloat("Player_General","FallSpeed_Max",0);
-	mfFallDamage_Max = gpBase->mpGameCfg->GetFloat("Player_General","FallDamage_Max",0);
-	msFallDamageSound_Max = gpBase->mpGameCfg->GetString("Player_General","FallDamageSound_Max","");
 }
 
 //-----------------------------------------------------------------------
@@ -196,6 +193,8 @@ void cLuxMoveState_Normal::OnEnterState(eLuxMoveState aPrevState)
 	mbWasMoving = false;
 	mbWasOnGround = false;
 
+	fSwayCount = 0;
+
 	mfClimbLedgeCount = 0;
 
 	mbHeadGroundBounceActive = false;
@@ -237,7 +236,6 @@ void cLuxMoveState_Normal::OnUpdate(float afTimeStep)
 	////////////////////////////
 	// Update movement related stuff
 	UpdateMovement(afTimeStep);
-
 	
 	////////////////////////////
 	// Update multipliers
@@ -251,6 +249,9 @@ void cLuxMoveState_Normal::OnUpdate(float afTimeStep)
 	// Update head bob
 	UpdateHeadBob(afTimeStep);
 	
+	////////////////////////////
+	// Update jump cooldown
+	UpdateJumpCooldown(afTimeStep);
 }
 
 //-----------------------------------------------------------------------
@@ -288,6 +289,9 @@ void cLuxMoveState_Normal::OnRun(bool abActive)
 			if(pCharBody->IsOnGround() && mpPlayer->GetPressedMove())
 			{
 				SetCrouch(false);
+
+				if (mbCrouching)
+					mpPlayer->ResetRun();
 			}
 		}
 	}
@@ -299,6 +303,9 @@ void cLuxMoveState_Normal::OnCrouch(bool abActive)
 {
 	//Do nothing on button release
 	if(abActive==false) return;
+
+	if (mbCrouching == false && mpPlayer->IsPressingRun())
+		mpPlayer->ResetRun();
 
 	SetCrouch(!mbCrouching);	
 }
@@ -314,9 +321,36 @@ void cLuxMoveState_Normal::OnJump(bool abActive)
 		iCharacterBody *pCharBody = mpPlayer->GetCharacterBody();
 		if(pCharBody->IsOnGround()==false) return;
 
+		SetCrouch(false); //Un-crouching performs a 'fits?' check.
+		if (IsCrouching()) return;
+
+		if (mfCurrentJumpCooldown >= 0.0f)
+		{
+			mbBufferedJump = true; 
+			return;
+		}
+
+		mbBufferedJump = false;
+		mfCurrentJumpCooldown = mfJumpCooldownLimit;
 		Jump();
+		
+		if(gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard)
+		{
+			mpPlayer->GetHelperLantern()->SetLightBrightnessMul(0.5f, 1.7f);
+		}
 	}
 	
+}
+
+void cLuxMoveState_Normal::UpdateJumpCooldown(float afTimeStep)
+{
+	if (mfCurrentJumpCooldown >= 0.0f)
+		mfCurrentJumpCooldown -= afTimeStep;
+
+	else if (mbBufferedJump)
+	{
+		OnJump(true);
+	}
 }
 
 //-----------------------------------------------------------------------
@@ -324,15 +358,52 @@ void cLuxMoveState_Normal::OnJump(bool abActive)
 void cLuxMoveState_Normal::Jump()
 {
 	iCharacterBody *pCharBody = mpPlayer->GetCharacterBody();
+	pCharBody->ResetClimbing();
 
-	SetCrouch(false);
-
-	gpBase->mpHelpFuncs->PlayGuiSoundData(msJumpSound, eSoundEntryType_World);
+	gpBase->mpHelpFuncs->PlayGuiSoundData(msJumpSound, eSoundEntryType_World, true);
+	mpPlayer->AddActionRoll(mfJumpActionRollAmount, mfJumpActionRollSpeed);
 
 	float fStartForce = mbCrouching ? mfJumpCrouchStartForce : mfJumpStartForce;
 	fStartForce *= mpPlayer->GetScriptJumpForceMul();
 
-	pCharBody->AddForce(cVector3f(0, fStartForce * mpPlayer->GetDefaultMass(),0));		
+	cVector3f vLateralDir(0.0f);
+	
+	if(mpPlayer->GetAvgSpeed() < 0.06f)
+	{
+		float fFWDSpeed = pCharBody->GetMoveSpeed(eCharDir_Forward);
+		if (fFWDSpeed > 0.0f)
+			vLateralDir += pCharBody->GetForward();
+		else if (fFWDSpeed < 0.0f)
+			vLateralDir -= pCharBody->GetForward();
+
+		float fRightSpeed = pCharBody->GetMoveSpeed(eCharDir_Right);
+		if (fRightSpeed > 0.0f)
+			vLateralDir += pCharBody->GetRight();
+		else if (fRightSpeed < 0.0f)
+			vLateralDir -= pCharBody->GetRight();
+
+		if (vLateralDir.SqrLength() > 0.0f)
+			vLateralDir.Normalize();
+		
+		pCharBody->AddImpulse(vLateralDir * (fStartForce * mpPlayer->GetDefaultMass() * (1/60.0f)));
+	}
+
+	pCharBody->AddImpulse(cVector3f(0, fStartForce * mpPlayer->GetDefaultMass() * (1/60.0f), 0));
+	
+	mbJumping = true;
+	mfJumpCount = 0;
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxMoveState_Normal::Jump(cVector3f& avDirection)
+{
+	gpBase->mpHelpFuncs->PlayGuiSoundData(msJumpSound, eSoundEntryType_World, true);
+
+	float fStartForce = mfJumpOffStartForce;
+	fStartForce *= mpPlayer->GetScriptJumpForceMul();
+
+	mpPlayer->GetCharacterBody()->AddImpulse(avDirection * (fStartForce * mpPlayer->GetDefaultMass() * (1/60.0f)));
 	mbJumping = true;
 	mfJumpCount = 0;
 }
@@ -363,14 +434,15 @@ void cLuxMoveState_Normal::SetCrouch(bool abActive)
 	//Crouch
 	if(abActive)
 	{
-		gpBase->mpHelpFuncs->PlayGuiSoundData(msCrouchSound, eSoundEntryType_World);
+		gpBase->mpHelpFuncs->PlayGuiSoundData(msCrouchSound, eSoundEntryType_World, true);
 
 		mbCrouching = true;
 		pCharBody->SetActiveSize(1);
 
-		//Move the main size add to the size crouch size.
 		float fSizeDiff = mpPlayer->GetBodySize().y - mpPlayer->GetBodyCrouchSize().y;
-		mpPlayer->MoveHeadPosAdd(eLuxHeadPosAdd_Main, cVector3f(0,-fSizeDiff, 0), 1.3f, 0.05f);
+		mpPlayer->MoveHeadPosAdd(eLuxHeadPosAdd_Crouch, cVector3f(0,-fSizeDiff, 0), 1.68f, 0.13f);
+		mpPlayer->FadeMovementFOVMulTo(0.95f, 5.0f);
+		mpPlayer->AddActionRoll(mfCrouchActionRollAmount, mfCrouchActionRollSpeed);
 	}
 	//////////////////////
 	//Stand up
@@ -399,12 +471,14 @@ void cLuxMoveState_Normal::SetCrouch(bool abActive)
 		// Player fits, stand up!
 		if(bFits)
 		{
-			gpBase->mpHelpFuncs->PlayGuiSoundData(msStandSound, eSoundEntryType_World);
+			gpBase->mpHelpFuncs->PlayGuiSoundData(msStandSound, eSoundEntryType_World, true);
 
 			mbCrouching = false;
-			pCharBody->SetPosition(pCharBody->GetPosition()+vPosTestAdd[lCurrentFitTest]); //Make sure to move the player to the fitting positon!
+			pCharBody->SetPosition(pCharBody->GetPosition()+vPosTestAdd[lCurrentFitTest], true); //Make sure to move the player to the fitting positon!
 			pCharBody->SetActiveSize(0);
-			mpPlayer->MoveHeadPosAdd(eLuxHeadPosAdd_Main, 0, 1.6f, 0.05f);
+			mpPlayer->MoveHeadPosAdd(eLuxHeadPosAdd_Crouch, 0, 1.58f, 0.27f);
+			mpPlayer->FadeMovementFOVMulTo(1.0f, 5.0f);
+			mpPlayer->AddActionRoll(mfCrouchActionRollAmount, mfCrouchActionRollSpeed);
 		}
 		else
 		{
@@ -458,6 +532,22 @@ void cLuxMoveState_Normal::UpdateMovement(float afTimeStep)
 	//Update the running state
 	mbRunning = mpPlayer->IsPressingRun();
 
+	//////
+	//FOV
+	const bool bMovingFast = mbRunning && mpPlayer->GetAvgSpeed() > mfMaxForwardSpeed * 0.85f;
+
+	if (bMovingFast && mbPauseFOVChange)
+	{
+		mpPlayer->FadeMovementFOVMulTo(1.05f, 1.0f);
+		mpPlayer->FadeMovementAspectMulTo(1.02f, 1.0f);
+		mbPauseFOVChange = false;
+	}
+	else if (!bMovingFast && !mbPauseFOVChange)
+	{
+		mpPlayer->FadeMovementFOVMulTo(1.0f, 0.8f);
+		mpPlayer->FadeMovementAspectMulTo(1.0f, 0.9f);
+		mbPauseFOVChange = true;
+	}
 
 	//////////////////////////////////////
 	//Check if character is running, if so stand up (if possible)
@@ -549,10 +639,9 @@ void cLuxMoveState_Normal::UpdateJumpAndGroundCheck(float afTimeStep)
 		mbWasOnGround = false;
 	}
 
-
 	////////////////////////////
-	// Update Jump button is held down.
-	if(mbJumping)
+	// Update Jump button is held down. (Disabled — Makes Jumping Inconsistent)
+	if (mbJumping)
 	{
 		mfJumpCount += afTimeStep;
 		if(mfJumpCount >= mfMaxJumpCount)
@@ -561,13 +650,13 @@ void cLuxMoveState_Normal::UpdateJumpAndGroundCheck(float afTimeStep)
 			mbJumping = false;
 		}
 
-		iPhysicsWorld *pPhysicsWorld = gpBase->mpMapHandler->GetCurrentMap()->GetPhysicsWorld();
+		iPhysicsWorld* pPhysicsWorld = gpBase->mpMapHandler->GetCurrentMap()->GetPhysicsWorld();
 		cVector3f vGravity = pCharBody->GetCustomGravityActive() ?	pCharBody->GetCustomGravity() : 
 		pPhysicsWorld->GetGravity();
 
 		//Remove some gravity and make jump last longer.
 		float fMul = 0.4f + 0.5f * (1 - mfJumpCount / mfMaxJumpCount);
-		pCharBody->AddForce(cVector3f(0,-vGravity.y * pCharBody->GetMass() * fMul,0));		
+		pCharBody->AddForce(cVector3f(0,-vGravity.y * pCharBody->GetMass() * fMul,0));
 	}
 }
 
@@ -695,8 +784,56 @@ void cLuxMoveState_Normal::UpdateHeadBob(float afTimeStep)
 		}
 	}
 	
+	/////////////////////////
+	//Headbob Roll
+	float fHeadRollMultiplier;
 	
+	if (bMoving || mpPlayer->GetAvgSpeed() > 0)
+	{
+			fHeadRollMultiplier = mbRunning ?	0.25f : //Running
+								mbCrouching ?	0.32f : //Crouching
+												0.17f;  //Walking
+	}
+	else
+	{
+		fHeadRollMultiplier = 0;
+	}
+
+	float fDegCalc = (cMath::ToDeg(sin(mfHeadBobCount / 2) * .001f) 
+					* fHeadRollMultiplier) 
+					* (1.0f + (1.0f - mpPlayer->GetHealth() / 100.0f));
+
+
+	mpPlayer->SetBobRoll(fDegCalc);
 	mpPlayer->SetHeadPosAdd(eLuxHeadPosAdd_Bob,mvHeadBob);
+	
+	/////////////////////////
+	//Head Sway
+	fSwayCount += afTimeStep;
+
+	float vSwayWeights[] = { 0.3f, 0.7f };
+	float vSwayFrequencies[] = { 1.0f, 0.5f };
+	float vSwayOffsets[] = { 0.0f, k2Pif / 2 };
+
+	float fSwayX = 0.0f;
+	float fSwayY = 0.0f;
+
+	for (int i = 0; i < 2; ++i) {
+		fSwayX += sin((fSwayCount + vSwayOffsets[i]) * vSwayFrequencies[i]*2.2f) * vSwayWeights[i];
+		fSwayY += cos((fSwayCount + vSwayOffsets[i]) * vSwayFrequencies[i]*3.5f) * vSwayWeights[i];
+	}
+
+	float fMax = cMath::Max(mpPlayer->GetSanity(), mpPlayer->GetHealth());
+	float fSwayAmount = 0.015f + (100.0f - fMax) * 0.00015f;
+
+	float fDirMulX = sin(fSwayCount * 0.1f);
+	float fDirMulY = cos(fSwayCount * 0.1f);
+
+	fSwayX *= fSwayAmount * fDirMulX;
+	fSwayY *= fSwayAmount * fDirMulY;
+	float fSwayZ = (fSwayX + fSwayY) / 2;
+
+	mpPlayer->SetHeadPosAdd(eLuxHeadPosAdd_Sway, cVector3f(fSwayX, fSwayY, fSwayZ));
 }
 
 
@@ -842,62 +979,12 @@ void cLuxMoveState_Normal::FootSound(eLuxFootSound aType)
 	///////////////////////
 	//Play sound
 	cLuxSoundExtraData extraData;
-	gpBase->mpHelpFuncs->PlayGuiSoundData(sSoundDataName, eSoundEntryType_World,1,eSoundEntityType_Main, true,&extraData);
+	gpBase->mpHelpFuncs->PlayGuiSoundData(sSoundDataName, eSoundEntryType_World,true,1,eSoundEntityType_Main, true,&extraData);
 
 	cLuxMap *pMap = gpBase->mpMapHandler->GetCurrentMap();
 
 	float fVolumeMul = 1.0f;
 	float fDistanceMul = 1.0f;
-
-	if (gpBase->mbHardMode)
-	{
-		if (mbRunning)
-		{
-			fVolumeMul = 2.0f;
-			fDistanceMul = 1.25f;
-		}
-	}
-	
-	pMap->BroadcastEnemySoundMessage(	mpPlayer->GetCharacterBody()->GetFeetPosition() + cVector3f(0,0.1f,0),extraData.mfVolume * fVolumeMul,
-										extraData.mfMinDistance, extraData.mfMaxDistance * fDistanceMul);
-}
-
-//-----------------------------------------------------------------------
-
-
-void cLuxMoveState_Normal::FallDamage(float afYSpeed)
-{
-	if(mpPlayer->GetNoFallDamage()) return;
-
-	tString sSound = "";
-	float fDamage = 0.0f;
-
-	//Hard
-	if(afYSpeed < -mfFallDamageSpeed_Max)
-	{
-		sSound = msFallDamageSound_Max;
-		fDamage = mfFallDamage_Max;
-	}
-	//Medium
-	else if(afYSpeed < -mfFallDamageSpeed_Med)
-	{
-		sSound = msFallDamageSound_Med;
-		fDamage = mfFallDamage_Med;
-	}
-	//Light
-	else if(afYSpeed < -mfFallDamageSpeed_Min)
-	{
-		sSound = msFallDamageSound_Min;
-		fDamage = mfFallDamage_Min;
-	}
-
-	if(fDamage >0)
-	{
-		mfBounceSizeMul = mfFallDamageBounceSizeMul;
-		mfBounceSpeedMul = mfFallDamageBounceSpeedMul;
-		mpPlayer->GiveDamage(fDamage,100,eLuxDamageType_BloodSplat, false, false);
-		gpBase->mpHelpFuncs->PlayGuiSoundData(sSound, eSoundEntryType_World);
-	}
 }
 
 //-----------------------------------------------------------------------

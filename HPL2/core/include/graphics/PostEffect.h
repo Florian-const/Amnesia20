@@ -109,6 +109,10 @@ namespace hpl {
 		void SetParams(iPostEffectParams *apSrcParams);
 		void GetParams(iPostEffectParams *apDestParams);
 
+		const tString& GetTypeName() const {
+			return mpType->GetName();
+		}
+
 		virtual void Reset(){}
 
 	protected:
@@ -126,10 +130,10 @@ namespace hpl {
 		void GetTextureUvPosAndSize(const cVector2f& avTexSize,cVector2f& avUvPos,  cVector2f& avUvSize);
 
 		void SetFrameBuffer(iFrameBuffer *apFrameBuffer);
-		void DrawQuad(	const cVector3f& avPos,  const cVector2f& avSize, iTexture *apTexture, bool abFlipY);
+		void DrawQuad(const cVector3f& avPos, const cVector2f& avSize, iTexture* apTexture, bool abFlipY);
 		void DrawQuad(	const cVector3f& avPos,  const cVector2f& avSize, iTexture *apTexture0, iTexture *apTexture1, 
 						bool abFlipY0,bool abFlipY1);
-		
+
 		cGraphics *mpGraphics;
 		cResources *mpResources;
 		iLowLevelGraphics* mpLowLevelGraphics;

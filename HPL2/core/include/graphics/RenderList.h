@@ -76,6 +76,7 @@ namespace hpl {
 	private:
 		void CompileArray(eRenderListType aType);
 		
+		void SimpleWaterSort();
 		void FindNearestLargeSurfacePlane();
 
 		float mfFrameTime;

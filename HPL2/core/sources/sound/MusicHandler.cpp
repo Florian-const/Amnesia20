@@ -49,6 +49,8 @@ namespace hpl {
 		mfVolumeMul = 1.0f;
 		mfVolumeMulFadeGoal = 1.0f;
 		mfVolumeMulFadeSpeed = 1.0f;
+
+		mfGlobalVolumeMul = 1.0f;
 	}
 
 	//-----------------------------------------------------------------------
@@ -86,7 +88,8 @@ namespace hpl {
 	{
 		bool bSongIsPlaying = false;  
 
-		if(mpLock!=NULL){
+		if(mpLock!=NULL)
+		{
 			mpLock->msFileName = asFileName;
 			mpLock->mfVolume = afVolume;
 			mpLock->mbLoop = abLoop;
@@ -223,6 +226,13 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	void cMusicHandler::SetGlobalVolumeMul(float afMul)
+	{
+		mfGlobalVolumeMul = afMul;
+	}
+
+	//-----------------------------------------------------------------------
+
 	void cMusicHandler::FadeVolumeMul(float afDest, float afSpeed)
 	{
 		mfVolumeMulFadeGoal = afDest;
@@ -272,20 +282,22 @@ namespace hpl {
 
 		/////////////////////////////////
 		// Update volume mul
-		if(mfVolumeMul != mfVolumeMulFadeGoal)
+		if (mfVolumeMul != mfVolumeMulFadeGoal)
 		{
-			if(mfVolumeMul < mfVolumeMulFadeGoal)
+			if (mfVolumeMul < mfVolumeMulFadeGoal)
 			{
-				mfVolumeMul += afTimeStep*mfVolumeMulFadeSpeed;
-				if(mfVolumeMul > mfVolumeMulFadeGoal) mfVolumeMul = mfVolumeMulFadeGoal;
+				mfVolumeMul += afTimeStep * mfVolumeMulFadeSpeed;
+				if (mfVolumeMul > mfVolumeMulFadeGoal)
+					mfVolumeMul = mfVolumeMulFadeGoal;
 			}
-			if(mfVolumeMul > mfVolumeMulFadeGoal)
+
+			if (mfVolumeMul > mfVolumeMulFadeGoal)
 			{
-				mfVolumeMul -= afTimeStep*mfVolumeMulFadeSpeed;
-				if(mfVolumeMul < mfVolumeMulFadeGoal) mfVolumeMul = mfVolumeMulFadeGoal;
+				mfVolumeMul -= afTimeStep * mfVolumeMulFadeSpeed;
+				if (mfVolumeMul < mfVolumeMulFadeGoal)
+					mfVolumeMul = mfVolumeMulFadeGoal;
 			}
 		}
-
 
 		/////////////////////////////////
 		// Update main song
@@ -293,6 +305,11 @@ namespace hpl {
 		{
 			if(mpMainSong->mpStream->IsPlaying()==false)
 			{
+				if (mpMainSong->mbLoop)
+				{
+					Log("Music: Looping stream '%s' stopped playing.\n", mpMainSong->msFileName.c_str());
+				}
+
 				hplDelete(mpMainSong->mpStream);
 				hplDelete(mpMainSong);
 				mpMainSong = NULL;
@@ -314,7 +331,7 @@ namespace hpl {
 						mpMainSong->mfVolume= mpMainSong->mfMaxVolume;
 				}
 				
-				float fNewVolume = mpMainSong->mfVolume * mfVolumeMul;
+				float fNewVolume = mpMainSong->mfVolume * mfVolumeMul * mfGlobalVolumeMul;
 
 				if(mpMainSong->mpStream->GetVolume()!=fNewVolume)
 				{
@@ -343,7 +360,7 @@ namespace hpl {
 			}
 			else
 			{
-				pSong->mpStream->SetVolume(pSong->mfVolume* mfVolumeMul);
+				pSong->mpStream->SetVolume(pSong->mfVolume * mfVolumeMul * mfGlobalVolumeMul);
 				it++;
 			}
 		}
@@ -402,11 +419,12 @@ namespace hpl {
 		/////////////////////////
 		// Create data
 		iSoundData* pData = mpResources->GetSoundManager()->CreateSoundData(asFileName,true,abLoop);
-		if(pData==NULL){
+		
+		if(pData==NULL)
+		{
 			Error("Couldn't load music '%s'\n",asFileName.c_str());
 			return false;
 		}
-		
 		
 		/////////////////////////
 		// Create stream
@@ -420,6 +438,9 @@ namespace hpl {
 			return false;
 		}
 		
+		pStream->SetAuxSlot(-1);
+		pStream->SetDirectChannels(true);
+
 		apSong->msFileName = asFileName;
 		apSong->mpStream = pStream;
 		apSong->mpStream->SetVolume(afVolume);
@@ -432,7 +453,7 @@ namespace hpl {
 			pStream->SetElapsedTime(fPos);	
 
 		}
-		
+
 		apSong->mpStream->Play();
 		
 		return true;

@@ -58,6 +58,7 @@ cParticleEditorWorld::cParticleEditorWorld(iEditorBase* apEditor) : iEditorWorld
 	
 	pMesh = pManager->CreateMesh("editor_rect.dae");
 	mvWalls[0] = mpWorld->CreateMeshEntity("Floor",pMesh,true);
+	mvWalls[0]->GetMesh()->GetSubMesh(0)->GetMaterial()->GetTexture(eMaterialTexture_Diffuse)->SetFilter(eTextureFilter_Nearest);
 	mvWalls[0]->SetMatrix(cMath::MatrixScale(6));
 	mvWalls[0]->SetPosition(cVector3f(0,-0.2f,0));
 	mvWalls[0]->SetVisible(mbShowFloor);
@@ -70,7 +71,8 @@ cParticleEditorWorld::cParticleEditorWorld(iEditorBase* apEditor) : iEditorWorld
 	{
 		pMesh = pManager->CreateMesh("editor_rect.dae");
 		cMeshEntity *pWall = mpWorld->CreateMeshEntity("Wall",pMesh,true);
-		
+		pWall->GetMesh()->GetSubMesh(0)->GetMaterial()->GetTexture(eMaterialTexture_Diffuse)->SetFilter(eTextureFilter_Nearest);
+
 		cVector3f vPos(0,6.0f-0.2f,0);
 		cMatrixf mtxMesh = cMath::MatrixScale(6);
 		cMatrixf mtxPhys = cMatrixf::Identity; // BUzer: don't scale physics matrix
@@ -221,7 +223,7 @@ void cParticleEditorWorld::Reset()
 {
 	iEditorWorld::Reset();
 
-	SetBGColor(cColor(0,1));
+	SetBGColor(mpEditor->GetBGColor());
 	SetShowFloor(false);
 	SetShowWalls(false);
 

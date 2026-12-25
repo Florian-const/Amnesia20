@@ -1512,7 +1512,7 @@ SDL_CreateWindow(const char *title, int x, int y, int w, int h, Uint32 flags)
         SDL_VideoDisplay *display = SDL_GetDisplayForWindow(window);
         int displayIndex;
         SDL_Rect bounds;
-
+       
         displayIndex = SDL_GetIndexOfDisplay(display);
         SDL_GetDisplayBounds(displayIndex, &bounds);
         if (SDL_WINDOWPOS_ISUNDEFINED(x) || SDL_WINDOWPOS_ISCENTERED(x)) {
@@ -2385,6 +2385,7 @@ SDL_SetWindowBrightness(SDL_Window * window, float brightness)
     if (status == 0) {
         window->brightness = brightness;
     }
+
     return status;
 }
 

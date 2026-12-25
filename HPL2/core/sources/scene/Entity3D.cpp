@@ -227,6 +227,12 @@ namespace hpl {
 		return &mBoundingVolume;
 	}
 
+	void iEntity3D::SetUniqueID(int alX)
+	{
+		mlUniqueID = alX;
+		OnSetUniqueID();
+	}
+
 	//-----------------------------------------------------------------------
 
 	void iEntity3D::AddCallback(iEntityCallback *apCallback)

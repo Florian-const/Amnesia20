@@ -41,7 +41,7 @@ public:
 	iEditorInput(iEditorWindow* apWindow, 
 				 const cVector3f& avPos, 
 				 const tWString& asLabel, 
-				 const tString& asName, 
+				 const tString& asName, eEditorInputType aType,
 				 iWidget* apParent=NULL,
 				 eEditorInputLayoutStyle aStyle=eEditorInputLayoutStyle_ColumnLabelOnTop);
 	virtual ~iEditorInput();
@@ -57,6 +57,8 @@ public:
 	virtual void SetValue(const tWString& asX, bool abGenerateCallback=true, bool abCopyToInput=true);
 	virtual void UpdateValue()=0;
 	virtual void CopyValueToInput()=0;
+
+	virtual void SetEnabled(bool abX)=0;
 
 	void SetPosition(const cVector3f& avPos);
 	const cVector3f& GetPosition() { return mpHandle->GetLocalPosition(); }
@@ -78,6 +80,8 @@ public:
 	void SetUserData(void* apData) { mpUserData = apData; }
 	void* GetUserData() { return mpUserData; }
 
+	eEditorInputType GetInputType() { return mType; }
+
 protected:
 	bool ValueEnter(iWidget* apWidget, const cGuiMessageData& aData);
     kGuiCallbackDeclarationEnd(ValueEnter);
@@ -91,6 +95,8 @@ protected:
 	static cVector2f mvFontSize;
 	eEditorInputLayoutStyle mLayoutStyle;
 	float mfTabWidth;
+
+	eEditorInputType mType;
 };
 
 //------------------------------------------------------
@@ -101,13 +107,15 @@ public:
 	iEditorInputLabeled(iEditorWindow* apWindow, 
 						const cVector3f& avPos, 
 						const tWString& asLabel, 
-						const tString& asName,
+						const tString& asName, eEditorInputType aType,
 						iWidget* apParent=NULL,
 						eEditorInputLayoutStyle aStyle=eEditorInputLayoutStyle_RowLabelOnTop);
 	virtual ~iEditorInputLabeled();
 
-	void SetLabel(const tWString& asLabel);
+	void SetEnabled(bool abX);
 
+	void SetLabel(const tWString& asLabel);
+	cWidgetLabel* GetLabelWidget() { return mpL; }
 protected:
 	cWidgetLabel* mpL;
 };
@@ -123,6 +131,8 @@ public:
 					 const tString& asName, 
 					 iWidget* apParent=NULL);
 	virtual ~cEditorInputBool();
+
+	void SetEnabled(bool abX);
 
 	void SetLabel(const tWString& asLabel);
 
@@ -142,25 +152,30 @@ protected:
 
 //----------------------------------------------------------
 
-class cEditorInputText :public iEditorInputLabeled
+class cEditorInputText : public iEditorInputLabeled
 {
 public:
 	cEditorInputText(iEditorWindow* apWindow, 
 					 const cVector3f& avPos, 
 					 const tWString& asLabel, 
-					 const tString& asName, 
+					 const tString& asName,
 					 float afTextBoxWidth, 
-					 int alAmount, 
+					 int alAmount,
 					 bool abNumeric,
-					 float afNumericAdd=0,
+					 float afNumericAdd=0, eEditorInputType aType = eEditorInputType_String,
 					 iWidget* apParent=NULL,
 					 const tWStringList& alstLabels=tWStringList());
 	virtual ~cEditorInputText();
 
+	void SetEnabled(bool abX);
+
 	iWidget* GetInputWidget(int alIdx=0) { return mvTB[alIdx]; }
+	int GetInputWidgetCount() const { return (int)mvTB.size(); }
 
 	void SetLowerBound(bool abX, float afX);
+	void SetLowerBound(int alIdx, bool abX, float afX);
 	void SetUpperBound(bool abX, float afX);
+	void SetUpperBound(int alIdx, bool abX, float afX);
 
 	void SetDecimals(int alX);
 
@@ -172,14 +187,28 @@ public:
 	void UpdateLayout();
 
 	int GetModifiedTextBoxId() { return mlCallbackTBId; }
+
+	void SetTextBoxWidth(float afX);
+
+	void SetCopyButtonEnabled(bool abX);
+	void SetCopyText(const tWString& asCopyText) { msCopyText = asCopyText; }
 protected:
 	bool TBIdCheckerCallback(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(TBIdCheckerCallback);
+
+	bool OnCopyButtonPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(OnCopyButtonPressed);
+
+	float mfTextBoxWidth;
 
 	std::vector<cWidgetLabel*> mvL;
 	std::vector<cWidgetTextBox*> mvTB;
 	int mlDecimals;
 	int mlCallbackTBId;
+
+	cWidgetButton* mpCopyButton;
+	bool mbCopyButtonEnabled;
+	tWString msCopyText;
 };
 
 //------------------------------------------------------
@@ -193,15 +222,15 @@ public:
 					   const tString& asName,
 					   float afTextBoxWidth,
 					   iWidget* apParent=NULL,
-					   float afNumericAdd=0) : cEditorInputText(apWindow, avPos, asLabel, asName, afTextBoxWidth,1, true,afNumericAdd,apParent)
+					   float afNumericAdd=0) : cEditorInputText(apWindow, avPos, asLabel, asName, afTextBoxWidth,1, true, afNumericAdd, eEditorInputType_Number, apParent)
 	{
 	}
-	
 	void SetValue(float afX, bool abGenerateCallback = true, bool abCopyToInput = true);
 	float GetValue();
-
 protected:
 };
+
+
 
 //------------------------------------------------------
 
@@ -215,7 +244,7 @@ public:
 					 float afTextBoxWidth,
 					 const tWStringList& alstLabels=tWStringList(),
 					 iWidget* apParent=NULL,
-					   float afNumericAdd=0) : cEditorInputText(apWindow, avPos, asLabel, asName, afTextBoxWidth,2, true,afNumericAdd,apParent, alstLabels)
+					   float afNumericAdd=0) : cEditorInputText(apWindow, avPos, asLabel, asName, afTextBoxWidth,2, true,afNumericAdd, eEditorInputType_Vec2, apParent, alstLabels)
 	{
 	}
 
@@ -235,7 +264,7 @@ public:
 					 float afTextBoxWidth,
 					 const tWStringList& alstLabels=tWStringList(),
 					 iWidget* apParent=NULL,
-					 float afNumericAdd=0): cEditorInputText(apWindow, avPos, asLabel, asName, afTextBoxWidth,3, true, afNumericAdd, apParent, alstLabels)
+					 float afNumericAdd=0): cEditorInputText(apWindow, avPos, asLabel, asName, afTextBoxWidth,3, true, afNumericAdd, eEditorInputType_Vec3, apParent, alstLabels)
 	{
 	}
 
@@ -256,10 +285,13 @@ public:
 					 iWidget* apParent=NULL);
 	virtual ~cEditorInputFile();
 
+	void SetEnabled(bool abX);
+
 	void SetBrowserType(eEditorResourceType aType);
 	void SetBrowserSubType(int alX) { mlBrowserSubtype = alX; }
 
 	void UpdateLayout();
+	void UpdateFileInputLayout();
 
 	void SetShowPath(bool abX);
 	bool GetShowPath() { return mbShowPath; }
@@ -271,6 +303,14 @@ public:
 	void SetInitialPath(const tWString& asPath);
 
 	void AddCustomFileType(const tWString& asType);
+
+	void SetTextBoxWidth(float afWidth);
+	float GetTextBoxWidth() const { return mfTextBoxWidth; }
+
+	void SetTextBoxPosX(float afX, bool abKeepWidth=false);
+
+	cWidgetButton* GetBrowseButton() { return mpBBrowse; }
+	cWidgetButton* GetNewButton() { return mpBNew; }
 protected:
 	void CopyValueToInput();
 
@@ -283,11 +323,12 @@ protected:
 	bool NewButton_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(NewButton_OnPressed);
 
-
 	/////////////////////////////////
 	// File browsing
 	eEditorResourceType mBrowserType;
 	int mlBrowserSubtype;
+
+	float mfTextBoxWidth;
 
 	cWidgetButton* mpBBrowse;
 	cWidgetButton* mpBNew;
@@ -300,6 +341,9 @@ protected:
 	tWString msFilename;
 	tWString msFullPath;
 	bool mbShowPath;
+
+private:
+	bool GetDrawNewButton();
 };
 
 //------------------------------------------------------
@@ -316,6 +360,8 @@ public:
 
 	iWidget* GetInputWidget(int alIdx=0) { return mpCB; }
 
+	void SetEnabled(bool abX);
+
 	void AddValue(const tWString& asX);
 	void RemoveValue(int alIndex);
 	void ClearValues();
@@ -329,6 +375,8 @@ public:
 	const tWString& GetEnumValue(int alIndex);
 
 	void SetMaxShownItems(int alNum);
+
+	void SetComboBoxWidth(float afWidth);
 
 	void UpdateValue();
 	void CopyValueToInput();
@@ -349,6 +397,9 @@ public:
 						   const tWString& asLabel, 
 						   const tString& asName, 
 						   iWidget* apParent=NULL);
+	~cEditorInputColorFrame();
+
+	void SetEnabled(bool abX);
 
 	iWidget* GetInputWidget(int alIdx=0) { return mpFColor; }
 
@@ -362,11 +413,17 @@ public:
 protected:
 	bool Frame_OnClick(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(Frame_OnClick);
+	bool Frame_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(Frame_OnDraw);
 	bool ColorPicker_OnOK(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(ColorPicker_OnOK);
 
+	cGuiGfxElement* mpGfxBG;
 	cWidgetFrame* mpFColor;
 	cColor mCol;
+
+	cGuiGfxElement* mpGfxBGPattern;
+	iTexture* mpCheckerTex;
 };
 
 //------------------------------------------------------

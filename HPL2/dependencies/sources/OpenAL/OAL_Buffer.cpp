@@ -95,7 +95,7 @@ bool cOAL_Buffer::Feed(ALvoid* apPCMData, int alDataSize, double afStartTime)
 
 	if(AL_ERROR_OCCURED==false)
 	{
-		mpParent->mlBuffersUsed++;
+		//mpParent->mlBuffersUsed++;
 		mfBufferTime = ((float)alDataSize)/(float)mpParent->GetChannels()/(float)mpParent->GetBytesPerSample()/(float)mpParent->GetFrequency();
 	}
 

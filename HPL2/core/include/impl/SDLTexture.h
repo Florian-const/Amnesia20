@@ -61,6 +61,9 @@ namespace hpl {
 
 		void AutoGenerateMipmaps();
 
+		void SetMipClamp(int alLevel);
+		void ResetMipClamp();
+
 		void Update(float afTimeStep);
 
 		bool HasAnimation();
@@ -88,8 +91,8 @@ namespace hpl {
 		bool CopyTextureDataToGL(	int alTextureHandle, int alLevel,unsigned char *apData,int alDataSize,
 									const cVector3l avSize, ePixelFormat aPixelFormat,int alFaceNum);
 
-		void GenerateMipMaps(	GLenum aGLTarget, ePixelFormat aPixelFormat,const cVector3l avSize, 
-								unsigned char *apData,int alDataSize, int alFaceNum);
+		void GenerateMipMaps(GLenum aGLTarget, ePixelFormat aPixelFormat, const cVector3l avSize,
+			unsigned char* apData, int alDataSize, int alFaceNum);
 		
 		void SetupProperties(int alTextureHandle);
 

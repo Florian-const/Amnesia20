@@ -44,10 +44,15 @@ public:
 
 	void LoadScript();
 	bool RecompileScript(tString *apOutput);
-
 	void RunScript(const tString& asCommand);
+	const tWString& GetScriptFileFullPath() { return msScriptFileFullPath; }
+
+	bool GetScriptCompileFailed() { return mbScriptCompileFailed; }
+	const tString& GetScriptErrorMessage() { return msScriptErrorMessage; }
+	void ClearScriptError();
 
 	cLuxScriptVar* GetVar(const tString &asName);
+	const tLuxScriptVarMap& GetVars() const { return m_mapVars; }
 
 	/////////////////////////////
 	// AI
@@ -62,7 +67,11 @@ public:
 
 private:
 	tLuxScriptVarMap m_mapVars;
+	
 	iScript *mpScript;
+	tWString msScriptFileFullPath;
+	bool mbScriptCompileFailed;
+	tString msScriptErrorMessage;
 
 	float mfEnemyActivateSoundCount;
 

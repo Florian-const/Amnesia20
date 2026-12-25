@@ -92,8 +92,11 @@ namespace hpl
 	void cWidgetTabLabel::OnChangeText()
 	{
 		cWidgetTabFrame* pTabFrame = mpParentTab->mpParentTabFrame;
-		float fBordersWidth = pTabFrame->mvGfxTabLabelBorders[0]->GetImageSize().x + 
-								pTabFrame->mvGfxTabLabelBorders[1]->GetImageSize().x;
+
+		float fBordersWidth =
+			pTabFrame->mvGfxTabLabelCorners[0]->GetImageSize().x +
+			pTabFrame->mvGfxTabLabelCorners[1]->GetImageSize().x;
+
 		float fNewWidth = mpDefaultFontType->GetLength(mpDefaultFont->mvSize, msText.c_str()) + 
 								pTabFrame->mfTextLeftPadding + 
 								pTabFrame->mfTextRightPadding + 
@@ -141,9 +144,19 @@ namespace hpl
 		}
 
 		DrawDefaultText(msText, vTextPos, eFontAlign_Left);
-		DrawBordersAndCorners(pBG, 
-								pTabFrame->mvGfxTabLabelBorders, 
-								pTabFrame->mvGfxTabLabelCorners, GetGlobalPosition(), mvSize);
+		
+		if (pTabFrame->mvGfxTabLabelInactiveBorders[0] && !mpParentTab->IsOnTop())
+		{
+			DrawBordersAndCorners(pBG,
+				pTabFrame->mvGfxTabLabelInactiveBorders,
+				pTabFrame->mvGfxTabLabelInactiveCorners, GetGlobalPosition(), mvSize, false, true);
+		}
+		else
+		{
+			DrawBordersAndCorners(pBG,
+				pTabFrame->mvGfxTabLabelBorders,
+				pTabFrame->mvGfxTabLabelCorners, GetGlobalPosition(), mvSize, false, true);
+		}
 	}
 
 	//-------------------------------------------------------------------
@@ -714,8 +727,8 @@ namespace hpl
 		mfTabActiveOffset = mpSkin->GetAttribute(eGuiSkinAttribute_TabFrameLabelActiveOffset).x;
 
 		mfIconPadding = mpSkin->GetAttribute(eGuiSkinAttribute_TabFrameIconPadding).x;
-		mfTextLeftPadding = mpSkin->GetAttribute(eGuiSkinAttribute_TabFrameTextRightPadding).x;
-		mfTextRightPadding = mpSkin->GetAttribute(eGuiSkinAttribute_TabFrameTextLeftPadding).x;
+		mfTextLeftPadding = mpSkin->GetAttribute(eGuiSkinAttribute_TabFrameTextLeftPadding).x;
+		mfTextRightPadding = mpSkin->GetAttribute(eGuiSkinAttribute_TabFrameTextRightPadding).x;
 
 		//////////////////////////////////////////////
 		// Tab scroll buttons gfx
@@ -734,6 +747,16 @@ namespace hpl
 		mvGfxTabLabelCorners[2] = mpSkin->GetGfx(eGuiSkinGfx_TabLabelCornerRD);
 		mvGfxTabLabelCorners[3] = mpSkin->GetGfx(eGuiSkinGfx_TabLabelCornerLD);
 		
+		mvGfxTabLabelInactiveBorders[0] = mpSkin->GetGfx(eGuiSkinGfx_TabLabelInactiveBorderRight);
+		mvGfxTabLabelInactiveBorders[1] = mpSkin->GetGfx(eGuiSkinGfx_TabLabelInactiveBorderLeft);
+		mvGfxTabLabelInactiveBorders[2] = mpSkin->GetGfx(eGuiSkinGfx_TabLabelInactiveBorderUp);
+		mvGfxTabLabelInactiveBorders[3] = mpSkin->GetGfx(eGuiSkinGfx_TabLabelInactiveBorderDown);
+
+		mvGfxTabLabelInactiveCorners[0] = mpSkin->GetGfx(eGuiSkinGfx_TabLabelInactiveCornerLU);
+		mvGfxTabLabelInactiveCorners[1] = mpSkin->GetGfx(eGuiSkinGfx_TabLabelInactiveCornerRU);
+		mvGfxTabLabelInactiveCorners[2] = mpSkin->GetGfx(eGuiSkinGfx_TabLabelInactiveCornerRD);
+		mvGfxTabLabelInactiveCorners[3] = mpSkin->GetGfx(eGuiSkinGfx_TabLabelInactiveCornerLD);
+
 		mpGfxTabLabelBG = mpSkin->GetGfx(eGuiSkinGfx_TabLabelBackground);
 		mpGfxTabLabelBGActive = mpSkin->GetGfx(eGuiSkinGfx_TabLabelBackgroundActive);
 		

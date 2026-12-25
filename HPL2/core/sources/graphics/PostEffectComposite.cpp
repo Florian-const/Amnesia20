@@ -41,11 +41,12 @@ namespace hpl {
 	{
 		mpGraphics = apGraphics;
 		SetupRenderFunctions(mpGraphics->GetLowLevel());
+		mbCompositeTonemapped = false;
 
 		cVector2l vSize = mpLowLevelGraphics->GetScreenSizeInt();
 		for(int i=0; i<2; ++i)
 		{
-			mpFinalTempBuffer[i] = mpGraphics->GetTempFrameBuffer(vSize,ePixelFormat_RGBA,i);
+			mpFinalTempBuffer[i] = mpGraphics->GetTempFrameBuffer(vSize,ePixelFormat_RGBA16,i);
 		}
 	}
 
@@ -63,7 +64,7 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 	
-	void cPostEffectComposite::Render(float afFrameTime, cFrustum *apFrustum, iTexture *apInputTexture, cRenderTarget *apRenderTarget)
+	iTexture* cPostEffectComposite::Render(float afFrameTime, cFrustum *apFrustum, iTexture *apInputTexture, cRenderTarget *apRenderTarget)
 	{
 		////////////////////////////////
 		//Set up stuff needed for rendering
@@ -73,6 +74,7 @@ namespace hpl {
 		//Iterate post effects and find the last one.
 		iPostEffect *pLastEffect = NULL;
 		tPostEffectMapIt it = m_mapPostEffects.begin();
+
         for(; it!= m_mapPostEffects.end(); ++it)
 		{
 			iPostEffect *pPostEffect = it->second;
@@ -101,6 +103,7 @@ namespace hpl {
 		///////////////////////////////
 		// Reset rendering stuff
 		EndRendering();
+		return pInputTex;
 	}
 
 	//-----------------------------------------------------------------------
@@ -148,6 +151,7 @@ namespace hpl {
 
 		InitAndResetRenderFunctions(apFrustum, apRenderTarget, false);
 
+		MarkCompositeTonemapped(false);
 
 		///////////////////////////////
 		//Init the render states

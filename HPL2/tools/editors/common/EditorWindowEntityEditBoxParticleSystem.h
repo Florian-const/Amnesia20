@@ -52,6 +52,9 @@ protected:
 	bool BrowseButton_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(BrowseButton_OnPressed);
 
+	bool NewButton_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(NewButton_OnPressed);
+
 	bool FilePSCallback(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(FilePSCallback);
 
@@ -68,6 +71,7 @@ protected:
 	cWidgetLabel* mpLabelFile;
 	cWidgetTextBox* mpInputFile;
 	cWidgetButton* mpButtonPSBrowse;
+	cWidgetButton* mpButtonPSNew;
 
 	cEditorInputBool* mpInpFadeAtDistance;
 	cEditorInputColorFrame* mpInpColor;
@@ -75,6 +79,8 @@ protected:
 	cEditorInputNumber* mpInpMinFadeDistanceStart;
 	cEditorInputNumber* mpInpMaxFadeDistanceStart;
 	cEditorInputNumber* mpInpMaxFadeDistanceEnd;
+
+	cEditorInputBool* mpInpDisableAffectedByLights;
 };
 
 //----------------------------------------------------------------------

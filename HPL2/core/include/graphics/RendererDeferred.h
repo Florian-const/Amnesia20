@@ -79,15 +79,6 @@ namespace hpl {
 
 	//---------------------------------------------
 
-	enum eDeferredSSAO
-	{
-		eDeferredSSAO_InBoxLight,
-		eDeferredSSAO_OnColorBuffer,
-		eDeferredSSAO_LastEnum,
-	};
-
-	//---------------------------------------------
-
 	enum eGBufferComponents
 	{
 		eGBufferComponents_Full,
@@ -117,6 +108,7 @@ namespace hpl {
 		iTexture *mpShadowTexture;
 		bool mbCastShadows;
 		eShadowMapResolution mShadowResolution;
+		eShadowMapBlurAmount mShadowMapSoftness;
 	};
 
 	//---------------------------------------------
@@ -142,6 +134,7 @@ namespace hpl {
 
 		iTexture* GetRefractionTexture(){ return mpRefractionTexture;}
 		iTexture* GetReflectionTexture(){ return mpReflectionTexture;}
+		iTexture* GetLinearDepthTexture(){ return mpLinearDepthTexture;}
 
 		//Static properties. Must be set before renderer data load.
 		static void SetGBufferType(eDeferredGBuffer aType){ mGBufferType = aType; }
@@ -154,34 +147,35 @@ namespace hpl {
 		static int GetDepthCullLights(){ return mbDepthCullLights;}
 
 		static void SetSSAOLoaded(bool abX){ mbSSAOLoaded = abX;}
+		static void SetSSAORangeCheck(bool abX){ mbSSAORangeCheck = abX;}
 		static void SetSSAONumOfSamples(int alX){ mlSSAONumOfSamples = alX;}
-		static void SetSSAOBufferSizeDiv(int alX){ mlSSAOBufferSizeDiv = alX;}
 		static void SetSSAOScatterLengthMul(float afX){ mfSSAOScatterLengthMul = afX;}
 		static void SetSSAOScatterLengthMin(float afX){ mfSSAOScatterLengthMin = afX;}
 		static void SetSSAOScatterLengthMax(float afX){ mfSSAOScatterLengthMax = afX;}
-		static void SetSSAOType(eDeferredSSAO aType) {mSSAOType = aType;}
 		static void SetSSAODepthDiffMul(float afX){ mfSSAODepthDiffMul = afX;}
 		static void SetSSAOSkipEdgeLimit(float afX){mfSSAOSkipEdgeLimit = afX;}
-		
+		static void SetSSAOExp(float afX) { mfSSAOExp = afX; }
+		static void SetSSAOIntensity(float afX) { mfSSAOIntensity = afX; }
+
 		static bool GetSSAOLoaded(){ return mbSSAOLoaded;}
+		static bool GetSSAORangeCheck(){ return mbSSAORangeCheck;}
 		static int GetSSAONumOfSamples(){ return mlSSAONumOfSamples;}
-		static int GetSSAOBufferSizeDiv(){ return mlSSAOBufferSizeDiv;}
 		static float GetSSAOScatterLengthMul(){ return mfSSAOScatterLengthMul;}
 		static float GetSSAOScatterLengthMin(){ return mfSSAOScatterLengthMin;}
 		static float GetSSAOScatterLengthMax(){ return mfSSAOScatterLengthMax;}
-		static eDeferredSSAO GetSSAOType() {return mSSAOType;}
 		static float GetSSAODepthDiffMul(){ return mfSSAODepthDiffMul;}
 		static float GetSSAOSkipEdgeLimit(){ return mfSSAOSkipEdgeLimit;}
-		
-		static void SetEdgeSmoothLoaded(bool abX){ mbEdgeSmoothLoaded = abX;}
-		static bool GetEdgeSmoothLoaded(){ return mbEdgeSmoothLoaded;}
+		static float GetSSAOExp() { return mfSSAOExp; }
+		static float GetSSAOIntensity() { return mfSSAOIntensity; }
 
 		static void SetOcclusionTestLargeLights(bool abX){ mbOcclusionTestLargeLights = abX;}
 		static bool GetOcclusionTestLargeLights(){ return mbOcclusionTestLargeLights;}
 
 		static void SetDebugRenderFrameBuffers(bool abX){ mbDebugRenderFrameBuffers = abX;}
 		static bool GetDebugRenderFrameBuffers(){ return mbDebugRenderFrameBuffers;}
-	
+
+		
+
 	private:
 		void CopyToFrameBuffer();
 		void SetupRenderList();
@@ -195,7 +189,7 @@ namespace hpl {
 		void RenderDynamicZTemp();
 		void RenderGbuffer();
 		void RenderSSAO();
-		void RenderEdgeSmooth();
+		void RenderLinearDepth();
 		void RenderDeferredSkyBox();
 		
 		void SetupLightsAndRenderQueries();
@@ -207,7 +201,8 @@ namespace hpl {
 		void RenderLights_Batches();
 		void RenderLights_Box_StencilFront_RenderBack();
 		void RenderLights_Box_RenderBack();
-        
+
+		void RenderEnvMap();
 		void RenderIllumination();
 
 		void RenderReflection(iRenderable *apObject);
@@ -257,6 +252,7 @@ namespace hpl {
 		float mfFarRight;
 
 		cMatrixf m_mtxInvView;
+		cMatrixf m_mtxInvProjection;
 
 		float mfMinLargeLightNormalizedArea;
 		int mlMinLargeLightArea;
@@ -275,7 +271,7 @@ namespace hpl {
 		iFrameBuffer *mpAccumBuffer;
 		iFrameBuffer *mpReflectionBuffer;
 		
-		iTexture *mpGBufferTexture[2][4];	//[2] = reflection or not
+		iTexture *mpGBufferTexture[2][kMaxDrawColorBuffers];	//[2] = reflection or not
 		iTexture *mpAccumBufferTexture;
 		iTexture *mpRefractionTexture;
 		iTexture *mpReflectionTexture;
@@ -296,29 +292,27 @@ namespace hpl {
 		iTexture *mpSSAOTexture;
 		iTexture *mpSSAOBlurTexture;
 		iTexture *mpSSAOScatterDisk;
-		iTexture *mpEdgeSmooth_LinearDepthTexture;
-		iTexture *mpEdgeSmooth_TempAccum;
 
 		iFrameBuffer *mpLinearDepthBuffer;
 		iFrameBuffer *mpSSAOBuffer;
 		iFrameBuffer *mpSSAOBlurBuffer;
-		iFrameBuffer *mpEdgeSmooth_LinearDepthBuffer;
 
 		iGpuProgram *mpUnpackDepthProgram;
 		iGpuProgram *mpSSAOBlurProgram[2];
 		iGpuProgram *mpSSAORenderProgram;
-		iGpuProgram *mpEdgeSmooth_UnpackDepthProgram;
-		iGpuProgram *mpEdgeSmooth_RenderProgram;
 
 		std::vector<cDeferredLight*> mvTempDeferredLights;
 		std::vector<cDeferredLight*> mvSortedLights[eDeferredLightList_LastEnum];
 
+		iGpuProgram *mpEnvMapCompositeProgram;
+
 		iGpuProgram *mpSkyBoxProgram; 
 		iGpuProgram *mpLightStencilProgram;
-		iGpuProgram *mpLightBoxProgram[2];//1=SSAO used, 0=no SSAO
+		iGpuProgram* mpLightBoxProgram;
 
 		cProgramComboManager* mpFogProgramManager;
-		
+		iTexture* mpFogLFNoiseTex;
+
 		cMatrixf m_mtxTempLight;
 		
 		//Static setting variables
@@ -327,21 +321,23 @@ namespace hpl {
 		static bool mbDepthCullLights;
 
 		static bool mbSSAOLoaded;
+		static bool mbSSAORangeCheck;
 		static int mlSSAONumOfSamples;
 		static float mfSSAOScatterLengthMul;
 		static float mfSSAOScatterLengthMin;
 		static float mfSSAOScatterLengthMax;
 		static float mfSSAODepthDiffMul;
 		static float mfSSAOSkipEdgeLimit;
-		static eDeferredSSAO mSSAOType;
-		static int mlSSAOBufferSizeDiv;
 
-		static bool mbEdgeSmoothLoaded;
+		static float mfDepthDiffThreshold;
+		static float mfDepthTransition;
+		static float mfSSAOExp;
+		static float mfSSAOIntensity;
+		
 		static bool mbEnableParallax;
 
 		static bool mbDebugRenderFrameBuffers;
 		static bool mbOcclusionTestLargeLights;
-
 	};
 
 	//---------------------------------------------

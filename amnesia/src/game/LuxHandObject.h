@@ -93,13 +93,15 @@ public:
 	const tString& GetAnimIdle(){ return msHandsAnim_Idle; }
 	const tString& GetAnimDraw(){ return msHandsAnim_Draw; }
 	const tString& GetAnimHolster(){ return msHandsAnim_Holster;}
-	
+
+	virtual void UpdateVisuals(){};
+
 protected:
 	virtual void LoadImplementedVars(cXmlElement *apVarsElem)=0;
 
 	virtual void ImplementedCreateEntity(cLuxMap *apMap)=0;
 	virtual void ImplementedDestroyEntity(cLuxMap *apMap)=0;
-
+	virtual void ImplementedBeforeDestroyEntity(cLuxMap* apMap){}
 	virtual void ImplementedReset()=0;
 
 	/////////////////////////

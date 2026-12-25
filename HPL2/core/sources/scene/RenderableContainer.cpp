@@ -236,7 +236,6 @@ namespace hpl {
 			for(; it != apNode->GetObjectList()->end(); ++it)
 			{
 				iRenderable *pObject = *it;
-
 				if(pObject->IsVisible() ) apNode->mbVisibleObjects = true;
 				apNode->mlRenderFlags |= pObject->GetRenderFlags();
 			}

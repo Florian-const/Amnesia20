@@ -25,13 +25,14 @@
 
 //////////////////////////////////////////////
 // Human readable extension names 
-
 string sExtensionNames[NUM_EXTENSIONS+1] = 
 { 
 	string("ALC_EXT_CAPTURE" ),
 	string("ALC_EXT_EFX"),
+	string("ALC_SOFT_HRTF"),
 	string("ALC_ENUMERATION_EXT"),
 	string("ALC_ENUMERATE_ALL_EXT"),
+
 	string("AL_EXT_OFFSET"),
 	string("AL_EXT_LINEAR_DISTANCE"),
 	string("AL_EXT_EXPONENT_DISTANCE"),
@@ -41,6 +42,10 @@ string sExtensionNames[NUM_EXTENSIONS+1] =
 	string("EAX4.0"),
 	string("EAX5.0"),
 	string("EAX-RAM"),
+
+	string("AL_SOFT_direct_channels"),
+	string("AL_SOFT_source_spatialize"),
+
 	string("No extension")
 };
 
@@ -72,7 +77,7 @@ bool cOAL_Device::Init( cOAL_Init_Params& acParams )
 	FUNC_USES_ALC;
 	FUNC_USES_AL;
 
-	LogMsg("",eOAL_LogVerbose_Low, eOAL_LogMsg_Command, "Initializing device: %s...\n", (acParams.msDeviceName.c_str()==NULL)? "\"preferred\"":acParams.msDeviceName.c_str() );
+	LogMsg("",eOAL_LogVerbose_Low, eOAL_LogMsg_Command, "Initializing device: %s...\n", acParams.msDeviceName.empty() ? "\"preferred\"" : acParams.msDeviceName.c_str());
 
 	LogMsg("",eOAL_LogVerbose_High, eOAL_LogMsg_Info, "Configuring streaming options:\n");
 
@@ -108,23 +113,50 @@ bool cOAL_Device::Init( cOAL_Init_Params& acParams )
 		}
 	}
 
-	ALCint lAttrList[] = 
+	const bool bHrtf = IsExtensionAvailable(OAL_ALC_EXT_HRTF_SOFT) && acParams.mbUseHRTF;
+
+	ALCint lAttrList_NoHrtf[] =
 	{
-		ALC_FREQUENCY,		acParams.mlOutputFreq,
-		#ifdef __APPLE__
-		#else
-		ALC_MONO_SOURCES,	acParams.mbVoiceManagement ? 256 : acParams.mlMinMonoSourcesHint,
-		ALC_STEREO_SOURCES,	acParams.mbVoiceManagement ? 0 : acParams.mlMinStereoSourcesHint,
-		#endif
+		ALC_FREQUENCY, acParams.mlOutputFreq,
+	#ifndef __APPLE__
+		ALC_MONO_SOURCES,   acParams.mbVoiceManagement ? 256 : acParams.mlMinMonoSourcesHint,
+		ALC_STEREO_SOURCES, acParams.mbVoiceManagement ? 0 : acParams.mlMinStereoSourcesHint,
+	#endif
 		ALC_MAX_AUXILIARY_SENDS, acParams.mlNumSendsHint,
-		0,
+		ALC_HRTF_SOFT, ALC_FALSE,
+		0
+	};
+
+	ALCint lAttrList_Hrtf[] =
+	{
+		ALC_FREQUENCY, acParams.mlOutputFreq,
+	#ifndef __APPLE__
+		ALC_MONO_SOURCES,   acParams.mbVoiceManagement ? 256 : acParams.mlMinMonoSourcesHint,
+		ALC_STEREO_SOURCES, acParams.mbVoiceManagement ? 0 : acParams.mlMinStereoSourcesHint,
+	#endif
+		ALC_MAX_AUXILIARY_SENDS, acParams.mlNumSendsHint,
+		ALC_HRTF_SOFT, ALC_TRUE,
+		0
 	};
 
 	LogMsg("",eOAL_LogVerbose_Low, eOAL_LogMsg_Info, "Creating context\n");
 	// Create and set a context
-	mpContext = RUN_ALC_FUNC(alcCreateContext ( mpDevice, lAttrList ));
+	mpContext = RUN_ALC_FUNC(alcCreateContext(mpDevice, bHrtf ? lAttrList_Hrtf : lAttrList_NoHrtf));
 
 	RUN_ALC_FUNC(alcMakeContextCurrent ( mpContext ));
+
+	if (bHrtf)
+	{
+		ALCint lStatus = 0;
+		RUN_ALC_FUNC(alcGetIntegerv(mpDevice, ALC_HRTF_STATUS_SOFT, 1, &lStatus));
+		LogMsg("", eOAL_LogVerbose_Low, eOAL_LogMsg_Info,
+			"HRTF status: %d (enabled=%d)\n", lStatus, ALC_HRTF_ENABLED_SOFT);
+	}
+	else if (acParams.mbUseHRTF)
+	{
+		LogMsg("", eOAL_LogVerbose_Low, eOAL_LogMsg_Info,
+			"HRTF requested but ALC_SOFT_HRTF not available\n");
+	}
 
 	if (ALC_ERROR_OCCURED)
 	{
@@ -573,7 +605,7 @@ void cOAL_Device::SetDistanceModel(eOAL_DistanceModel aModel)
 	DEF_FUNC_NAME("OAL_SetDistanceModel");
 	FUNC_USES_AL;
 
-	ALenum distModel;
+	ALenum distModel=AL_NONE;
 	switch(aModel)
 	{
 	case eOAL_DistanceModel_Inverse:

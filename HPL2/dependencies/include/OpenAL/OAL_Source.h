@@ -99,6 +99,8 @@ public:
 	void SetVelocity(const float* apVel);
 	void SetLoop(bool abLoop);
 
+	void SetSpatialize(bool abSpatialize);
+
 	void SetElapsedTime(double afTime);
 
 	void SetPriority(const ALuint alX);
@@ -121,7 +123,6 @@ public:
 	inline unsigned int	GetRefCount() { return mlRefCount; }
 
 	// EFX related methods
-
 	void SetDirectFilter(cOAL_Filter* apFilter);
 	void SetAuxSend(int alSendId, cOAL_EffectSlot* apSlot, cOAL_Filter* apFilter);
 	void SetAuxSendSlot(int alSendId, cOAL_EffectSlot* apSlot );
@@ -136,6 +137,8 @@ public:
 
 	void UpdateFiltering(unsigned int alSends);
 	void UpdateFiltering();
+
+	void SetDirectChannels(bool abX);
 
 	// Misc methods
 	void Update();
@@ -154,6 +157,9 @@ private:
 	int mlId;
 	unsigned int mlPriority;
 	unsigned int mlRefCount;
+
+	bool mbFilterEnabled;
+	int mlFilterFlags;
 
 	SDL_mutex*	mpSourceMutex;
 
@@ -185,6 +191,7 @@ private:
 	void LowLevelStop();
 	bool LowLevelSet(eOAL_SourceParam aeParam);
 	void LowLevelSetMuted( bool abX );
+	void LowLevelRewind();
 
 	int GetPackedHandle(int alRef, int alId);
 };

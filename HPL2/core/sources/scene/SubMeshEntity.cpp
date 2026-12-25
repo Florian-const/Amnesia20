@@ -41,6 +41,7 @@
 #include "math/Math.h"
 
 namespace hpl {
+
 	//////////////////////////////////////////////////////////////////////////
 	// CONSTRUCTORS
 	//////////////////////////////////////////////////////////////////////////
@@ -82,6 +83,8 @@ namespace hpl {
 		// -1 = Matrix was not identity
 		// 1 = matrix was identiy
 		mlStaticNullMatrixCount =0;
+
+		mlSkinningWarnings=0;
 	}
 
 	cSubMeshEntity::~cSubMeshEntity()
@@ -192,98 +195,155 @@ namespace hpl {
 
 		////////////////////////////////////
 		// If it has dynamic mesh, update it.
-		if(mpDynVtxBuffer)
+		if (mpDynVtxBuffer)
 		{
-			if(mpMeshEntity->mbSkeletonPhysicsSleeping && mbGraphicsUpdated)
+			if (mpMeshEntity->mbSkeletonPhysicsSleeping && mbGraphicsUpdated)
 			{
 				return;
 			}
-			
+
 			mbGraphicsUpdated = true;
 
-			const float *pBindPos = mpSubMesh->GetVertexBuffer()->GetFloatArray(eVertexBufferElement_Position);
-			const float *pBindNormal = mpSubMesh->GetVertexBuffer()->GetFloatArray(eVertexBufferElement_Normal);
-			const float *pBindTangent = mpSubMesh->GetVertexBuffer()->GetFloatArray(eVertexBufferElement_Texture1Tangent);
+			////////////////////////////////////
+			// Get vertex buffer
+			iVertexBuffer* pBindVtxBuffer = mpSubMesh->GetVertexBuffer();
 
-			float *pSkinPos = mpDynVtxBuffer->GetFloatArray(eVertexBufferElement_Position);
-			float *pSkinNormal = mpDynVtxBuffer->GetFloatArray(eVertexBufferElement_Normal);
-			float *pSkinTangent = mpDynVtxBuffer->GetFloatArray(eVertexBufferElement_Texture1Tangent);
-
-			const int lVtxStride = mpDynVtxBuffer->GetElementNum(eVertexBufferElement_Position);
-			const int lVtxNum = mpDynVtxBuffer->GetVertexNum();
-
-			for(int vtx=0; vtx < lVtxNum; vtx++)
+			if (pBindVtxBuffer == NULL)
 			{
-				//To count the bone bindings
-				int lCount = 0;
-				//Get pointer to weights and bone index.
-				const float *pWeight = &mpSubMesh->mpVertexWeights[vtx*4];
-				if(*pWeight==0) continue;
-
-				const unsigned char *pBoneIdx = &mpSubMesh->mpVertexBones[vtx*4];
-
-				const cMatrixf &mtxTransform = mpMeshEntity->mvBoneMatrices[*pBoneIdx];
-				
-				
-				MatrixFloatTransformSet(pSkinPos,mtxTransform, pBindPos, *pWeight);
-
-				MatrixFloatRotateSet(pSkinNormal,mtxTransform, pBindNormal, *pWeight);
-
-				MatrixFloatRotateSet(pSkinTangent,mtxTransform, pBindTangent, *pWeight);
-
-				++pWeight; ++pBoneIdx; ++lCount;
-
-				//Iterate weights until 0 is found or count < 4
-				while(*pWeight != 0 && lCount < 4)
-				{
-					//Log("Boneidx: %d Count %d Weight: %f\n",(int)*pBoneIdx,lCount, *pWeight);				
-					const cMatrixf &mtxTransform = mpMeshEntity->mvBoneMatrices[*pBoneIdx];
-
-					//Transform with the local movement of the bone.
-					MatrixFloatTransformAdd(pSkinPos,mtxTransform, pBindPos, *pWeight);
-
-					MatrixFloatRotateAdd(pSkinNormal,mtxTransform, pBindNormal, *pWeight);
-
-					MatrixFloatRotateAdd(pSkinTangent,mtxTransform, pBindTangent, *pWeight);
-
-					++pWeight; ++pBoneIdx; ++lCount;
-				}
-
-				pBindPos += lVtxStride;
-				pSkinPos += lVtxStride;
-
-				pBindNormal += 3;
-				pSkinNormal += 3;
-
-				pBindTangent += 4;
-				pSkinTangent += 4;
+				ShowSkinningWarning(eSkinningWarning_NoBindBuffer);
+				return;
 			}
 
-			//No stencil shadows:
-			/*float *pSkinPosArray = mpDynVtxBuffer->GetArray(eVertexElementFlag_Position);
-			if(mpMeshEntity->GetRenderFlagBit(eRenderableFlag_ShadowCaster))
-			{
-				//Update the shadow double
-				memcpy(&pSkinPosArray[lVtxStride*lVtxNum],pSkinPosArray,sizeof(float)*lVtxStride*lVtxNum);
-				for(int vtx=lVtxStride*lVtxNum + lVtxStride-1; vtx < lVtxStride*lVtxNum*2; vtx+=lVtxStride)
-				{
-					pSkinPosArray[vtx] = 0;
-				}
-			}*/
+			////////////////////////////////////
+			// Get vertex data
+			const float* pBindPos		= pBindVtxBuffer->GetFloatArray(eVertexBufferElement_Position);
+			const float* pBindNormal	= pBindVtxBuffer->GetFloatArray(eVertexBufferElement_Normal);
+			const float* pBindTangent	= pBindVtxBuffer->GetFloatArray(eVertexBufferElement_Texture1Tangent);
 
-			//Update buffer
-			mpDynVtxBuffer->UpdateData(eVertexElementFlag_Position | eVertexElementFlag_Normal | eVertexElementFlag_Texture1,false);
-			
-			//No stencil shadows:
-			/*if(mpMeshEntity->GetRenderFlagBit(eRenderableFlag_ShadowCaster))
+			float* pSkinPos				= mpDynVtxBuffer->GetFloatArray(eVertexBufferElement_Position);
+			float* pSkinNormal			= mpDynVtxBuffer->GetFloatArray(eVertexBufferElement_Normal);
+			float* pSkinTangent			= mpDynVtxBuffer->GetFloatArray(eVertexBufferElement_Texture1Tangent);
+
+			if (pBindPos == NULL || pBindNormal == NULL || pBindTangent == NULL || pSkinPos == NULL ||
+				pSkinNormal == NULL || pSkinTangent == NULL)
 			{
-				//Update triangles
-				cMath::CreateTriangleData(mvDynTriangles,
-					mpDynVtxBuffer->GetIndices(), mpDynVtxBuffer->GetIndexNum(),
-					pSkinPosArray, lVtxStride, lVtxNum);
-			}*/
+				ShowSkinningWarning(eSkinningWarning_MissingVertexData);
+				return;
+			}
+
+			////////////////////////////////////
+			// Get vertex weight & bones
+			const float* pWeights = mpSubMesh->mpVertexWeights;
+			const unsigned char* pBones = mpSubMesh->mpVertexBones;
+
+			if (pWeights == NULL || pBones == NULL)
+			{
+				ShowSkinningWarning(eSkinningWarning_MissingSkinData);
+				return;
+			}
+
+			////////////////////////////////////
+			// Get vertex num
+			const int lBindVtxNum = pBindVtxBuffer->GetVertexNum();
+			const int lSkinVtxNum = mpDynVtxBuffer->GetVertexNum();
+
+			const int lBindPosStride = pBindVtxBuffer->GetElementNum(eVertexBufferElement_Position);
+			const int lSkinPosStride = mpDynVtxBuffer->GetElementNum(eVertexBufferElement_Position);
+
+			if (lBindVtxNum != lSkinVtxNum || lBindPosStride != lSkinPosStride)
+			{
+				ShowSkinningWarning(eSkinningWarning_BufferMismatch);
+				return;
+			}
+
+			const int lBoneMatrixNum = (int)mpMeshEntity->mvBoneMatrices.size();
+
+			////////////////////////////////////
+			// Go through Skin Vtx
+			for (int lVtx = 0; lVtx < lSkinVtxNum; ++lVtx)
+			{
+				const float* pCurrentBindPos = pBindPos + lVtx * lBindPosStride;
+				const float* pCurrentBindNormal = pBindNormal + lVtx * 3;
+				const float* pCurrentBindTangent = pBindTangent + lVtx * 4;
+
+				float* pCurrentSkinPos = pSkinPos + lVtx * lSkinPosStride;
+				float* pCurrentSkinNormal = pSkinNormal + lVtx * 3;
+				float* pCurrentSkinTangent = pSkinTangent + lVtx * 4;
+
+				const float* pVertexWeights = pWeights + lVtx * 4;
+				const unsigned char* pVertexBones = pBones + lVtx * 4;
+
+				bool bInitialized = false;
+
+				for (int lInf = 0; lInf < 4; ++lInf)
+				{
+					const float fWeight = pVertexWeights[lInf];
+
+					if (fWeight != fWeight)
+					{
+						ShowSkinningWarning(eSkinningWarning_InvalidWeight);
+						continue;
+					}
+
+					if (fWeight == 0.0f)
+					{
+						break;
+					}
+
+					if (fWeight < 0.0f)
+					{
+						ShowSkinningWarning(eSkinningWarning_NegativeWeight);
+						continue;
+					}
+
+					const int lBoneIdx = (int)pVertexBones[lInf];
+
+					if (lBoneIdx < 0 || lBoneIdx >= lBoneMatrixNum)
+					{
+						ShowSkinningWarning(eSkinningWarning_InvalidBone);
+						continue;
+					}
+
+					const cMatrixf& mtxTransform = mpMeshEntity->mvBoneMatrices[lBoneIdx];
+
+					if (bInitialized == false)
+					{
+						MatrixFloatTransformSet(pCurrentSkinPos, mtxTransform, pCurrentBindPos, fWeight);
+						MatrixFloatRotateSet(pCurrentSkinNormal, mtxTransform, pCurrentBindNormal, fWeight);
+						MatrixFloatRotateSet(pCurrentSkinTangent, mtxTransform, pCurrentBindTangent, fWeight);
+
+						bInitialized = true;
+					}
+					else
+					{
+						MatrixFloatTransformAdd(pCurrentSkinPos,mtxTransform,pCurrentBindPos,fWeight);
+						MatrixFloatRotateAdd(pCurrentSkinNormal,mtxTransform,pCurrentBindNormal,fWeight);
+						MatrixFloatRotateAdd(pCurrentSkinTangent,mtxTransform,pCurrentBindTangent,fWeight);
+					}
+				}
+
+				// No weight, or every bone index was invalid.
+				// Preserve the original bind-pose data.
+				if (bInitialized == false)
+				{
+					for (int i = 0; i < lSkinPosStride; ++i)
+					{
+						pCurrentSkinPos[i] = pCurrentBindPos[i];
+					}
+
+					pCurrentSkinNormal[0] = pCurrentBindNormal[0];
+					pCurrentSkinNormal[1] = pCurrentBindNormal[1];
+					pCurrentSkinNormal[2] = pCurrentBindNormal[2];
+
+					pCurrentSkinTangent[0] = pCurrentBindTangent[0];
+					pCurrentSkinTangent[1] = pCurrentBindTangent[1];
+					pCurrentSkinTangent[2] = pCurrentBindTangent[2];
+					pCurrentSkinTangent[3] = pCurrentBindTangent[3];
+				}
+			}
+
+			mpDynVtxBuffer->UpdateData(eVertexElementFlag_Position | eVertexElementFlag_Normal | eVertexElementFlag_Texture1, false);
 		}
-		
 	}
 
 	//-----------------------------------------------------------------------
@@ -437,7 +497,7 @@ namespace hpl {
 	//-----------------------------------------------------------------------
 	
 	//////////////////////////////////////////////////////////////////////////
-	// PUBLIC METHODS
+	// PRIVATE METHODS
 	//////////////////////////////////////////////////////////////////////////
 
 	//-----------------------------------------------------------------------
@@ -448,5 +508,59 @@ namespace hpl {
 	}
 
 	//-----------------------------------------------------------------------
+
+	void cSubMeshEntity::ShowSkinningWarning(eSkinningWarning aWarning)
+	{
+		if (aWarning < 0 || aWarning >= eSkinningWarning_LastEnum)
+		{
+			return;
+		}
+
+		const unsigned int lWarningFlag = 1u << (unsigned int)aWarning;
+
+		// Show once only
+		if (mlSkinningWarnings & lWarningFlag)
+		{ 
+			return;
+		}
+
+		mlSkinningWarnings |= lWarningFlag;
+
+		const char* pSubMeshName = mpSubMesh ? mpSubMesh->GetName().c_str() : "NULL";
+
+		switch (aWarning)
+		{
+		case eSkinningWarning_NoBindBuffer:
+			Warning("Submesh '%s' has no bind vertex buffer.\n",pSubMeshName);
+			break;
+
+		case eSkinningWarning_MissingVertexData:
+			Warning("Submesh '%s' is missing required vertex data.\n",pSubMeshName);
+			break;
+
+		case eSkinningWarning_MissingSkinData:
+			Warning("Submesh '%s' has no vertex skinning data.\n",pSubMeshName);
+			break;
+
+		case eSkinningWarning_BufferMismatch:
+			Warning("Submesh '%s' has incompatible bind and dynamic vertex buffers.\n",pSubMeshName);
+			break;
+
+		case eSkinningWarning_NegativeWeight:
+			Warning("Submesh '%s' contains one or more negative bone weights.\n",pSubMeshName);
+			break;
+
+		case eSkinningWarning_InvalidBone:
+			Warning("Submesh '%s' contains one or more invalid bone indices.\n",pSubMeshName);
+			break;
+
+		case eSkinningWarning_InvalidWeight:
+			Warning("Submesh '%s' contains one or more invalid bone weights.\n",pSubMeshName);
+			break;
+
+		default:
+			break;
+		}
+	}
 
 }

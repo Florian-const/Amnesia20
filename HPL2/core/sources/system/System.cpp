@@ -52,9 +52,10 @@ namespace hpl {
 	//////////////////////////////////////////////////////////////////////////
 
 	//-----------------------------------------------------------------------
-	cLogicTimer * cSystem::CreateLogicTimer(unsigned int alUpdatesPerSec)
+	
+	cLogicTimer * cSystem::CreateLogicTimer(float afMaxStep)
 	{
-		return hplNew( cLogicTimer, (alUpdatesPerSec, mpLowLevelSystem) );
+		return hplNew( cLogicTimer, (afMaxStep) );
 	}
 	
 	//-----------------------------------------------------------------------

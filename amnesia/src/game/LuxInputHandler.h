@@ -69,6 +69,23 @@ class cLuxPlayer;
 
 //----------------------------------------------
 
+struct cLuxInputStateChangeData
+{
+	eLuxInputState mOldState;
+	eLuxInputState mNewState;
+};
+
+//----------------------------------------------
+
+enum eLuxInputGamepadIconStyle
+{
+	eLuxInputGamepadIconStyle_Default,
+	eLuxInputGamepadIconStyle_Alternate,
+
+	eLuxInputGamepadIconStyle_LastEnum
+};
+
+//----------------------------------------------
 
 class cLuxInputHandler : public iLuxUpdateable
 {
@@ -89,47 +106,77 @@ public:
 	void ChangeState(eLuxInputState aState);
 	eLuxInputState GetState(){ return mState; }
 
-	bool GetInvertMouse(){ return mbInvertMouse;}
+	void SetToggleRun(bool abX);
+	bool GetToggleRun() {return mbToggleRun;}
+
+	bool GetInvertMouse() const{ return mbInvertMouse;}
 	void SetInvertMouse(bool abX) { mbInvertMouse = abX; }
 
-	bool GetSmoothMouse() { return mbSmoothMouse; }
-	void SetSmoothMouse(bool abX) { mbSmoothMouse = abX; }
+	bool GetSmoothMouse() const { return mbSmoothMouse; }
+	void SetSmoothMouse(bool abX);
 
-	float GetMouseSensitivity() { return mfMouseSensitivity; }
+	float GetSmoothMouseStrength() const { return mfSmoothMouseAmount; }
+	void SetSmoothMouseStrength(float afAmount){ mfSmoothMouseAmount = afAmount; }
+
+	float GetMouseSensitivity() const { return mfMouseSensitivity; }
 	void SetMouseSensitivity(float afX);
 
-#ifdef USE_GAMEPAD
-	bool GetInvertGamepadLook() { return mbGamepadLookInvert; }
+	bool GetInvertGamepadLook() const { return mbGamepadLookInvert; }
 	void SetInvertGamepadLook(bool abX) { mbGamepadLookInvert = abX; }
 
-	float GetGamepadLookSensitivity() { return mfGamepadLookSensitivity; }
+	bool GetSmoothGamepadLook() const { return mbSmoothGamepadLook; }
+	void SetSmoothGamepadLook(bool abX);
+
+	float GetSmoothGamepadLookStrength() const { return mfSmoothGamepadLookAmount; }
+	void SetSmoothGamepadLookStrength(float afAmount) { mfSmoothGamepadLookAmount = afAmount; }
+
+	float GetGamepadLookSensitivity() const { return mfGamepadLookSensitivity; }
 	void SetGamepadLookSensitivity(float afX);
 
+	float GetGamepadDeadzone() const { return mfGamepadDeadzone; }
+	void SetGamepadDeadzone(float afX);
+
+	bool GetIsGamepadDpadObjectRotateActive() { return mbGamepadDpadObjectRotateActive; }
+
 	iGamepad* GetGamepad() { return mpPad; }
-#endif
 
 	cLuxAction*   GetActionByName(const tString& asName);
 	cLuxAction*	  GetActionById(int alId);
 	tLuxActionVec GetActionsByCategory(eLuxActionCategory aCat);
+	float GetActionValue(eLuxAction aAction);
 
 	tLuxInputVec GetDefaultInputsByActionId(int alId);
 
-	void ResetSmoothMousePos();
-	cVector2f GetSmoothMousePos(const cVector2f& avRelPosMouse);
+	cVector2f GetSmoothMousePos(const cVector2f& avRelPosMouse, float afTimeStep);
 
-#ifdef USE_GAMEPAD
+	void ResetSmoothInput();
+
+	eUserInputType GetLastUserInputType();
+
+	eLuxInputGamepadIconStyle GetGamepadIconStyle() { return mGamepadIconStyle; }
+	void SetGamepadIconStyle(eLuxInputGamepadIconStyle aStyle) { mGamepadIconStyle = aStyle; }
+
+	cGuiGfxElement* GetGamepadButtonIcon(eGamepadButton aButton);
+	cGuiGfxElement* GetGamepadHatIcon(eGamepadHatState aHatState);
+	cGuiGfxElement* GetGamepadAxisIcon(eGamepadAxis aAxis, eGamepadAxisRange aRange);
+	cGuiGfxElement* GetMouseButtonIcon(eMouseButton aButton) { return mpMouseButtonIcon[aButton]; }
+	cGuiGfxElement* GetKeyboardButtonIcon(eKey aKey);
+
 	bool IsGamepadPresent();
 
 	void AppDeviceWasPlugged();
 	void AppDeviceWasRemoved();
-#endif
 
 private:
+	cVector2f GetSmoothInputPos(const cVector2f& avPos, cVector2f& avPrevPos, float afPrevPosMul, float afTimeStep);
+	void ResetSmoothMousePos();
+	void ResetSmoothGamepadLook();
+
 	void UpdateGlobalInput();
 	bool UpdateGamepadUIInput();
 	
-	void UpdateGameInput();
-	void UpdateGamePlayerInput();
+	void UpdateGameInput(float afTimeStep);
+	void UpdateGamePlayerInput(float afTimeStep);
 	void UpdateGameMessageInput();
 	void UpdateGameEffectInput();
 	
@@ -145,6 +192,10 @@ private:
 	bool CurrentStateSendsInputToGui();
 
 	void CreateActions();
+	
+	void CreateIcons();
+	void CreateButtonIcon(cGuiGfxElement*& apGfx, tString asFile);
+	void ResetAllButtonIcons();
 
 	void CreateSubAction(cAction *apAction,const tStringVec& avType, int alValue);
 
@@ -154,9 +205,12 @@ private:
 
 	bool ShowMouseOnMouseInput();
 
-#ifdef USE_GAMEPAD
 	void SetUpGamepad();
-#endif
+
+	bool IsActionBlockedByGrabDpad(eLuxAction aAction);
+	bool PlayerActionIsTriggered(eLuxAction aAction);
+	bool PlayerActionBecameTriggered(eLuxAction aAction);
+
 
 	cGraphics *mpGraphics;
 	cInput *mpInput;
@@ -165,6 +219,8 @@ private:
 
 	eLuxInputState mState;
 
+	bool mbToggleRun;
+
 	bool mbSmoothMouse;
 	bool mbInvertMouse;
 
@@ -172,22 +228,39 @@ private:
 
 	float mfMouseSensitivity;
 
-	int mlMaxSmoothMousePos;
-	float mfPrevSmoothMousePosMul;
-	tVector2fList mlstSmoothMousePos;
-
+	float mfBaseMouseSmoothStrength;
+	cVector2f mvSmoothMousePos;
 	cVector2l mvLastAbsMousePos;
 
-#ifdef USE_GAMEPAD
-	float mfGamepadWalkSensitivity;
+	bool mbSmoothGamepadLook;
+	float mfBaseGamepadSmoothStrength;
+	cVector2f mvSmoothGamepadLook;
+
+	float mfSmoothMouseAmount;
+	float mfSmoothGamepadLookAmount;
+
 	float mfGamepadLookSensitivity;
 	bool mbGamepadLookInvert;
+	float mfGamepadDeadzone;
 	iGamepad* mpPad;
 	bool mbGamepadUIInput;
-#endif
+
+	bool mbGamepadDpadObjectRotateActive;
+
+	eLuxInputGamepadIconStyle mGamepadIconStyle;
+
+	cGuiGfxElement* mpGamepadButtonIcon[eGamepadButton_LastEnum];
+	cGuiGfxElement* mpGamepadAltButtonIcon[eGamepadButton_LastEnum];
+
+	cGuiGfxElement* mpGamepadHatIcon[4];
+	cGuiGfxElement* mpGamepadAltHatIcon[4];
+
+	cGuiGfxElement* mpGamepadAxisIcon[eGamepadAxis_LastEnum * 2];
+	cGuiGfxElement* mpGamepadAltAxisIcon[eGamepadAxis_LastEnum * 2];
+	cGuiGfxElement* mpMouseButtonIcon[eMouseButton_LastEnum];
+	cGuiGfxElement* mpKeyboardButtonIcon[eKey_LastEnum];
 };
 
 //----------------------------------------------
-
 
 #endif // LUX_INPUT_HANDLER_H

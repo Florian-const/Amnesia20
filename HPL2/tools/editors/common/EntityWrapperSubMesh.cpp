@@ -86,15 +86,34 @@ void cEngineEntitySubMesh::Draw(cEditorWindowViewport* apViewport, cRendererCall
 	if(abIsSelected==false)
 		return;
 
+	bool bLimitRender = apViewport->GetOverMaxDepthTestRenders();
+
 	apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
 	apFunctions->SetDepthTest(true);
 	apFunctions->SetDepthWrite(false);
 
 	cSubMeshEntity* pSubMeshEntity = (cSubMeshEntity*)mpEntity;
 	apFunctions->SetMatrix(pSubMeshEntity->GetModelMatrix(NULL));
-	apFunctions->DrawWireFrame(pSubMeshEntity->GetVertexBuffer(), cColor(1,1,1,0.25f));
+
+	////////////////////////
+	//Draw Wireframe Mesh
+	cColor cCol = aHighlightCol;
+
+	//In front
+	cCol.a = 0.2f;
+	apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+	apFunctions->DrawWireFrame(pSubMeshEntity->GetVertexBuffer(), cCol, 2 * apViewport->GetEditor()->GetUserInterfaceScale());
+
+	//Behind
+	if (!bLimitRender)
+	{
+		cCol.a = 0.01f;
+		apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+		apFunctions->DrawWireFrame(pSubMeshEntity->GetVertexBuffer(), cCol, 1 * apViewport->GetEditor()->GetUserInterfaceScale());
+	}
 
 	apFunctions->SetMatrix(NULL);
+	apFunctions->SetDepthTestFunc(eDepthTestFunc_Less);
 	apFunctions->SetBlendMode(eMaterialBlendMode_None);
 	apFunctions->SetDepthTest(false);
 }
@@ -287,6 +306,38 @@ void cEntityWrapperTypeSubMesh::ClearMesh()
 
 //---------------------------------------------------------------------------
 
+void cEntityWrapperTypeSubMesh::PurgeStaleUnreferencedSubMeshes()
+{
+	if (mpMesh == NULL)
+		return;
+
+	tSubMeshWrapperVec vToPurge;
+
+	for (int i = 0; i < (int)mvSubMeshes.size(); ++i)
+	{
+		cEntityWrapperSubMesh* pSubMesh = mvSubMeshes[i];
+
+		if (mpMesh->GetSubMeshEntityName(pSubMesh->GetName()) != NULL)
+			continue;
+
+		if (pSubMesh->GetParent() != NULL)
+			continue;
+
+		vToPurge.push_back(pSubMesh);
+	}
+
+	for (int i = 0; i < (int)vToPurge.size(); ++i)
+	{
+		cEntityWrapperSubMesh* pSubMesh = vToPurge[i];
+
+		Log("Purging stale unreferenced submesh '%s' (ID %d)\n", pSubMesh->GetName().c_str(), pSubMesh->GetID());
+
+		mpWorld->DestroyEntityWrapper(pSubMesh, true);
+	}
+}
+
+//---------------------------------------------------------------------------
+
 tIntList cEntityWrapperTypeSubMesh::GetSubMeshIDs()
 {
 	tEntityWrapperList lstSubMeshes;
@@ -297,6 +348,8 @@ tIntList cEntityWrapperTypeSubMesh::GetSubMeshIDs()
 
 	return lstIDs;
 }
+
+
 
 tString cEntityWrapperTypeSubMesh::GetMeshFilename()
 {

@@ -61,6 +61,7 @@ enum eParticleSystemCol
 enum eParticleSystemBool
 {
 	eParticleSystemBool_FadeAtDistance = ParticleSystemSPropIdStart,
+	eParticleSystemBool_AffectedByLights,
 
 	eParticleSystemBool_LastEnum,
 };
@@ -117,7 +118,7 @@ public:
 
 	void SetVisible(bool abX);
 
-	void Draw(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions,iEditorEditMode* apEditMode,
+	void DrawImpl(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions,iEditorEditMode* apEditMode,
 						bool abIsSelected, const cColor& aHighlightCol=cColor(1,1), const cColor& aDisabledCol=cColor(0.5f,1));
 
 	//void SaveToElement(cXmlElement* apElement);
@@ -133,6 +134,7 @@ public:
 	void SetMinFadeDistanceEnd(float afX);
 	void SetMaxFadeDistanceStart(float afX);
 	void SetMaxFadeDistanceEnd(float afX);
+	void SetAffectedByLights(bool abX);
 
 	const cColor& GetColor() { return mColor; }
 	bool GetFadeAtDistance() { return mbFadeAtDistance; }
@@ -140,6 +142,7 @@ public:
 	float GetMinFadeDistanceEnd() { return mfMinFadeDistanceEnd; }
 	float GetMaxFadeDistanceStart() { return mfMaxFadeDistanceStart; }
 	float GetMaxFadeDistanceEnd() { return mfMaxFadeDistanceEnd; }
+	bool GetAffectedByLights() { return mbAffectedByLights; }
 
 	void UpdatePS();
 protected:
@@ -152,6 +155,9 @@ protected:
 	tString msFile;
 
 	cColor mColor; 
+
+	bool mbAffectedByLights;
+
 	bool mbFadeAtDistance;
 
 	float mfMinFadeDistanceStart;

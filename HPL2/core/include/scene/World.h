@@ -82,6 +82,18 @@ namespace hpl {
 	typedef tEntFileList::iterator tEntFileListIt;
 
 	//-------------------------------------------------------------------
+
+	class cColorBalanceState
+	{
+	public:
+		cColorBalanceState() : mfStrength(0.0f),mfFadeDuration(0.0f) {}
+
+		tString msTexture;
+		float mfStrength;
+		float mfFadeDuration;
+	};
+
+	//-------------------------------------------------------------------
 	
 	class cTempAiNode
 	{
@@ -149,7 +161,7 @@ namespace hpl {
 	public:
 		cWorld(tString asName,cGraphics *apGraphics,cResources *apResources,cSound* apSound,
 					cPhysics *apPhysics, cScene *apScene,cSystem *apSystem, cAI *apAI,
-					cHaptic *apHaptic);
+					cHaptic *apHaptic, float afMaxTimeStep);
 		~cWorld();
 
 		void DestroyAllEntities(tWorldDestroyAllFlag aFlags);
@@ -197,18 +209,21 @@ namespace hpl {
 
 		void SetPhysicsWorld(iPhysicsWorld *apWorld, bool abAutoDelete=true);
 		iPhysicsWorld* GetPhysicsWorld();
+		float GetMaxTimeStep() const { return mfMaxTimeStep; }
 
 		///// SKYBOX ////////////////////////////////
 
 		void SetSkyBox(iTexture *apTexture, bool abAutoDestroy);
 		void SetSkyBoxActive(bool abX);
 		void SetSkyBoxColor(const cColor& aColor);
+		void FadeSkyBoxColor(const cColor& aColor, float afDuration);
+		void FadeSkyBoxColorUpdate(float afTimeStep);
 
 		iTexture* GetSkyBoxTexture(){return mpSkyBoxTexture;}
 		iVertexBuffer *GetSkyBoxVertexBuffer(){ return mpSkyBoxVtxBuffer;}
 		bool GetSkyBoxActive(){ return mbSkyBoxActive;}
 		cColor GetSkyBoxColor(){ return mSkyBoxColor;}
-        
+		
 		///// FOG ////////////////////////////////
 
 		void SetFogActive(bool abX){ mbFogActive = abX;}
@@ -218,6 +233,11 @@ namespace hpl {
 		void SetFogColor(const cColor& aCol){ mFogColor = aCol; }
 		void SetFogCulling(bool abX) {mbFogCulling=abX;}
 
+		void FadeFogColor(const cColor& aColor, float afDuration);
+		void FadeFogColorUpdate(float afTimeStep);
+		void FadeFogProperties(float afFogStart, float afFogEnd, float afFogFalloffExp, float afDuration);
+		void FadeFogPropertiesUpdate(float afTimeStep);
+
 		bool GetFogActive(){ return mbFogActive;}
 		float GetFogStart(){ return mfFogStart;}
 		float GetFogEnd(){ return mfFogEnd;}
@@ -225,6 +245,19 @@ namespace hpl {
 		const cColor& GetFogColor(){ return mFogColor; }
 		bool GetFogCulling() { return mbFogCulling;}
 
+		///// COLOR BALANCE ////////////////////////
+
+		/**
+		* This function does not actually fade anything,
+		* it just updates the world data
+		*/
+		void FadeColorBalanceTo(const tString& asTextureFile,float afStrength,float afDuration);
+		
+		bool GetColorBalanceActive()			const { return !mColorBalance.msTexture.empty() && mColorBalance.mfStrength > kEpsilonf;}
+		const tString& GetColorBalanceTexture() const { return mColorBalance.msTexture; }
+		float GetColorBalanceStrength()			const { return mColorBalance.mfStrength; }
+		float GetColorBalanceFadeDuration()		const { return mColorBalance.mfFadeDuration; }
+		
 		///// AREA ////////////////////////////////
 		
 		cAreaEntity* CreateAreaEntity(const tString &asName);
@@ -242,6 +275,8 @@ namespace hpl {
 		
 		void DrawMeshBoundingBoxes(const cColor &aColor, bool abStatic);
 		
+		void OnMeshEntityStaticChange(cMeshEntity* apMesh, bool abOldStatic, bool abNewStatic);
+
 		///// LIGHT METHODS ////////////////////
 
 		cLightPoint* CreateLightPoint(const tString &asName="",const tString &asGobo="", bool abStatic=false);
@@ -254,6 +289,12 @@ namespace hpl {
 		tLightList * GetLightList(){ return &mlstLights;}
 
 		cLightListIterator GetLightIterator(){ return cLightListIterator(&mlstLights);}
+
+		void GetLightsAtNode(iRenderableContainerNode* apNode, tLightList& alstLights, const cVector3f& avPoint);
+		void GetLightsAtPoint(const cVector3f& avPoint, tLightList& alstLights);
+
+		cColor GetLightContributionAtPoint(const cVector3f& avPoint);
+		float GetLightLevelAtPoint(const cVector3f& avPoint, float afMaxLightLevel);
 
 		///// BILLBOARD METHODS ////////////////////
 
@@ -283,6 +324,9 @@ namespace hpl {
 		void DestroyAllParticleSystems();
 
 		cParticleSystemIterator GetParticleSystemIterator(){ return cParticleSystemIterator(&mlstParticleSystems);}
+
+		void SetParticleCollisionsEnabled(bool abX) { mbParticleCollisionsEnabled = abX; }
+		bool GetParticleCollisionsEnabled() const { return mbParticleCollisionsEnabled; };
 
 		///// GUISET ENTITY METHODS ////////////////////
 		
@@ -334,7 +378,7 @@ namespace hpl {
 											const cVector3f &avSize,
 											bool abNodeIsAtCenter, 
 											int alMinEdges, int alMaxEdges, float afMaxEdgeDistance,
-											float afMaxHeight);
+											float afMaxHeight, float afMaxEdgeHeight, float afMaxSlopeAngle);
 
 		cAStarHandler* CreateAStarHandler(cAINodeContainer* apContainer);
 		void DestroyAStarHandler(cAStarHandler* apHandler);
@@ -354,6 +398,7 @@ namespace hpl {
 		cDummyRenderable* GetDummyRenderableFromUniqueID(int alID);
 		cDummyRenderableIterator GetDummyRenderableIterator();
 
+		void SetRenderableStatic(iRenderable* apRenderable, bool abStatic);
 
 	private:
 		void AddRenderableToContainer(iRenderable *apObject);
@@ -377,6 +422,8 @@ namespace hpl {
 		cAI *mpAI;
 		cHaptic *mpHaptic;
 
+		float mfMaxTimeStep;
+
 		iPhysicsWorld *mpPhysicsWorld;
 		bool mbAutoDeletePhysicsWorld;
 
@@ -392,12 +439,38 @@ namespace hpl {
 		bool mbSkyBoxActive;
 		cColor mSkyBoxColor;
 
+		float mfSkyBoxFadeProgress;
+		float mfSkyBoxFadeDuration;
+		bool mbFadeSkyBoxColor;
+		cColor mSkyBoxFadeToColor;
+		cColor mSkyBoxFadeFromColor;
+
 		bool mbFogActive;
 		bool mbFogCulling;
 		float mfFogStart;
 		float mfFogEnd;
 		float mfFogFalloffExp;
 		cColor mFogColor;
+		
+		cColor mFogFadeFromColor;
+		cColor mFogFadeToColor;
+		float mfFogFadeDuration;
+		float mfFogFadeProgress;
+		bool mbFadeFogColor;
+
+		float mfFogFadeFromFogStart;
+		float mfFogFadeToFogStart;
+		float mfFogFadeFromFogEnd;
+		float mfFogFadeToFogEnd;
+		float mfFogFadeFromFogExp;
+		float mfFogFadeToFogExp;
+		float mfFogFadePropertiesProgress;
+		float mfFogFadePropertiesDuration;
+		bool mbFadeFogProperties;
+
+		cColorBalanceState mColorBalance;
+
+		bool mbParticleCollisionsEnabled;
 
 		tLightList mlstLights;
 		tMeshEntityList mlstDynamicMeshEntities;

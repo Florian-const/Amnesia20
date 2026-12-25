@@ -35,6 +35,10 @@ iLuxPlayerState_Interact::iLuxPlayerState_Interact(cLuxPlayer *apPlayer, eLuxPla
 	mpCurrentBody = NULL;
 	mpCurrentProp = NULL;
 	mvCurrentFocusPos = 0;
+	mCurrentState = aType;
+
+	mfThrowActionRollAmount = gpBase->mpGameCfg->GetFloat("Player_Interaction", "ThrowActionRollAmount", 0.59f);
+	mfThrowActionRollSpeed  = gpBase->mpGameCfg->GetFloat("Player_Interaction", "ThrowActionRollSpeed", 100.0f);
 }
 
 //-----------------------------------------------------------------------
@@ -101,6 +105,19 @@ void iLuxPlayerState_Interact::SetupInteractVars()
 void iLuxPlayerState_Interact::ResetInteractVars()
 {
 	mpCurrentProp->SetIsInteractedWith(false);
+}
+
+//-----------------------------------------------------------------------
+
+bool iLuxPlayerState_Interact::CheckFrustumIntersection()
+{
+	if (gpBase->GetDifficulty() == eLuxDifficultyLevel_Easy)
+		return true;
+
+	cFrustum* pFrustum = mpPlayer->GetCamera()->GetFrustum();
+	cBoundingVolume* pBV = mpCurrentBody->GetBoundingVolume();
+
+	return pFrustum->CollideBoundingVolume(pBV) != eCollision_Outside;
 }
 
 //-----------------------------------------------------------------------

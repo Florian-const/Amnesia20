@@ -36,7 +36,10 @@ int hplMain(const tString& asCommandLine)
 
 	cEngine* pEngine = pEditor->Init(NULL, "ModelEditor", GetBuildID_ModelEditor(), false);
 	
-    pEngine->Run();	
+	if (cString::GetFileExt(asCommandLine) == "ent")
+		pEditor->LoadFromFile(cString::To16Char(asCommandLine));
+
+    pEngine->Run();
 
 	hplDelete(pEditor);
 

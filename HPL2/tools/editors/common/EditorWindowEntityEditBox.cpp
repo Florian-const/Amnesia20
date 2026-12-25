@@ -26,7 +26,10 @@
 #include "EditorSelection.h"
 #include "EditorActionSelection.h"
 #include "EditorActionEntity.h"
+#include "EditorActionsBodies.h"
 #include "EditorHelper.h"
+
+#include "EntityWrapperBodyShape.h"
 
 #include <algorithm>
 
@@ -112,9 +115,12 @@ void cEditorWindowEntityEditBox::SetUpGeneralTab()
 
 //----------------------------------------------------------------------------
 
+
+
 void cEditorWindowEntityEditBox::AddPropertyName(cWidgetTab* apParentTab)
 {
-	mpInpName = CreateInputString(0, _W("Name"),"", apParentTab, 140);
+	const float fTextInputWidthReserve = (mpEditor->GetUserInterfacePadding() * 2) + mpSkin->GetAttribute(eGuiSkinAttribute_SliderButtonSize).x;
+	mpInpName = CreateInputString(0, _W("Name"),"", apParentTab, apParentTab->GetSize().x - fTextInputWidthReserve);
 	mpInpName->SetCanEdit(mpEntity->IsRenameable());
 }
 
@@ -122,12 +128,17 @@ void cEditorWindowEntityEditBox::AddPropertyName(cWidgetTab* apParentTab)
 
 void cEditorWindowEntityEditBox::AddPropertyPosition(cWidgetTab* apParentTab)
 {
-	tWStringList lstLabels;
-	lstLabels.push_back(_W("X"));
-	lstLabels.push_back(_W("Y"));
-	lstLabels.push_back(_W("Z"));
+	const float fTextInputWidthReserve = (mpEditor->GetUserInterfacePadding() * 2) + mpSkin->GetAttribute(eGuiSkinAttribute_SliderButtonSize).x;
 
-	mpInpPosition = CreateInputVec3(0, _W("Position"), "", apParentTab, 150, lstLabels, 
+	tWStringList lstLabels;
+	lstLabels.push_back(_W("X "));
+	lstLabels.push_back(_W("Y "));
+	lstLabels.push_back(_W("Z "));
+
+	float fTwoCharWidth = apParentTab->GetDefaultFontType()->GetLength(apParentTab->GetDefaultFontSize(), _W("AA"));
+	const float fTextBoxWidth = apParentTab->GetSize().x - (fTextInputWidthReserve + fTwoCharWidth);
+
+	mpInpPosition = CreateInputVec3(0, _W("Position"), "", apParentTab, fTextBoxWidth, lstLabels,
 									eEditorInputLayoutStyle_ColumnLabelOnTop, mpEditor->GetGrid()->GetSnapSeparation());
 	mpInpPosition->SetDecimals(3);
 	mpInpPosition->SetCanEdit(mpEntity->CanTranslate());
@@ -137,12 +148,17 @@ void cEditorWindowEntityEditBox::AddPropertyPosition(cWidgetTab* apParentTab)
 
 void cEditorWindowEntityEditBox::AddPropertyRotation(cWidgetTab* apParentTab)
 {
-	tWStringList lstLabels;
-	lstLabels.push_back(_W("X"));
-	lstLabels.push_back(_W("Y"));
-	lstLabels.push_back(_W("Z"));
+	const float fTextInputWidthReserve = (mpEditor->GetUserInterfacePadding() * 2) + mpSkin->GetAttribute(eGuiSkinAttribute_SliderButtonSize).x;
 
-	mpInpRotation = CreateInputVec3(0, _W("Rotation"), "", apParentTab, 150, lstLabels, 
+	tWStringList lstLabels;
+	lstLabels.push_back(_W("X "));
+	lstLabels.push_back(_W("Y "));
+	lstLabels.push_back(_W("Z "));
+
+	float fTwoCharWidth = apParentTab->GetDefaultFontType()->GetLength(apParentTab->GetDefaultFontSize(), _W("AA"));
+	const float fTextBoxWidth = apParentTab->GetSize().x - (fTextInputWidthReserve + fTwoCharWidth);
+
+	mpInpRotation = CreateInputVec3(0, _W("Rotation"), "", apParentTab, fTextBoxWidth, lstLabels,
 									eEditorInputLayoutStyle_ColumnLabelOnTop,
 									cMath::ToDeg(cEditorSelection::GetRotateSnap()));
 	mpInpRotation->SetDecimals(3);
@@ -153,12 +169,17 @@ void cEditorWindowEntityEditBox::AddPropertyRotation(cWidgetTab* apParentTab)
 
 void cEditorWindowEntityEditBox::AddPropertyScale(cWidgetTab* apParentTab)
 {
-	tWStringList lstLabels;
-	lstLabels.push_back(_W("X"));
-	lstLabels.push_back(_W("Y"));
-	lstLabels.push_back(_W("Z"));
+	const float fTextInputWidthReserve = (mpEditor->GetUserInterfacePadding() * 2) + mpSkin->GetAttribute(eGuiSkinAttribute_SliderButtonSize).x;
 
-	mpInpScale = CreateInputVec3(0, _W("Scale"), "", apParentTab, 150, lstLabels, 
+	tWStringList lstLabels;
+	lstLabels.push_back(_W("X "));
+	lstLabels.push_back(_W("Y "));
+	lstLabels.push_back(_W("Z "));
+
+	float fTwoCharWidth = apParentTab->GetDefaultFontType()->GetLength(apParentTab->GetDefaultFontSize(), _W("AA"));
+	const float fTextBoxWidth = apParentTab->GetSize().x - (fTextInputWidthReserve + fTwoCharWidth);
+
+	mpInpScale = CreateInputVec3(0, _W("Scale"), "", apParentTab, fTextBoxWidth, lstLabels,
 									eEditorInputLayoutStyle_ColumnLabelOnTop, 
 									cEditorSelection::GetScaleSnap());
 	mpInpScale->SetDecimals(3);
@@ -176,41 +197,54 @@ void cEditorWindowEntityEditBox::AddPropertyActive(cWidgetTab* apParentTab)
 
 void cEditorWindowEntityEditBox::AddPropertySetAttachments(cWidgetTab* apParentTab)
 {
-	cVector3f vPos = cVector3f(15,30,0.1f);
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fInputWidth = apParentTab->GetSize().x - (fPadding * 2);
+	const float fFontY = mpSkin->GetFont(eGuiSkinFont_Default)->mvSize.y;
+
+	cVector3f vPos = cVector3f(fPadding, fPadding,0.1f);
 
 	mpChildHighlighter = hplNew(cEntitySelectorHighlighter,(mpEditMode));
 	mpChildHighlighter->SetMouseUpCallback(this, kGuiCallback(Child_OnPick));
 
+	////////////////
+	// Filter buttons
 	const tIntVec& vFilters = mpEntity->GetAttachableTypes();
+	
+	const float fButtonPad = fPadding * 0.25f;
+	const float fButtonSize = cMath::Max((fInputWidth - (fButtonPad * vFilters.size()-1)) / vFilters.size(), fFontY * 1.25f);
+
 	for(int i=0;i<(int)vFilters.size();++i)
 	{
 		iEntityWrapperType* pType = this->mpEditor->GetEditorWorld()->GetEntityTypeByID(vFilters[i]);
-		cWidgetButton* pButton = mpSet->CreateWidgetButton(vPos, 20, _W(""), apParentTab);
+		cWidgetButton* pButton = mpSet->CreateWidgetButton(vPos, fButtonSize, _W(""), apParentTab);
 		pButton->SetToggleable(true);
 		pButton->SetUserValue(pType->GetID());
 		pButton->SetText(cString::SubW(pType->GetName(),0,2));
 		pButton->SetToolTip(pType->GetName());
 		pButton->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
 		pButton->SetPressed(true);
-		vPos.x+= 25;
-		if(vPos.x >160)
+		vPos.x += (fButtonSize + fButtonPad);
+
+		/////////////////
+		// Advance row (if needed. likely not.)
+		if(vPos.x > fInputWidth)
 		{
-			vPos.y += 25;
-			vPos.x = 15;
+			vPos.y += (fButtonSize + fButtonPad);
+			vPos.x = fPadding;
 		}
 
 		mvBAttachFilters.push_back(pButton);
 	}
-
-	vPos.y += 25;
-	vPos.x = 15;
-	mpBEditAttachments = mpSet->CreateWidgetButton(vPos, cVector2f(160,25), _W("Attach"), apParentTab);
-
+	vPos.y = mvBAttachFilters.back()->GetLocalPosition().y + fButtonSize + fPadding;
+	vPos.x = fPadding;
+	
+	/////////////////
+	// Attach / Clear
+	mpBEditAttachments = mpSet->CreateWidgetButton(vPos, cVector2f(fInputWidth, fFontY * 2), _W("Add Attachments"), apParentTab);
 	mpBEditAttachments->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
+	vPos.y += mpBEditAttachments->GetSize().y + fPadding;
 
-	vPos.y += 28;
-	mpBClearAttachments = mpSet->CreateWidgetButton(vPos, cVector2f(160, 25), _W("Clear attachments"), apParentTab);
-
+	mpBClearAttachments = mpSet->CreateWidgetButton(vPos, cVector2f(fInputWidth, fFontY * 2), _W("Clear Attachments"), apParentTab);
 	mpBClearAttachments->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
 }
 
@@ -225,15 +259,49 @@ bool cEditorWindowEntityEditBox::InputCallback(iWidget* apWidget, const cGuiMess
 	if(apWidget == mpBEditAttachments)
 	{
 		// TODO : This is quite temp, but works now
-		if(mpEditMode->GetCurrentEntitySelector()==mpChildHighlighter)
+		if (mpEditMode->GetCurrentEntitySelector() == mpChildHighlighter)
 		{
 			mpEditMode->SetCurrentEntitySelector(NULL);
 			mpBEditAttachments->SetText(_W("Attach"));
-			if(mlstAttachedChildren!=mpEntity->GetChildren())
+
+			if (mlstAttachedChildren != mpEntity->GetChildren())
 			{
-				tIntList lstChildIDs;
-				cEditorHelper::GetIDsFromEntityList(mlstAttachedChildren, lstChildIDs);
-				pAction = hplNew( cEditorActionEntityAttachChildren,(pWorld, lID, lstChildIDs) );
+				tIntList lstNormalChildIDs;
+				tIntList lstBodyShapeIDs;
+
+				tEntityWrapperListIt it = mlstAttachedChildren.begin();
+				for (; it != mlstAttachedChildren.end(); ++it)
+				{
+					iEntityWrapper* pChild = *it;
+					if (pChild == NULL)
+						continue;
+
+					if (mpEntity->GetTypeID() == eEditorEntityType_Body &&
+						pChild->GetTypeID() == eEditorEntityType_BodyShape)
+					{
+						cEntityWrapperBodyShape* pShape = (cEntityWrapperBodyShape*)pChild;
+
+						if (pShape->HasParentBody() == false)
+							lstBodyShapeIDs.push_back(pShape->GetID());
+					}
+					else
+					{
+						lstNormalChildIDs.push_back(pChild->GetID());
+					}
+				}
+
+				cEditorActionCompoundAction* pCompoundAction = hplNew(cEditorActionCompoundAction, ("Attach"));
+
+				if (lstNormalChildIDs.empty() == false)
+					pCompoundAction->AddAction(hplNew(cEditorActionEntityAttachChildren,(pWorld, lID, lstNormalChildIDs)));
+
+				if (lstBodyShapeIDs.empty() == false)
+					pCompoundAction->AddAction(hplNew(cEditorActionBodyAddShapes,(pWorld, lID, lstBodyShapeIDs)));
+
+				if (lstNormalChildIDs.empty() == false || lstBodyShapeIDs.empty() == false)
+					pAction = pCompoundAction;
+				else
+					hplDelete(pCompoundAction);
 			}
 
 			mpChildHighlighter->Reset();
@@ -250,7 +318,7 @@ bool cEditorWindowEntityEditBox::InputCallback(iWidget* apWidget, const cGuiMess
 			}
 			else
 			{
-				mpEditor->ShowMessageBox(_W("Warning"), _W("You must activate at least one filter"), _W("OK"),_W(""),NULL,NULL);
+				mpEditor->ShowMessageBox(_W("Warning"), _W("Activate at least one filter."), _W("OK"),_W(""),NULL,NULL);
 			}
 		}
 	}
@@ -260,24 +328,28 @@ bool cEditorWindowEntityEditBox::InputCallback(iWidget* apWidget, const cGuiMess
 	}
 	else
 	{
-		for(int i=0;i<(int)mvBAttachFilters.size();++i)
+		for (int i = 0; i < (int)mvBAttachFilters.size(); ++i)
 		{
 			cWidgetButton* pButton = mvBAttachFilters[i];
-			if(apWidget==pButton)
+			if (apWidget == pButton)
 			{
-				mpChildHighlighter->GetFilter()->SetTypeFilter((eEditorEntityType)pButton->GetUserValue(), pButton->IsPressed());
-				if(mpChildHighlighter->IsAtLeastOneFilterActive()==false)
+				eEditorEntityType type = (eEditorEntityType)pButton->GetUserValue();
+				mpChildHighlighter->GetFilter()->SetTypeFilter(type, pButton->IsPressed());
+
+				if (mpChildHighlighter->IsAtLeastOneFilterActive() == false)
 				{
-					mpEditor->ShowMessageBox(_W("Warning"), _W("You must activate at least one filter"), _W("OK"),_W(""),NULL,NULL);
-					mpChildHighlighter->GetFilter()->SetTypeFilter((eEditorEntityType)i, true);
+					mpEditor->ShowMessageBox(_W("Warning"), _W("Activate at least one filter."), _W("OK"), _W(""), NULL,NULL);
+					pButton->SetPressed(true);
+					mpChildHighlighter->GetFilter()->SetTypeFilter(type, true);
 				}
 
 				mpEditor->SetLayoutNeedsUpdate(true);
+				break;
 			}
 		}
 	}
 
-	mpEditor->AddAction(pAction);
+	if (pAction) mpEditor->AddAction(pAction);
 
 	return true;
 }
@@ -287,10 +359,27 @@ kGuiCallbackDeclaredFuncEnd(cEditorWindowEntityEditBox, InputCallback);
 //----------------------------------------------------------------------------
 
 void cEditorWindowEntityEditBox::OnInitLayout()
-{
-	mpBGFrame->SetSize(cVector2f(200,620));
+{	
+	////////////////////
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	float fStartY = 620;
+	tEditorWindowList lstWindows = mpEditor->GetWindowsList();
+	for (tEditorWindowList::iterator it = lstWindows.begin(); it != lstWindows.end(); ++it)
+	{
+		iEditorWindow* pWindow = *it;
+		if (pWindow && pWindow->GetName() == "Select Edit Mode Window")
+			fStartY = pWindow->GetPosition().y + pWindow->GetSize().y;
+	}
 
-	mpTabs = mpSet->CreateWidgetTabFrame(cVector3f(5,10,0.1f),cVector2f(190,600),_W(""), mpBGFrame);
+	cVector2f vScreenSize = mpEditor->GetEngine()->GetGraphics()->GetLowLevel()->GetScreenSizeFloat();
+	cVector2f vBackgroundFrameSize;
+	vBackgroundFrameSize.x = vScreenSize.x - (mpEditor->GetLayoutVec3f(eLayoutVec3_ViewportAreaPos).x + mpEditor->GetLayoutVec2f(eLayoutVec2_ViewportAreaSize).x);
+	vBackgroundFrameSize.y = vScreenSize.y - fStartY;
+
+	////////////////////
+
+	mpBGFrame->SetSize(vBackgroundFrameSize);
+	mpTabs = mpSet->CreateWidgetTabFrame(cVector3f(fPadding, fPadding, 0.1f), cVector2f(vBackgroundFrameSize.x - (fPadding * 2), vBackgroundFrameSize.y - (fPadding *2)),_W(""), mpBGFrame);
 
 	Create();
 }
@@ -446,8 +535,14 @@ cEditorWindowEntityEditBoxUserDefinedEntity::~cEditorWindowEntityEditBoxUserDefi
 
 void cEditorWindowEntityEditBoxUserDefinedEntity::AddInputs(cWidgetTab* apParentTab, const cVector3f& avStartPos)
 {
-	cVector3f vPos = cVector3f(4,4,0.1f);
-	mpFVars = mpSet->CreateWidgetFrame(vPos, apParentTab->GetSize()-cVector2f(12,40), false, apParentTab);
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	cVector3f vPos = cVector3f(fPadding,fPadding,0.1f);
+	cVector2f vSize = apParentTab->GetSize();
+	vSize.x -= fPadding*2;
+	vSize.y -= (fPadding * 2);
+	vSize.y *= 0.95f;
+
+	mpFVars = mpSet->CreateWidgetFrame(vPos, vSize, false, apParentTab, false, true, "InputPanel");
 
 	mpInputPanel = mpEntity->GetClass()->CreateInputPanel(this, mpFVars, false);
 	mpInputPanel->SetCallback(this, VarInputCallbackStaticHelper);

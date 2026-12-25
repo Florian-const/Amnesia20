@@ -33,6 +33,7 @@ namespace hpl {
 	class cResources;
 	class cWorld;
 	class cParticleSystem;
+	class cParticleEmitterData_UserData;
 
 	//-------------------------------------------------------------------
 
@@ -105,10 +106,12 @@ namespace hpl {
 	{
 	public:
 		cParticle(){}
+		cParticleEmitterData_UserData* mpParticleData;
 
 		cVector3f mvPos;
 		cVector3f mvLastPos;
 		cVector3f mvLastCollidePos;
+		cVector3f mvDeathPos=0;
 		cVector3f mvAcc;
 		cVector3f mvVel;
 
@@ -125,6 +128,8 @@ namespace hpl {
 		float mfLife;
 		float mfLifeSize_MiddleStart;
 		float mfLifeSize_MiddleEnd;
+		bool mbDied=false;
+		bool mbDeathPSSpawned=false;
 
 		float mfLifeColor_MiddleStart;
 		float mfLifeColor_MiddleEnd;
@@ -141,7 +146,6 @@ namespace hpl {
 		float mfSpin;
 		float mfSpinVel;
 		float mfSpinFactor;
-
 
 		cVector3f mvRevolutionVel;
 
@@ -180,18 +184,20 @@ namespace hpl {
 		void SetSubDivUV(const cVector2l &avSubDiv);
 
 		void SetWorld(cWorld *apWorld) { mpWorld = apWorld;}
+		cWorld* GetWorld() { return mpWorld; }
 
 		void SetSystem(cParticleSystem *apSystem){ mpParentSystem = apSystem;}
 
 		virtual bool IsDead(){ return mlNumOfParticles==0 && mbDying;}
 		virtual bool IsDying(){ return mbDying;}
-		virtual void Kill(){ mbDying = true;}
+		virtual void Kill() { mbDying = true; }
 		void KillInstantly();
 
 		void SetDataName(const tString &asName){msDataName = asName;}
 		void SetDataSize(const cVector3f &avSize){mvDataSize = avSize;}
 
 		int GetParticleNum(){ return mlNumOfParticles;}
+		const tParticleVec& GetParticles() const { return mvParticles; }
 
 		//Entity implementation
 		tString GetEntityType(){ return "ParticleEmitter"; }
@@ -199,6 +205,9 @@ namespace hpl {
 		
 		//Renderable implementation
 		bool UpdateGraphicsForViewport(cFrustum *apFrustum,float afFrameTime);
+
+		bool GetAffectedByLightLevel() const override;
+		bool GetEmitterAffectedByLightLevel() const { return mbAffectedByLightLevel; }
 
 		cMaterial *GetMaterial();
 		iVertexBuffer* GetVertexBuffer();
@@ -210,13 +219,17 @@ namespace hpl {
 		int GetMatrixUpdateCount(){return GetTransformUpdateCount();}
 		eRenderableType GetRenderType(){ return eRenderableType_ParticleEmitter;}
 
+		static void UpdateGlobalDeathPSBudget(float afTimeStep);
+
 	protected:
+
 		void SwapRemove(unsigned int alIndex);
 		cParticle* CreateParticle();
 
+		virtual void Update(float afTimeStep)=0;
 		virtual void UpdateMotion(float afTimeStep)=0;
 		virtual void SetParticleDefaults(cParticle *apParticle)=0;
-		
+
 		cGraphics *mpGraphics;
 		cResources *mpResources;
 
@@ -253,6 +266,9 @@ namespace hpl {
 
 		cParticleSystem *mpParentSystem;
 
+		static float mfGlobalDeathPSBudget;
+		static float mfGlobalDeathPSSpawnInterval;
+
 		//Set by the particle system implementation.
 		cVector2f mvDrawSize;
 		cVector2f mvMaxDrawSize;
@@ -262,6 +278,7 @@ namespace hpl {
 		eParticleEmitterCoordSystem mCoordSystem;
 
 		bool mbMultiplyRGBWithAlpha;
+		bool mbAffectedByLightLevel;
 
 		cWorld *mpWorld;
 
@@ -310,6 +327,9 @@ namespace hpl {
 		float GetWarmUpTime() const { return mfWarmUpTime;}
 		float GetWarmUpStepsPerSec() const { return mfWarmUpStepsPerSec;}
 
+		tString GetDeathPS() const { return msDeathPS; }
+		int GetMaxParticles() const { return mlMaxParticles; }
+
 	protected:
 		cResources *mpResources;
 		cGraphics *mpGraphics;
@@ -319,6 +339,9 @@ namespace hpl {
 
 		float mfWarmUpTime;
 		float mfWarmUpStepsPerSec;
+
+		int mlMaxParticles;
+		tString msDeathPS;
 	};
 
 	//-----------------------------------------------------------------
@@ -329,5 +352,5 @@ namespace hpl {
 	//-----------------------------------------------------------------
 };
 
-#endif // HPL_PARTICLE_EMITTER_H
+#endif HPL_PARTICLE_EMITTER_H
 

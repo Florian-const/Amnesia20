@@ -44,6 +44,9 @@ namespace hpl {
 
 		mpSet->mlPopupCount++;
 
+		mfUIScale = mpSkin->GetScale();
+		mfUIPadding = 10.0f * mfUIScale;
+
 		cVector3f vPos = cVector3f(mpSet->GetVirtualSize()-avPopUpSize)*0.5f + cVector3f(0,0, mpSet->GetPopUpZ());
 		mpSet->IncPopUpZ();
 

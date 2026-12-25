@@ -217,10 +217,15 @@ void cLuxEnemyMover::UpdateTurning(float afTimeStep)
 
 	//////////////////////
 	//Calculate the turn speed
-	mfTurnSpeed = cMath::Min(mpEnemy->mfTurnSpeedMul * std::fabs(fAngleDist), mpEnemy->mfTurnMaxSpeed);
+	const eLuxEnemyState state = mpEnemy->GetCurrentEnemyState();
 
-	if(fAngleDist < 0)	mpCharBody->AddYaw(-mfTurnSpeed * afTimeStep);
-	else				mpCharBody->AddYaw(mfTurnSpeed * afTimeStep);
+	const float fMul = (state == eLuxEnemyState_AttackMeleeShort || state == eLuxEnemyState_AttackMeleeLong) ? 3.0f : 1.0f;
+
+	mfTurnSpeed = cMath::Min(mpEnemy->mfTurnSpeedMul * fMul * std::fabs(fAngleDist), mpEnemy->mfTurnMaxSpeed * fMul);
+	float fTurnStep = cMath::Min(mfTurnSpeed * afTimeStep, std::fabs(fAngleDist));
+
+	if (fAngleDist < 0) mpCharBody->AddYaw(-fTurnStep);
+	else				mpCharBody->AddYaw(fTurnStep);
 }
 //-----------------------------------------------------------------------
 
@@ -229,7 +234,7 @@ void cLuxEnemyMover::UpdateMoveAnimation(float afTimeStep)
 	if(mbOverideMoveState) return;
 
 	float fSpeed = GetMoveSpeed();
-	if(mpCharBody->GetMoveSpeed(eCharDir_Forward) <0) fSpeed = -fSpeed;
+	if(mpCharBody->GetMoveSpeed(eCharDir_Forward) < 0) fSpeed = -fSpeed;
 
 	//Log("Update move anim. Speed: %f Current: %d\n", fSpeed, mMoveState);
 	
@@ -343,61 +348,95 @@ void cLuxEnemyMover::UpdateMoveAnimation(float afTimeStep)
 
 void cLuxEnemyMover::UpdateStepEffects(float afTimeStep)
 {
-	if(mpEnemy->IsInWater()==false || mpEnemy->GetWaterSurfaceData()==NULL) return;
-
-	cAnimationState *pAnim = mpEnemy->GetCurrentAnimation();
-	if(pAnim==NULL) return;
+	cAnimationState* pAnim = mpEnemy->GetCurrentAnimation();
+	if (pAnim == NULL) return;
 
 	///////////////////////////////////////
-	// Check if a step is occuring!
+	// Check if a step is occurring
 	bool bStep = false;
-	for(int i=0; i<pAnim->GetEventNum(); ++i)
-	{
-		cAnimationEvent *pEvent = pAnim->GetEvent(i);
-        if(pEvent->mType != eAnimationEventType_Step) continue;
 
-		if(	pEvent->mfTime >= pAnim->GetPreviousTimePosition() &&
-			pEvent->mfTime < pAnim->GetTimePosition())
+	for (int i = 0; i < pAnim->GetEventNum(); ++i)
+	{
+		cAnimationEvent* pEvent = pAnim->GetEvent(i);
+
+		if (pEvent->mType != eAnimationEventType_Step)
+			continue;
+
+		if (pEvent->mfTime >= pAnim->GetPreviousTimePosition() && pEvent->mfTime < pAnim->GetTimePosition())
 		{
 			bStep = true;
 			break;
 		}
 	}
-	if(bStep==false) return;
-	
+
+	if (bStep == false)
+		return;
+
 	///////////////////////////////////////
-	// Do the liquid effect
-	cSurfaceData *pSurface = mpEnemy->GetWaterSurfaceData();
-	
-	//Get the speed
-	float fSpeed = mpEnemy->mfWaterStepSpeedMisc;
-	if(mMoveState == eLuxEnemyMoveState_Walking || mMoveState == eLuxEnemyMoveState_Backward)
+	// WATER
+	if (mpEnemy->IsInWater() && mpEnemy->GetWaterSurfaceData())
 	{
-		fSpeed = mpEnemy->mfWaterStepSpeedWalk;
+		cSurfaceData* pSurface = mpEnemy->GetWaterSurfaceData();
+
+		float fSpeed = mpEnemy->mfWaterStepSpeedMisc;
+
+		if (mMoveState == eLuxEnemyMoveState_Walking ||
+			mMoveState == eLuxEnemyMoveState_Backward)
+		{
+			fSpeed = mpEnemy->mfWaterStepSpeedWalk;
+		}
+		else if (mMoveState == eLuxEnemyMoveState_Running)
+		{
+			fSpeed = mpEnemy->mfWaterStepSpeedRun;
+		}
+
+		cSurfaceImpactData* pImpact = pSurface->GetImpactDataFromSpeed(fSpeed);
+
+		if (pImpact == NULL)
+			return;
+
+		cVector3f vEffectPos = mpCharBody->GetPosition();
+		vEffectPos.y = mpEnemy->GetWaterSurfaceY() + 0.01f;
+
+		cWorld* pWorld = mpEnemy->GetMap()->GetWorld();
+
+		if (pImpact->GetPSName() != "")
+		{
+			cParticleSystem* pPS =
+				pWorld->CreateParticleSystem("Splash", pImpact->GetPSName(), 1);
+
+			if (pPS)
+				pPS->SetPosition(vEffectPos);
+		}
+
+		if (pImpact->GetSoundName() != "")
+		{
+			cSoundEntity* pSound =
+				pWorld->CreateSoundEntity("Splash", pImpact->GetSoundName(), true);
+
+			if (pSound)
+				pSound->SetPosition(vEffectPos);
+		}
+
+		return;
 	}
-	else if(mMoveState == eLuxEnemyMoveState_Running)
+
+	///////////////////////////////////////
+	// GROUND
+	if (mpEnemy->GetMakesStepSounds())
 	{
-		fSpeed = mpEnemy->mfWaterStepSpeedWalk;
-	}
+		iPhysicsMaterial* pMaterial = mpCharBody->GetGravityCollideMaterial();
 
-	//Get impact effect and coordinate
-	cSurfaceImpactData *pImpact = pSurface->GetImpactDataFromSpeed(3.0f);
-	cVector3f vEffectPos = mpCharBody->GetPosition();
-	vEffectPos.y =mpEnemy->GetWaterSurfaceY()+0.01f;
+		tString sMaterialStep = "rock";
 
-	//Create sounda and ps for effect	
-	cWorld *pWorld = mpEnemy->GetMap()->GetWorld();
+		if (pMaterial && pMaterial->GetSurfaceData())
+		{
+			sMaterialStep = pMaterial->GetSurfaceData()->GetStepType();
+		}
 
-	if(pImpact->GetPSName() != "")
-	{
-		cParticleSystem *pPS = pWorld->CreateParticleSystem("Splash", pImpact->GetPSName(),1);
-		if(pPS) pPS->SetPosition(vEffectPos);
-	}
+		tString sSoundDataName = "enemy_step_" + sMaterialStep;
 
-	if(pImpact->GetSoundName() != "")
-	{
-		cSoundEntity *pSound = pWorld->CreateSoundEntity("Splash",pImpact->GetSoundName(),true);
-		if(pSound) pSound->SetPosition(vEffectPos);
+		mpEnemy->PlaySound(sSoundDataName);
 	}
 }
 

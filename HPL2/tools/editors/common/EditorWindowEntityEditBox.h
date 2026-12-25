@@ -49,6 +49,7 @@ public:
 	void AddAttachedChild(iEntityWrapper* apChild);
 	void RemoveAttachedChild(iEntityWrapper* apChild);
 
+
 protected:
 	void OnInitLayout();
 	void OnSetActive(bool abX);
@@ -118,7 +119,7 @@ public:
 
 	void SetRefreshInputs() { mbRefreshInputs = true; }
 protected:
-	void AddInputs(cWidgetTab* apParentTab, const cVector3f& avStartPos);
+	void AddInputs(cWidgetTab* apParentTab, const cVector3f& avStartPos=0);
 
 	void OnUpdate(float afTimeStep);
 

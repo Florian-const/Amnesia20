@@ -37,6 +37,7 @@ namespace hpl {
 				mType(aType),
 				mpLowLevelGraphics(apLowLevelGraphics),
 				mbUseMipMaps(false), 
+				mbStandardRGB(false),
 				mbIsCompressed(false),
 				mlMemorySize(0),
 				mPixelFormat(ePixelFormat_Unknown),
@@ -110,6 +111,14 @@ namespace hpl {
 		void SetUseMipMaps(bool abX){mbUseMipMaps = abX;} 
 		bool UsesMipMaps(){ return mbUseMipMaps; }
 
+		virtual void SetLoadAsStandardRGB(bool abX) { mbLoadAsStandardRGB = abX; }
+		virtual bool GetLoadAsStandardRGB() { return mbLoadAsStandardRGB; }
+
+		bool IsStandardRGB() const { return mbStandardRGB; }
+
+		virtual void SetMipClamp(int alLevel)=0;
+		virtual void ResetMipClamp()=0;
+
 		bool IsCompressed(){ return mbIsCompressed; }
 		
 		void SetSizeDownScaleLevel(unsigned int alLevel){mlSizeDownScaleLevel = alLevel;}
@@ -117,6 +126,8 @@ namespace hpl {
 
 		eFrameBufferAttachment GetFrameBufferAttachmentType(){ return eFrameBufferAttachment_Texture;}
 		
+		const unsigned char* GetCpuData() const { return mvCpuData.empty() ? NULL : &mvCpuData[0]; }
+
 		virtual bool HasAnimation()=0;
 		virtual void NextFrame()=0;
 		virtual void PrevFrame()=0;
@@ -143,15 +154,21 @@ namespace hpl {
 		eTextureCompareFunc mCompareFunc;
 		
 		bool mbUseMipMaps;
+		bool mbLoadAsStandardRGB;
+		bool mbStandardRGB;
 		bool mbIsCompressed;
 		ePixelFormat mPixelFormat;
 		iLowLevelGraphics* mpLowLevelGraphics;
 		float mfFrameTime;
 		eTextureAnimMode mAnimMode;
 		
+		int mlCurrentHighestMipLevelLoaded;
+		int mlMaxMipLevel;
+
 		unsigned int mlSizeDownScaleLevel;
 		cVector3l mvMinDownScaleSize;
 
+		std::vector<unsigned char> mvCpuData;
 	};
 };
 #endif // HPL_TEXTURE_H

@@ -67,6 +67,9 @@ namespace hpl {
 		void SetUse3D(bool abX){ mbUse3D = abX;}
 		bool GetUse3D(){ return mbUse3D;}
 
+		void SetReverberate(bool abX) { mbReverberate = abX; }
+		bool GetReverberate() { return mbReverberate; }
+
 		void SetBlockable(bool abX){ mbBlockable = abX;}
 		bool GetBlockable(){ return mbBlockable;}
 		void SetBlockVolumeMul(float afX){ mfBlockVolumeMul = afX;}
@@ -106,6 +109,8 @@ namespace hpl {
 		bool mbLoop;
 		bool mbUse3D;
 		
+		bool mbReverberate;
+
 		bool mbBlockable;
 		float mfBlockVolumeMul;
 

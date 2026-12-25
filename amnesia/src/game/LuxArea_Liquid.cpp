@@ -72,6 +72,8 @@ void cLuxAreaLoader_Liquid::LoadVariables(iLuxArea *apArea, cWorld *apWorld)
 
 	float fMaxWaveDistance = GetVarFloat("MaxWaveDistance",25);
 	pLiquidArea->mfMaxWaveDistanceSqr = fMaxWaveDistance*fMaxWaveDistance;
+
+	pLiquidArea->mbUseImpactParticles = GetVarBool("UseImpactParticles", true);
 }
 
 void cLuxAreaLoader_Liquid::SetupArea(iLuxArea *apArea, cWorld *apWorld)
@@ -92,6 +94,7 @@ cLuxArea_Liquid::cLuxArea_Liquid(const tString &asName, int alID, cLuxMap *apMap
 	mpPhysicsMaterial = NULL;
 	mbFullGameSave = true;
 
+	mfTimerParticle = 0;
 	mfTimeCount = 0;
 }
 
@@ -137,7 +140,6 @@ void cLuxArea_Liquid::OnUpdate(float afTimeStep)
 	// Update count
 	mfTimeCount += afTimeStep;
 
-	
 	///////////////////////////
 	// Iterate bodies
 	std::vector<iPhysicsBody*> vBodies;
@@ -174,7 +176,13 @@ void cLuxArea_Liquid::OnUpdate(float afTimeStep)
 		//Character specific
 		if(pBody->IsCharacter())
 		{
-			DoBuoyancyOnCharBody(pBody->GetCharacterBody(),fSurfaceY, bInsideWater);
+			DoBuoyancyOnCharBody(pBody->GetCharacterBody(), fSurfaceY, bInsideWater);
+
+			//Particle effects
+			if (bInsideWater)
+			{
+				WadeEffect(pBody->GetCharacterBody(), fSurfaceY, afTimeStep);
+			}
 		}
 		/////////////////////////
 		//Normal body specific
@@ -299,12 +307,14 @@ void cLuxArea_Liquid::DoBuoyancyOnCharBody(iCharacterBody *apCharBody, float afS
 			pEnemy->SetInWater(false);
 		}
 	}
+
 }
 
 //-----------------------------------------------------------------------
 
 void cLuxArea_Liquid::SplashEffect(iPhysicsBody *apBody, float afSurfaceY)
 {
+	if(apBody->GetUseSurfaceEffects() == false) return;
 	if(mpPhysicsMaterial==NULL) return;
 
 	cSurfaceData *pSurface = mpPhysicsMaterial->GetSurfaceData();
@@ -324,7 +334,7 @@ void cLuxArea_Liquid::SplashEffect(iPhysicsBody *apBody, float afSurfaceY)
 
 	cWorld *pWorld = mpMap->GetWorld();
 
-	if(pImpact->GetPSName() != "")
+	if(mbUseImpactParticles && pImpact->GetPSName() != "")
 	{
 		cParticleSystem *pPS = pWorld->CreateParticleSystem("Splash", pImpact->GetPSName(),1);
 
@@ -337,6 +347,43 @@ void cLuxArea_Liquid::SplashEffect(iPhysicsBody *apBody, float afSurfaceY)
 		
 		if(pSound) pSound->SetPosition(vEffectPos);
 	}
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxArea_Liquid::WadeEffect(iCharacterBody* apCharBody, float afWaterSurfaceY, float afTimeStep)
+{
+	//////////////////////////
+	// Needs more work
+	return;
+
+	////Updates
+	//mfTimerParticle += afTimeStep;
+	//float fPerSec = mfCharBodyWadePS_ParticlesPerSecond;
+	//if (mfTimerParticle >= 1.0f / fPerSec) mfTimerParticle = 0;
+	//else return;
+	//
+	//tString sPS = msCharBodyWadePS_Name;
+	//if (sPS.empty()) return;
+
+	////Velocity
+	//const cVector3f vVel = apCharBody->GetVelocity(afTimeStep);
+	//const float fVel = sqrtf(vVel.x * vVel.x + vVel.z * vVel.z);
+	//if (fVel < mfCharBodyWadePS_MinSpeed) return;
+
+	////Particle System
+	//cParticleSystem* pPS = mpMap->GetWorld()->CreateParticleSystem("Wade", sPS, 1);
+	//if (pPS)
+	//{
+	//	//Position
+	//	cVector3f vBPos = apCharBody->GetFeetPosition();
+	//	cVector3f avPSPos(vBPos.x, afWaterSurfaceY, vBPos.z);
+	//	pPS->SetPosition(avPSPos);
+
+	//	//Rotation
+	//	cMatrixf mtxMove = apCharBody->GetMoveMatrix();
+	//	pPS->SetMatrix(mtxMove);
+	//}
 }
 
 //-----------------------------------------------------------------------
@@ -360,6 +407,8 @@ kSerializeVar(mfWaveFreq, eSerializeType_Float32)
 
 kSerializeVar(mfPlayerSpeedMul, eSerializeType_Float32)
 kSerializeVar(mfMaxWaveDistanceSqr, eSerializeType_Float32)
+
+kSerializeVar(mbUseImpactParticles, eSerializeType_Bool)
 
 kEndSerialize()
 
@@ -398,6 +447,7 @@ void cLuxArea_Liquid::SaveToSaveData(iLuxEntity_SaveData* apSaveData)
 	kCopyToVar(pData, mfPlayerSpeedMul);
 	kCopyToVar(pData, mfMaxWaveDistanceSqr);
 
+	kCopyToVar(pData, mbUseImpactParticles);
 }
 
 //-----------------------------------------------------------------------
@@ -424,6 +474,8 @@ void cLuxArea_Liquid::LoadFromSaveData(iLuxEntity_SaveData* apSaveData)
 
 	kCopyFromVar(pData, mfPlayerSpeedMul);
 	kCopyFromVar(pData, mfMaxWaveDistanceSqr);
+	
+	kCopyFromVar(pData, mbUseImpactParticles);
 }
 
 //-----------------------------------------------------------------------

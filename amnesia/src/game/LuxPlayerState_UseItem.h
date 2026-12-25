@@ -56,6 +56,7 @@ public:
 
 	void ImplementedUpdate(float afTimeStep);
 
+	eLuxFocusCrosshair GetFocusCrosshairType();
 	cGuiGfxElement* GetCrosshair();
 	bool OnDrawCrossHair(cGuiGfxElement *apGfx, const cVector3f& avPos, const cVector2f &avSize);
 	
@@ -73,9 +74,9 @@ protected:
 	void UseItem();
 	
 	cLuxInventory_Item *mpCurrentItem;
-	cLinearOscillation mFlashOscill;
 
 	float mfMinUseItemDistance;
+	float mfItemAlpha;
 };
 
 //----------------------------------------------

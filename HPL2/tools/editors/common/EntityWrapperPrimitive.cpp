@@ -166,11 +166,13 @@ void iEntityWrapperPrimitive::SetMaterial(const tString& asMaterial)
 void iEntityWrapperPrimitive::SetCastShadows(bool abX)
 {
 	mbCastShadows = abX;
-	/*
-	if(mpEngineEntity)
+
+	if (mpEngineEntity)
 	{
-		((cMeshEntity*)mpEngineEntity)->SetRenderFlagBit(eRenderableFlag_ShadowCaster, abX); 
-	}*/
+		iEngineEntityMesh* pMesh = static_cast<iEngineEntityMesh*>(mpEngineEntity);
+		if (pMesh)
+			pMesh->SetCastShadows(abX);
+	}
 }
 
 //------------------------------------------------------------------------

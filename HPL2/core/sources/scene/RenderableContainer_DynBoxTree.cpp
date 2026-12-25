@@ -250,6 +250,8 @@ namespace hpl {
 								pObject->SetRenderContainerNode(this);
 								mlstObjects.push_back(pObject);
 							}
+
+							pChildNode->mlstObjects.clear();
 						}
 
 						STLDeleteAll(mlstChildNodes);
@@ -711,7 +713,7 @@ namespace hpl {
 		{
 			m_setObjectsToUpdate.erase(apRenderable);
 		}
-		
+
 		//////////////////////////////////
 		// Get the node where the object is
 		cRCNode_DynBoxTree *pNode = static_cast<cRCNode_DynBoxTree*>(apRenderable->GetRenderContainerNode());	//Assume one node only
@@ -724,6 +726,12 @@ namespace hpl {
 		//////////////////////////////////
 		// Remove object from node.
         pNode->RemoveObject(apRenderable);
+
+		////////////////////////
+		//Remove callbacks
+		apRenderable->SetRenderContainerNode(NULL);
+		apRenderable->SetRenderCallback(NULL);
+		apRenderable->RemoveCallback(mpObjectCalllback);
 
 		//////////////////////////////////
 		// If nodes is leaf, has no objects left and is not the root, delete it.
@@ -742,12 +750,6 @@ namespace hpl {
 			}
 			CheckNodeAABBNeedsUpdateIterative(pNode,apRenderable);
 		}
-		
-		////////////////////////
-		//Remove callbacks
-		apRenderable->SetRenderContainerNode(NULL);
-		apRenderable->SetRenderCallback(NULL);
-		apRenderable->RemoveCallback(mpObjectCalllback);
 
 		//Increase rebuild count.
 		mlRebuildCount--;
@@ -898,7 +900,6 @@ namespace hpl {
 		cRCNode_DynBoxTree *pParent = static_cast<cRCNode_DynBoxTree*>(apRemoveNode->GetParent());
 		if(pParent == NULL) return;
 
-		
 		if(gbLog){
 			Log(" Remove node %d from parent %d\n", apRemoveNode, pParent);
 		}
@@ -912,7 +913,7 @@ namespace hpl {
 		cRCNode_DynBoxTree *pChild = static_cast<cRCNode_DynBoxTree*>(pParent->mlstChildNodes.front());
 		
         pParent->mlstChildNodes.clear();
-		
+
 		////////////////////////////////////
 		// Move the objects from the remaining child in parent to parent
 		if(pChild->HasObjects())
@@ -932,6 +933,8 @@ namespace hpl {
 				
 				pParent->mlstObjects.push_back(pChildObject);
 			}
+
+			pChild->mlstObjects.clear();
 		}
 
 		////////////////////////////////////
@@ -1115,7 +1118,6 @@ namespace hpl {
 	{
 		const bool bUpdateLog=false;
 		//bool bUpdateLog= HasDebug(apObject);
-	
 
 		////////////////////////////////////////////
 		//Get Node of correct type
@@ -1180,16 +1182,16 @@ namespace hpl {
 			}
 
 			/////////////////////////////////////
-			//Remove the node and set new one from node list
-			apObject->SetRenderContainerNode(pNewNode);
+			//Remove from old
+			pNode->RemoveObject(apObject);
 
 			/////////////////////////////////////
 			//Add to new node
 			pNewNode->mlstObjects.push_back(apObject);
 
 			/////////////////////////////////////
-			//Remove from old
-			pNode->RemoveObject(apObject);
+			//Remove the node and set new one from node list
+			apObject->SetRenderContainerNode(pNewNode);
 
 			// If old node is leaf and has no objects left, delete it.
 			if(pNode->HasChildNodes()==false && pNode->HasObjects()==false)

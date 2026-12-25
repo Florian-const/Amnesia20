@@ -38,6 +38,9 @@
 #include "graphics/Renderable.h"
 #include "graphics/RendererDeferred.h"
 
+#include "scene/Light.h"
+#include "scene/LightSpot.h"
+#include "scene/World.h"
 
 namespace hpl {
 
@@ -55,20 +58,23 @@ namespace hpl {
 	#define kVar_afDissolveAmount				4
 	#define kVar_avFrenselBiasPow				5
 	#define kVar_a_mtxInvViewRotation			6
-
+	#define kVar_afLightLevel					7
+	#define kVar_afEnvMapStrength				8
+	#define kVar_aEnvMapColor					9
 
 	//------------------------------
 	//Diffuse Features and data
 	//------------------------------
-	#define eFeature_Diffuse_NormalMaps		eFlagBit_0
-	#define eFeature_Diffuse_Specular		eFlagBit_1
-	#define eFeature_Diffuse_Parallax		eFlagBit_2
-	#define eFeature_Diffuse_UvAnimation	eFlagBit_3
-	#define eFeature_Diffuse_Skeleton		eFlagBit_4
-	#define eFeature_Diffuse_EnvMap			eFlagBit_5
-	#define eFeature_Diffuse_CubeMapAlpha	eFlagBit_6
-		
-	#define kDiffuseFeatureNum 7
+	#define eFeature_Diffuse_NormalMaps					eFlagBit_0
+	#define eFeature_Diffuse_Specular					eFlagBit_1
+	#define eFeature_Diffuse_Parallax					eFlagBit_2
+	#define eFeature_Diffuse_UvAnimation				eFlagBit_3
+	#define eFeature_Diffuse_Skeleton					eFlagBit_4
+	#define eFeature_Diffuse_EnvMap						eFlagBit_5
+	#define eFeature_Diffuse_CubeMapAlpha				eFlagBit_6
+	#define eFeature_Diffuse_EnvMapAffectedByLights		eFlagBit_7
+
+	#define kDiffuseFeatureNum 8
 
 	static cProgramComboFeature vDiffuseFeatureVec[] =
 	{
@@ -79,6 +85,7 @@ namespace hpl {
 		cProgramComboFeature("UseSkeleton",	kPC_VertexBit),	
 		cProgramComboFeature("UseEnvMap", kPC_VertexBit | kPC_FragmentBit),
 		cProgramComboFeature("UseCubeMapAlpha", kPC_FragmentBit),
+		cProgramComboFeature("EnvMapAffectedByLights", kPC_FragmentBit, eFeature_Diffuse_EnvMap),
 	};
 
 	//------------------------------
@@ -128,6 +135,10 @@ namespace hpl {
 
 	float iMaterialType_SolidBase::mfVirtualPositionAddScale = 0.03f;
 
+	//--------------------------------------------------------------------------
+	
+	#define kSolidLightUpdateInterval (1.0f / 20.0f)
+	
 	//--------------------------------------------------------------------------
 
 	//////////////////////////////////////////////////////////////////////////
@@ -202,7 +213,6 @@ namespace hpl {
 		// Create textures
 		mpDissolveTexture = mpResources->GetTextureManager()->Create2D("core_dissolve.tga",true);
 
-
 		LoadSpecificData();
 	}
 
@@ -273,11 +283,16 @@ namespace hpl {
 
 		mbHasTypeSpecifics[eMaterialRenderMode_Diffuse] = true;
 
-		AddVarFloat("HeightMapScale", 0.05f, "");
-		AddVarFloat("HeightMapBias", 0, "");
-		AddVarFloat("FrenselBias", 0.2f, "Bias for Fresnel term. values: 0-1. Higher means that more of reflection is seen when looking straight at object.");
-		AddVarFloat("FrenselPow", 8.0f, "The higher the 'sharper' the reflection is, meaning that it is only clearly seen at sharp angles.");
-		AddVarBool("AlphaDissolveFilter", false, "If alpha values between 0 and 1 should be used and dissolve the texture. This can be useful for things like hair.");
+		AddVarFloat("HeightMapScale", 0.05f, "Strength/Scale of the height map.");
+		//AddVarFloat("HeightMapBias", 0, "");
+		AddVarFloat("FrenselBias", 0.2f, "0.0: reflection visible at sharp angles only. 1.0: reflection visible at all angles.");
+		AddVarFloat("FrenselPow", 8.0f, "Defines how extreme the viewing angles have to be for reflections to be visible.");
+		AddVarBool("AlphaDissolveFilter", false, "Diffuse/Blend transparency (alpha) using a predefined noise texture.");
+		AddVarBool("IllumAffectedByLightLevel", false, "Brighter environment = more visible illumination texture.");
+		AddVarFloat("EmissionStrength", 1.0f, "Scalar that multiplies the RGB of the Illumination Texture | 1.0: default emission.");
+		AddVarFloat("EnvMapStrength", 1.0f, "Scalar that multiplies the RGB of the CubeMap Texture | 1.0: default.");
+		AddVarBool("EnvMapAffectedByLights", true, "Whether the CubeMap gets darker/brighter/tinted by lights.");
+		AddVarColor("EnvMapColor", cColor(1, 1), "Color tint for the cubemap texture.");
 	}
 	
 	//--------------------------------------------------------------------------
@@ -304,8 +319,9 @@ namespace hpl {
 		else																defaultVars.Add("Deferred_64bit");
 
 		//Set up number of gbuffer textures used
-		if(cRendererDeferred::GetNumOfGBufferTextures() == 4)	defaultVars.Add("RenderTargets_4");
-		else													defaultVars.Add("RenderTargets_3");
+		if (cRendererDeferred::GetNumOfGBufferTextures() >= 4)	defaultVars.Add("RenderTargets_4", "");
+		else													defaultVars.Add("RenderTargets_3", "");
+		if (cRendererDeferred::GetNumOfGBufferTextures() >= 5)	defaultVars.Add("RenderTargets_5", "");
 
 		//Set up relief mapping method
 		if(	iRenderer::GetParallaxQuality() != eParallaxQuality_Low &&
@@ -338,9 +354,12 @@ namespace hpl {
 		mpProgramManager->AddGenerateProgramVariableId("a_mtxUV",kVar_a_mtxUV,eMaterialRenderMode_Diffuse);
 		mpProgramManager->AddGenerateProgramVariableId("avFrenselBiasPow", kVar_avFrenselBiasPow,eMaterialRenderMode_Diffuse);
 		mpProgramManager->AddGenerateProgramVariableId("a_mtxInvViewRotation", kVar_a_mtxInvViewRotation,eMaterialRenderMode_Diffuse);
+		mpProgramManager->AddGenerateProgramVariableId("afEnvMapStrength", kVar_afEnvMapStrength,eMaterialRenderMode_Diffuse);
+		mpProgramManager->AddGenerateProgramVariableId("aEnvMapColor", kVar_aEnvMapColor,eMaterialRenderMode_Diffuse);
 
 		mpProgramManager->AddGenerateProgramVariableId("a_mtxUV",kVar_a_mtxUV,eMaterialRenderMode_Illumination);
 		mpProgramManager->AddGenerateProgramVariableId("afColorMul",kVar_afColorMul,eMaterialRenderMode_Illumination);
+		mpProgramManager->AddGenerateProgramVariableId("afLightLevel", kVar_afLightLevel, eMaterialRenderMode_Illumination);
 	}
 
 	//--------------------------------------------------------------------------
@@ -378,6 +397,7 @@ namespace hpl {
 		if(apMaterial->GetTexture(eMaterialTexture_CubeMap))
 		{
 			apMaterial->SetHasSpecificSettings(eMaterialRenderMode_Diffuse,true);
+			apMaterial->SetHasObjectSpecificsSettings(eMaterialRenderMode_Diffuse,true);
 		}
 
 		//////////////////////////////////
@@ -488,10 +508,15 @@ namespace hpl {
 			if(apMaterial->GetTexture(eMaterialTexture_Specular))		lFlags |= eFeature_Diffuse_Specular;
 			if(	apMaterial->GetTexture(eMaterialTexture_Height) && 
 				iRenderer::GetParallaxEnabled())			    		lFlags |= eFeature_Diffuse_Parallax;
-			if(apMaterial->GetTexture(eMaterialTexture_CubeMap))
-			{	
+			if (apMaterial->GetTexture(eMaterialTexture_CubeMap))
+			{
 				lFlags |= eFeature_Diffuse_EnvMap;
-				if(apMaterial->GetTexture(eMaterialTexture_CubeMapAlpha))	lFlags |= eFeature_Diffuse_CubeMapAlpha;
+
+				if (pVars->mbEnvMapAffectedByLights)
+					lFlags |= eFeature_Diffuse_EnvMapAffectedByLights;
+
+				if (apMaterial->GetTexture(eMaterialTexture_CubeMapAlpha))
+					lFlags |= eFeature_Diffuse_CubeMapAlpha;
 			}
 			if(apMaterial->HasUvAnimation())							lFlags |= eFeature_Diffuse_UvAnimation;
 			
@@ -558,7 +583,8 @@ namespace hpl {
 				if(apMaterial->GetTexture(eMaterialTexture_CubeMap))
 				{
 					apProgram->SetVec2f(kVar_avFrenselBiasPow, pVars->mfFrenselBias, pVars->mfFrenselPow);
-					
+					apProgram->SetColor4f(kVar_aEnvMapColor, pVars->mEnvMapColorMul);
+
 					cMatrixf mtxInvView = apRenderer->GetCurrentFrustum()->GetViewMatrix().GetTranspose();
 					apProgram->SetMatrixf(kVar_a_mtxInvViewRotation, mtxInvView.GetRotation());
 				}
@@ -568,13 +594,29 @@ namespace hpl {
 	
 	//--------------------------------------------------------------------------
 
+	static float GetLuminance(const cColor& aCol)
+	{
+		return kLumWeightR * aCol.r + kLumWeightG * aCol.g + kLumWeightB * aCol.b;
+	}
+
 	void cMaterialType_SolidDiffuse::SetupObjectSpecificData(	eMaterialRenderMode aRenderMode, iGpuProgram* apProgram, iRenderable *apObject,
 																iRenderer *apRenderer)
 	{
-		
+		////////////////////////////
+		// Diffuse
+		if (aRenderMode == eMaterialRenderMode_Diffuse)
+		{
+			cMaterial* pMaterial = apObject->GetMaterial();
+
+			if (pMaterial->GetTexture(eMaterialTexture_CubeMap))
+			{
+				cMaterialType_SolidDiffuse_Vars* pVars = static_cast<cMaterialType_SolidDiffuse_Vars*>(pMaterial->GetVars());
+				apProgram->SetFloat(kVar_afEnvMapStrength, pVars->mfEnvMapStrength * apObject->GetEnvMapStrength());
+			}
+		}
 		////////////////////////////
 		//Z Dissolve
-		if(aRenderMode == eMaterialRenderMode_Z_Dissolve)
+		else if(aRenderMode == eMaterialRenderMode_Z_Dissolve)
 		{
 			bool bRet = apProgram->SetFloat(kVar_afDissolveAmount, apObject->GetCoverageAmount());
 			if(bRet==false)Error("Could not set variable!\n");
@@ -583,10 +625,48 @@ namespace hpl {
 		//Illumination
 		else if(aRenderMode == eMaterialRenderMode_Illumination)
 		{
-			bool bRet = apProgram->SetFloat(kVar_afColorMul, apObject->GetIlluminationAmount());
+			cMaterialType_SolidDiffuse_Vars* pVars = (cMaterialType_SolidDiffuse_Vars*)apObject->GetMaterial()->GetVars();
+			bool bRet = apProgram->SetFloat(kVar_afColorMul, apObject->GetIlluminationAmount() * (1.0f * pVars->mfEmissionStrength));
+		
+			////////////////////////////
+			//Illum affected by lightlevel
+			float fFinalLightLevel = 1.0f;
+
+			if (pVars->mbIllumAffectedByLightLevel)
+			{
+				apObject->UpdateLightSample(apRenderer->GetFrameTime());
+
+				if (apObject->GetLightLevelUpdateTimer() >= kSolidLightUpdateInterval)
+				{
+					const bool bInfBV =	apObject->GetRenderType() == eRenderableType_Billboard ||
+										apObject->GetRenderType() == eRenderableType_ParticleEmitter;
+
+					const cVector3f vCenterPos = bInfBV ? apObject->GetWorldPosition() : apObject->GetBoundingVolume()->GetWorldCenter();
+
+					apObject->SetLightLevelStartColor(apObject->GetLightLevelColor());
+					apObject->SetLightLevelTargetColor(apRenderer->GetCurrentWorld()->GetLightContributionAtPoint(vCenterPos));
+					apObject->ResetLightLevelUpdateTimer();
+				}
+
+				const float fT = cMath::Clamp(apObject->GetLightLevelUpdateTimer() / kSolidLightUpdateInterval, 0.0f, 1.0f);
+
+				const cColor& startCol = apObject->GetLightLevelStartColor();
+				const cColor& targetCol = apObject->GetLightLevelTargetColor();
+
+				cColor curColor = startCol;
+
+				curColor.r += (targetCol.r - startCol.r) * fT;
+				curColor.g += (targetCol.g - startCol.g) * fT;
+				curColor.b += (targetCol.b - startCol.b) * fT;
+
+				apObject->SetLightLevelColor(curColor);
+
+				fFinalLightLevel = curColor.r * kLumWeightR + curColor.g * kLumWeightG + curColor.b * kLumWeightB;
+			}
+			
+			apProgram->SetFloat(kVar_afLightLevel, fFinalLightLevel);
 		}
 	}
-
 
 	//--------------------------------------------------------------------------
 
@@ -611,7 +691,13 @@ namespace hpl {
 		pVars->mfFrenselBias = apVars->GetVarFloat("FrenselBias", 0.2f);
 		pVars->mfFrenselPow = apVars->GetVarFloat("FrenselPow", 8.0f);
 		pVars->mbAlphaDissolveFilter = apVars->GetVarBool("AlphaDissolveFilter", false);
+		pVars->mbIllumAffectedByLightLevel = apVars->GetVarBool("IllumAffectedByLightLevel", false);
+		pVars->mfEmissionStrength = apVars->GetVarFloat("EmissionStrength", 1.0f);
+		pVars->mfEnvMapStrength = apVars->GetVarFloat("EnvMapStrength", 1.0f);
+		pVars->mbEnvMapAffectedByLights = apVars->GetVarBool("EnvMapAffectedByLights", true);
+		pVars->mEnvMapColorMul = apVars->GetVarColor("EnvMapColor", cColor(1, 1));
 
+		apMaterial->SetHasIlluminationAffectedByLightLevel(pVars->mbIllumAffectedByLightLevel);
 	}
 
 	//--------------------------------------------------------------------------
@@ -625,6 +711,11 @@ namespace hpl {
 		apVars->AddVarFloat("FrenselBias", pVars->mfFrenselBias);
 		apVars->AddVarFloat("FrenselPow", pVars->mfFrenselPow);
 		apVars->AddVarBool("AlphaDissolveFilter", pVars->mbAlphaDissolveFilter);
+		apVars->AddVarBool("IllumAffectedByLightLevel", pVars->mbIllumAffectedByLightLevel);
+		apVars->AddVarFloat("EmissionStrength", pVars->mfEmissionStrength);
+		apVars->AddVarFloat("EnvMapStrength", pVars->mfEnvMapStrength);
+		apVars->AddVarBool("EnvMapAffectedByLights", pVars->mbEnvMapAffectedByLights);
+		apVars->AddVarColor("EnvMapColor", pVars->mEnvMapColorMul);
 	}
 
 	//--------------------------------------------------------------------------

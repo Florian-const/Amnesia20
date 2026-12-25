@@ -40,6 +40,8 @@ public:
 	bool HasBufferUnderrun();
 	bool NeedsRebuffering() { return mbNeedsRebuffering; }
 
+	bool ShouldLoop() const;
+
 protected:
 	virtual bool Stream(cOAL_Buffer* apDestBuffer)=0;
 

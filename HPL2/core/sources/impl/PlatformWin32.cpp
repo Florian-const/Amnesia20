@@ -37,11 +37,7 @@
 #include <io.h>
 #include <direct.h>
 
-#ifdef USE_SDL2
 #include <SDL2/SDL.h>
-#else
-#include "SDL/SDL.h"
-#endif
 
 #include "impl/TimerSDL.h"
 #include "impl/ThreadWin32.h"
@@ -181,6 +177,38 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	void cPlatform::CreateDirectories(const tWString& asPath)
+	{
+		if (asPath.empty()) return;
+
+		size_t tPos = 0;
+		while (true)
+		{
+			tPos = asPath.find_first_of(L"/\\", tPos);
+
+			tWString sSub = 
+				(tPos == tWString::npos) ? 
+				asPath : 
+				asPath.substr(0, tPos);
+
+			// skip "C: / D: ..."
+			if (!(sSub.size() == 2 
+				&& sSub[1] == L':') 
+				&& !sSub.empty())
+			{
+				if (!cPlatform::FolderExists(sSub))
+				{
+					cPlatform::CreateFolder(sSub);
+				}
+			}
+
+			if (tPos == tWString::npos) break;
+			++tPos;
+		}
+	}
+
+	//-----------------------------------------------------------------------
+
 	tWString cPlatform::GetFullFilePath(const tWString& asFilePath)
 	{
 		wchar_t sOutFilePath[2048];
@@ -245,7 +273,48 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	void cPlatform::FindFilesInDir(tWStringList &alstStrings,const tWString& asDir, const tWString& asMask, bool abAddHidden)
+	tWString cPlatform::FileOriginalName(const tWString& asFilePath)
+	{
+		DWORD dummy = 0;
+		DWORD size = GetFileVersionInfoSizeW(asFilePath.c_str(), &dummy);
+		if (!size) return L"";
+
+		std::vector<BYTE> data(size);
+		if (!GetFileVersionInfoW(asFilePath.c_str(), 0, size, data.data()))
+			return L"";
+
+		void* value = nullptr; UINT len = 0;
+
+		struct LANGANDCODEPAGE { WORD wLanguage, wCodePage; } *lpTrans = nullptr;
+		UINT cbTrans = 0;
+		if (VerQueryValueW(data.data(), L"\\VarFileInfo\\Translation", (LPVOID*)&lpTrans, &cbTrans))
+		{
+			const UINT count = cbTrans / sizeof(LANGANDCODEPAGE);
+
+			for (UINT i = 0; i < count; ++i)
+			{
+				wchar_t sub[128];
+
+				swprintf_s(sub, L"\\StringFileInfo\\%04x%04x\\OriginalFilename", lpTrans[i].wLanguage, lpTrans[i].wCodePage);
+
+				if (VerQueryValueW(data.data(), sub, &value, &len) && value && len > 1)
+				{
+					return tWString(static_cast<const wchar_t*>(value), len - 1);
+				}
+			}
+		}
+
+		if (VerQueryValueW(data.data(), L"\\StringFileInfo\\040904b0\\OriginalFilename", &value, &len) && len > 1)
+			return tWString(static_cast<const wchar_t*>(value), len - 1);
+		if (VerQueryValueW(data.data(), L"\\StringFileInfo\\040904e4\\OriginalFilename", &value, &len) && len > 1)
+			return tWString(static_cast<const wchar_t*>(value), len - 1);
+
+		return L"";
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cPlatform::FindFilesInDir(tWStringList& alstStrings, const tWString& asDir, const tWString& asMask, bool abAddHidden)
 	{
 		//these windows functions only works with "\".. sucks ...
 		tWString sDir = cString::ReplaceCharToW(asDir,_W("/"),_W("\\"));
@@ -311,6 +380,70 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	tWString cPlatform::FindFileInDir(const tWString& asDirectory, const tWString& asFilename)
+	{
+		tWString sDirectory = asDirectory;
+
+		if (sDirectory.empty())
+			sDirectory = _W(".");
+
+		sDirectory = cPlatform::GetFullFilePath(sDirectory);
+
+		// Search files in this directory
+		tWStringList lstFiles;
+		cPlatform::FindFilesInDir(lstFiles, sDirectory, _W("*.*"), false);
+
+		tWString sWantedFile = cString::ToLowerCaseW(asFilename);
+
+		for (tWStringList::iterator it = lstFiles.begin(); it != lstFiles.end(); ++it)
+		{
+			if (cString::ToLowerCaseW(*it) == sWantedFile)
+			{
+				tWString sFilePath = sDirectory;
+
+				if (sFilePath[sFilePath.size() - 1] != _W('\\') &&
+					sFilePath[sFilePath.size() - 1] != _W('/'))
+				{
+					sFilePath += _W("\\");
+				}
+
+				sFilePath += *it;
+
+				return cPlatform::GetFullFilePath(sFilePath);
+			}
+		}
+
+		// Search subfolders
+		tWStringList lstFolders;
+		cPlatform::FindFoldersInDir(lstFolders, sDirectory, false, false);
+
+		for (tWStringList::iterator it = lstFolders.begin(); it != lstFolders.end(); ++it)
+		{
+			if (*it == _W(".") || *it == _W(".."))
+				continue;
+
+			tWString sSubDirectory = sDirectory;
+
+			if (sSubDirectory[sSubDirectory.size() - 1] != _W('\\') &&
+				sSubDirectory[sSubDirectory.size() - 1] != _W('/'))
+			{
+				sSubDirectory += _W("\\");
+			}
+
+			sSubDirectory += *it;
+			sSubDirectory = cPlatform::GetFullFilePath(sSubDirectory);
+
+			tWString sFoundPath = cPlatform::FindFileInDir(sSubDirectory, asFilename);
+
+			if (sFoundPath.empty() == false)
+				return sFoundPath;
+		}
+
+		return _W("");
+	}
+
+	//-----------------------------------------------------------------------
+
 	static bool IsGoodFolder(struct _wfinddata_t* pFileInfo, bool abAddHidden, bool abAddUpFolder)
 	{
 		if( (pFileInfo->attrib & _A_SUBDIR) ==0) return false;
@@ -370,6 +503,158 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	tWStringList cPlatform::FindExecutablesInDir(const tWString& asDir)
+	{
+		tWStringList lstAll;
+		FindFilesInDir(lstAll, asDir, L"*", false);
+
+		tWStringList lstExe;
+		for (const tWString& sPath : lstAll)
+		{
+			if (cString::GetFileExtW(sPath) == _W("exe"))
+				lstExe.push_back(sPath);
+		}
+		return lstExe;
+	}
+
+	tWString cPlatform::FindExecutableByOriginalName(const tWString& asExeName, const tWString& asDir)
+	{
+		tWStringList lstExes = cPlatform::FindExecutablesInDir(asDir);
+
+		for (const tWString& sPath : lstExes)
+		{
+			if (_wcsicmp(cString::GetFileNameW(sPath).c_str(), asExeName.c_str()) == 0)
+				return sPath;
+
+			tWString sOrig = cPlatform::FileOriginalName(sPath);
+
+			if (_wcsicmp(sOrig.c_str(), asExeName.c_str()) == 0)
+				return sPath;
+		}
+		return L"";
+	}
+
+	//-----------------------------------------------------------------------
+
+	tWString cPlatform::FindParentDirectoryContainingFile(const tWString& asPath, const tWString& asFileName)
+	{
+		if (asPath.empty() || asFileName.empty())
+			return _W("");
+
+		tWString sPath = cString::ReplaceCharToW(asPath, _W("\\"), _W("/"));
+
+		bool bDrive = sPath.size() >= 2 && sPath[1] == L':';
+
+		if (bDrive && (sPath.size() < 3 || sPath[2] != L'/'))
+			return _W("");
+
+		if (!bDrive && sPath[0] != L'/')
+		{
+			tWString sWorkingDir = cString::ReplaceCharToW(GetWorkingDir(), _W("\\"), _W("/"));
+
+			if (sWorkingDir.empty())
+				return _W("");
+
+			sPath = cString::AddSlashAtEndW(sWorkingDir) + sPath;
+		}
+
+		size_t lRootSize = 0;
+
+		if (sPath.size() >= 3 && sPath[1] == L':' && sPath[2] == L'/')
+		{
+			// Drive
+			lRootSize = 3;
+		}
+		else if (sPath.size() >= 2 && sPath[0] == L'/' && sPath[1] == L'/')
+		{
+			// UNC
+			size_t lServerEnd = sPath.find(L'/', 2);
+
+			if (lServerEnd == tWString::npos || lServerEnd == 2 || lServerEnd + 1 >= sPath.size())
+				return _W("");
+
+			size_t lShareEnd = sPath.find(L'/', lServerEnd + 1);
+
+			if (lShareEnd == lServerEnd + 1)
+				return _W("");
+
+			lRootSize = lShareEnd == tWString::npos ? sPath.size() : lShareEnd + 1;
+		}
+		else if (sPath[0] == L'/')
+		{
+			lRootSize = 1;
+		}
+		else
+		{
+			return _W("");
+		}
+
+		tWString sDir = sPath.substr(0, lRootSize);
+
+		for (size_t i = lRootSize; i < sPath.size();)
+		{
+			size_t lEnd = sPath.find(L'/', i);
+
+			if (lEnd == tWString::npos)
+				lEnd = sPath.size();
+
+			tWString sPart = sPath.substr(i, lEnd - i);
+
+			if (sPart == _W(".."))
+			{
+				if (sDir.size() > lRootSize)
+				{
+					size_t lParent = sDir.find_last_of(L'/');
+					sDir.resize(lParent < lRootSize ? lRootSize : lParent);
+				}
+			}
+			else if (!sPart.empty() && sPart != _W("."))
+			{
+				sDir = cString::AddSlashAtEndW(sDir) + sPart;
+			}
+
+			i = lEnd + 1;
+		}
+
+		// If a file, begin in its directory
+		if (FileExists(sDir))
+		{
+			size_t lSlash = sDir.find_last_of(L'/');
+
+			if (lSlash == tWString::npos)
+				return _W("");
+
+			sDir.resize(lSlash < lRootSize ? lRootSize : lSlash);
+		}
+		else if (!FolderExists(sDir))
+		{
+			return _W("");
+		}
+
+		// Search upward for the specified file
+		while (!sDir.empty())
+		{
+			tWString sFolder = cString::AddSlashAtEndW(sDir);
+
+			if (FileExists(sFolder + asFileName))
+				return sFolder;
+
+			if (sDir.size() <= lRootSize)
+				break;
+
+			size_t lSlash = sDir.find_last_of(L'/');
+
+			if (lSlash == tWString::npos)
+				break;
+
+			sDir.resize(lSlash < lRootSize ? lRootSize : lSlash);
+		}
+
+		return _W("");
+	}
+
+	//-----------------------------------------------------------------------
+
 	tWString cPlatform::GetWorkingDir()
 	{
 		wchar_t* buffer;
@@ -393,6 +678,15 @@ namespace hpl {
 	unsigned long cPlatform::GetApplicationTime()
 	{
 		return SDL_GetTicks();
+	}
+
+	double cPlatform::GetApplicationTimeDouble()
+	{
+		static const Uint64 lStart  = SDL_GetPerformanceCounter();
+		const Uint64 lNow			= SDL_GetPerformanceCounter();
+		const Uint64 fFreq			= SDL_GetPerformanceFrequency();
+
+		return (double)(lNow - lStart) / (double)fFreq;
 	}
 
 	//-----------------------------------------------------------------------
@@ -660,9 +954,32 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	bool cPlatform::OpenFileOnShell( const tWString& asPath )
+	bool cPlatform::RunCloneProgram(const tWString& asArgs)
 	{
-		auto lStatusCode = (uintptr_t)ShellExecute(NULL, _W("open"), asPath.c_str(), NULL, NULL, SW_SHOWMAXIMIZED);
+		wchar_t exePath[MAX_PATH];
+		GetModuleFileNameW(nullptr, exePath, MAX_PATH);
+
+		tWString cmd = L"\"";
+		cmd += exePath;
+		cmd += L"\" ";
+		cmd += asArgs;
+
+		STARTUPINFOW si = { sizeof(si) };
+		PROCESS_INFORMATION pi{};
+		BOOL ok = CreateProcessW(nullptr, &cmd[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi);
+		if (ok) {
+			CloseHandle(pi.hThread);
+			CloseHandle(pi.hProcess);
+		}
+		return ok == TRUE;
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cPlatform::OpenFileOnShell( const tWString& asPath, bool abOpenMaximized )
+	{
+
+		auto lStatusCode = (uintptr_t)ShellExecute(NULL, _W("open"), asPath.c_str(), NULL, NULL, abOpenMaximized ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
 		bool bRet = (lStatusCode > 32);
 
 		tWString sMessage = _W("Cannot open file '") + asPath + _W("' - \n");

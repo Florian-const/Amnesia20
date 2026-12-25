@@ -23,12 +23,15 @@
 #include "LuxMapHandler.h"
 #include "LuxInputHandler.h"
 #include "LuxPlayer.h"
+#include "LuxPlayerHelpers.h"
 #include "LuxAreaNodes.h"
 #include "LuxHelpFuncs.h"
 #include "LuxSaveHandler.h"
 #include "LuxConfigHandler.h"
 #include "LuxDebugHandler.h"
 #include "LuxLoadScreenHandler.h"
+#include "LuxPlayTimeTracker.h"
+#include "LuxSoundHandler.h"
 
 #include "LuxMainMenu_Profile.h"
 #include "LuxMainMenu_Options.h"
@@ -36,33 +39,17 @@
 #include "LuxMainMenu_StartGame.h"
 #include "LuxMainMenu_LoadGame.h"
 #include "LuxMainMenu_CustomStory.h"
+#include "LuxMainMenu_Achievements.h"
 
 #include "LuxDemoEnd.h"
 #include <sstream>
-#include "LuxAchievementHandler.h"
+#include "LuxAchievementHandler_Local.h"
 
 //--------------------------------------------------------------------------------
 
 static const bool gbDebug_SkipBGScene = false;
 static const bool gbDebug_FastLoadOptions = false;
-const int glHardMode_SaveCost = 4;
 
-#if MAC_OS || LINUX
-std::wstring LongToWString(const long long &l)
-{
-    std::string s;
-    std::stringstream strstream;
-    strstream << l;
-    strstream >> s;
-    std::wstring temp(s.length(),L' ');
-    std::copy(s.begin(),s.end(), temp.begin());
-    return temp;
-}
-
-const tWString gsHardMode_SaveCostString = tWString(LongToWString((static_cast<long long>(glHardMode_SaveCost))));
-#else
-const tWString gsHardMode_SaveCostString = tWString(to_wstring(static_cast<long long>(glHardMode_SaveCost)));
-#endif
 //--------------------------------------------------------------------------------
 
 //////////////////////////////////////////////////////////////////////////
@@ -117,7 +104,7 @@ cLuxMainMenu::cLuxMainMenu() : iLuxUpdateable("LuxDebugHandler")
 
 	///////////////////////////////
 	//Setup GUI stuff
-	mpGuiSkin = mpGui->CreateSkin("gui_main_menu.skin");
+	mpGuiSkin = mpGui->CreateSkin("gui_main_menu.skin", gpBase->GetSkinScaleMul());
 	mpGuiSet = mpGui->CreateSet("MainMenu",mpGuiSkin);
 	mpGuiSet->SetDrawMouse(false);//Init
 	
@@ -148,10 +135,12 @@ cLuxMainMenu::cLuxMainMenu() : iLuxUpdateable("LuxDebugHandler")
 	mvWindows[eLuxMainMenuWindow_LoadGame] = hplNew(cLuxMainMenu_LoadGame, (mpGuiSet, mpGuiSkin));
 	mvWindows[eLuxMainMenuWindow_StartGame] = hplNew(cLuxMainMenu_StartGame, (mpGuiSet, mpGuiSkin));
 
-
 	cLuxMainMenu_CustomStory* pCustomStoryWindow = hplNew(cLuxMainMenu_CustomStory,(mpGuiSet, mpGuiSkin));
 	mvWindows[eLuxMainMenuWindow_CustomStoryList] = hplNew(cLuxMainMenu_CustomStoryList, (mpGuiSet, mpGuiSkin, pCustomStoryWindow));
 	mvWindows[eLuxMainMenuWindow_CustomStory] = pCustomStoryWindow;
+
+	mvWindows[eLuxMainmenuWindow_Achievements] = hplNew(cLuxMainMenu_Achievements, (mpGuiSet, mpGuiSkin));
+
 
 	///////////////////////
 	// Load settings
@@ -164,6 +153,9 @@ cLuxMainMenu::cLuxMainMenu() : iLuxUpdateable("LuxDebugHandler")
 	mfTopMenuFadeInTime = gpBase->mpMenuCfg->GetFloat("Main","TopMenuFadeInTime", 0);
 	mfTopMenuFadeOutTime = gpBase->mpMenuCfg->GetFloat("Main","TopMenuFadeOutTime", 0);
 	
+	mfPauseMenuOverlayMoveTime = gpBase->mpMenuCfg->GetFloat("Main", "PauseMenuOverlayMoveTime",0);
+	mbPauseMenuUseMainMenuScene = gpBase->mpMenuCfg->GetBool("Main", "PauseMenuUseMainMenuScene", false);
+
 	mvTopMenuStartPos = gpBase->mpMenuCfg->GetVector2f("Main","TopMenuStartRelativePos", 0) * mvScreenSize;
 	mvTopMenuStartPos.z = 2;
 	mvTopMenuFontSize = gpBase->mpMenuCfg->GetVector2f("Main","TopMenuFontRelativeSize", 0) * mvScreenSize;
@@ -172,11 +164,32 @@ cLuxMainMenu::cLuxMainMenu() : iLuxUpdateable("LuxDebugHandler")
 	mvTopMenuStartPosInGame.z = 2;
 	
 	mvTopMenuFontSize.x  *= (mvScreenSize.y / mvScreenSize.x) / (3.0f/4.0f);//Make font more narrow to compensate for wide screen.
+	mvTopMenuColor = gpBase->mpMenuCfg->GetColor("Main", "TopMenuFontColor", cColor(1.0f, 1.0f));
+	mvTopMenuFocusColor = gpBase->mpMenuCfg->GetColor("Main", "TopMenuFontHighlightColor", cColor(232.0f / 255.0f, 201.0f / 255.0f, 28.0f / 255.0f, 1.0f));
 
+	msMenuLogo = gpBase->mpMenuCfg->GetString("Main", "MainMenuLogo", "");
+	if (msMenuLogo == "") msMenuLogo = gpBase->mpMenuCfg->GetString("Main", "MenuLogo", "menu_logo.tga");
+	mbMenuLogoAdditive = gpBase->mpMenuCfg->GetBool("Main", "MainMenuLogoAdditive", false);
+	mbMenuRandomizeLogo = gpBase->mpMenuCfg->GetBool("Main", "MainMenuLogoRandomize", false);
+	mlMenuRandomizeLogoNum = gpBase->mpMenuCfg->GetInt("Main", "MainMenuLogoRandomizeNum", 0);
+	
 	mvLogoPos = gpBase->mpMenuCfg->GetVector2f("Main", "MainMenuLogoStartRelativePos", 0) * mvScreenSize;
 	mvLogoPos.z = 2;
-	mvLogoSize = gpBase->mpMenuCfg->GetVector2f("Main", "MainMenuLogoRelativeSize", 0) * mvScreenSize;
-	
+
+	mfLogoSize = -1.0f;
+	mvLogoSize = cVector2f(0, 0);
+
+	float fLogoSizeUniform = gpBase->mpMenuCfg->GetFloat("Main", "MainMenuLogoRelativeSizeUniform", -1.0f);
+	if (fLogoSizeUniform > 0.0f)
+	{
+		float fRelSize = (mvScreenSize.x + mvScreenSize.y) / 4000.0f;
+		mfLogoSize = fLogoSizeUniform * fRelSize;
+	}
+	else
+	{
+		mvLogoSize = gpBase->mpMenuCfg->GetVector2f("Main", "MainMenuLogoRelativeSize", 0) * mvScreenSize;
+	}
+
 	msMusic = gpBase->mpMenuCfg->GetString("Main", "Music", "");
 	msZoomSound = gpBase->mpMenuCfg->GetString("Main", "ZoomSound", "");
 
@@ -187,25 +200,13 @@ cLuxMainMenu::cLuxMainMenu() : iLuxUpdateable("LuxDebugHandler")
 	//Load data
 	mpFont = NULL;
 
-	mpTopBackground = mpGui->CreateGfxFilledRect(cColor(0,1),eGuiMaterial_Alpha);
+	// Pause menu overlay
+	mpPauseMenuOverlay			= NULL;
+	mfPauseMenuOverlayPosY		= mvScreenSize.y;
+	mfPauseMenuOverlayStartY	= mfPauseMenuOverlayPosY;
+	mfPauseMenuOverlayPrevGoalY	= mfPauseMenuOverlayPosY;
+
 	mpBlackFade = mpGui->CreateGfxFilledRect(cColor(0,1),eGuiMaterial_Alpha);
-
-	//Crete programs for blur
-	for(int i=0; i<2;++i)
-	{
-		cParserVarContainer programVars;
-		if(i==0) programVars.Add("BlurHorisontal");
-		
-		mpBlurProgram[i] = mpGraphics->CreateGpuProgramFromShaders("MainMenuBlur"+cString::ToString(i),
-																	"mainmenu_screen_blur_vtx.glsl",
-																	"mainmenu_screen_blur_frag.glsl",
-																	&programVars);
-	}
-
-	mpScreenTexture = NULL;
-	mpScreenGfx = NULL;
-	mpScreenBlurTexture = NULL;
-	mpScreenBlurGfx = NULL;
 
 	mpBgCamera = NULL;
 	mpBgWorld = NULL;
@@ -220,8 +221,6 @@ cLuxMainMenu::cLuxMainMenu() : iLuxUpdateable("LuxDebugHandler")
 	mCurrentWindow = eLuxMainMenuWindow_LastEnum;
 
 	mpLastFocusedItem = NULL;
-	mpSaveCost = NULL;
-	mpNumTinderboxes = NULL;
 
 	Reset();
 }
@@ -279,8 +278,11 @@ void cLuxMainMenu::OnClearFonts()
 
 void cLuxMainMenu::LoadFonts()
 {
-	tString sFontFile = gpBase->mpMenuCfg->GetString("Main","TopMenuFont","");
+	tString sFontFile = gpBase->mpMenuCfg->GetString("Main","TopMenuFont","menu.fnt");
 	mpFont = LoadFont(sFontFile);
+
+	if(mpFont == NULL)
+		mpFont = LoadFont("menu.fnt");
 }
 
 //-----------------------------------------------------------------------
@@ -312,9 +314,11 @@ void cLuxMainMenu::Reset()
 void cLuxMainMenu::OnEnterContainer(const tString& asOldContainer)
 {
 	//Unlock input if not in window
-	if(gpBase->mpConfigHandler->mbFullscreen==false) {
+	if(gpBase->mpConfigHandler->mDisplayMode != eDisplayMode_Fullscreen) 
+	{
 		gpBase->mpEngine->GetInput()->GetLowLevel()->LockInput(false);
 	}
+
 	gpBase->mpEngine->GetInput()->GetLowLevel()->RelativeMouse(false);
 
 	////////////////////////////
@@ -324,9 +328,6 @@ void cLuxMainMenu::OnEnterContainer(const tString& asOldContainer)
 	mpViewport->SetActive(true);
 	mpViewport->SetVisible(true);
 
-	
-//	gpBase->SetDrawOnLiveCursor(false);
-
 	mpGuiSet->SetActive(true);
 	mpGui->SetFocus(mpGuiSet);
 
@@ -334,13 +335,15 @@ void cLuxMainMenu::OnEnterContainer(const tString& asOldContainer)
 	{
 		cMusicHandler* pMusHandler = gpBase->mpEngine->GetSound()->GetMusicHandler();
 		pMusHandler->Play(msMusic, 1.0f, 0.35f, true, false);
+		
+		gpBase->SetDifficulty(eLuxDifficultyLevel(0));
 	}
 	else
 	{
 		ProgLog(eLuxProgressLogLevel_Low, "Enter main menu.");
 		gpBase->mpMapHandler->PauseSoundsAndMusic();
 	}
-#ifdef USE_GAMEPAD
+
 	if(gpBase->mpInputHandler->IsGamepadPresent() == false)
 	{
 		mpGuiSet->SetDrawMouse(true);
@@ -351,9 +354,7 @@ void cLuxMainMenu::OnEnterContainer(const tString& asOldContainer)
 		mpGuiSet->SetDrawMouse(false);
 		mpGuiSet->SetMouseMovementEnabled(false);
 	}
-#else
-	mpGuiSet->SetDrawMouse(true);
-#endif
+
 	////////////////////////////
 	//Set up menu variables
 
@@ -364,6 +365,7 @@ void cLuxMainMenu::OnEnterContainer(const tString& asOldContainer)
 	mCurrentWindow = eLuxMainMenuWindow_LastEnum;
 
 	CreateGui();
+	CreateShaders();
 	CreateBackground();
 
 	////////////////////////////////////
@@ -396,9 +398,9 @@ void cLuxMainMenu::OnEnterContainer(const tString& asOldContainer)
 void cLuxMainMenu::OnLeaveContainer(const tString& asNewContainer)
 {
 	//Unlock input if not in window
-	if (gpBase->mpDebugHandler->GetDebugWindowActive()==false)
+	if (gpBase->mpDebugHandler->GetDebugWindowActive() == false)
 	{
-		if(	gpBase->mpConfigHandler->mbFullscreen==false)
+		if(	gpBase->mpConfigHandler->mDisplayMode != eDisplayMode_Fullscreen)
 		{
 			gpBase->mpEngine->GetInput()->GetLowLevel()->LockInput(true);
 		}
@@ -412,7 +414,7 @@ void cLuxMainMenu::OnLeaveContainer(const tString& asNewContainer)
 		cMusicHandler* pMusHandler = gpBase->mpEngine->GetSound()->GetMusicHandler();
 		pMusHandler->Stop(0.33f);
 	}
-	
+
 	////////////////////////////
 	//Set up states
 	mpViewport->SetActive(false);
@@ -445,6 +447,8 @@ void cLuxMainMenu::Update(float afTimeStep)
 	UpdateBase(afTimeStep);
 	//Log("3\n");
 	UpdateTopMenu(afTimeStep);
+	//Log("4\n");
+	UpdatePauseMenuOverlay(afTimeStep);
 	//Log("Update end!\n");
 
 	//mpViewport->GetRenderSettings()->mbLog = true;
@@ -456,34 +460,56 @@ void cLuxMainMenu::Update(float afTimeStep)
 void cLuxMainMenu::OnDraw(float afFrameTime)
 {
 	/////////////////////////////////
-	//Screen background
-	if(mpScreenGfx)
+	// Pause menu
+	// Screen background
+	if(gpBase->mpMapHandler->MapIsLoaded())
 	{
-		if(mpScreenGfx && mfMenuFadeAlpha>0) 
-			mpGuiSet->DrawGfx(mpScreenGfx,cVector3f(0,0,0),mvScreenSize);
-		
-		if(mpScreenBlurGfx)
-			mpGuiSet->DrawGfx(mpScreenBlurGfx,cVector3f(0,0,0.2f),mvScreenSize,cColor(1, 1-mfMenuFadeAlpha));
-
 		if(	mfMenuFadeAlpha > 0 && mbExiting && mExitMessage != eLuxMainMenuExit_ReturnToGame )
 		{
 			mpGuiSet->DrawGfx(	mpBlackFade,cVector3f(0,0,50), mvScreenSize, cColor(1 ,mfMenuFadeAlpha));
 		}
 
-		//Top Menu background
-		mpGuiSet->DrawGfx(	mpTopBackground,cVector3f(0,mvTopMenuStartPos.y,0.5f),
-							cVector2f(mvScreenSize.x, mvScreenSize.y - mvTopMenuStartPos.y),
-							cColor(1 ,0.5f*mfTopMenuAlpha));
+		//Pause menu overlay
+		if(mpPauseMenuOverlay)
+		mpGuiSet->DrawGfx(mpPauseMenuOverlay,cVector3f(0, mfPauseMenuOverlayPosY, 0.4f),mvScreenSize,cColor(1, 1));
+
+		// Blur texture
+		cGuiGfxElement* pScreenGfx		= gpBase->mpHelpFuncs->GetScreenCapture();
+		cGuiGfxElement* pBlurScreenGfx	= gpBase->mpHelpFuncs->GetBlurredScreenCapture();
+		if (pScreenGfx)
+		{
+			if (pScreenGfx && mfMenuFadeAlpha > 0)
+				mpGuiSet->DrawGfx(pScreenGfx, cVector3f(0, 0, 0), mvScreenSize);
+
+			if (pBlurScreenGfx)
+				mpGuiSet->DrawGfx(pBlurScreenGfx, cVector3f(0, 0, 0.2f), mvScreenSize, cColor(1, 1 - mfMenuFadeAlpha));
+
+			if (mfMenuFadeAlpha > 0 && mbExiting && mExitMessage != eLuxMainMenuExit_ReturnToGame)
+			{
+				mpGuiSet->DrawGfx(mpBlackFade, cVector3f(0, 0, 50), mvScreenSize, cColor(1, mfMenuFadeAlpha));
+			}
+		}
 	}
 	/////////////////////////////////
-	//3D background
+	// Main menu
+	// 3D background
 	else
 	{
 		if(mfMenuFadeAlpha > 0)
-			mpGuiSet->DrawGfx(	mpBlackFade,cVector3f(0,0,50), mvScreenSize, cColor(1 ,mfMenuFadeAlpha));
+			mpGuiSet->DrawGfx(	mpBlackFade,cVector3f(0,0,50), mvScreenSize, cColor(1, mfMenuFadeAlpha));
 
-		if(mpLogoGfx)
-			mpGuiSet->DrawGfx( mpLogoGfx, mvLogoPos, mvLogoSize, cColor(1, mfTopMenuAlpha) );
+		if (mpLogoGfx)
+		{
+			if (mfLogoSize > 0.0f)
+			{
+				cVector2f vSize = mpLogoGfx->GetImageSize() * mfLogoSize;
+				mpGuiSet->DrawGfx(mpLogoGfx, mvLogoPos, vSize, cColor(1, mfTopMenuAlpha));
+			}
+			else
+			{
+				mpGuiSet->DrawGfx(mpLogoGfx, mvLogoPos, mvLogoSize, cColor(1, mfTopMenuAlpha));
+			}
+		}
 	}
 }
 
@@ -502,8 +528,8 @@ void cLuxMainMenu::SetWindowActive(eLuxMainMenuWindow aWindow)
 {
 	if(mCurrentWindow == aWindow) return;
 
-#ifdef USE_GAMEPAD
-	bool bHasGamepad = gpBase->mpInputHandler->IsGamepadPresent();
+	eUserInputType inputType = gpBase->mpInputHandler->GetLastUserInputType();
+	bool bDrawFocus = inputType == eUserInputType_Keyboard || inputType == eUserInputType_Gamepad;
 
 	switch(aWindow)
 	{
@@ -512,14 +538,15 @@ void cLuxMainMenu::SetWindowActive(eLuxMainMenuWindow aWindow)
 	case eLuxMainMenuWindow_LoadGame:
 	case eLuxMainMenuWindow_Profiles:
 	case eLuxMainMenuWindow_StartGame:
-		mpGuiSet->SetDrawFocus(bHasGamepad);
+	case eLuxMainmenuWindow_Achievements:
+	case eLuxMainMenuWindow_CustomStory:
+	case eLuxMainMenuWindow_CustomStoryList:
+		mpGuiSet->SetDrawFocus(bDrawFocus);
 		break;
 	default:
 		mpGuiSet->SetDrawFocus(false);
 		break;
 	}
-
-#endif
 
 	if(mCurrentWindow != eLuxMainMenuWindow_LastEnum)
 	{
@@ -584,7 +611,7 @@ void cLuxMainMenu::AppGotInputFocus()
 }
 
 //-----------------------------------------------------------------------
-#ifdef USE_GAMEPAD
+
 void cLuxMainMenu::AppDeviceWasPlugged()
 {
 	bool bHasGamepad = gpBase->mpInputHandler->IsGamepadPresent();
@@ -597,7 +624,7 @@ void cLuxMainMenu::AppDeviceWasRemoved()
 {
 	AppDeviceWasPlugged();
 }
-#endif
+
 //-----------------------------------------------------------------------
 
 //////////////////////////////////////////////////////////////////////////
@@ -620,7 +647,7 @@ void cLuxMainMenu::ExitMenu(eLuxMainMenuExit aMessage)
 		aMessage == eLuxMainMenuExit_StartGame)
 	{
 		if(msZoomSound != "")
-			gpBase->mpEngine->GetSound()->GetSoundHandler()->PlayGui(msZoomSound, false,1.0f);
+			gpBase->mpEngine->GetSound()->GetSoundHandler()->PlayGui(msZoomSound, false, false,1.0f);
 	}
 
 	if (aMessage == eLuxMainMenuExit_QuitToMenu || aMessage == eLuxMainMenuExit_QuitAndSave)
@@ -628,7 +655,8 @@ void cLuxMainMenu::ExitMenu(eLuxMainMenuExit aMessage)
 		tString mapName = gpBase->mpMapHandler->GetCurrentMap()->GetName();
 		if (mapName == "00_rainy_hall" || mapName == "01_old_archives")
 		{
-			gpBase->mpAchievementHandler->UnlockAchievement(eLuxAchievement_NOPE);
+			if(!gpBase->mpCustomStory && !gpBase->mbGameFullConversion)
+			gpBase->UnlockAchievement("NOPE");
 		}
 	}
 }
@@ -644,7 +672,7 @@ void cLuxMainMenu::OnMenuExit()
 	case eLuxMainMenuExit_QuitGame:
 
 		if(gpBase->mpDemoEnd && gpBase->mpDemoEnd->ShowOnAllExit())
-			gpBase->mpEngine->GetUpdater()->SetContainer("DemoEnd");
+			gpBase->SetContainer("DemoEnd");
 		else
 			gpBase->mpEngine->Exit();
 		
@@ -656,7 +684,7 @@ void cLuxMainMenu::OnMenuExit()
 		ProgLog(eLuxProgressLogLevel_Low, "Return to game from menu");
 
 		gpBase->mpInputHandler->ChangeState(eLuxInputState_Game);
-		gpBase->mpEngine->GetUpdater()->SetContainer("Default");
+		gpBase->SetContainer("Default");
 
 		break;
 	////////////////
@@ -675,7 +703,10 @@ void cLuxMainMenu::OnMenuExit()
 				gpBase->InitUserConfig();
 			}
 			
-			gpBase->mpEngine->GetUpdater()->SetContainer("Default");
+			if (gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard)
+				gpBase->mpSaveHandler->SetHardModeRunID();
+
+			gpBase->SetContainer("Default");
 
 			gpBase->StartGame("", "", ""); //""= using user config values.
 		}
@@ -695,7 +726,7 @@ void cLuxMainMenu::OnMenuExit()
 				gpBase->InitUserConfig();
 			}
 
-			gpBase->mpEngine->GetUpdater()->SetContainer("Default");
+			gpBase->SetContainer("Default");
 			gpBase->mpEngine->GetUpdater()->BroadcastMessageToAll(eUpdateableMessage_Reset);
 
 			gpBase->mpSaveHandler->AutoLoad(true);
@@ -706,6 +737,9 @@ void cLuxMainMenu::OnMenuExit()
 	case eLuxMainMenuExit_QuitToMenu:
 		{
 			gpBase->mpLoadScreenHandler->DrawMenuScreen();
+			
+			//Delete flashback save backup
+			gpBase->mpSaveHandler->FireFlashbackCleanup();
 
 			//Reset game
 			gpBase->mpEngine->GetUpdater()->BroadcastMessageToAll(eUpdateableMessage_Reset);
@@ -724,7 +758,8 @@ void cLuxMainMenu::OnMenuExit()
 			gpBase->mpLoadScreenHandler->DrawMenuScreen();
 
 			//Save
-			gpBase->mpSaveHandler->AutoSave();
+			gpBase->mpSaveHandler->AutoSave(_W("MANUAL"));
+			gpBase->mpSaveHandler->ArmFlashbackCleanup(false);
 
 			//Destroy map
 			cLuxMapHandler *mpMapHandler = gpBase->mpMapHandler;
@@ -766,7 +801,7 @@ void cLuxMainMenu::UpdateBase(float afTimeStep)
 		}
 
 		//Zoom in camera
-		if(bZoomCamera &&mpBgCamera)
+		if(bZoomCamera && mpBgCamera)
 		{
 			mpBgCamera->SetFOV(mfBgCamera_FOV*(1.0f-mfMenuFadeAlpha) + mfBgCamera_ZoomedFOV*mfMenuFadeAlpha);
 		}
@@ -788,6 +823,16 @@ void cLuxMainMenu::UpdateBase(float afTimeStep)
 	//Normal operation
 	else
 	{
+		if (mpBgCamera && !gpBase->mpMapHandler->MapIsLoaded())
+		{
+			mfCamTimer += afTimeStep;
+
+			float fT = cMath::Clamp(mfCamTimer / mfMainFadeOutTimeSlow, 0.0f, 1.0f);
+			fT = 1.0f - powf(1.0f - fT, 3.0f);
+
+			mpBgCamera->SetFOV(mfBgCamera_ZoomedFOV * (1.0f - fT) + mfBgCamera_FOV * fT);
+		}
+
 		if(mfMenuFadeAlpha > 0.0f)
 		{
 			mfMenuFadeAlpha -= afTimeStep * (1.0f/mfMainFadeInTime);
@@ -899,6 +944,43 @@ void cLuxMainMenu::SetTopMenuVisible(bool abVisible)
 
 //-----------------------------------------------------------------------
 
+void cLuxMainMenu::UpdatePauseMenuOverlay(float afTimeStep)
+{
+	mfPauseMenuOverlayTimer += afTimeStep;
+	float fWantedHeight = mbExiting ? mvScreenSize.y : mvTopMenuStartPos.y;
+
+	if(fWantedHeight != mvScreenSize.y)
+	{
+		switch (mCurrentWindow)
+		{
+		case eLuxMainMenuWindow_Options:
+			fWantedHeight = mvScreenSize.y;
+			break;
+
+		case eLuxMainMenuWindow_LastEnum:
+			fWantedHeight = mvTopMenuStartPos.y;
+			break;
+
+		default:
+			fWantedHeight = 0.0f;
+			break;
+		}
+	}
+
+	if (fWantedHeight != mfPauseMenuOverlayPrevGoalY)
+	{
+		mfPauseMenuOverlayStartY = mfPauseMenuOverlayPosY;
+		mfPauseMenuOverlayTimer = 0.0f;
+		mfPauseMenuOverlayPrevGoalY = fWantedHeight;
+	}
+
+	float fT = cMath::Clamp(mfPauseMenuOverlayTimer / mfPauseMenuOverlayMoveTime, 0.0f, 1.0f);
+		  fT = cMath::SmoothCurve(fT);
+	mfPauseMenuOverlayPosY = cMath::Interpolate(mfPauseMenuOverlayStartY, fWantedHeight, fT);
+}
+
+//-----------------------------------------------------------------------
+
 void cLuxMainMenu::CreateGui()
 {
 	/////////////////////////////
@@ -911,7 +993,6 @@ void cLuxMainMenu::CreateGui()
 	//////////////////////////
 	// Create the gui parts
 	CreateTopMenuGui();
-	
 
 	//////////////////////
 	// Create the windows
@@ -938,6 +1019,7 @@ void cLuxMainMenu::SetupTopMenuLabel(cWidgetLabel *apLabel)
 	apLabel->AddCallback(eGuiMessage_MouseEnter,this, kGuiCallback(TopMenuTextMouseEnter));
 	apLabel->AddCallback(eGuiMessage_MouseLeave,this, kGuiCallback(TopMenuTextMouseLeave));
 	apLabel->AddCallback(eGuiMessage_UIButtonPress, this, kGuiCallback(TopMenuTextPress));
+	apLabel->AddCallback(eGuiMessage_GotFocus, this, kGuiCallback(TopMenuGotFocus));
 	apLabel->AddCallback(eGuiMessage_OnDraw,this, kGuiCallback(TopMenuTextDraw));
 	apLabel->SetAutogenerateSize(true);
 	apLabel->SetPosition(apLabel->GetLocalPosition() - cVector3f(apLabel->GetSize().x*0.5f,0,0));
@@ -961,8 +1043,6 @@ void cLuxMainMenu::CreateTopMenuGui()
 	///////////////////
 	//Set up variables
 	cWidgetLabel *pLabel =0;
-	cWidgetLabel *pSaveLabel = 0;
-
 
 	float fInvScreenRatio = mvScreenSize.y / mvScreenSize.x;
 	float fWidthMul = fInvScreenRatio / (3.0f/4.0f);
@@ -981,13 +1061,8 @@ void cLuxMainMenu::CreateTopMenuGui()
 	
 	///////////////////
 	//Create labels
-
-	/////////////////////////////////////////////////
-	// Set up font size to fit screen size
-	// Determine longest label
-
 	tWStringVec vLabels;
-	vLabels.push_back(kTranslate("MainMenu", "Continue"));
+	vLabels.push_back(kTranslate("MainMenu","Continue"));
 	vLabels.push_back(kTranslate("MainMenu","Back To Game"));
 	vLabels.push_back(kTranslate("MainMenu","Start Game"));
 	vLabels.push_back(kTranslate("MainMenu","Load Game"));
@@ -997,12 +1072,11 @@ void cLuxMainMenu::CreateTopMenuGui()
 	vLabels.push_back(kTranslate("MainMenu","Exit"));
 	vLabels.push_back(kTranslate("MainMenu","ExitToMainMenu"));
 	vLabels.push_back(kTranslate("MainMenu","ExitAndSave"));
+	vLabels.push_back(kTranslate("MainMenu","SkipFlashback"));
 
-	//////////////////////
-	// HARDMODE
-	vLabels.push_back(kTranslate("MainMenu","Save")); // TRANSLATE THIS
-	//////////////////////
-
+	/////////////////////////////////////////////////
+	// Set up font size to fit screen size
+	// Determine longest label
 
 	float fMaxLabelLength = 0;
 	int lLongestStringSize;
@@ -1039,15 +1113,14 @@ void cLuxMainMenu::CreateTopMenuGui()
 
 	///////////////
 	//Continue
-	if(	gpBase->mbPTestActivated==false &&
-		gpBase->mpMapHandler->MapIsLoaded()==false && gpBase->mpSaveHandler->SaveFileExists()) 
+	if(gpBase->mpMapHandler->MapIsLoaded()==false && gpBase->mpSaveHandler->SaveFileExists()) 
 	{
 		pLabel = mpGuiSet->CreateWidgetLabel(vPos,0,kTranslate("MainMenu","Continue"));
 		pLabel->AddCallback(eGuiMessage_MouseDown,this, kGuiCallback(PressContinue));
 		SetupTopMenuLabel(pLabel);
 		vPos.y += fRowAdd;
 	}
-	
+
 	///////////////
 	//Start game
 	if(gpBase->mpMapHandler->MapIsLoaded()) 
@@ -1065,8 +1138,7 @@ void cLuxMainMenu::CreateTopMenuGui()
 
 	///////////////
 	//Load game
-	if(	gpBase->mbPTestActivated==false &&
-		gpBase->mpSaveHandler->SaveFileExists() && gpBase->mpMapHandler->MapIsLoaded()==false)
+	if(gpBase->mpSaveHandler->SaveFileExists() && gpBase->mpMapHandler->MapIsLoaded()==false)
 	{
 		pLabel = mpGuiSet->CreateWidgetLabel(vPos,0,kTranslate("MainMenu","Load Game"));
 		pLabel->AddCallback(eGuiMessage_MouseDown,this,kGuiCallback(PressLoadGame));
@@ -1075,106 +1147,28 @@ void cLuxMainMenu::CreateTopMenuGui()
 	}
 
 	///////////////
-	// HARDMODE
-	// Save game
-	if (gpBase->mbPTestActivated == false && 
-		gpBase->mbHardMode && 
-		gpBase->mpMapHandler->MapIsLoaded() == true)
+	//Custom map
+	if(gpBase->mpMapHandler->MapIsLoaded()==false && gpBase->mbAllowCustomStories) 
 	{
-		////////////////////////////
-		// Get translation and insert cost
-		pLabel = mpGuiSet->CreateWidgetLabel(vPos, 0, kTranslate("MainMenu", "Save"), NULL, "Save");
-		pLabel->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(PressSaveGame));
-		pSaveLabel = pLabel;
-		
+		pLabel = mpGuiSet->CreateWidgetLabel(vPos,0,kTranslate("MainMenu","Custom Map"));
+		pLabel->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(PressCustomStory));
 		SetupTopMenuLabel(pLabel);
-
-																					  
-		////////////////////////////
-		// Set enabled to false if player does not have enough resources  
-		pLabel->SetEnabled(gpBase->mpPlayer->GetTinderboxes() >= 4);
-
-		////////////////////////////
-		// Save cost label
-		tWString sText = kTranslate("MainMenu", "HardModeSaveCost");
-		size_t lNumIndex = sText.find(L"#");
-		
-		if (lNumIndex != std::wstring::npos)
-		{
-			tWString sSubString = sText.substr(lNumIndex + 1, sText.size() - lNumIndex);
-			sText = sText.substr(0, lNumIndex);
-			sText.replace(lNumIndex, gsHardMode_SaveCostString.size(), gsHardMode_SaveCostString);
-			sText += sSubString;
-		}
-
-		cVector3f vSaveDescriptionPosition = 0;
-		vSaveDescriptionPosition.x = (mvScreenSize.x / 16.0f);
-		vSaveDescriptionPosition.x = pLabel->GetGlobalPosition().x + pLabel->GetSize().x + 100;
-		vSaveDescriptionPosition.y = mvTopMenuStartPosInGame.y - (2.5f * fRowAdd);
-		vSaveDescriptionPosition.z = 2.0f;
-
-		vSaveDescriptionPosition.x = mvTopMenuStartPosInGame.x;
-
-		mpSaveCost = mpGuiSet->CreateWidgetLabel(vSaveDescriptionPosition, 0, sText, NULL, "SaveDescription");
-		mpSaveCost->SetTextAlign(eFontAlign_Center);
-		mpSaveCost->SetDefaultFontColor(cColor(0.5f, 0));
-		mpSaveCost->SetDefaultFontSize(mvTopMenuFontSize*mfTopMenuFontSizeMul * 0.85f);
-		mpSaveCost->SetDefaultFontType(mpFont);
-		mpSaveCost->SetAutogenerateSize(true);
-		mpSaveCost->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(HardModeTextDraw));
-		mpSaveCost->SetAutogenerateSize(true);
-		mpSaveCost->SetPosition(mpSaveCost->GetLocalPosition() - cVector3f(mpSaveCost->GetSize().x*0.5f, 0, 0));
-
-		vSaveDescriptionPosition.y += fRowAdd * 0.65f;
-
-		//////////////////////////////////
-		// Tinder inventory label
-		sText = kTranslate("MainMenu", "HardModeTinderboxInInventory");
-		lNumIndex = sText.find(L"#");
-
-		if (lNumIndex != std::wstring::npos)
-		{
-#if MAC_OS || LINUX
-            tWString sNumTinderboxes = tWString(LongToWString(static_cast<long long>(gpBase->mpPlayer->GetTinderboxes())));
-#else
-            tWString sNumTinderboxes = tWString(std::to_wstring(static_cast<long long>(gpBase->mpPlayer->GetTinderboxes())));
-#endif
-            
-			tWString sSubString = sText.substr(lNumIndex + 1, sText.size() - lNumIndex);
-			sText = sText.substr(0, lNumIndex);
-			sText.replace(lNumIndex, sNumTinderboxes.size(), sNumTinderboxes);
-			sText += sSubString;
-		}
-
-		mpNumTinderboxes = mpGuiSet->CreateWidgetLabel(vSaveDescriptionPosition, 0, sText, NULL, "NumTinderboxes");
-		mpNumTinderboxes->SetTextAlign(eFontAlign_Center);
-		mpNumTinderboxes->SetDefaultFontColor(cColor(0.5f, 0));
-		mpNumTinderboxes->SetDefaultFontSize(mvTopMenuFontSize*mfTopMenuFontSizeMul * 0.75f);
-		mpNumTinderboxes->SetDefaultFontType(mpFont);
-		mpNumTinderboxes->SetAutogenerateSize(true);
-		mpNumTinderboxes->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(HardModeTextDraw));
-		mpNumTinderboxes->SetAutogenerateSize(true);
-		mpNumTinderboxes->SetPosition(mpNumTinderboxes->GetLocalPosition() - cVector3f(mpNumTinderboxes->GetSize().x*0.5f, 0, 0));
-
-		mbFadeInDescription = true;
-		mfDescriptionAlpha = 0.0f;
 		vPos.y += fRowAdd;
 	}
-
+	
 	///////////////
-	//Custom map
+	//Achievements
+	bool bCustomStory = gpBase->mpCustomStory;
+	bool bCSAchievements = bCustomStory && gpBase->mpAchievementHandler_Local_CustomStories->GetAchievementsVec().size() > 0;
+	bool bGameAchievements = !bCustomStory && gpBase->mpAchievementHandler_Local->GetAchievementsVec().size() > 0;
 	
-	#ifndef LUX_DEMO_VERSION
-		if(	gpBase->mbPTestActivated==false &&
-			gpBase->mpMapHandler->MapIsLoaded()==false) 
-		{
-			pLabel = mpGuiSet->CreateWidgetLabel(vPos,0,kTranslate("MainMenu","Custom Map"));
-			pLabel->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(PressCustomStory));
-			SetupTopMenuLabel(pLabel);
-			vPos.y += fRowAdd;
-		}
-	#endif
-	
+	if(bCSAchievements || bGameAchievements)
+	{
+		pLabel = mpGuiSet->CreateWidgetLabel(vPos, 0, kTranslate("MainMenu", "Achievements"));
+		pLabel->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(PressAchievements));
+		SetupTopMenuLabel(pLabel);
+		vPos.y += fRowAdd;
+	}
 
 	///////////////
 	//Options
@@ -1185,40 +1179,60 @@ void cLuxMainMenu::CreateTopMenuGui()
 
 	///////////////
 	//Change profile
-	if(gpBase->mpMapHandler->MapIsLoaded()==false) 
+	if (!gpBase->DeveloperMode() && !gpBase->mpMapHandler->MapIsLoaded())
 	{
 		pLabel = mpGuiSet->CreateWidgetLabel(vPos,0,kTranslate("MainMenu","Change Profile"));
 		pLabel->AddCallback(eGuiMessage_MouseDown,this, kGuiCallback(PressChangeProfile));
 		SetupTopMenuLabel(pLabel);
 		vPos.y += fRowAdd;
 	}
-
+	
 	///////////////
 	//Exit
-	if(gpBase->mpMapHandler->MapIsLoaded()==false || gpBase->mbExitMenuDirectly) 
+	if(gpBase->mpMapHandler->MapIsLoaded()==false || gpBase->mbExitMenuDirectly || gpBase->DeveloperMode()) 
 	{
 		pLabel = mpGuiSet->CreateWidgetLabel(vPos,0,kTranslate("MainMenu","Exit"));
 		pLabel->AddCallback(eGuiMessage_MouseDown,this, kGuiCallback(PressExit));
+		SetupTopMenuLabel(pLabel);
+		vPos.y += fRowAdd;
+
+		if (gpBase->DeveloperMode() && gpBase->mpMapHandler->MapIsLoaded() && !gpBase->mpPlayer->IsDead() && gpBase->GetDifficulty() != eLuxDifficultyLevel_Hard)
+		{
+			pLabel = mpGuiSet->CreateWidgetLabel(vPos, 0, kTranslate("MainMenu", "ExitAndSave"));
+			pLabel->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(PressExitAndSave));
+			SetupTopMenuLabel(pLabel);
+			vPos.y += fRowAdd;
+		}
 	}
 	else
 	{
 		pLabel = mpGuiSet->CreateWidgetLabel(vPos,0,kTranslate("MainMenu","ExitToMainMenu"));
 		pLabel->AddCallback(eGuiMessage_MouseDown,this, kGuiCallback(PressExitToMainMenu));
+		SetupTopMenuLabel(pLabel);
+		vPos.y += fRowAdd;
 
-		if(gpBase->mbPTestActivated==false && gpBase->mpPlayer->IsDead()==false && gpBase->mbHardMode == false)
+		if(gpBase->mpPlayer->IsDead()==false && gpBase->GetDifficulty() != eLuxDifficultyLevel_Hard)
 		{
 			// Set up label right above
+			pLabel = mpGuiSet->CreateWidgetLabel(vPos,0,kTranslate("MainMenu","ExitAndSave"));
+			pLabel->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(PressExitAndSave));
 			SetupTopMenuLabel(pLabel);
 			vPos.y += fRowAdd;
-
-			pLabel = mpGuiSet->CreateWidgetLabel(vPos,0,kTranslate("MainMenu","ExitAndSave"));
-			pLabel->AddCallback(eGuiMessage_MouseDown,this, kGuiCallback(PressExitAndSave));
-
 		}
 	}
-	SetupTopMenuLabel(pLabel);
-	vPos.y += fRowAdd;
 
+	///////////////
+	//Skip Flashback
+	if (gpBase->mpMapHandler->MapIsLoaded() && gpBase->mpPlayer->GetHelperFlashback()->IsActive())
+	{
+		pLabel = mpGuiSet->CreateWidgetLabel(vPos, 0, kTranslate("MainMenu", "SkipFlashback"));
+		pLabel->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(PressSkipFlashback));
+		SetupTopMenuLabel(pLabel);
+		mpSkipFlashbackLabel = pLabel;
+	}
+
+	vPos.y += fRowAdd*2;
+	
 	/////////////////////////////////
 	// Link first and last labels nav
 	mvTopMenuLabels.front()->SetFocusNavigation(eUIArrow_Up, mvTopMenuLabels.back());
@@ -1228,37 +1242,111 @@ void cLuxMainMenu::CreateTopMenuGui()
 	mpGuiSet->SetDefaultFocusNavWidget(mpLastFocusedItem);
 	mpGuiSet->SetFocusedWidget(mpLastFocusedItem);
 
-	////////////////////////////////
-	// HARDMODE - Disable focus when save is disabled
-	if (pSaveLabel && pSaveLabel->IsEnabled() == false)
-	{
-		iWidget* pWidgetAbove = pSaveLabel->GetFocusNavigation(eUIArrow_Up);
-		iWidget* pWidgetBelow = pSaveLabel->GetFocusNavigation(eUIArrow_Down);
+	/////////////////////////////////
+	// Add Play Time Text
+	mpPlayTimeLabel = mpGuiSet->CreateWidgetLabel(vPos, 0, gpBase->mpPlayTimeTracker->GetFormattedPlayTime((int)gpBase->mpPlayTimeTracker->GetPlayTime()));
+	mpPlayTimeLabel->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(TopMenuTextDraw));
+	mpPlayTimeLabel->SetTextAlign(eFontAlign_Center);
+	mpPlayTimeLabel->SetDefaultFontColor(cColor(1.0f, 0.0f));
+	mpPlayTimeLabel->SetDefaultFontSize(cVector2f(mvTopMenuFontSize.y , mvTopMenuFontSize.y) * mfTopMenuFontSizeMul * 0.5f);
+	mpPlayTimeLabel->SetDefaultFontType(gpBase->mpSubtitleFont);
+	mpPlayTimeLabel->SetAutogenerateSize(true);
+	mpPlayTimeLabel->SetPosition(mpPlayTimeLabel->GetLocalPosition() - cVector3f(mpPlayTimeLabel->GetSize().x * 0.5f, 0, 0));
+	mpPlayTimeLabel->SetVisible(gpBase->mpMapHandler->MapIsLoaded());
+	mpPlayTimeLabel->SetEnabled(gpBase->mpMapHandler->MapIsLoaded());
+}
 
-		pWidgetAbove->SetFocusNavigation(eUIArrow_Down, pWidgetBelow);
-		pWidgetBelow->SetFocusNavigation(eUIArrow_Up, pWidgetAbove);
-	}
+//-----------------------------------------------------------------------
+
+void cLuxMainMenu::CreateShaders()
+{
+	cPostEffectComposite* pPostEffectComp = mpGraphics->CreatePostEffectComposite();
+	mpViewport->SetPostEffectComposite(pPostEffectComp);
+	int lPrio = 100;
+
+	//Bloom
+	cPostEffectParams_HDRBloom postBloomParams;
+	iPostEffect *pPostEffect_Bloom = mpGraphics->CreatePostEffect(&postBloomParams);
+	pPostEffectComp->AddPostEffect(pPostEffect_Bloom, lPrio--);
+	pPostEffect_Bloom->SetActive(true);
+
+	//Tonemapping & exposure
+	cPostEffectParams_Tonemap toneMapParams;
+	iPostEffect *pPostEffect_Tonemap = mpGraphics->CreatePostEffect(&toneMapParams);
+	pPostEffectComp->AddPostEffect(pPostEffect_Tonemap, lPrio--);
+	pPostEffect_Tonemap->SetActive(true);
+
+	//Color grade
+	cPostEffectParams_ColorGrade colorGradeParams;
+	iPostEffect *pPostEffect_ColorGrade = mpGraphics->CreatePostEffect(&colorGradeParams);
+	pPostEffectComp->AddPostEffect(pPostEffect_ColorGrade, lPrio--);
+	pPostEffect_ColorGrade->SetActive(true);
+
+	//Lens Distortion
+	cPostEffectParams_LensDistortion lensDistParams;
+	lensDistParams.mbBarrelDistortion	 = false;
+	lensDistParams.mbChromaticAberration = false;
+	iPostEffect *pPostEffect_LensDistortion = mpGraphics->CreatePostEffect(&lensDistParams);
+	pPostEffectComp->AddPostEffect(pPostEffect_LensDistortion, lPrio--);
+	pPostEffect_LensDistortion->SetActive(true);
+
+	//FXAA
+	cPostEffectParams_FXAA fxaaParams;
+	iPostEffect* pPostEffect_FXAA = mpGraphics->CreatePostEffect(&fxaaParams);
+	pPostEffectComp->AddPostEffect(pPostEffect_FXAA, lPrio--);
+	pPostEffect_FXAA->SetActive(true);
+
+	//Sharpen
+	cPostEffectParams_Sharpen sharpenParams;
+	sharpenParams.mfSharpenStrength = 3.0f;
+	iPostEffect* pPostEffect_Sharpen = mpGraphics->CreatePostEffect(&sharpenParams);
+	pPostEffectComp->AddPostEffect(pPostEffect_Sharpen, lPrio--);
+	pPostEffect_Sharpen->SetActive(true);
+
+	//sRGB Encode
+	cPostEffectParams_sRGBEncode encodeParams;
+	iPostEffect *pPostEffect_sRGBEncode = mpGraphics->CreatePostEffect(&encodeParams);
+	pPostEffectComp->AddPostEffect(pPostEffect_sRGBEncode, INT_MIN);
+	pPostEffect_sRGBEncode->SetDisabled(!gpBase->mpEngine->GetGraphics()->GetLowLevel()->GetStandardRGBPipeline());
 }
 
 //-----------------------------------------------------------------------
 
 void cLuxMainMenu::CreateBackground()
 {
-	////////////////////////////
-	// A map is loaded, use a screen shot as background.
-	if(gpBase->mpMapHandler->MapIsLoaded())
+	////////////////////////////////////////////////////////
+	// Pause Menu
+	// Blur background
+	if(gpBase->mpMapHandler->MapIsLoaded() && !mbPauseMenuUseMainMenuScene)
 	{
-		CreateScreenTextures();
-		RenderBlurTexture();
+		// Gradient
+		tString sPauseMenuOverlay = "pause_menu_gradient.tga";
+		mpPauseMenuOverlay = mpGui->CreateGfxTexture("graphics/main_menu/" + sPauseMenuOverlay, eGuiMaterial_Modulative, eTextureType_2D);
+		iTexture* pOverlayTex = mpPauseMenuOverlay->GetTexture();
+		pOverlayTex->SetUseMipMaps(false);
+		pOverlayTex->SetFilter(eTextureFilter_Nearest);
 	}
-	////////////////////////////
-	// No map is loaded, create scene.
+
+	////////////////////////////////////////////////////////
+	// Main Menu
+	// Load scene
 	else
 	{
-		mpLogoGfx = mpGui->CreateGfxImage(gpBase->mpMenuCfg->GetString("Main", "MenuLogo", "menu_logo.tga"), eGuiMaterial_Alpha);
-		if(mpLogoGfx)
+		tString sLogo = msMenuLogo;
+		if (mbMenuRandomizeLogo && mlMenuRandomizeLogoNum > 1)
 		{
-			float fLogoAspect = mpLogoGfx->GetActiveSize().x/mpLogoGfx->GetActiveSize().y;
+			tString::size_type lDot = sLogo.find_last_of('.');
+			if (lDot != tString::npos)
+			{
+				sLogo.insert(lDot, "_" + cString::ToString(cMath::RandRectl(1, mlMenuRandomizeLogoNum)));
+				Log("--------- Random Menu logo: '%s' ---------\n", sLogo);
+			}
+		}
+
+		mpLogoGfx = mpGui->CreateGfxImage(sLogo, mbMenuLogoAdditive ? eGuiMaterial_Additive : eGuiMaterial_Alpha);
+		if (mpLogoGfx && mfLogoSize <= 0.0f)
+		{
+			float fLogoAspect = mpLogoGfx->GetActiveSize().x / mpLogoGfx->GetActiveSize().y;
 			mvLogoSize.x = mvLogoSize.y*fLogoAspect;
 		}
 
@@ -1276,7 +1364,7 @@ void cLuxMainMenu::CreateBackground()
 		//Camera Settings
 		cVector2f vScreenSize = gpBase->mpEngine->GetGraphics()->GetLowLevel()->GetScreenSizeFloat();
 		float mfAspect = vScreenSize.x / vScreenSize.y;
-		mpBgCamera->SetFOV(mfBgCamera_FOV);
+		mpBgCamera->SetFOV(mfBgCamera_ZoomedFOV);
 		mpBgCamera->SetAspect(mfAspect);
 
 
@@ -1294,111 +1382,14 @@ void cLuxMainMenu::CreateBackground()
 		mpBgCamera->SetRotationMatrix(cMath::MatrixInverse(mtxCamMatrix.GetRotation()));
 		mpBgCamera->SetPosition(mtxCamMatrix.GetTranslation());
 
-		if(mpBgWorld) mpViewport->SetWorld(mpBgWorld);
+		//////////////////////////
+		// Shaders
+		cRenderSettings* pRenderSettings	= mpViewport->GetRenderSettings();
+		pRenderSettings->mbUseEdgeSmooth	= true;
+		pRenderSettings->mbSSAOActive		= true;
+
+		if (mpBgWorld) mpViewport->SetWorld(mpBgWorld);
 		mpViewport->SetCamera(mpBgCamera);
-	}
-}
-
-//-----------------------------------------------------------------------
-
-void cLuxMainMenu::CreateScreenTextures()
-{
-	iLowLevelGraphics *pLowGfx = mpGraphics->GetLowLevel();
-	cVector3l vTexSize = pLowGfx->GetScreenSizeInt();
-	vTexSize.z = 0;
-
-	mpScreenTexture = mpGraphics->CreateTexture("Screen",eTextureType_Rect,eTextureUsage_RenderTarget);
-	mpScreenTexture->CreateFromRawData(vTexSize,ePixelFormat_RGBA,NULL);
-	mpScreenTexture->SetWrapSTR(eTextureWrap_ClampToEdge);
-
-	mpScreenBlurTexture = mpGraphics->CreateTexture("ScreenBlur",eTextureType_Rect,eTextureUsage_RenderTarget);
-	mpScreenBlurTexture->CreateFromRawData(vTexSize,ePixelFormat_RGBA,NULL);
-	
-	mpScreenGfx = mpGui->CreateGfxTexture(mpScreenTexture,false,eGuiMaterial_Diffuse);
-	mpScreenBlurGfx = mpGui->CreateGfxTexture(mpScreenBlurTexture,false,eGuiMaterial_Alpha);
-}
-
-//-----------------------------------------------------------------------
-
-void cLuxMainMenu::RenderBlur(iTexture *apInputTexture, iTexture *apTempTexture, iFrameBuffer **apBlurBuffers)
-{
-	iLowLevelGraphics *pLowGfx = mpGraphics->GetLowLevel();
-
-	//Draw horizontal blur to temp from screen
-	mpBlurProgram[0]->Bind();
-	pLowGfx->SetCurrentFrameBuffer(apBlurBuffers[0]);
-
-	pLowGfx->SetTexture(0,apInputTexture);
-
-	pLowGfx->DrawQuad(0,mvScreenSize,cVector2f(0, mvScreenSize.y),cVector2f(mvScreenSize.x,0),cColor(1,1));
-	mpBlurProgram[0]->UnBind();
-
-	//Draw vertical blur to final from temp
-	mpBlurProgram[1]->Bind();
-	pLowGfx->SetCurrentFrameBuffer(apBlurBuffers[1]);
-
-	pLowGfx->SetTexture(0,apTempTexture);
-
-	pLowGfx->DrawQuad(0,mvScreenSize,cVector2f(0, mvScreenSize.y),cVector2f(mvScreenSize.x,0),cColor(1,1));
-	mpBlurProgram[1]->UnBind();
-}
-
-void cLuxMainMenu::RenderBlurTexture()
-{
-	iLowLevelGraphics *pLowGfx = mpGraphics->GetLowLevel();
-
-	//////////////////////////////
-	// Create frame buffers
-	iTexture* pTempBlurTexture = mpGraphics->CreateTexture("TempBlur",eTextureType_Rect,eTextureUsage_RenderTarget);
-	pTempBlurTexture->CreateFromRawData(cVector3l((int)mvScreenSize.x, (int)mvScreenSize.y,0),ePixelFormat_RGBA,NULL);
-	pTempBlurTexture->SetWrapSTR(eTextureWrap_ClampToEdge);
-	
-	iFrameBuffer *pBlurBuffer[2];
-	for(int i=0; i<2; ++i)
-	{
-		pBlurBuffer[i] = mpGraphics->CreateFrameBuffer("MainMenuBlurBuffer"+cString::ToString(i));
-		if(i==0) pBlurBuffer[i]->SetTexture2D(0,pTempBlurTexture);
-		else	pBlurBuffer[i]->SetTexture2D(0,mpScreenBlurTexture);
-
-		pBlurBuffer[i]->CompileAndValidate();
-	}
-	
-	//////////////////////////////
-	// Render
-
-	//Set up main states
-	pLowGfx->SetBlendActive(false);
-	pLowGfx->SetDepthTestActive(false);
-	pLowGfx->SetDepthWriteActive(false);
-	
-	pLowGfx->SetOrthoProjection(mvScreenSize,-1000,1000);
-	pLowGfx->SetIdentityMatrix(eMatrix_ModelView);
-
-	//Copy screen to screen texture
-	pLowGfx->CopyFrameBufferToTexure(mpScreenTexture,0,pLowGfx->GetScreenSizeInt(),0);
-	
-	RenderBlur(mpScreenTexture,pTempBlurTexture,pBlurBuffer);
-
-	for(int i=0; i<6; ++i)
-		RenderBlur(mpScreenBlurTexture,pTempBlurTexture,pBlurBuffer);
-
-	///////////////////////
-	// Exit
-
-	//Render states
-	pLowGfx->SetTexture(0,NULL);
-	pLowGfx->SetCurrentFrameBuffer(NULL);
-	pLowGfx->SetDepthTestActive(true);
-
-	//Flush the rendering
-	pLowGfx->FlushRendering();
-	pLowGfx->WaitAndFinishRendering();
-	
-	//Destroy data
-	mpGraphics->DestroyTexture(pTempBlurTexture);
-	for(int i=0; i<2; ++i)
-	{
-		mpGraphics->DestroyFrameBuffer(pBlurBuffer[i]);
 	}
 }
 
@@ -1407,7 +1398,7 @@ void cLuxMainMenu::RenderBlurTexture()
 void cLuxMainMenu::DestroyBackground()
 {
 	///////////////////////////
-	//Back ground world is loaded
+	//Main Menu (scene/map)
 	if(mpBgWorld && mpBgCamera)
 	{
 		if(mpLogoGfx) mpGui->DestroyGfx(mpLogoGfx);
@@ -1423,18 +1414,22 @@ void cLuxMainMenu::DestroyBackground()
 		mpBgWorld = NULL;
 	}
 	///////////////////////////
-	//No background is loaded.
+	//Pause menu (blurred bg)
 	else
 	{
-		if(mpScreenGfx) mpGui->DestroyGfx(mpScreenGfx);
-		if(mpScreenTexture) mpGraphics->DestroyTexture(mpScreenTexture);
-		if(mpScreenBlurGfx) mpGui->DestroyGfx(mpScreenBlurGfx);
-		if(mpScreenBlurTexture) mpGraphics->DestroyTexture(mpScreenBlurTexture);
+		if (mpPauseMenuOverlay) mpGui->DestroyGfx(mpPauseMenuOverlay);
+		mpPauseMenuOverlay = NULL;
+	}
+}
 
-		mpScreenGfx = NULL;
-		mpScreenTexture = NULL;
-		mpScreenBlurTexture = NULL;
-		mpScreenBlurGfx = NULL;
+//-----------------------------------------------------------------------
+
+void cLuxMainMenu::PlaySound(tString& asSoundName)
+{
+	if (asSoundName != "") 
+	{
+		cSoundHandler* pSound = gpBase->mpEngine->GetSound()->GetSoundHandler();
+		pSound->PlayGui(asSoundName, true, false, 1);
 	}
 }
 
@@ -1448,10 +1443,10 @@ void cLuxMainMenu::DestroyBackground()
 
 bool cLuxMainMenu::TopMenuTextMouseEnter(iWidget* apWidget, const cGuiMessageData& aData)
 {
-	if (mbTopMenuVisible) mpGuiSet->SetFocusedWidget(apWidget);
-	
-	//apWidget->SetDefaultFontColor(cColor(232.0f/255.0f, 201.0f/255.0f, 28.0f/255.0f, mfTopMenuAlpha));
-
+	if (mbTopMenuVisible) 
+	{
+		mpGuiSet->SetFocusedWidget(apWidget);
+	}
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cLuxMainMenu, TopMenuTextMouseEnter);
@@ -1470,8 +1465,10 @@ kGuiCallbackDeclaredFuncEnd(cLuxMainMenu, TopMenuTextMouseLeave);
 
 bool cLuxMainMenu::TopMenuTextPress(iWidget* apWidget, const cGuiMessageData& aData)
 {
-	if(aData.mlVal&eUIButton_Primary)
+	if (aData.mlVal & eUIButton_Primary)
+	{
 		return apWidget->ProcessMessage(eGuiMessage_MouseDown, aData);
+	}
 	else if(aData.mlVal&eUIButton_Secondary)
 	{
 		ExitPressed();
@@ -1481,12 +1478,34 @@ bool cLuxMainMenu::TopMenuTextPress(iWidget* apWidget, const cGuiMessageData& aD
 }
 kGuiCallbackDeclaredFuncEnd(cLuxMainMenu, TopMenuTextPress);
 
+bool cLuxMainMenu::TopMenuGotFocus(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if (mbTopMenuVisible)
+		gpBase->mpSoundHandler->PlayUI(eLuxUISound_TopMenuHover);
+
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cLuxMainMenu, TopMenuGotFocus);
+
 bool cLuxMainMenu::TopMenuTextDraw(iWidget* apWidget, const cGuiMessageData& aData)
 {
-	if(apWidget->HasFocus())
-		apWidget->SetDefaultFontColor(cColor(232.0f/255.0f, 201.0f/255.0f, 28.0f/255.0f, mfTopMenuAlpha));
+	float fMul = 1.0f;
+	
+	if (apWidget == mpPlayTimeLabel || apWidget == mpSkipFlashbackLabel)
+	{
+		fMul = 0.5f;
+	}
+
+	//////////////////////////////
+	// Draw
+	if (apWidget->HasFocus())
+	{
+		apWidget->SetDefaultFontColor(cColor(mvTopMenuFocusColor.r*fMul, mvTopMenuFocusColor.g*fMul, mvTopMenuFocusColor.b*fMul, mvTopMenuFocusColor.a *mfTopMenuAlpha));
+	}
 	else
-		apWidget->SetDefaultFontColor(cColor(1.0f, mfTopMenuAlpha));
+	{
+		apWidget->SetDefaultFontColor(cColor(mvTopMenuColor.r*fMul, mvTopMenuColor.g*fMul, mvTopMenuColor.b*fMul, mvTopMenuColor.a*mfTopMenuAlpha));
+	}
 
 	return true;
 }
@@ -1509,6 +1528,8 @@ bool cLuxMainMenu::PressContinue(iWidget* apWidget, const cGuiMessageData& aData
 	pPopUp->GetGuiSet()->SetDrawFocus(mpGuiSet->GetDrawFocus());
 	pPopUp->SetKillOnEscapeKey(false);
 
+	gpBase->mpSoundHandler->PlayUI(eLuxUISound_TopMenuClick);
+
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cLuxMainMenu, PressContinue)
@@ -1528,6 +1549,8 @@ bool cLuxMainMenu::ClickedContinuePopup(iWidget* apWidget, const cGuiMessageData
 		SetTopMenuVisible(true);
 	}
 
+	gpBase->mpSoundHandler->PlayUI(bStartGame ? eLuxUISound_MenuPositive : eLuxUISound_MenuNegative);
+
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cLuxMainMenu, ClickedContinuePopup)
@@ -1536,34 +1559,23 @@ kGuiCallbackDeclaredFuncEnd(cLuxMainMenu, ClickedContinuePopup)
 
 bool cLuxMainMenu::PressStartGame(iWidget* apWidget, const cGuiMessageData& aData)
 {
-	if(mbTopMenuVisible==false)
-		return true;
-	
-	/////////////
-	//HARDMODE
+	if(mbTopMenuVisible==false) return true;
 
-    if (gpBase->mbAllowHardmode == true && gpBase->mpCustomStory == 0)
+	if(gpBase->GetDifficultyLevelsAllowed())
 	{
 		SetWindowActive(eLuxMainMenuWindow_StartGame);
-		gpBase->mbHardMode = false;
-		return true;
 	}
 	else
 	{
-		SetTopMenuVisible(false);
-	
-		mpGuiSet->SetDrawFocus(gpBase->mpInputHandler->IsGamepadPresent());
-		cGuiPopUpMessageBox *pPopUp = mpGuiSet->CreatePopUpMessageBox(_W(""), kTranslate("MainMenu", "Start a new game?"),
+		cGuiPopUpMessageBox* pPopUp = mpGuiSet->CreatePopUpMessageBox(_W(""), kTranslate("MainMenu", "Start a new game?"),
 			kTranslate("MainMenu", "Yes"), kTranslate("MainMenu", "No"),
 			this,
 			kGuiCallback(ClickedStartGamePopup));
-
-		pPopUp->GetGuiSet()->SetDrawFocus(mpGuiSet->GetDrawFocus());
-		pPopUp->SetKillOnEscapeKey(false);
-
-		return true;
 	}
+	
+	gpBase->mpSoundHandler->PlayUI(eLuxUISound_TopMenuClick);
 
+	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cLuxMainMenu, PressStartGame);
 
@@ -1582,6 +1594,8 @@ bool cLuxMainMenu::ClickedStartGamePopup(iWidget* apWidget, const cGuiMessageDat
 		SetTopMenuVisible(true);
 	}
 	
+	gpBase->mpSoundHandler->PlayUI(bStartGame ? eLuxUISound_MenuPositive : eLuxUISound_MenuNegative);
+
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cLuxMainMenu, ClickedStartGamePopup);
@@ -1595,6 +1609,8 @@ bool cLuxMainMenu::PressBackToGame(iWidget* apWidget, const cGuiMessageData& aDa
 
 	ExitMenu(eLuxMainMenuExit_ReturnToGame);
 	
+	gpBase->mpSoundHandler->PlayUI(eLuxUISound_TopMenuClick);
+
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cLuxMainMenu, PressBackToGame);
@@ -1608,13 +1624,14 @@ bool cLuxMainMenu::PressLoadGame(iWidget* apWidget, const cGuiMessageData& aData
 
 	SetWindowActive(eLuxMainMenuWindow_LoadGame);
 
+	gpBase->mpSoundHandler->PlayUI(eLuxUISound_TopMenuClick);
+
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cLuxMainMenu, PressLoadGame);
 
 bool cLuxMainMenu::ClickedLoadGamePopup(iWidget* apWidget, const cGuiMessageData& aData)
 {
-	
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cLuxMainMenu, ClickedLoadGamePopup);
@@ -1628,9 +1645,24 @@ bool cLuxMainMenu::PressCustomStory(iWidget* apWidget, const cGuiMessageData& aD
 
 	SetWindowActive(eLuxMainMenuWindow_CustomStoryList);
 
+	gpBase->mpSoundHandler->PlayUI(eLuxUISound_TopMenuClick);
+
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cLuxMainMenu, PressCustomStory);
+
+bool cLuxMainMenu::PressAchievements(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if (mbTopMenuVisible == false)
+		return true;
+
+	SetWindowActive(eLuxMainmenuWindow_Achievements);
+
+	gpBase->mpSoundHandler->PlayUI(eLuxUISound_TopMenuClick);
+
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cLuxMainMenu, PressAchievements);
 
 //-----------------------------------------------------------------------
 
@@ -1649,6 +1681,8 @@ bool cLuxMainMenu::PressExit(iWidget* apWidget, const cGuiMessageData& aData)
 	pPopUp->GetGuiSet()->SetDrawFocus(mpGuiSet->GetDrawFocus());
 	pPopUp->SetKillOnEscapeKey(false);
 
+	gpBase->mpSoundHandler->PlayUI(eLuxUISound_TopMenuClick);
+
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cLuxMainMenu, PressExit);
@@ -1666,6 +1700,8 @@ bool cLuxMainMenu::ClickedExitPopup(iWidget* apWidget, const cGuiMessageData& aD
 	{
 		SetTopMenuVisible(true);
 	}
+
+	gpBase->mpSoundHandler->PlayUI(bExit ? eLuxUISound_MenuNegative : eLuxUISound_MenuPositive);
 
 	return true;
 }
@@ -1688,6 +1724,8 @@ bool cLuxMainMenu::PressExitToMainMenu(iWidget* apWidget, const cGuiMessageData&
 	pPopUp->GetGuiSet()->SetDrawFocus(mpGuiSet->GetDrawFocus());
 	pPopUp->SetKillOnEscapeKey(false);
 		
+	gpBase->mpSoundHandler->PlayUI(eLuxUISound_TopMenuClick);
+
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cLuxMainMenu, PressExitToMainMenu);
@@ -1705,6 +1743,8 @@ bool cLuxMainMenu::ClickedExitToMainMenuPopup(iWidget* apWidget, const cGuiMessa
 	{
 		SetTopMenuVisible(true);
 	}
+
+	gpBase->mpSoundHandler->PlayUI(bExit ? eLuxUISound_MenuNegative : eLuxUISound_MenuPositive);
 
 	return true;
 }
@@ -1727,6 +1767,8 @@ bool cLuxMainMenu::PressExitAndSave(iWidget* apWidget, const cGuiMessageData& aD
 	pPopUp->GetGuiSet()->SetDrawFocus(mpGuiSet->GetDrawFocus());
 	pPopUp->SetKillOnEscapeKey(false);
 
+	gpBase->mpSoundHandler->PlayUI(eLuxUISound_TopMenuClick);
+
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cLuxMainMenu, PressExitAndSave);
@@ -1745,6 +1787,8 @@ bool cLuxMainMenu::ClickedExitAndSavePopup(iWidget* apWidget, const cGuiMessageD
 		SetTopMenuVisible(true);
 	}
 
+	gpBase->mpSoundHandler->PlayUI(bExit ? eLuxUISound_MenuNegative : eLuxUISound_MenuPositive);
+
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cLuxMainMenu, ClickedExitAndSavePopup);
@@ -1758,9 +1802,28 @@ bool cLuxMainMenu::PressChangeProfile(iWidget* apWidget, const cGuiMessageData& 
 
 	SetWindowActive(eLuxMainMenuWindow_Profiles);
 
+	gpBase->mpSoundHandler->PlayUI(eLuxUISound_TopMenuClick);
+
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cLuxMainMenu, PressChangeProfile);
+
+//-----------------------------------------------------------------------
+
+bool cLuxMainMenu::PressSkipFlashback(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if (mbTopMenuVisible == false)
+		return true;
+
+	gpBase->mpPlayer->GetHelperFlashback()->Skip();
+
+	ExitMenu(eLuxMainMenuExit_ReturnToGame);
+
+	gpBase->mpSoundHandler->PlayUI(eLuxUISound_TopMenuClick);
+
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cLuxMainMenu, PressSkipFlashback);
 
 //-----------------------------------------------------------------------
 
@@ -1771,132 +1834,9 @@ bool cLuxMainMenu::PressOptions(iWidget* apWidget, const cGuiMessageData& aData)
 
 	SetWindowActive(eLuxMainMenuWindow_Options);
 
+	gpBase->mpSoundHandler->PlayUI(eLuxUISound_TopMenuClick);
+
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cLuxMainMenu, PressOptions);
-
-//-----------------------------------------------------------------------
-
-//////////////////////
-// HARDMODE
-bool cLuxMainMenu::PressSaveGame(iWidget* apWidget, const cGuiMessageData& aData)
-{
-	if (mbTopMenuVisible == false)
-		return true;
-
-	SetTopMenuVisible(false);
-
-	////////////////////////////
-	// Get translation and insert cost
-	tWString sText = kTranslate("MainMenu", "HardModeSavePopup");
-	size_t lNumIndex = sText.find(L"#");
-	sText.replace(lNumIndex, gsHardMode_SaveCostString.size(), gsHardMode_SaveCostString);
-
-	mpGuiSet->SetDrawFocus(gpBase->mpInputHandler->IsGamepadPresent());
-	cGuiPopUpMessageBox *pPopUp = mpGuiSet->CreatePopUpMessageBox(_W(""), sText,
-		kTranslate("MainMenu", "Save"), kTranslate("Global", "Cancel"),
-		this,
-		kGuiCallback(ClickedSaveGamePopup));
-	
-	pPopUp->GetGuiSet()->SetDrawFocus(mpGuiSet->GetDrawFocus());
-	pPopUp->SetKillOnEscapeKey(false);
-
-	return true;
-}
-kGuiCallbackDeclaredFuncEnd(cLuxMainMenu, PressSaveGame);
-
-//-----------------------------------------------------------------------
-
-bool cLuxMainMenu::ClickedSaveGamePopup(iWidget* apWidget, const cGuiMessageData& aData)
-{
-	bool bSave = aData.mlVal == 0 ? true : false;
-	
-	mpGuiSet->SetDrawFocus(false);
-	SetTopMenuVisible(true);
-
-	if (bSave == false)
-		return true;
-
-	///////////////////////////
-	// Get num tinderboxes
-	int lNumTinderboxes = gpBase->mpPlayer->GetTinderboxes();
-
-	///////////////////////////
-	// decrement tinderboxes
-	if (lNumTinderboxes < 4)
-		return true;
-
-	gpBase->mpPlayer->SetTinderboxes(cMath::Max(0, lNumTinderboxes - 4));
-
-	///////////////////////////
-	// Save game
-	gpBase->mpSaveHandler->HardModeSave();
-
-	//////////////////////////
-	// Update Labels
-	tWString sText = kTranslate("MainMenu", "HardModeTinderboxInInventory");
-	size_t lNumIndex = sText.find(L"#");
-
-	if (lNumIndex != std::wstring::npos)
-	{
-#if MAC_OS || LINUX
-        tWString sNumTinderboxes = tWString(LongToWString(static_cast<long long>(gpBase->mpPlayer->GetTinderboxes())));
-
-#else
-        tWString sNumTinderboxes = tWString(std::to_wstring(static_cast<long long>(gpBase->mpPlayer->GetTinderboxes())));
-
-#endif
-		tWString sSubString = sText.substr(lNumIndex + 1, sText.size() - lNumIndex);
-		sText = sText.substr(0, lNumIndex);
-		sText.replace(lNumIndex, sNumTinderboxes.size(), sNumTinderboxes);
-		sText += sSubString;
-	}
-	cVector3f vGlobalPos = mpNumTinderboxes->GetGlobalPosition();
-	vGlobalPos.x = mvTopMenuStartPosInGame.x;
-	mpNumTinderboxes->SetText(sText);
-	mpNumTinderboxes->SetGlobalPosition(vGlobalPos);
-	mpNumTinderboxes->SetPosition(mpNumTinderboxes->GetLocalPosition() - cVector3f(mpNumTinderboxes->GetSize().x*0.5f, 0, 0));
-
-	///////////////////////////
-	// Get save label
-#if MAC_OS || LINUX
-    cWidgetLabel* pSaveLabel = 0;
-#else
-    cWidgetLabel* pSaveLabel = nullptr;
-#endif
-	for (size_t i = 0; i < mvTopMenuLabels.size(); ++i)
-	{
-		if (mvTopMenuLabels[i]->GetName() == "Save")
-		{
-			pSaveLabel = mvTopMenuLabels[i];
-			break;
-		}
-	}
-
-	if (pSaveLabel)
-	{
-		///////////////////////////
-		// Set save label disabled
-		pSaveLabel->SetEnabled(false);
-
-		iWidget* pWidgetAbove = pSaveLabel->GetFocusNavigation(eUIArrow_Up);
-		iWidget* pWidgetBelow = pSaveLabel->GetFocusNavigation(eUIArrow_Down);
-
-		pWidgetAbove->SetFocusNavigation(eUIArrow_Down, pWidgetBelow);
-		pWidgetBelow->SetFocusNavigation(eUIArrow_Up, pWidgetAbove);
-
-	}
-
-	return true;
-}
-kGuiCallbackDeclaredFuncEnd(cLuxMainMenu, ClickedSaveGamePopup);
-
-//-----------------------------------------------------------------------
-
-bool cLuxMainMenu::HardModeTextDraw(iWidget* apWidget, const cGuiMessageData& aData)
-{
-	apWidget->SetDefaultFontColor(cColor(mfDescriptionAlpha, mfTopMenuAlpha));
-	return false;
-}
-kGuiCallbackDeclaredFuncEnd(cLuxMainMenu, HardModeTextDraw);
 

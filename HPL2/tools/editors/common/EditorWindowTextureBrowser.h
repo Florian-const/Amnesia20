@@ -115,7 +115,9 @@ public:
 	cVector3f& GetPosition() { return mvPos; }
 
 	void SetSliderPosition(const cVector3f& avPos);
-	
+
+	cWidgetFrame* GetIconBGFrame() { return mpIconBG; }
+
 	void SetSelected(bool abX);
 protected:
 	bool Frame_OnMouseUp(iWidget* apWidget, const cGuiMessageData& aData);

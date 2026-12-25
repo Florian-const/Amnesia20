@@ -46,9 +46,13 @@ public:
 	void SetSize(const float afSize) { mfSize = afSize; }
 	float GetSize() { return mfSize; }
 
+	void SetThickness(const float afThickness) { mfThickness = afThickness; }
+	float GetThickness() { return mfThickness; }
+
 	void SetColor(const cColor& acCol) { mColor = acCol; }
 	cColor GetColor() { return mColor; }
 
+	void OnUpdate(float afTimeStep);
 	void Draw(cRendererCallbackFunctions* apFunctions, const cVector3f& avPos);
 
 	cVector3f GetSnappedPosOnGrid(const cVector3f& avWorldPos, bool abForceSnap=false);
@@ -63,6 +67,7 @@ protected:
 	static bool mbSnapToGrid;
 	static float mfSnapSeparation;
 	float mfSize;
+	float mfThickness;
 
 	cColor mColor;
 };

@@ -34,7 +34,10 @@
 cLuxGlobalDataHandler::cLuxGlobalDataHandler() : iLuxUpdateable("LuxGlobalDataHandler")
 {
 	mpScript = NULL;
-	
+	msScriptFileFullPath = _W("");
+
+	ClearScriptError();
+
 	mfLightLampMinSanityIncrease = gpBase->mpGameCfg->GetFloat("Player_Sanity", "LightLampMinSanityIncrease",0);
 	mfLightLampMaxSanityIncrease = gpBase->mpGameCfg->GetFloat("Player_Sanity", "LightLampMaxSanityIncrease",0);
 }
@@ -127,23 +130,46 @@ void cLuxGlobalDataHandler::LoadScript()
 
 	/////////////////////
 	// Load script
-	tString sFile = gpBase->mpMapHandler->GetMapFolder() + "global.hps";
-	mpScript  = gpBase->mpEngine->GetResources()->GetScriptManager()->CreateScript(sFile);
-	if(mpScript==NULL)
+	tString sScriptFile = gpBase->mpMapHandler->GetMapFolder() + "global.hps";
+	msScriptFileFullPath = gpBase->mpEngine->GetResources()->GetFileSearcher()->GetFilePath(sScriptFile);
+	if (msScriptFileFullPath != _W(""))
 	{
-		Error("Global script '%s' could not be created!\n", sFile.c_str());
+		tString sCompileMessages = "";
+		mpScript = gpBase->mpEngine->GetResources()->GetScriptManager()->CreateScript(sScriptFile, &sCompileMessages);
+		if (mpScript == NULL)
+		{
+			mbScriptCompileFailed = true;
+			msScriptErrorMessage = sCompileMessages;
+		}
 	}
+	else
+	{
+		Error("Global script file %s does not exist!\n", sScriptFile.c_str());
+	}
+
 }
+
+//-----------------------------------------------------------------------
 
 bool cLuxGlobalDataHandler::RecompileScript(tString *apOutput)
 {
-	if(mpScript)
+	if (mpScript)
 		gpBase->mpEngine->GetResources()->GetScriptManager()->Destroy(mpScript);
+	mpScript = NULL;
 
-	tString sFile = gpBase->mpMapHandler->GetMapFolder() + "global.hps";
-	mpScript = gpBase->mpEngine->GetResources()->GetScriptManager()->CreateScript(sFile, apOutput);
+	tString sScriptFile = gpBase->mpMapHandler->GetMapFolder() + "global.hps";
+	msScriptFileFullPath = gpBase->mpEngine->GetResources()->GetFileSearcher()->GetFilePath(sScriptFile);
+	if (msScriptFileFullPath != _W(""))
+	{
+		mpScript = gpBase->mpEngine->GetResources()->GetScriptManager()->CreateScript(sScriptFile, apOutput);
 
-	return mpScript != NULL;
+		return mpScript != NULL;
+	}
+	else
+	{
+		Error("Script file %s does not exist!\n", sScriptFile.c_str());
+		return true;
+	}
 }
 
 //-----------------------------------------------------------------------
@@ -153,6 +179,14 @@ void cLuxGlobalDataHandler::RunScript(const tString& asCommand)
 	if(mpScript==NULL) return;
 
 	mpScript->Run(asCommand);
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxGlobalDataHandler::ClearScriptError()
+{
+	mbScriptCompileFailed = false;
+	msScriptErrorMessage.clear();
 }
 
 //-----------------------------------------------------------------------

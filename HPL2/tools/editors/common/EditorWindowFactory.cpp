@@ -354,19 +354,6 @@ cEditorWindowLoaderStatus* cEditorWindowFactory::CreateLoaderStatusWindow(iEdito
 
 //--------------------------------------------------------
 
-
-//--------------------------------------------------------
-
-cEditorWindowMaterialEditor* cEditorWindowFactory::CreateMaterialEditor(iEditorBase* apEditor, iFrameBuffer* apFB)
-{
-	cEditorWindowMaterialEditor* pWindow = hplNew(cEditorWindowMaterialEditor,(apEditor,apFB));
-	pWindow->Init();
-	apEditor->AddWindow(pWindow);
-	return pWindow;
-}
-
-//--------------------------------------------------------
-
 void cEditorWindowFactory::DestroyEditorWindow(iEditorWindow *apWindow)
 {
 	if(apWindow==NULL)

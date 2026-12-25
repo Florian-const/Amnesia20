@@ -49,6 +49,8 @@ protected:
 
 	bool WindowSpecificInputCallback(iEditorInput* apInput);
 
+	cVector2f mvScreenSize;
+
 	cWidgetTabFrame* mpTFCategories;
 
 	cEditorInputText* mpInpName;
@@ -67,6 +69,7 @@ protected:
 
 	cEditorInputEnum* mpInpDrawType;
 	cEditorInputBool* mpInpMulRGBWithAlpha;
+	cEditorInputBool* mpInpDisableAffectedByLights;
 	cEditorInputVec2* mpInpMinSize;
 	cEditorInputVec2* mpInpMaxSize;
 
@@ -125,7 +128,7 @@ protected:
 	cEditorInputVec2* mpInpMaxSpeed;
 
 	cEditorInputVec2* mpInpLifeSpan;
-	cEditorInputEnum* mpInpDeathType;
+	//cEditorInputEnum* mpInpDeathType;
 	cEditorInputFile* mpInpDeathPS;
 
 	cEditorInputFile* mpInpMaterial;

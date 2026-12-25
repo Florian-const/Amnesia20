@@ -105,11 +105,19 @@ namespace hpl {
 	void cCamera::SetPitch(float afAngle)
 	{ 
 		mfPitch = afAngle;
-		
-		if(mfPitchLimitMin!=0 || mfPitchLimitMax!=0)
+
+		if (mfPitchLimitMin != 0 || mfPitchLimitMax != 0) 
 		{
-			if(mfPitch> mfPitchLimitMax) mfPitch = mfPitchLimitMax;
-			if(mfPitch< mfPitchLimitMin) mfPitch = mfPitchLimitMin;
+			float targetPitch = cMath::Clamp(mfPitch, mfPitchLimitMin, mfPitchLimitMax);
+
+			if (cMath::Abs(mfPitch) < cMath::ToRad(90)) 
+			{
+				mfPitch += (targetPitch - mfPitch) * 0.05f;
+			}
+			else
+			{
+				mfPitch = (mfPitch > 0) ? cMath::ToRad(89) : -cMath::ToRad(89);
+			}
 		}
 
 		mbViewUpdated = true; mbMoveUpdated = true;
@@ -534,7 +542,6 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	
 	cVector3f cCamera::GetForward()
 	{
 		return GetViewMatrix().GetForward()*-1.0f;

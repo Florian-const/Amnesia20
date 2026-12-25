@@ -82,7 +82,6 @@ void cLuxSavedMap::FromMap(cLuxMap *apMap)
 	mbCheckPointMusicResume = apMap->mbCheckPointMusicResume;
 	mfCheckPointMusicVolume = apMap->mfCheckPointMusicVolume;
 
-
 	/////////////////////////////////
 	// Sky box
 	mbSkyBoxActive = pWorld->GetSkyBoxActive();
@@ -98,6 +97,11 @@ void cLuxSavedMap::FromMap(cLuxMap *apMap)
 	mfFogFalloffExp = pWorld->GetFogFalloffExp();
 	mFogColor = pWorld->GetFogColor();
 	
+	/////////////////////////////////
+	// Color balance
+	msColorBalanceTexture  = pWorld->GetColorBalanceTexture();
+	mfColorBalanceStrength = pWorld->GetColorBalanceStrength();
+
 	/////////////////////////////////
 	// Lights
 	{
@@ -221,6 +225,10 @@ void cLuxSavedMap::FromMap(cLuxMap *apMap)
 
 void cLuxSavedMap::ToMap(cLuxMap *apMap)
 {	
+	////////////////////////////////
+	// Do not re-randomize the items
+	apMap->SetItemRandomizationDone();
+
 	/////////////////////////////////
 	// Init
 	cWorld *pWorld = apMap->GetWorld();
@@ -267,6 +275,10 @@ void cLuxSavedMap::ToMap(cLuxMap *apMap)
 	pWorld->SetFogColor(mFogColor);
 
 	/////////////////////////////////
+	// Color balance
+	pWorld->FadeColorBalanceTo(msColorBalanceTexture, mfColorBalanceStrength, 0.0f);
+
+	/////////////////////////////////
 	// Lights
 	{
 		cContainerListIterator<cEngineLight_SaveData> lightSaveLight = mlstLights.GetIterator();
@@ -277,7 +289,7 @@ void cLuxSavedMap::ToMap(cLuxMap *apMap)
 			iLight *pLight = pWorld->GetLightFromUniqueID(saveLight.mlID);
 			if(pLight)
 			{
-				saveLight.ToLight(pLight);	
+				saveLight.ToLight(pLight, apMap);	
 			}
 			else
 			{
@@ -467,6 +479,9 @@ kSerializeVar(mfFogStart, eSerializeType_Float32)
 kSerializeVar(mfFogEnd, eSerializeType_Float32)
 kSerializeVar(mfFogFalloffExp, eSerializeType_Float32)
 kSerializeVar(mFogColor, eSerializeType_Color)
+
+kSerializeVar(msColorBalanceTexture, eSerializeType_String)
+kSerializeVar(mfColorBalanceStrength, eSerializeType_Float32)
 
 kSerializeVar(msCheckPointName, eSerializeType_String)
 kSerializeVar(msCheckPointStartPos, eSerializeType_String)

@@ -55,8 +55,11 @@ cLuxCompletionCountHandler::~cLuxCompletionCountHandler()
 
 void cLuxCompletionCountHandler::LoadFonts()
 {
-	tString sFontFile = gpBase->mpMenuCfg->GetString("CompletionCounter","DefaultFont","");
+	tString sFontFile = gpBase->mpMenuCfg->GetString("CompletionCounter", "DefaultFont", "game_header.fnt");
 	mpFont = LoadFont(sFontFile);
+
+	if (mpFont == NULL)
+		LoadFont("game_header.fnt");
 }
 
 void cLuxCompletionCountHandler::OnStart()

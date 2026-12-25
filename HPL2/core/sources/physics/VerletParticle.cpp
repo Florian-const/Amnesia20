@@ -117,14 +117,27 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	void cVerletParticle::UpdateMovement(float afTimeStep)
+	void cVerletParticle::UpdateMovement(float afTimeStep, float afPrevTimeStep)
 	{
-		cVector3f vAcc = mfInvMass == 0 ? 0 : mpContainer->mvGravityForce;
+		if (mfInvMass == 0) return;
 
-		cVector3f vTemp = mvPosition;
-		mvPosition += (mvPosition*mpContainer->mfDampingMul - mvPrevPosition*mpContainer->mfDampingMul) + vAcc * afTimeStep*afTimeStep;
+		const cVector3f vAcc = mpContainer->mvGravityForce;
 
-		mvPrevPosition = vTemp;
+		const float fCurTimeStep = afTimeStep;
+		const float fPrevTimeStep =	cMath::Max(afPrevTimeStep, kEpsilonf);
+
+		const float fTimeStepRatio = fCurTimeStep / fPrevTimeStep;
+
+		const cVector3f vPreviousPosition = mvPosition;
+		const cVector3f vPosDiff = mvPosition - mvPrevPosition;
+		
+		const cVector3f vAccelDisplacement = vAcc * 0.5f * fCurTimeStep * (fPrevTimeStep + fCurTimeStep);
+		
+		const float fDampingMul =std::exp(-20.0f * fCurTimeStep);
+
+		mvPosition += vPosDiff * fTimeStepRatio * fDampingMul + vAccelDisplacement;
+
+		mvPrevPosition = vPreviousPosition;
 	}
 
 
@@ -175,7 +188,7 @@ namespace hpl {
 
 	void iVerletParticleContainer::SetDamping(float afX)
 	{
-		afX = cMath::Clamp(afX,0,1);
+		afX = cMath::Clamp(afX,0.0f,1.0f);
 
 		mfDamping = afX;
 		mfDampingMul = 1 - mfDamping;

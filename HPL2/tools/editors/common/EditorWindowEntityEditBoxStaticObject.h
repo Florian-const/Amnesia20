@@ -40,6 +40,7 @@ public:
 	virtual ~cEditorWindowEntityEditBoxStaticObject();
 
 	void Create();
+
 protected:
 	void AddPropertySetStaticObject(cWidgetTab* apParentTab);
 

@@ -96,8 +96,9 @@ namespace hpl {
 		bool IsSaved(){ return mbIsSaved; }
 		void SetIsSaved(bool abX){ mbIsSaved = abX; }
 
-		void SetUniqueID(int alX){ mlUniqueID = alX;}
+		void SetUniqueID(int alX);
 		int GetUniqueID(){ return mlUniqueID;}
+		virtual void OnSetUniqueID() {}
 
         /**
 		 * The entity3d child hierarchy will only work if the child has no node parent.

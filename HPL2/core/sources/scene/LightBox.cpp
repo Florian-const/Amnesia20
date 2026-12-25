@@ -41,7 +41,9 @@ namespace hpl {
 		mLightType = eLightType_Box;
 
 		mvSize = 1;
+		mvInvSize = 1;
 		mBlendFunc = eLightBoxBlendFunc_Replace;
+		mfFadeDistance = 0.0f;
 		mlBoxLightPrio =0;
 
 		UpdateBoundingVolume();
@@ -59,6 +61,10 @@ namespace hpl {
 	{ 
 		mvSize = avSize;
 
+		mvInvSize.x = mvSize.x != 0.0f ? 1.0f / mvSize.x : 0.0f;
+		mvInvSize.y = mvSize.y != 0.0f ? 1.0f / mvSize.y : 0.0f;
+		mvInvSize.z = mvSize.z != 0.0f ? 1.0f / mvSize.z : 0.0f;
+
 		mbUpdateBoundingVolume = true;
 
 		//This is so that the render container is updated.
@@ -74,6 +80,40 @@ namespace hpl {
 		
 		return mbIsVisible; 
 	}
+	
+	//-----------------------------------------------------------------------
+
+	cColor cLightBox::GetContributionAtPoint(const cVector3f& avPoint)
+	{
+		if (!mbIsVisible) return cColor(0);
+		if (mvSize.x <= 0.0f || mvSize.y <= 0.0f || mvSize.z <= 0.0f)
+			return cColor(0);
+
+		const cVector3f vLocalPos = avPoint - GetWorldPosition();
+
+		const cVector3f vBoxPosition( vLocalPos.x * mvInvSize.x, vLocalPos.y * mvInvSize.y, vLocalPos.z * mvInvSize.z );
+
+		if (fabs(vBoxPosition.x) > 0.5f || fabs(vBoxPosition.y) > 0.5f || fabs(vBoxPosition.z) > 0.5f)
+			return cColor(0);
+
+		float fFade = 1.0f;
+
+		if (mfFadeDistance > 0.0f)
+		{
+			const float fX = 1.0f - fabs(vBoxPosition.x * 2.0f);
+			const float fY = 1.0f - fabs(vBoxPosition.y * 2.0f);
+			const float fZ = 1.0f - fabs(vBoxPosition.z * 2.0f);
+
+			const float fNearestFaceDistance = cMath::Min(fX, cMath::Min(fY, fZ));
+
+			const float fT = cMath::Clamp(fNearestFaceDistance / mfFadeDistance, 0.0f, 1.0f);
+
+			// GLSL smoothstep
+			fFade = fT * fT * (3.0f - 2.0f * fT);
+		}
+
+		return mDiffuseColor * fFade;
+	}
 
 	//-----------------------------------------------------------------------
 
@@ -82,7 +122,7 @@ namespace hpl {
 	//////////////////////////////////////////////////////////////////////////
 	
 	//-----------------------------------------------------------------------
-	
+
 	void cLightBox::UpdateBoundingVolume()
 	{
 		mBoundingVolume.SetSize(mvSize);

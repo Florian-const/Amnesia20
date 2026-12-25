@@ -224,6 +224,7 @@ eLuxFocusCrosshair cLuxProp_MultiSlider::GetFocusCrosshair(iPhysicsBody *apBody,
 {
 	if(apBody->GetMass()==0 && mbCanInteractWithStaticBody==false) return eLuxFocusCrosshair_Default;
 
+	if (mCustomFocusCrossHair) return mCustomFocusCrossHair;
 	return eLuxFocusCrosshair_Grab;
 }
 

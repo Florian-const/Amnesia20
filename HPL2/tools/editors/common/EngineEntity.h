@@ -71,7 +71,7 @@ public:
 					  cRendererCallbackFunctions* apFunctions,  
 					  bool abIsSelected,
 					  bool abIsActive,
-					  const cColor& aHighlightCol=cColor(1,1)) {};
+					  const cColor& aHighlightCol) {};
 	virtual void DrawProgram(cEditorWindowViewport* apViewport, 
 							 cRendererCallbackFunctions* apFunctions, 
 							 iGpuProgram* apProg, 
@@ -87,6 +87,13 @@ protected:
 //////////////////////////////////////////////////////////////////
 // MESH ENTITY BASE + TYPES
 //////////////////////////////////////////////////////////////////
+
+//-----------------------------------------------------------------------
+
+enum eEngineEntityMesh_Visibility
+{
+
+};
 
 //-----------------------------------------------------------------------
 
@@ -119,6 +126,7 @@ public:
 
 	// Own funcs
 	void SetCastShadows(bool abX);
+	void SetStatic(bool abX);
 	void SetCoverage(float afX);
 	bool SetMaterial(const tString&);
 	bool SetCustomMaterial(const tString&, bool abDelete=true);
@@ -131,6 +139,7 @@ protected:
 	void SetMesh(cMesh* apMesh) { mpMesh = apMesh; }
 
 	cMesh* mpMesh;
+	bool mbGlobalShowMesh;
 
 	static float mfDisabledCoverage;
 };
@@ -159,12 +168,20 @@ public:
 	void SetParticlesActive(bool abX) { mbParticleSystemsActive = abX; }
 	void SetBillboardsActive(bool abX) { mbBillboardsActive = abX; }
 
+	void SetShadowBlur(int alX) { mlShadowBlur = alX; }
+	void SetShadowRes(int alX) { mlShadowRes = alX; }
+	void SetOwnLightsCastShadow(bool abX) { mbOwnLightsCastShadow = abX; }
+
 protected:
 	tString msFilename;
 
 	bool mbLightsActive;
 	bool mbParticleSystemsActive;
 	bool mbBillboardsActive;
+
+	int	mlShadowBlur;
+	int mlShadowRes;
+	bool mbOwnLightsCastShadow;
 
 	tLightVec mvLights;
 	std::vector<cParticleSystem*> mvParticleSystems;

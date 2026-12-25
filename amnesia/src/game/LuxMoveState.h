@@ -55,7 +55,10 @@ public:
 	virtual void OnJump(bool abActive)=0;
 
 	virtual void OnDraw(float afFrameTime)=0;
-	
+
+	void SetBounceSizeMul(float afX) { mfBounceSizeMul= afX; }
+	void SetBounceSpeedMul(float afX) { mfBounceSpeedMul = afX; }
+
 protected:
 	virtual void OnUpdate(float afTimeStep)=0;
 
@@ -75,6 +78,11 @@ protected:
 	float mfMaxForwardSpeedMul;
 	float mfMaxBackwardSpeedMul;
 	float mfMaxSidwaySpeedMul;
+
+	float mfBounceSizeMul;
+	float mfBounceSpeedMul;
+	float mfBounceActionRollAmount;
+	float mfBounceActionRollSpeed;
 };
 
 //----------------------------------------------

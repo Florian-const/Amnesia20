@@ -31,7 +31,6 @@ class cLuxProp_Chest_SaveData : public iLuxProp_SaveData
 	kSerializableClassInit(cLuxProp_Chest_SaveData)
 public:
 	bool mbLocked;
-	
 	int mlCoinsNeeded;
 };
 

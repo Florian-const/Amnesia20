@@ -45,6 +45,23 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	cColor cLightPoint::GetContributionAtPoint(const cVector3f& avPoint)
+	{
+		if (!mbIsVisible) return cColor(0);
+		if (mfRadiusSq <= 0.0f) return cColor(0);
+
+		const cVector3f vDelta = GetWorldPosition() - avPoint;
+		const float fDistSq = cMath::Vector3Dot(vDelta, vDelta);
+
+		if (fDistSq >= mfRadiusSq) return cColor(0);
+
+		const float fDistSq01 = fDistSq * mfInvRadiusSq;
+
+		return mDiffuseColor * GetRadialFalloff(fDistSq01);
+	}
+
+	//-----------------------------------------------------------------------
+
 	//////////////////////////////////////////////////////////////////////////
 	// PRIVATE METHODS
 	//////////////////////////////////////////////////////////////////////////
@@ -56,6 +73,6 @@ namespace hpl {
 		mBoundingVolume.SetSize(mfRadius*2);
 		mBoundingVolume.SetPosition(GetWorldPosition());
 	}
-	//-----------------------------------------------------------------------
 
+	//-----------------------------------------------------------------------
 }

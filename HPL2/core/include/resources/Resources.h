@@ -189,10 +189,11 @@ namespace hpl {
 
 		bool AddResourceDir(const tWString &asDir, bool abAddSubDirectories, const tString &asMask = "*.*");
 		void ClearResourceDirs();
+		void ClearResourceDirs(const tString& asFolder);
 
 		bool AddLanguageFile(const tString &asFilePath, bool abAddResourceDirs, const tWString &asAltPath = _W(""));
 		void ClearTranslations();
-		const tWString& Translate(const tString& asCat, const tString& asName);
+		const tWString& Translate(const tString& asCat, const tString& asName, bool abSilent=false, bool* apFound = NULL);
 
 		void AddEntityLoader(iEntityLoader* apLoader, bool abSetAsDefault=false);
 		iEntityLoader* GetEntityLoader(const tString& asName);
@@ -200,7 +201,7 @@ namespace hpl {
 		void AddAreaLoader(iAreaLoader* apLoader, bool abSetAsDefault=false);
 		iAreaLoader* GetAreaLoader(const tString& asName);
 
-		bool LoadResourceDirsFile(const tString &asFile, const tWString &asAltPath = _W(""));
+		bool LoadResourceDirsFile(const tString &asFile, const tWString &asAltPath = _W(""), bool abAddBaseDirs = true);
 
 		iXmlDocument* LoadXmlDocument(const tString& asFile);
 		void DestroyXmlDocument(iXmlDocument* apDoc);

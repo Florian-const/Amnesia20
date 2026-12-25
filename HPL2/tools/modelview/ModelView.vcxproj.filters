@@ -25,5 +25,14 @@
     <ClInclude Include="..\..\tests\Common\SimpleCamera.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="resource.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="ModelView.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="ModelViewer.ico" />
   </ItemGroup>
 </Project>

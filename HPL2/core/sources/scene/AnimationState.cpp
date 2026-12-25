@@ -191,7 +191,7 @@ namespace hpl {
 		}
 		else
 		{
-			mfTimePos = cMath::Clamp(afPosition, 0, mfLength);
+			mfTimePos = cMath::Clamp(afPosition, 0.0f, mfLength);
 		}
 	}
 

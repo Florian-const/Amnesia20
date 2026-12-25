@@ -83,7 +83,7 @@ namespace hpl {
 		
 		void SetPixel(int alImage, int alMipMapLevel, const cVector3l& avPixelPos, unsigned char* apPixelData);
 		void GetPixel(int alImage, int alMipMapLevel, const cVector3l& avPixelPos, unsigned char* apDestPixelData);
-
+		void GetPixelRGBA(int alImage, int alMipMap, const cVector3l& avPixelPos, unsigned char* apPixelData);
 		
 	private:
 		void CopyPixel(	unsigned char* apDest, ePixelFormat aDestFormat, 

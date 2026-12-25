@@ -100,7 +100,7 @@ public:
 	bool EntitySpecificFilterCheck(bool abPassAll, bool abPassType);
 	//bool SpecificFilterCheck(const tBoolVec& avFilters);
 
-	void Draw(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions,iEditorEditMode* apEditMode, 
+	void DrawImpl(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions,iEditorEditMode* apEditMode, 
 				bool abIsSelected, const cColor& aHighlightCol, const cColor& aDisabledCol);
 
 	cEditorWindowEntityEditBox* CreateEditBox(cEditorEditModeSelect* apEditMode);
@@ -129,6 +129,9 @@ public:
 
 	iEditorAction* CreateActionCreateBody();
 	static iEditorAction* CreateActionCreateBodyFromShapes(iEditorWorld* apWorld, const tIntList& alstShapeIDs);
+
+	void OnDestroy();
+
 protected:
 	void OnSetSelected(bool abX);
 

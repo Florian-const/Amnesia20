@@ -41,10 +41,10 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	cWidgetWindow::cWidgetWindow(cGuiSet *apSet, cGuiSkin *apSkin, tWidgetWindowButtonFlag alFlags) : iWidget(eWidgetType_Window,apSet, apSkin)
+	cWidgetWindow::cWidgetWindow(cGuiSet* apSet, cGuiSkin* apSkin, tWidgetWindowButtonFlag alFlags) : iWidget(eWidgetType_Window, apSet, apSkin)
 	{
 		mpPrevAttention = NULL;
-		mvRelMousePos =0;
+		mvRelMousePos = 0;
 		mbMoving = false;
 		mbStatic = false;
 		mbFocused = false;
@@ -53,10 +53,14 @@ namespace hpl {
 		mlFlags = alFlags;
 
 		mbDrawLabel = true;
+		mvLabelTextCustomOffset = 0;
+
+		cVector3f vAtt = mpSkin->GetAttribute(eGuiSkinAttribute_WindowCrossHoverSetColor);
+		mWindowCrossHoverSetColor = cColor(vAtt.x, vAtt.y, vAtt.z, 1.0f);
 
 		SetGlobalKeyPressListener(true);
 
-		for(int i=0; i<1; ++i) mvButtons[i] = NULL;
+		for (int i = 0; i < 1; ++i) mvButtons[i] = NULL;
 
 		LoadGraphics();
 	}
@@ -67,9 +71,9 @@ namespace hpl {
 	{
 		mpSet->RemoveWindow(this);
 
-		if(mpSet->IsDestroyingSet()==false)
+		if (mpSet->IsDestroyingSet() == false)
 		{
-			for(int i=0; i<1; ++i) if(mvButtons[i]) mpSet->DestroyWidget(mvButtons[i]);
+			for (int i = 0; i < 1; ++i) if (mvButtons[i]) mpSet->DestroyWidget(mvButtons[i]);
 		}
 	}
 
@@ -80,19 +84,19 @@ namespace hpl {
 	//////////////////////////////////////////////////////////////////////////
 
 	//-----------------------------------------------------------------------
-	
+
 	void cWidgetWindow::SetStatic(bool abX)
 	{
 		mbStatic = abX;
 
-		if(mbStatic==false)
+		if (mbStatic == false)
 		{
 			mbMoving = false;
 		}
 	}
 
 	//-----------------------------------------------------------------------
-	
+
 	void cWidgetWindow::SetDrawLabel(bool abX)
 	{
 		mbDrawLabel = abX;
@@ -100,6 +104,57 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	cVector2f cWidgetWindow::GetDefaultLabelFontSize()
+	{
+		if (!mpLabelFont) return -1;
+		return mpLabelFont->mvSize;
+	}
+
+	//-----------------------------------------------------------------------
+
+	cVector3f cWidgetWindow::GetCloseButtonLocalPosition()
+	{
+		if (mvButtons[0])
+			return mvButtons[0]->GetLocalPosition();
+		else
+			return -1;
+	}
+	cVector2f cWidgetWindow::GetCloseButtonSize()
+	{
+		if (mvButtons[0])
+			return mvButtons[0]->GetSize();
+		else
+			return -1;
+	}
+
+	//-----------------------------------------------------------------------
+
+	cRect2f cWidgetWindow::GetLabelRect(bool abGlobal)
+	{
+		cRect2f rect;
+
+		const float fScale = mpSkin->GetScale();
+
+		// We need to scale these for calculations
+		const float fCornerLX = mvGfxCorners[0]->GetActiveSize().x * fScale;
+		const float fCornerRX = mvGfxCorners[1]->GetActiveSize().x * fScale;
+		const float fCornerY = mvGfxCorners[0]->GetActiveSize().y * fScale;
+
+		rect.x = fCornerLX;
+		rect.y = fCornerY;
+		rect.w = mvSize.x - (fCornerLX + fCornerRX);
+		rect.h = mpLabelFont->mvSize.y + mvLabelTextOffset.y * 2.0f;
+
+		if (abGlobal)
+		{
+			rect.x += GetGlobalPosition().x;
+			rect.y += GetGlobalPosition().y;
+		}
+
+		return rect;
+	}
+
+	//-----------------------------------------------------------------------
 
 	//////////////////////////////////////////////////////////////////////////
 	// PROTECTED METHODS
@@ -113,16 +168,35 @@ namespace hpl {
 		int i;
 		for(i=0; i<1; ++i) if(mvButtons[i] == apWidget) break;
 
-
-		if(i == 0)			// Close Button
+		///////////////////////
+		// Close Button
+		if(i == 0) 
 		{
-			ProcessMessage(eGuiMessage_WindowClose, cGuiMessageData());
-			
-			if(mbCloseButtonDisablesWindow)
+
+			switch (aData.mMessage)
 			{
-				SetEnabled(false);
-				SetVisible(false);
-				if(mpSet->GetAttentionWidget() == this) mpSet->SetAttentionWidget(NULL);
+				case eGuiMessage_ButtonPressed:
+				{
+					ProcessMessage(eGuiMessage_WindowClose, cGuiMessageData());
+
+					if (mbCloseButtonDisablesWindow)
+					{
+						SetEnabled(false);
+						SetVisible(false);
+						if (mpSet->GetAttentionWidget() == this) mpSet->SetAttentionWidget(NULL);
+					}
+
+					break;
+				}
+				case eGuiMessage_MouseEnter: case eGuiMessage_MouseLeave:
+				{
+					if (cWidgetButton* pButton = static_cast<cWidgetButton*>(apWidget))
+					{
+						if (cGuiGfxElement* pImg = pButton->GetImage())
+							pImg->SetColor(aData.mMessage == eGuiMessage_MouseEnter ? mWindowCrossHoverSetColor : cColor(1.0f));
+					}
+					break;
+				}
 			}
 		}
 		
@@ -137,9 +211,24 @@ namespace hpl {
 		if(mlFlags & eWidgetWindowButtonFlag_ButtonClose)
 		{
 			mvButtons[0] = mpSet->CreateWidgetButton(0,0,_W(""), this);
-			mvButtons[0]->SetImage(mpGfxButtonCross,false);
-			mvButtons[0]->SetSize(cVector2f(mfButtonSize));
+			
+			const cVector2f vButtonSize = mfButtonSize;
+			mvButtons[0]->SetSize(vButtonSize);
+			
+			if (mpGfxButtonCross)
+			{
+				mpGfxButtonCross->SetActiveSize(vButtonSize * (2.0f/3.0f));
+				mvButtons[0]->SetImage(mpGfxButtonCross, true);
+			}
+			else
+			{
+				mvButtons[0]->SetText(_W("X"));
+				mvButtons[0]->SetDefaultFontSize(mvDefaultFontSize);
+			}
+
 			mvButtons[0]->AddCallback(eGuiMessage_ButtonPressed,this,kGuiCallback(ButtonPressed));
+			mvButtons[0]->AddCallback(eGuiMessage_MouseEnter,this,kGuiCallback(ButtonPressed));
+			mvButtons[0]->AddCallback(eGuiMessage_MouseLeave,this,kGuiCallback(ButtonPressed));
 
 			OnChangeSize();
 		}
@@ -167,7 +256,8 @@ namespace hpl {
 
 		mvLabelTextOffset = mpSkin->GetAttribute(eGuiSkinAttribute_WindowLabelTextOffset);
 
-		mpGfxButtonCross = mpSkin->GetGfx(eGuiSkinGfx_WindowButtonCross);
+		cGuiGfxElement* pImg = hplNew(cGuiGfxElement, (*mpSkin->GetGfx(eGuiSkinGfx_WindowButtonCross)));
+		mpGfxButtonCross = pImg;
 
 		mfButtonSize = mpSkin->GetAttribute(eGuiSkinAttribute_WindowButtonSize).x;
 
@@ -186,7 +276,7 @@ namespace hpl {
 			vLabelSize.x = mvSize.x - (mvGfxCorners[0]->GetActiveSize().x + mvGfxCorners[1]->GetActiveSize().x);
 			vLabelSize.y = mpLabelFont->mvSize.y + mvLabelTextOffset.y*2;
 
-			apChild->SetPosition(cVector3f(0,vLabelSize.y+3,0.1f));
+			apChild->SetPosition(cVector3f(0, vLabelSize.y + (3 * mpSkin->GetScale()), 0.1f));
 		}
 	}
 
@@ -194,9 +284,26 @@ namespace hpl {
 
 	void cWidgetWindow::OnChangeSize()
 	{
-		if(mvButtons[0])
+		if (mvButtons[0])
 		{
-			mvButtons[0]->SetPosition(cVector3f(mvSize.x - mfButtonSize - 5 ,5,0.2f));
+			const cRect2f labelRect = GetLabelRect(false);
+
+			const float fPadding = mfButtonSize * (1.0f / 6.0f);
+
+			float fButtonSize = mfButtonSize;
+			fButtonSize = cMath::Min(fButtonSize, labelRect.h - fPadding * 2.0f);
+			fButtonSize = cMath::Max(fButtonSize, 1.0f);
+
+			cVector3f vButtonPos;
+			vButtonPos.x = labelRect.x + labelRect.w - fButtonSize - fPadding;
+			vButtonPos.y = labelRect.y + (labelRect.h - fButtonSize) * 0.5f;
+			vButtonPos.z = 0.2f;
+
+			mvButtons[0]->SetPosition(vButtonPos);
+			mvButtons[0]->SetSize(cVector2f(fButtonSize));
+
+			if (mpGfxButtonCross)
+				mpGfxButtonCross->SetActiveSize(cVector2f(fButtonSize * (2.0f / 3.0f)));
 		}
 	}
 
@@ -204,6 +311,7 @@ namespace hpl {
 
 	void cWidgetWindow::OnDraw(float afTimeStep, cGuiClipRegion *apClipRegion)
 	{
+
 		////////////////////////////////
 		// Calc label size
 		cVector2f vLabelSize;
@@ -212,19 +320,19 @@ namespace hpl {
 
 		////////////////////////////////
 		// Label
-		if(mbDrawLabel)
+		const cRect2f labelRect = GetLabelRect(false);
+
+		if (mbDrawLabel)
 		{
-			cColor col = mbFocused? cColor(1,1) : cColor(0.6f,0.3f);
-			mpSet->DrawGfx(	mpGfxLabel,GetGlobalPosition() + 
-							cVector3f(mvGfxCorners[0]->GetActiveSize().x,mvGfxCorners[0]->GetActiveSize().y,0.2f),
-							vLabelSize, col);
+			cColor col = mbFocused ? cColor(1, 1) : cColor(0.6f, 0.3f);
+			mpSet->DrawGfx(mpGfxLabel, GetGlobalPosition() + cVector3f(labelRect.x, labelRect.y, 0.2f),cVector2f(labelRect.w, labelRect.h), col);
 		}
 
 		////////////////////////////////
 		// Label text
-		DrawSkinText(	msText,eGuiSkinFont_WindowLabel,GetGlobalPosition()+
-						cVector3f(	mvGfxCorners[0]->GetActiveSize().x+mvLabelTextOffset.x,
-									mvGfxCorners[0]->GetActiveSize().y+mvLabelTextOffset.y,0.4f));
+		DrawSkinText( msText, eGuiSkinFont_WindowLabel, GetGlobalPosition() + cVector3f(
+				labelRect.x + mvLabelTextOffset.x + mvLabelTextCustomOffset.x,
+				labelRect.y + mvLabelTextOffset.y + mvLabelTextCustomOffset.y, 0.4f ) );
 
 		////////////////////////////////
 		// Borders and background
@@ -247,15 +355,11 @@ namespace hpl {
 
 		////////////////////////////////
 		// Calculate label rectangle
-		cRect2f labelRect;
-		labelRect.w = mvSize.x - (mvGfxCorners[0]->GetActiveSize().x + mvGfxCorners[1]->GetActiveSize().x);
-		labelRect.h = mpLabelFont->mvSize.y + mvLabelTextOffset.y*2;
-		labelRect.x = GetGlobalPosition().x + mvGfxCorners[0]->GetActiveSize().x;
-		labelRect.y = GetGlobalPosition().y + mvGfxCorners[0]->GetActiveSize().y;
+		cRect2f labelRect = GetLabelRect(true);
 		
 		////////////////////////////////
 		// Check for collision
-		if(cMath::CheckPointInRectIntersection(aData.mvPos,labelRect) && aData.mlVal & eGuiMouseButton_Left)
+		if (cMath::CheckPointInRectIntersection(aData.mvPos, labelRect) && aData.mlVal & eGuiMouseButton_Left)
 		{
 			mbMoving = true;
 			mpPrevAttention = mpSet->GetAttentionWidget();

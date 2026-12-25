@@ -22,8 +22,10 @@
 #include "LuxPlayer.h"
 #include "LuxEffectHandler.h"
 #include "LuxHelpFuncs.h"
+#include "LuxSaveHandler.h"
 
 #include "LuxMap.h"
+
 
 //////////////////////////////////////////////////////////////////////////
 // LOADER
@@ -47,10 +49,7 @@ iLuxProp *cLuxPropLoader_EmotionStone::CreateProp(const tString& asName, int alI
 void cLuxPropLoader_EmotionStone::LoadVariables(iLuxProp *apProp, cXmlElement *apRootElem)
 {
 	cLuxProp_EmotionStone  *pEmotionStone = static_cast<cLuxProp_EmotionStone*>(apProp);
-
-	///////////////////////////
-	// General
-	//pEmotionStone->mSwingDoorData.mfMoveMaxSpeed = GetVarFloat("MoveMaxSpeed", 13.5f);
+	pEmotionStone->mbHardSetCheckPoint = GetVarBool("HardSetCheckPoint", true);
 }
 
 //-----------------------------------------------------------------------
@@ -78,6 +77,11 @@ void cLuxPropLoader_EmotionStone::LoadInstanceVariables(iLuxProp *apProp, cResou
 
 cLuxProp_EmotionStone::cLuxProp_EmotionStone(const tString &asName, int alID, cLuxMap *apMap) : iLuxProp(asName,alID,apMap, eLuxPropType_EmotionStone)
 {
+	if (gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard) mbFullGameSave = true;
+	mbEmotionStoneSaved = false;
+	mbFadeIllum = false;
+
+	mfInteractCooldown = 0;
 }
 
 //-----------------------------------------------------------------------
@@ -103,7 +107,27 @@ bool cLuxProp_EmotionStone::CanInteract(iPhysicsBody *apBody)
 
 bool cLuxProp_EmotionStone::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
 {
-	gpBase->mpEffectHandler->GetEmotionFlash()->Start(msTextCat, msTextEntry, msSound);
+	if (mfInteractCooldown > 0.0f) return false;
+
+	bool bSaved = false;
+	bool bCheckpoint = false;
+
+	if (!mbEmotionStoneSaved)
+	{
+		gpBase->mpPlayer->GiveSanityBoost(eLuxPlayerSanityBoost_MemoryStone);
+		mbEmotionStoneSaved = true;
+
+		if(gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard)
+		{
+			mbFadeIllum = true;
+			bSaved = gpBase->mpSaveHandler->HardModeSave(mbHardSetCheckPoint ? eLuxHardSaveType_Checkpoint : eLuxHardSaveType_Resume);
+			bCheckpoint = bSaved && mbHardSetCheckPoint;
+		}
+	}
+
+	gpBase->mpEffectHandler->GetEmotionFlash()->Start(msTextCat, msTextEntry, msSound, bSaved, bCheckpoint);
+
+	mfInteractCooldown = 1.0f/4.0f;
 
 	return true;
 }
@@ -112,7 +136,6 @@ bool cLuxProp_EmotionStone::OnInteract(iPhysicsBody *apBody, const cVector3f &av
 
 void cLuxProp_EmotionStone::OnSetupAfterLoad(cWorld *apWorld)
 {
-	
 }
 
 //-----------------------------------------------------------------------
@@ -126,7 +149,33 @@ void cLuxProp_EmotionStone::OnResetProperties()
 
 void cLuxProp_EmotionStone::UpdatePropSpecific(float afTimeStep)
 {
-	
+	if (mbFadeIllum)
+	{
+		float fIllumAmount = mpMeshEntity->GetIlluminationAmount();
+		fIllumAmount -= afTimeStep * 5.0f;
+
+		mpMeshEntity->SetIlluminationAmount(fIllumAmount);
+
+		for (iLight* pLight : mvLights)
+		{
+			float fLightMul = cMath::Min(fIllumAmount, 1.0f);
+			cColor lightCol = pLight->GetDiffuseColor();
+			
+			pLight->SetDiffuseColor(cColor(
+				lightCol.r*fIllumAmount,
+				lightCol.g*fIllumAmount,
+				lightCol.b*fIllumAmount,
+				lightCol.a));
+		}
+
+		if (fIllumAmount <= 0.0f)
+			mbFadeIllum = false;
+	}
+
+	if (gpBase->mpEffectHandler->GetEmotionFlash()->IsActive() == false && mfInteractCooldown > 0.0f)
+	{
+		mfInteractCooldown = cMath::Max(0.0f, mfInteractCooldown - afTimeStep);
+	}
 }
 
 //-----------------------------------------------------------------------
@@ -140,6 +189,7 @@ void cLuxProp_EmotionStone::BeforePropDestruction()
 
 eLuxFocusCrosshair cLuxProp_EmotionStone::GetFocusCrosshair(iPhysicsBody *apBody, const cVector3f &avPos)
 {
+	if (mCustomFocusCrossHair) return mCustomFocusCrossHair;
 	return eLuxFocusCrosshair_Grab;
 }
 
@@ -186,6 +236,8 @@ kSerializeVar(msTextCat, eSerializeType_String)
 kSerializeVar(msTextEntry, eSerializeType_String)
 
 kSerializeVar(msSound, eSerializeType_String)
+kSerializeVar(mbEmotionStoneSaved, eSerializeType_Bool)
+kSerializeVar(mbFadeIllum, eSerializeType_Bool)
 
 kEndSerialize()
 
@@ -214,6 +266,9 @@ void cLuxProp_EmotionStone::SaveToSaveData(iLuxEntity_SaveData* apSaveData)
 	kCopyToVar(pData, msTextEntry);
 
 	kCopyToVar(pData, msSound);
+
+	kCopyToVar(pData, mbEmotionStoneSaved);
+	kCopyToVar(pData, mbFadeIllum);
 }
 
 //-----------------------------------------------------------------------
@@ -234,6 +289,9 @@ void cLuxProp_EmotionStone::LoadFromSaveData(iLuxEntity_SaveData* apSaveData)
 	kCopyFromVar(pData, msTextEntry);
 
 	kCopyFromVar(pData, msSound);
+
+	kCopyFromVar(pData, mbEmotionStoneSaved);
+	kCopyFromVar(pData, mbFadeIllum);
 }
 
 //-----------------------------------------------------------------------

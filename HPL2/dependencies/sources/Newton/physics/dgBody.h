@@ -654,7 +654,7 @@ inline void dgBody::SetTorque (const dgVector& torque)
 	dgFloat32 errMag2;
 	dgVector error;
 
-	m_alpha = torque;
+	m_alpha = torque ;
 	error = m_alpha - m_prevExternalTorque;
 	errMag2 = (error % error) * m_invMass[3] * m_invMass[3];
 	if (errMag2 > DG_ErrTolerance2) {

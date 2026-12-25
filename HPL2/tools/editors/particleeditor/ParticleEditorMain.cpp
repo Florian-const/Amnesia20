@@ -36,6 +36,9 @@ int hplMain(const tString& asCommandLine)
 	cParticleEditor* pEditor = hplNew(cParticleEditor, ());
 	cEngine* pEngine = pEditor->Init(NULL, "ParticleEditor", GetBuildID_ParticleEditor(), false);
 
+	if (cString::GetFileExt(asCommandLine) == "ps")
+		pEditor->LoadFromFile(cString::To16Char(asCommandLine));
+
 	pEngine->Run();
 
 	hplDelete(pEditor);

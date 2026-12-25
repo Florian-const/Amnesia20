@@ -37,6 +37,9 @@
 #include "LuxProgressLogHandler.h"
 #include "LuxLoadScreenHandler.h"
 #include "LuxSavedGame.h"
+#include "LuxPlayerHelpers.h"
+#include "LuxPlayTimeTracker.h"
+#include "LuxAchievementHandler_Local.h"
 
 //-----------------------------------------------------------------------
 
@@ -158,8 +161,12 @@ cLuxSaveHandler::cLuxSaveHandler() : iLuxUpdateable("LuxSaveHandler")
 	mbInitialized = false;
 	mbStartThread = false;
 
+	mbFlashbackSave = true;
+
 	mlMaxAutoSaves =  gpBase->mpGameCfg->GetInt("Saving","MaxAutoSaves",20);
 	mlSaveNameCount =0;
+
+	mlHardModeRunId = -1;
 }
 
 //-----------------------------------------------------------------------
@@ -185,6 +192,10 @@ void cLuxSaveHandler::OnStart()
 
 void cLuxSaveHandler::Update(float afTimeStep)
 {
+	if (!mbFlashbackSave && !gpBase->mpPlayer->GetHelperFlashback()->IsActive())
+	{
+		FireFlashbackCleanup();
+	}
 }
 
 //-----------------------------------------------------------------------
@@ -202,7 +213,8 @@ void cLuxSaveHandler::Reset()
 
 void cLuxSaveHandler::SaveGameToFile(const tWString& asFile, bool abSaveSnapshot)
 {
-	Log("-------- BEGIN SAVE TO: %s ---------\n", cString::To8Char(asFile).c_str());
+	Log("\n-------- BEGIN SAVE ---------\n\n");
+	Log("Save file: '%s'\n", cString::To8Char(asFile).c_str());
 
 	cLuxSaveGame_SaveData* pData = CreateSaveGameData();
 
@@ -229,7 +241,12 @@ void cLuxSaveHandler::SaveGameToFile(const tWString& asFile, bool abSaveSnapshot
 		hplDelete(pBmp);
 	}
 
-	Log("-------- END SAVE ---------\n");
+	if (gpBase->mpAchievementHandler_Local)
+	{
+		gpBase->mpAchievementHandler_Local->SaveProgress();
+	}
+
+	Log("\n-------- END SAVE ---------\n\n");
 
 }
 
@@ -237,7 +254,8 @@ void cLuxSaveHandler::SaveGameToFile(const tWString& asFile, bool abSaveSnapshot
 
 void cLuxSaveHandler::LoadGameFromFile(const tWString& asFile)
 {
-	Log("-------- BEGIN LOAD FROM %s ---------\n", cString::To8Char(asFile).c_str());
+	Log("\n-------- BEGIN LOAD ---------\n\n");
+	Log("Save file:\n\t'%s'\n", cString::To8Char(asFile).c_str());
 
 	cLuxSaveGame_SaveData * pSaveGame = hplNew(cLuxSaveGame_SaveData, ());
 
@@ -249,22 +267,83 @@ void cLuxSaveHandler::LoadGameFromFile(const tWString& asFile)
 
 	hplDelete(pSaveGame);
 
-	Log("-------- END LOAD ---------\n");
+	Log("\n-------- END LOAD ---------\n\n");
 }
 
 //-----------------------------------------------------------------------
 
-bool cLuxSaveHandler::AutoSave()
+void cLuxSaveHandler::FireFlashbackCleanup()
+{
+	if (ArmedForFlashbackCleanup())
+	{
+		tWString sNewestSaveName = GetNewestSaveFile(gpBase->msProfileSavePath);
+
+		if (!sNewestSaveName.empty())
+		{
+			tWString sNewestSaveFullPath = gpBase->msProfileSavePath + sNewestSaveName;
+			cPlatform::RemoveFile(sNewestSaveFullPath);
+			ArmFlashbackCleanup(false);
+		}
+	}
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxSaveHandler::HandleHardModeDeath()
+{
+	FlushPendingSaves();
+
+	if (mlHardModeRunId < 0) return;
+
+	tWString sCheckpoint = GetNewestHardModeSaveFile(gpBase->msProfileSavePath, mlHardModeRunId, eLuxHardSaveType_Checkpoint);
+
+	if (sCheckpoint.empty())
+	{
+		DeleteHardModeSaveFiles(mlHardModeRunId, eLuxHardSaveType_Resume);
+		return;
+	}
+	
+	DeleteHardModeResumeFilesNewerThan(gpBase->msProfileSavePath, mlHardModeRunId, sCheckpoint);
+}
+
+int cLuxSaveHandler::SetHardModeRunID()
+{
+	int lRunId = gpBase->mpUserConfig->GetInt("Game", "HardModeRunID", 0);
+	lRunId++;
+	
+	gpBase->mpUserConfig->SetInt("Game", "HardModeRunID", lRunId);
+	gpBase->mpUserConfig->Save();
+
+	mlHardModeRunId = lRunId;
+
+	return lRunId;
+}
+
+//-----------------------------------------------------------------------
+
+bool cLuxSaveHandler::AutoSave(const tWString& asPrefix)
 {
 	//////////////////////
-	// HARDMODE
-	if (gpBase->mbHardMode)
+	// FLASHBACK
+	if (gpBase->mpPlayer->GetHelperFlashback()->IsActive())
+	{
 		return true;
+	}
 
+	//////////////////////
+	// HARD
+	if (gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard)
+	{
+		//Use HardModeSave() instead!
+		return true;
+	}
 
-	DeleteOldestSaveFiles(gpBase->msProfileSavePath, mlMaxAutoSaves);
+	if(!ArmedForFlashbackCleanup())
+	{
+		DeleteOldestSaveFiles(gpBase->msProfileSavePath, mlMaxAutoSaves, "AUTO");
+	}
 	
-	SaveGameToFile(gpBase->msProfileSavePath+GetSaveName(_W("AutoSave")));
+	SaveGameToFile(gpBase->msProfileSavePath+GetSaveName(asPrefix));
 
 	return true;
 }
@@ -285,18 +364,6 @@ bool cLuxSaveHandler::AutoLoad(bool abResetProgressLogger)
 		Error("Could not find a save file in '%s'!\n", cString::To8Char(gpBase->msProfileSavePath).c_str());
 		return false;
 	}
-	
-	////////////////////////////////
-	// HARDMODE
-	if (gpBase->mbHardMode)
-	{
-		if (sFile.find(_W("HardMode")) == tWString::npos)
-		{
-			Error("Could not find a hard mode save file in '%s'!\n", cString::To8Char(gpBase->msProfileSavePath).c_str());
-			return false;
-		}
-	}
-
 
 	//Reset the progress logger.
 	if(abResetProgressLogger)
@@ -312,6 +379,25 @@ bool cLuxSaveHandler::AutoLoad(bool abResetProgressLogger)
 
 //-----------------------------------------------------------------------
 
+bool cLuxSaveHandler::HardModeSave(eLuxHardSaveType aType)
+{
+	if (mlHardModeRunId < 0)
+	{
+		Error("Cannot create Hard Mode save without a valid run ID!\n");
+		return false;
+	}
+
+	tWString sSaveName = GetHardModeSaveName(aType);
+
+	if (sSaveName.empty()) return false;
+
+	SaveGameToFile(gpBase->msProfileSavePath + sSaveName);
+
+	return true;
+}
+
+//-----------------------------------------------------------------------
+
 bool cLuxSaveHandler::SaveFileExists()
 {
 	if(gpBase->msProfileSavePath==_W("")) return false;
@@ -321,24 +407,14 @@ bool cLuxSaveHandler::SaveFileExists()
 
 //-----------------------------------------------------------------------
 
-//////////////////////
-// HARDMODE
-bool cLuxSaveHandler::HardModeSave()
-{
-	SaveGameToFile(gpBase->msProfileSavePath + GetSaveName(_W("HardMode")));
-	return true;
-}
-
-//-----------------------------------------------------------------------
-
 cLuxSaveGame_SaveData *cLuxSaveHandler::CreateSaveGameData()
 {
 	cLuxSaveGame_SaveData *pSave = hplNew(cLuxSaveGame_SaveData, ());
 
 	/////////////////////
-	// HARDMODE
-
-	pSave->mbHardmode = gpBase->mbHardMode;
+	// Difficulty
+	pSave->mDifficultyLevel = gpBase->GetDifficulty();
+	pSave->mlHardModeRunId = mlHardModeRunId;
 
 	////////////////////
 
@@ -354,6 +430,7 @@ cLuxSaveGame_SaveData *cLuxSaveHandler::CreateSaveGameData()
 	pSave->mHintHandler.FromHintHandler(gpBase->mpHintHandler);
 	pSave->mInsanityHandler.FromInsanityHandler(gpBase->mpInsanityHandler);
 	pSave->mLoadScreenHandler.FromLoadScreenHandler(gpBase->mpLoadScreenHandler);
+	pSave->mPlayTime.FromPlayTimeTracker(gpBase->mpPlayTimeTracker);
 
 	return pSave;
 }
@@ -362,8 +439,6 @@ cLuxSaveGame_SaveData *cLuxSaveHandler::CreateSaveGameData()
 
 void cLuxSaveHandler::LoadSaveGameData(cLuxSaveGame_SaveData *apSave)
 {
-	Log("LOADING SAVE GAME!\n");
-
 	cLuxMap *pOldMap = NULL;
 	cLuxMap *pCurrentMap = gpBase->mpMapHandler->GetCurrentMap();
 
@@ -458,6 +533,9 @@ void cLuxSaveHandler::LoadSaveGameData(cLuxSaveGame_SaveData *apSave)
 	///////////////////
 	// Load save data
 	apSave->mMap.ToMap(pCurrentMap);
+
+	gpBase->mpMapHandler->UpdatePostEffectColorBalance();
+
 	apSave->mHintHandler.ToHintHandler(pCurrentMap, gpBase->mpHintHandler);
 	apSave->mPlayer.ToPlayer(pCurrentMap, gpBase->mpPlayer);
 	apSave->mInventory.ToInventory(pCurrentMap, gpBase->mpInventory);
@@ -467,14 +545,20 @@ void cLuxSaveHandler::LoadSaveGameData(cLuxSaveGame_SaveData *apSave)
 	apSave->mGlobalDataHandler.ToGlobalDataHandler(pCurrentMap, gpBase->mpGlobalDataHandler);
 	apSave->mInsanityHandler.ToInsanityHandler(pCurrentMap, gpBase->mpInsanityHandler);
 	apSave->mLoadScreenHandler.ToLoadScreenHandler(pCurrentMap, gpBase->mpLoadScreenHandler);
-							 
+	apSave->mPlayTime.ToPlayTimeTracker(gpBase->mpPlayTimeTracker);
+
 	///////////////////
 	// Load saved maps
 	gpBase->mpMapHandler->SetSavedMapCollection(apSave->mpSavedMaps);
 	
 	///////////////////
-	//Hardmode
-	gpBase->mbHardMode = apSave->mbHardmode;
+	// Difficulty
+	gpBase->SetDifficulty(apSave->mDifficultyLevel);
+
+	if (apSave->mDifficultyLevel == eLuxDifficultyLevel_Hard)
+		mlHardModeRunId = apSave->mlHardModeRunId;
+	else
+		mlHardModeRunId = -1;
 
 	//////////////////////////////////
 	//Clean up
@@ -488,7 +572,29 @@ void cLuxSaveHandler::LoadSaveGameData(cLuxSaveGame_SaveData *apSave)
 
 //-----------------------------------------------------------------------
 
-tWString cLuxSaveHandler::GetProperSaveName(const tWString &asFile)
+static tWString GetMonthName(int alMonth)
+{
+	switch (alMonth)
+	{
+	case 1:  return kTranslate("Save", "January");
+	case 2:  return kTranslate("Save", "February");
+	case 3:  return kTranslate("Save", "March");
+	case 4:  return kTranslate("Save", "April");
+	case 5:  return kTranslate("Save", "May");
+	case 6:  return kTranslate("Save", "June");
+	case 7:  return kTranslate("Save", "July");
+	case 8:  return kTranslate("Save", "August");
+	case 9:  return kTranslate("Save", "September");
+	case 10: return kTranslate("Save", "October");
+	case 11: return kTranslate("Save", "November");
+	case 12: return kTranslate("Save", "December");
+	default: return _W("ERROR");
+	}
+}
+
+//-----------------------------------------------------------------------
+
+tWString cLuxSaveHandler::GetProperSaveName(const tWString& asFile)
 {
 	tWString sProperName;
 
@@ -496,24 +602,29 @@ tWString cLuxSaveHandler::GetProperSaveName(const tWString &asFile)
 	tWString sSeparator = _W("_");
 	cString::GetStringVecW(asFile, vSaveNameStrings, &sSeparator);
 
-	if(vSaveNameStrings.size() != 9) return _W("INVALID SAVE FILE SYNTAX");
+	if (vSaveNameStrings.size() != 6)
+		return _W("INVALID SAVE FILE SYNTAX");
 
-	// Store prefix
-	sProperName = vSaveNameStrings[0];
+	// TYPE - Map - DD Month YYYY - Play time H:MM:SS
+
+	tWString sPlayTime = vSaveNameStrings[5];
+	tWString sExt = cString::GetFileExtW(sPlayTime);
+	if (sExt == _W("sav"))
+		sPlayTime = cString::SubW(sPlayTime, 0, (int)sPlayTime.size() - 4);
+
+	int lMonth = cString::ToInt(cString::To8Char(vSaveNameStrings[3]).c_str(), -1);
+
+	sProperName += vSaveNameStrings[0];
+	sProperName += _W(" - ");
+	sProperName += kTranslate("Levels", cString::To8Char(vSaveNameStrings[1]));
+	sProperName += _W(" - ");
+	sProperName += vSaveNameStrings[2];
 	sProperName += _W(" ");
-
-	// Store map name
-	sProperName += _W("- ") + kTranslate("Levels", cString::To8Char(vSaveNameStrings[1])) + _W(" -") ;
+	sProperName += GetMonthName(lMonth);
 	sProperName += _W(" ");
-
-	// Store date
-	sProperName += vSaveNameStrings[4] + _W("/") + vSaveNameStrings[3] + _W("-") + vSaveNameStrings[2];
-	sProperName += _W(" ");
-
-	// Store time, adding a padding '0' if only one char
-	for(int i=5; i<=7; ++i)
-		if(vSaveNameStrings[i].size()==1) vSaveNameStrings[i] = _W("0")+vSaveNameStrings[i];
-	sProperName += vSaveNameStrings[5] + _W(":") + vSaveNameStrings[6] + _W(":")+ vSaveNameStrings[7];
+	sProperName += vSaveNameStrings[4];
+	sProperName += _W(" - ");
+	sProperName += gpBase->mpPlayTimeTracker->GetFormattedPlayTime(cString::ToInt(cString::To8Char(sPlayTime).c_str(), 0));
 
 	return sProperName;
 }
@@ -526,38 +637,140 @@ tWString cLuxSaveHandler::GetProperSaveName(const tWString &asFile)
 
 //-----------------------------------------------------------------------
 
-tWString cLuxSaveHandler::GetSaveName(const tWString &asPrefix)
+tWString cLuxSaveHandler::GetSaveName(const tWString& asPrefix)
 {
-	cLuxMap *pCurrentMap = gpBase->mpMapHandler->GetCurrentMap();
-
+	cLuxMap* pCurrentMap = gpBase->mpMapHandler->GetCurrentMap();
 	tString sMapName = pCurrentMap->GetDisplayNameEntry();
-	if(sMapName == "") sMapName = "NULL";
+	if (sMapName.empty()) sMapName = "NULL";
 
 	cDate currentDate = cPlatform::GetDate();
-	tWString sFileName =	asPrefix+ _W("_") +
-							cString::To16Char(sMapName) + _W("_") +
-							cString::ToStringW(currentDate.year)+_W("_") +
-							cString::ToStringW(currentDate.month+1)+_W("_") +
-							cString::ToStringW(currentDate.month_day)+_W("_") +
-							cString::ToStringW(currentDate.hours)+_W("_") +
-							cString::ToStringW(currentDate.minutes)+_W("_") +
-							cString::ToStringW(currentDate.seconds)+_W("_") +
-							cString::ToStringW(mlSaveNameCount)+
-							_W(".sav");
-	mlSaveNameCount++;
-	if(mlSaveNameCount >= 100 || currentDate!=mLatestSaveDate) mlSaveNameCount =0;
+	int lPlayTimeSeconds = (int)gpBase->mpPlayTimeTracker->GetPlayTime();
 
-	mLatestSaveDate = currentDate;
+	tWString sFileName = asPrefix + _W("_") +
+		cString::To16Char(sMapName) + _W("_") +
+		cString::ToStringW(currentDate.month_day) + _W("_") +
+		cString::ToStringW(currentDate.month + 1) + _W("_") +
+		cString::ToStringW(currentDate.year) + _W("_") +
+		cString::ToStringW(lPlayTimeSeconds) +
+		_W(".sav");
 
 	return sFileName;
 }
 
-void cLuxSaveHandler::DeleteOldestSaveFiles(const tWString &asFolder, int alMax)
+//-----------------------------------------------------------------------
+
+tWString cLuxSaveHandler::GetHardModeSavePrefix(int alRunID, eLuxHardSaveType aType)
+{
+	tWString sType;
+
+	switch (aType)
+	{
+	case eLuxHardSaveType_Resume:
+		sType = _W("R");
+		break;
+
+	case eLuxHardSaveType_Checkpoint:
+		sType = _W("C");
+		break;
+
+	default:
+		Error("Invalid Hard Mode save type!\n");
+		return _W("");
+	}
+
+	return _W("HARD") + cString::ToStringW(alRunID) + sType;
+}
+
+tWString cLuxSaveHandler::GetHardModeSaveName(eLuxHardSaveType aType)
+{
+	tWString sPrefix = GetHardModeSavePrefix(mlHardModeRunId, aType);
+
+	if (sPrefix.empty()) return _W("");
+
+	return GetSaveName(sPrefix);
+}
+
+tWString cLuxSaveHandler::GetNewestHardModeSaveFile(const tWString& asFolder, int alRunID, eLuxHardSaveType aType)
+{
+	tWStringList lstFiles;
+
+	tWString sMask = GetHardModeSavePrefix(alRunID, aType) + _W("_*.sav");
+
+	cPlatform::FindFilesInDir(lstFiles, asFolder, sMask);
+
+	if (lstFiles.empty()) return _W("");
+
+	cDate newestDate;
+	tWString sNewestFile;
+	bool bFirst = true;
+
+	for (tWStringListIt it = lstFiles.begin(); it != lstFiles.end(); ++it)
+	{
+		tWString sFile = *it;
+		tWString sPath = asFolder + sFile;
+
+		cDate fileDate = cPlatform::FileModifiedDate(sPath);
+
+		if (bFirst || fileDate > newestDate)
+		{
+			bFirst = false;
+			newestDate = fileDate;
+			sNewestFile = sFile;
+		}
+	}
+
+	return sNewestFile;
+}
+
+void cLuxSaveHandler::DeleteHardModeResumeFilesNewerThan(const tWString& asFolder, int alRunID, const tWString& asReferenceFile)
+{
+	if (asReferenceFile.empty()) return;
+
+	tWString sReferencePath = asFolder + asReferenceFile;
+	cDate referenceDate = cPlatform::FileModifiedDate(sReferencePath);
+
+	tWStringList lstFiles;
+
+	tWString sMask = GetHardModeSavePrefix(alRunID, eLuxHardSaveType_Resume) + _W("_*.sav");
+
+	cPlatform::FindFilesInDir(lstFiles, asFolder, sMask);
+
+	for (tWStringListIt it = lstFiles.begin(); it != lstFiles.end(); ++it)
+	{
+		tWString sFile = *it;
+		tWString sPath = asFolder + sFile;
+
+		cDate fileDate = cPlatform::FileModifiedDate(sPath);
+
+		if (fileDate > referenceDate)
+		{
+			cPlatform::RemoveFile(sPath);
+		}
+	}
+}
+
+void cLuxSaveHandler::DeleteHardModeSaveFiles(int alRunID, eLuxHardSaveType aType)
+{
+	tWStringList lstFiles;
+
+	tWString sMask = GetHardModeSavePrefix(alRunID, aType) + _W("_*.sav");
+
+	cPlatform::FindFilesInDir(lstFiles, gpBase->msProfileSavePath, sMask);
+
+	for (tWStringListIt it = lstFiles.begin(); it != lstFiles.end(); ++it)
+	{
+		cPlatform::RemoveFile(gpBase->msProfileSavePath + *it);
+	}
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxSaveHandler::DeleteOldestSaveFiles(const tWString &asFolder, int alMax, tString asMask)
 {
 	//////////////////////////
 	// Get save files
 	tWStringList lstFiles;
-	cPlatform::FindFilesInDir(lstFiles, asFolder, _W("*.sav"));
+	cPlatform::FindFilesInDir(lstFiles, asFolder, cString::To16Char(asMask) + _W("*.sav"));
 
 	//////////////////////////
 	// If more than max, delete the oldest. Continue until delete failed or size is below max.
@@ -632,5 +845,12 @@ tWString cLuxSaveHandler::GetNewestSaveFile(const tWString &asFolder)
 	}
 
 	return sNewestFile;
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxSaveHandler::FlushPendingSaves()
+{
+	if (mSaveHandlerThreadClass.IsRunning()) mSaveHandlerThreadClass.ProcessPendingSaves();
 }
 

@@ -20,6 +20,7 @@
 #include "LuxMainMenu_KeyConfig.h"
 
 #include "LuxInputHandler.h"
+#include "LuxSoundHandler.h"
 
 //////////////////////////////////////////////////////////////////////////
 // CONSTRUCTORS
@@ -32,6 +33,7 @@ bool cLuxInputMenuEntry::mbGamepadButtonPress = false;
 cLuxInputMenuEntry::cLuxInputMenuEntry(cLuxMainMenu_KeyConfig* apWindow, cLuxAction* apAction, iWidget* apParent, const cVector3f& avPos)
 {
 	mpWindow = apWindow;
+
 	mlActionId = apAction->mlId;
 
 	mbChanged = false;
@@ -41,16 +43,19 @@ cLuxInputMenuEntry::cLuxInputMenuEntry(cLuxMainMenu_KeyConfig* apWindow, cLuxAct
 	mpLAction->AddCallback(eGuiMessage_MouseLeave, this, kGuiCallback(InputEntryMouseLeave));
 	mpLAction->AddCallback(eGuiMessage_GetUINavFocus, this, kGuiCallback(InputEntryMouseEnter));
 	mpLAction->AddCallback(eGuiMessage_LoseUINavFocus, this, kGuiCallback(InputEntryMouseLeave));
-	//mpLAction->AddCallback(eGuiMessage_GetUINavFocus, this, kGuiCallback(InputEntryMouseMove));
-	//mpLAction->AddCallback(eGuiMessage_MouseMove, this, kGuiCallback(InputEntryMouseMove));
 	mpLAction->AddCallback(eGuiMessage_TextChange, this, kGuiCallback(InputEntryChange));
-	//mpLAction->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(InputEntryClick));
-	//mpLAction->AddCallback(eGuiMessage_KeyPress, this, kGuiCallback(InputEntryKeyPress));
 
-	if((apAction->msName == "LeanLeft"
-	|| apAction->msName == "LeanRight") == false)
+	const bool bHardcodedGamepadBind =
+		apAction->msName == "Forward" ||
+		apAction->msName == "Backward" ||
+		apAction->msName == "Right" ||
+		apAction->msName == "Left" ||
+		apAction->msName == "Rotate";
+		
+
+	if (!bHardcodedGamepadBind)
 	{
-		mpLAction->AddCallback(eGuiMessage_UIButtonPress, this, kGuiCallback(InputEntryUIButtonPress));
+		mpLAction->AddCallback(eGuiMessage_UIButtonRelease, this, kGuiCallback(InputEntryUIButtonPress));
 	}
 
 	mpLAction->AddCallback(eGuiMessage_UIArrowPress, this, kGuiCallback(InputEntryUIArrowPress));
@@ -62,7 +67,7 @@ cLuxInputMenuEntry::cLuxInputMenuEntry(cLuxMainMenu_KeyConfig* apWindow, cLuxAct
 	for(int i=0; i<eInputMenuEntryPos_LastEnum; ++i)
 	{
 		cWidgetLabel* pLabel = mpWindow->mpGuiSet->CreateWidgetLabel(cVector3f(mpWindow->mvHeaderPositions.v[i],0,0), mpWindow->mvEntrySize,_W(""), mpLAction);
-		pLabel->SetDefaultFontColor(cColor(1,1));
+		pLabel->SetDefaultFontColor(mpWindow->mpGuiSkin->GetFont(eGuiSkinFont_Default)->mColor);
 
 		pLabel->SetTextAlign(eFontAlign_Center);
 
@@ -80,13 +85,11 @@ cLuxInputMenuEntry::cLuxInputMenuEntry(cLuxMainMenu_KeyConfig* apWindow, cLuxAct
 		pLabel->AddCallback(eGuiMessage_TextChange, this, kGuiCallback(InputEntryChange));
 		pLabel->AddCallback(eGuiMessage_KeyPress, this, kGuiCallback(InputEntryKeyPress));
 		
-		if((apAction->msName == "LeanLeft"
-		|| apAction->msName == "LeanRight") == false)
+		if (!bHardcodedGamepadBind)
 		{
-			//////////////
-			// Not possible to bind lean to gamepad
 			pLabel->AddCallback(eGuiMessage_GamepadInput, this, kGuiCallback(InputEntryGamepadButtonPress));
 		}
+
 		pLabel->SetUserData(this);
 		pLabel->SetUserValue(i);
 
@@ -94,7 +97,7 @@ cLuxInputMenuEntry::cLuxInputMenuEntry(cLuxMainMenu_KeyConfig* apWindow, cLuxAct
 		//pLabel->SetDrawBackGround(true);
 
 		mvLKeyInputs.push_back(pLabel);
-		mvInputColors.push_back(cColor(1,1));
+		mvInputColors.push_back(mpWindow->mpGuiSkin->GetFont(eGuiSkinFont_Default)->mColor);
 		mvSubActions.push_back(cSubActionWrapper(eInputDeviceType_LastEnum, -1));
 	}
 }
@@ -113,36 +116,43 @@ cLuxInputMenuEntry::~cLuxInputMenuEntry()
 
 void cLuxInputMenuEntry::RetrieveDefaultValue()
 {
-	tLuxInputVec vDefaultInputs = gpBase->mpInputHandler->GetDefaultInputsByActionId(mlActionId);
-	
-	size_t i=0;
-	for(;i<vDefaultInputs.size();++i)
+	cAction* pAction = gpBase->mpEngine->GetInput()->GetAction(mlActionId);
+
+	const tString vInputPositions[eInputMenuEntryPos_LastEnum] =
 	{
-		if(i>=eInputMenuEntryPos_LastEnum)
-			break;
+		"Primary",
+		"Secondary"
+	};
 
-		cLuxInput* pInput = vDefaultInputs[i];
-
-		mvSubActions[i] = GetSubActionWrapperFromLuxInput(pInput);
-		//mvSubActions[i].mType = GetInputDeviceTypeFromString(pInput->msInputType);
-		//mvSubActions[i].mlInputId = pInput->mlValue;
-	}
-#ifdef __APPLE__
-	// Heinous Kludge to get a default Mac keyboard shortcut without relying on different config files.
-	if (i < eInputMenuEntryPos_LastEnum && mlActionId == eLuxAction_Attack) {
-		mvSubActions[i].mType = eInputDeviceType_Keyboard;
-		mvSubActions[i].mlInputId = eKey_LeftMeta;
-		++i;
-	}
-#endif
-	for(;i<eInputMenuEntryPos_LastEnum;++i)
+	for (size_t i = 0; i < eInputMenuEntryPos_LastEnum; ++i)
 	{
-		mvSubActions[i].mType = eInputDeviceType_LastEnum;
-		mvSubActions[i].mlInputId = -1;
+		const tString sInput = gpBase->mpDefaultUserKeyConfig->GetString(pAction->GetName(), vInputPositions[i], "NULL");
+
+		// No entry, use cpp defaults
+		if (sInput == "NULL")
+		{
+			if (i < gpBase->mpInputHandler->GetDefaultInputsByActionId(mlActionId).size())
+			{
+				mvSubActions[i] =
+					GetSubActionWrapperFromLuxInput(gpBase->mpInputHandler->GetDefaultInputsByActionId(mlActionId)[i]);
+			}
+			else
+			{
+				mvSubActions[i] = cSubActionWrapper(eInputDeviceType_LastEnum,-1);
+			}
+
+			continue;
+		}
+
+		// Entry exist, intentionally unbound
+		if (sInput.empty())
+		{
+			mvSubActions[i] = cSubActionWrapper(eInputDeviceType_LastEnum,	-1);
+
+			continue;
+		}
 	}
 
-	///////////////////////////////////////////////////////////
-	// Set changed to true, as we might have changed stuff
 	mbChanged = true;
 }
 
@@ -702,8 +712,9 @@ bool cLuxInputMenuEntry::InputEntryMouseOver(iWidget* apWidget, const cGuiMessag
 {
 	if(apWidget->GetSet()->PopUpIsActive())
 		return true;
-
-	cColor color = apWidget->GetMouseIsOver()? cColor(1,1,0,1) : mvInputColors[GetPosFromInput(apWidget)];
+	cVector3f vHLColor = mpWindow->mpGuiSkin->GetAttribute(eGuiSkinAttribute_DefaultFontHighlightColor);
+	cColor color = cColor(vHLColor.x, vHLColor.y, vHLColor.z, 1);
+	color = apWidget->GetMouseIsOver() ? color : mvInputColors[GetPosFromInput(apWidget)];
 
 	cWidgetLabel* pLabel = (cWidgetLabel*)apWidget;
 	pLabel->SetDefaultFontColor(color);
@@ -855,35 +866,54 @@ kGuiCallbackDeclaredFuncEnd(cLuxInputMenuEntry, InputEntryUIButtonPress);
 
 bool cLuxInputMenuEntry::InputEntryGamepadButtonPress(iWidget* apWidget, const cGuiMessageData& aData)
 {
-	if(IsWaiting())
+	if (IsWaiting() == false)
+		return true;
+
+	if (aData.mGamepadInputData.mfInputValue == 0.0f)
+		return false;
+
+	if (aData.mGamepadInputData.mInputType == eGamepadInputType_Button)
 	{
-		if(aData.mGamepadInputData.mfInputValue==0.0f) return false;
-#if USE_SDL2
-		if(aData.mGamepadInputData.mInputType == eGamepadInputType_Button && aData.mGamepadInputData.mlInputId == eGamepadButton_B)
-#else
-		if(aData.mGamepadInputData.mInputType == eGamepadInputType_Button && aData.mGamepadInputData.mlInputId == eGamepadButton_1)
-#endif
-		{
-			//////////
-			// Cancel when pressing B
-			UpdateEntry();
-			SetWaiting(false, GetPosFromInput(apWidget));
-
-			mpWindow->CancelInputSetting();
-
-			return true;
-		}
-
 		mbGamepadButtonPress = true;
-
-		
-		SaveGamepadSubAction(GetPosFromInput(apWidget), 
-								aData.mGamepadInputData.mInputType, 
-								aData.mGamepadInputData.mlInputId,
-								aData.mGamepadInputData.mfInputValue);
+		SaveGamepadSubAction(GetPosFromInput(apWidget),
+			aData.mGamepadInputData.mInputType,
+			aData.mGamepadInputData.mlInputId,
+			aData.mGamepadInputData.mfInputValue);
+		return true;
 	}
 
-	return true; 
+	//////////////////////
+	// Ignore sticks
+	if (aData.mGamepadInputData.mInputType == eGamepadInputType_Axis)
+	{
+		if (cMath::Abs(aData.mGamepadInputData.mfInputValue) < 0.8f)
+			return true;
+
+		const eGamepadAxis axis = (eGamepadAxis)aData.mGamepadInputData.mlInputId;
+
+		// Sticks are used for Look and Move 
+		switch (axis)
+		{
+			
+		case eGamepadAxis_0:
+		case eGamepadAxis_1:
+
+		case eGamepadAxis_RightX:
+		case eGamepadAxis_RightY:
+			return true;
+
+		default:
+			break;
+		}
+	}
+
+	mbGamepadButtonPress = true;
+	SaveGamepadSubAction(GetPosFromInput(apWidget),
+		aData.mGamepadInputData.mInputType,
+		aData.mGamepadInputData.mlInputId,
+		aData.mGamepadInputData.mfInputValue);
+
+	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cLuxInputMenuEntry, InputEntryGamepadButtonPress);
 
@@ -898,6 +928,8 @@ kGuiCallbackDeclaredFuncEnd(cLuxInputMenuEntry, InputEntryGamepadButtonPress);
 cLuxMainMenu_KeyConfig::cLuxMainMenu_KeyConfig(cGuiSet *apGuiSet, cGuiSkin *apGuiSkin) : iLuxMainMenuWindow(apGuiSet, apGuiSkin)
 {
 	mvWindowSize = cVector2f(620,460);
+	mvWindowSize.x *= apGuiSkin->GetScale();
+	mvWindowSize.y *= apGuiSkin->GetScale();
 	mpWaitingInput = NULL;
 
 	mpCurrentTipEntry = NULL;
@@ -924,19 +956,22 @@ cLuxMainMenu_KeyConfig::~cLuxMainMenu_KeyConfig()
 
 void cLuxMainMenu_KeyConfig::CreateGui()
 {
+	const float fScale = mpGuiSkin->GetScale();
+
 	mbSettingInitialValues = false;
 
 	//////////////////////////
 	//Window
 	mpWindow = mpGuiSet->CreateWidgetWindow(eWidgetWindowButtonFlag_None,cVector3f(0,0,5),mvWindowSize,kTranslate("KeyConfig","KeyConfigTitle"));
+	mpWindow->SetLabelTextOffset(cVector2f(0, mpWindow->GetDefaultFontSize().y * 0.5f));
 	mpWindow->AddCallback(eGuiMessage_OnUpdate, this, kGuiCallback(WindowOnUpdate));
 
-	float fHeaderSize = 70;
-	float fBorderSize = 15;
+	float fHeaderSize = 70 * fScale;
+	float fBorderSize = 15 * fScale;
 	float fHeaderFontMul = 1.25f;
-	mvEntrySize = cVector2f(140.0f, 16.0f);
-	mfEntrySep = 10.0f;
-	mvHeaderPositions.x = 240.0f;
+	mvEntrySize = cVector2f(140.0f, 16.0f) * fScale;
+	mfEntrySep = 10.0f * fScale;
+	mvHeaderPositions.x = 240.0f * fScale;
 	mvHeaderPositions.y = mvHeaderPositions.x +mvEntrySize.x+mfEntrySep;
 
 	//////////////////////////
@@ -947,7 +982,7 @@ void cLuxMainMenu_KeyConfig::CreateGui()
 	pLabel->SetDefaultFontSize(pLabel->GetDefaultFontSize()*fHeaderFontMul);
 	pLabel->SetAutogenerateSize(true);
 
-	mpCBCategory = mpGuiSet->CreateWidgetComboBox(cVector3f(pLabel->GetSize().x + 10, 0 ,0), cVector2f(175,25), _W(""), pGroup);
+	mpCBCategory = mpGuiSet->CreateWidgetComboBox(cVector3f(pLabel->GetSize().x + 10 * fScale, 0 ,0), cVector2f(175,25) * fScale, _W(""), pGroup);
 	mpCBCategory->AddItem(kTranslate("KeyConfig","Movement"));
 	mpCBCategory->AddItem(kTranslate("KeyConfig","Actions"));
 	mpCBCategory->AddItem(kTranslate("KeyConfig","Misc"));
@@ -957,7 +992,7 @@ void cLuxMainMenu_KeyConfig::CreateGui()
 
 	/////////////////////////////////////////////////////
 	// Input panes
-	vPos = pGroup->GetLocalPosition() + cVector3f(fBorderSize, pGroup->GetSize().y + 5.0f, 0);
+	vPos = pGroup->GetLocalPosition() + cVector3f(fBorderSize, pGroup->GetSize().y + 5.0f * fScale, 0);
 
 	pLabel = mpGuiSet->CreateWidgetLabel(vPos, -1, kTranslate("KeyConfig", "HeaderAction"), mpWindow);
 	pLabel->SetDefaultFontSize(pLabel->GetDefaultFontSize()*fHeaderFontMul);
@@ -970,7 +1005,7 @@ void cLuxMainMenu_KeyConfig::CreateGui()
 	pLabel->SetDefaultFontSize(pLabel->GetDefaultFontSize()*fHeaderFontMul);
 	pLabel->SetTextAlign(eFontAlign_Center);
 
-	vPos.y += pLabel->GetSize().y+10;
+	vPos.y += pLabel->GetSize().y+10 * fScale;
 
 	/////////////////////////
 	//Key groups
@@ -999,7 +1034,7 @@ void cLuxMainMenu_KeyConfig::CreateGui()
 			cLuxInputMenuEntry* pEntry = CreateInputEntry(pLuxAction, pGroup, vPosInGroup);
 			vInputs.push_back(pEntry);
 
-			vPosInGroup.y += pEntry->mvLKeyInputs[0]->GetSize().y + 10;
+			vPosInGroup.y += pEntry->mvLKeyInputs[0]->GetSize().y + 10 * fScale;
 		}
 
 		// Set up focus navigation
@@ -1034,14 +1069,14 @@ void cLuxMainMenu_KeyConfig::CreateGui()
 
 	//////////////////////////
 	//Buttons
-	float fButtonWidth = 80;
-	float fButtonSepp = 3;
-	vPos.x = 30;
-	vPos.y = mpWindow->GetSize().y - 25 - 10;
+	float fButtonWidth = 80 * fScale;
+	float fButtonSepp = 3 * fScale;
+	vPos.x = 30 * fScale;
+	vPos.y = mpWindow->GetSize().y - ((25 + 10) * fScale);
 
 	//Tip Label
-	mpLTip = mpGuiSet->CreateWidgetLabel(vPos + cVector3f(10,0,0), cVector2f(400,30), _W(""), mpWindow);
-	mpLTip->SetDefaultFontColor(cColor(1,1));
+	mpLTip = mpGuiSet->CreateWidgetLabel(vPos + cVector3f(10 * fScale,0,0), cVector2f(400,30) * fScale, _W(""), mpWindow);
+	mpLTip->SetDefaultFontColor(mpGuiSkin->GetFont(eGuiSkinFont_Default)->mColor);
 	mpLTip->SetWordWrap(true);
 	mpLTip->SetClipActive(true);
 	mpLTip->SetScrollSpeedMul(4.0f);
@@ -1049,21 +1084,21 @@ void cLuxMainMenu_KeyConfig::CreateGui()
 	mpLTip->SetBackGroundColor(cColor(0, 0.5f));
 
 	//Set default keys
-	cWidgetButton* pButton = mpGuiSet->CreateWidgetButton(vPos + cVector3f(10,-35,0), cVector2f(fButtonWidth,25), kTranslate("KeyConfig","SetDefault"), mpWindow);
+	cWidgetButton* pButton = mpGuiSet->CreateWidgetButton(vPos + cVector3f(10,-35,0) * fScale, cVector2f(fButtonWidth,25 * fScale), kTranslate("KeyConfig","SetDefault"), mpWindow);
 	pButton->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(PressSetDefault));
 	float fSetDefaultsWidth = pButton->GetDefaultFontType()->GetLength(pButton->GetDefaultFontSize(), pButton->GetText().c_str());
-	pButton->SetSize(cVector2f(fSetDefaultsWidth+20, pButton->GetSize().y));
+	pButton->SetSize(cVector2f(fSetDefaultsWidth+20 * fScale, pButton->GetSize().y));
 	mpBDefaultKeys = pButton;
 
 
 	//Save changes
-	vPos.x = mpWindow->GetSize().x - fButtonWidth*2-fButtonSepp-5;
-	mpBOK = mpGuiSet->CreateWidgetButton(vPos,cVector2f(fButtonWidth,30),kTranslate("Global","OK"),mpWindow);
+	vPos.x = mpWindow->GetSize().x - fButtonWidth*2-fButtonSepp-5 * fScale;
+	mpBOK = mpGuiSet->CreateWidgetButton(vPos,cVector2f(fButtonWidth,30 * fScale),kTranslate("Global","OK"),mpWindow);
 	mpBOK->AddCallback(eGuiMessage_ButtonPressed,this, kGuiCallback(PressOK));
 
 	//Cancel
 	vPos.x += fButtonWidth + fButtonSepp;
-	mpBCancel = mpGuiSet->CreateWidgetButton(vPos,cVector2f(fButtonWidth,30),kTranslate("Global","Cancel"),mpWindow);
+	mpBCancel = mpGuiSet->CreateWidgetButton(vPos,cVector2f(fButtonWidth,30 * fScale),kTranslate("Global","Cancel"),mpWindow);
 	mpBCancel->AddCallback(eGuiMessage_ButtonPressed,this, kGuiCallback(PressCancel));
 	mpBCancel->AddCallback(eGuiMessage_UIButtonPress, this, kGuiCallback(UIPressCancel));
 	mpBCancel->SetGlobalUIInputListener(true);
@@ -1130,10 +1165,8 @@ void cLuxMainMenu_KeyConfig::OnSetActive(bool abX)
 	else
 	{
 		//mpGuiSet->SetDrawMouse(true);
-#ifdef USE_GAMEPAD
 		if(gpBase->mpInputHandler->IsGamepadPresent() == false)
 			mpGuiSet->SetDrawMouse(true);
-#endif
 	}
 
 	mpGuiSet->SetAttentionWidget(abX? mpWindow : NULL);
@@ -1283,7 +1316,7 @@ void cLuxMainMenu_KeyConfig::CheckEmptyAndDuplicateInputs()
 	//////////////////////////////////////////
 	// Brute force marking... works for now
 	cColor red = cColor(1,0,0,1);
-	cColor white = cColor(1,1);
+	cColor white = mpGuiSkin->GetFont(eGuiSkinFont_Default)->mColor;
 
 	
 	// Reset marking
@@ -1470,6 +1503,8 @@ bool cLuxMainMenu_KeyConfig::PressOK(iWidget* apWidget, const cGuiMessageData& a
 		ExitCallback(NULL, cGuiMessageData(0));
 	}
 
+	gpBase->mpSoundHandler->PlayUI(eLuxUISound_MenuPositive);
+
 	return true; 
 }
 kGuiCallbackDeclaredFuncEnd(cLuxMainMenu_KeyConfig, PressOK);
@@ -1479,7 +1514,7 @@ kGuiCallbackDeclaredFuncEnd(cLuxMainMenu_KeyConfig, PressOK);
 bool cLuxMainMenu_KeyConfig::PressCancel(iWidget* apWidget, const cGuiMessageData& aData)
 {
 	gpBase->mpMainMenu->SetWindowActive(eLuxMainMenuWindow_Options);
-
+	gpBase->mpSoundHandler->PlayUI(eLuxUISound_MenuNegative);
 	return true; 
 }
 kGuiCallbackDeclaredFuncEnd(cLuxMainMenu_KeyConfig, PressCancel);
@@ -1491,7 +1526,7 @@ bool cLuxMainMenu_KeyConfig::UIPressCancel(iWidget* apWidget, const cGuiMessageD
 	///////////////
 	// Check if this windows is or has been waiting for input his frame
 	if(mbWasWaitingOnInput)
-		return false;
+		return true;
 
 	if(aData.mlVal == eUIButton_Secondary)
 	{
@@ -1499,7 +1534,7 @@ bool cLuxMainMenu_KeyConfig::UIPressCancel(iWidget* apWidget, const cGuiMessageD
 		return true;
 	}
 
-	return false; 
+	return false;
 }
 kGuiCallbackDeclaredFuncEnd(cLuxMainMenu_KeyConfig, UIPressCancel);
 
@@ -1507,9 +1542,12 @@ kGuiCallbackDeclaredFuncEnd(cLuxMainMenu_KeyConfig, UIPressCancel);
 
 bool cLuxMainMenu_KeyConfig::LoadDefaultsCallback(iWidget* apWidget, const cGuiMessageData& aData)
 {
-	bool bOkPressed = aData.mlVal==0? true : false;
-	if(bOkPressed)
+	bool bOkPressed = (aData.mlVal == 0) ? true : false;
+	
+	if (bOkPressed)
+	{
 		SetDefaultValues();
+	}
 	
 	return true; 
 }
@@ -1519,7 +1557,8 @@ kGuiCallbackDeclaredFuncEnd(cLuxMainMenu_KeyConfig, LoadDefaultsCallback);
 
 bool cLuxMainMenu_KeyConfig::ExitCallback(iWidget* apWidget, const cGuiMessageData& aData)
 {
-	bool bOkPressed = aData.mlVal==0? true : false;
+	bool bOkPressed = (aData.mlVal == 0) ? true : false;
+
 	if(bOkPressed)
 	{
 		ApplyChanges();

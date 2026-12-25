@@ -23,6 +23,7 @@
 #include "LuxMessageHandler.h"
 #include "LuxHelpFuncs.h"
 #include "LuxInventory.h"
+#include "LuxProp_Item.h"
 
 #include "LuxMap.h"
 
@@ -137,6 +138,7 @@ bool cLuxProp_OilBarrel::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos
 	}
 
 	gpBase->mpPlayer->SetLampOil(fOil);
+	gpBase->mpPlayer->GiveSanityBoost(eLuxPlayerSanityBoost_LanternRefill);
 	PlaySound("FillLantern",msFillSound, true, false);
 
 	///////////////////////////////////
@@ -157,7 +159,44 @@ bool cLuxProp_OilBarrel::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos
 			gpBase->mpMessageHandler->SetMessage(kTranslate("Game", "OilBarrel_Refill_Amount_100"),0);
 	}
 
-	
+	///////////////////////////////////
+	// Pull the tap
+	if(!mpTap || !mpTapJoint)
+	{
+		for (size_t i = 0; i < mvJoints.size(); ++i)
+		{
+			iPhysicsJoint* pJoint = mvJoints[i];
+
+			if (pJoint)
+			{
+				float fJointParenBodyMass = pJoint->GetParentBody()->GetMass();
+				float fJointChildBodyMass = pJoint->GetChildBody()->GetMass();
+
+				if (fJointChildBodyMass != 0 && fJointParenBodyMass == 0)
+				{
+					mpTapJoint = pJoint;
+					mpTap = pJoint->GetChildBody();
+					break;
+				}
+			}
+		}
+	}
+
+	if(mpTap && mpTapJoint && !mbPulledTap)
+	{
+		cVector3f	vParentBodyPos = mpTapJoint->GetParentBody()->GetWorldPosition();
+		cVector3f	vChildPos = mpTap->GetWorldPosition();
+		cVector3f	vOutwards = vChildPos - vParentBodyPos;
+					vOutwards.Normalize();
+					mvPullInwardsDir = vOutwards * -1;
+
+		mpTapJoint->SetStickyMinLimit(false);
+		mpTap->AddForce(vOutwards * 100.0f * mpTap->GetMass());
+		mpTapJoint->SetStickyMaxLimit(true);
+
+		mbPulledTap = true;
+	}
+
 	return true;
 }
 
@@ -179,7 +218,20 @@ void cLuxProp_OilBarrel::OnResetProperties()
 
 void cLuxProp_OilBarrel::UpdatePropSpecific(float afTimeStep)
 {
-	
+	if(mbPulledTap)
+	{
+		mfUpdateCount += afTimeStep;
+
+		if (mfUpdateCount > 0.5f)
+		{
+			mfUpdateCount = 0.0f;
+			mbPulledTap = false;
+
+			mpTapJoint->SetStickyMaxLimit(false);
+			mpTap->AddForce(mvPullInwardsDir * 1000.0f * mpTap->GetMass());
+			mpTapJoint->SetStickyMinLimit(true);
+		}
+	}
 }
 
 //-----------------------------------------------------------------------
@@ -193,6 +245,7 @@ void cLuxProp_OilBarrel::BeforePropDestruction()
 
 eLuxFocusCrosshair cLuxProp_OilBarrel::GetFocusCrosshair(iPhysicsBody *apBody, const cVector3f &avPos)
 {
+	if (mCustomFocusCrossHair) return mCustomFocusCrossHair;
 	return eLuxFocusCrosshair_Grab;
 }
 
@@ -241,35 +294,53 @@ void cLuxProp_OilBarrel::OnConnectionStateChange(iLuxEntity *apEntity, int alSta
 void cLuxProp_OilBarrel::CalculateOilAmount()
 {
 	if(mbAmountCalculated) return;
-	
-	//////////////////////
-	// HARDMODE
-	if (gpBase->mbHardMode) 
-	{
-		mfOilAmount = 10.0f;
-		mbAmountCalculated = true;
-		return;
-	}
 
-	mfOilAmount = 10.0f; //Base amount
+	mfOilAmount = 0.0f;
 
 	float fTotalOil = gpBase->mpPlayer->GetLampOil();
 	
-	//Iterate items and add amount and count to total
-	for(int i=0; i<gpBase->mpInventory->GetItemNum(); ++i)
+	if(gpBase->GetDifficulty() != eLuxDifficultyLevel_Easy && fTotalOil < 100.0f)
 	{
-		cLuxInventory_Item *pItem = gpBase->mpInventory->GetItem(i);
-		if(pItem->GetType() != eLuxItemType_LampOil) continue;
+		//Iterate items and add amount and count to total
+		for(int i=0; i<gpBase->mpInventory->GetItemNum(); ++i)
+		{
+			cLuxInventory_Item *pItem = gpBase->mpInventory->GetItem(i);
+			if(pItem->GetType() != eLuxItemType_LampOil) continue;
 
-		fTotalOil += pItem->GetAmount() * (float)pItem->GetCount();
+			fTotalOil += pItem->GetAmount() * (float)pItem->GetCount();
+			
+			if (fTotalOil >= 100.0f)
+				break;
+		}
+	}
+	if (gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard && fTotalOil < 100.0f)
+	{
+		//Iterate items in the map and add amount and count to total
+		cLuxEntityIterator it = mpMap->GetEntityIterator();
+		iLuxEntity* pEnt = NULL;
+		for (; it.HasNext(); )
+		{
+			//Get Entity
+			pEnt = it.Next();
+			if (!pEnt || pEnt->GetEntityType() != eLuxEntityType_Prop) continue;
+
+			//Get Prop
+			iLuxProp* pProp = static_cast<iLuxProp*>(pEnt);
+			if (pProp->GetPropType() != eLuxPropType_Item) continue;
+
+			//Get Item
+			cLuxProp_Item* pItem = static_cast<cLuxProp_Item*>(pProp);
+			if (pItem->GetItemType() != eLuxItemType_LampOil) continue;
+			if (!pItem->IsActive()) continue;
+
+			fTotalOil += pItem->GetAmount();
+
+			if (fTotalOil >= 100.0f)
+				break;
+		}
 	}
 	
-    float fAdd = 100 - fTotalOil;
-	if(fAdd < 0) fAdd = 0;
-	if(fAdd > 90) fAdd = 90;
-
-	mfOilAmount += fAdd;
-
+	mfOilAmount = 100.0f - cMath::Clamp(fTotalOil, 0.0f, 100.0f);
     mbAmountCalculated = true;    
 }
 

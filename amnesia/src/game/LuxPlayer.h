@@ -44,17 +44,10 @@ class cLuxPlayerCamDirEffects;
 class cLuxPlayerInsanityCollapse;
 class cLuxNode_PlayerStart;
 
+class iLuxPlayerFear;
+class cLuxPlayerFear_Darkness;
+
 class cLuxPlayerHands;
-
-//----------------------------------------------
-
-enum eLuxFocusIconStyle
-{
-	eLuxFocusIconStyle_Default,
-	eLuxFocusIconStyle_Simple,
-
-	eFocusIconStyle_LastEnum,
-};
 
 //----------------------------------------------
 
@@ -94,6 +87,7 @@ public:
 	// Actions
 	void GiveDamage(float afAmount, int alStrength, eLuxDamageType aType, bool abSpinHead, bool abLethal);
 	
+	void GiveSanityBoost(eLuxPlayerSanityBoost aType);
 	void GiveSanityDamage(float afAmount);
 	void LowerSanity(float afAmount, bool abUseEffect);
 
@@ -102,12 +96,13 @@ public:
 	void AddPitch(float afAmount);
 	void SetLean(float afMul);
 	void AddLean(float afAdd);
-	
+
 	void Scroll(float afAmount);
 	
 	void DoAction(eLuxPlayerAction aAction, bool abPressed);
 	
 	void Run(bool abPressed);
+	void ResetRun();
 	void Jump(bool abPressed);
 	void Crouch(bool abPressed);
 	
@@ -147,6 +142,11 @@ public:
 	void SetCurrentPermaDeathSound(const tString& asSound){ msCurrentPermaDeathSound = asSound;}
 	const tString& GetCurrentPermaDeathSound(){ return msCurrentPermaDeathSound;}
 
+	void HealTo(float afAmount) { 
+		mfHealTo = cMath::Min(afAmount, 100.0f);
+		++mfHealSpeed;
+	}
+
 	void SetHealth(float afX);
 	void SetSanity(float afX);
 	void SetLampOil(float afX);
@@ -155,6 +155,7 @@ public:
 	void AddSanity(float afX, bool abShowEffect=true);
 	void AddLampOil(float afX);
 
+	bool GetIsHealing() { return mbHealing;}
 	float GetHealth(){ return mfHealth; }
 	float GetSanity(){ return mfSanity; }
 	float GetLampOil(){ return mfLampOil; }
@@ -167,6 +168,12 @@ public:
 	void ClearTerrorEnemies();
 	void StopTerrorSound();
 
+	// Tracks if the player got detected fairly,
+	// don't count scripted chases!
+	void SetGotDetected() { mbGotDetected = true; }
+	bool GetGotDetected() { return mbGotDetected; }
+	void ResetGotDetected() { mbGotDetected = false; }
+
 	int GetBodyNum(){ return 1;}
 	iPhysicsBody* GetBody(int alIdx){ return mpCharBody->GetCurrentBody();};
 
@@ -177,10 +184,14 @@ public:
 	void SetWaterSpeedMul(float afX){ mfWaterSpeedMul = afX;}
 	float GetWaterSpeedMul(){ return mfWaterSpeedMul;}
 
-	void SetLookSpeedMul(float afX){ mfLookSpeedMul = afX;}
-	float GetLookSpeedMul() { return mfLookSpeedMul;}
+	void SetLookSpeedMul(eLuxPlayerLookSpeedMul aType, float afX){ mvLookSpeedMuls[aType] = afX;}
+	float GetLookSpeedMul(eLuxPlayerLookSpeedMul aType) { return mvLookSpeedMuls[aType];}
 
 	void SetFocusText(const tWString &asText);
+
+	void SetAimAssistTarget(const cVector3f& avTarget);
+	void ClearAimAssistTarget();
+	bool IsAimAssistActive() const { return mbAimAssistActive; }
 
 	int GetCoins(){ return mlCoins;}
 	void SetCoins(int alX){ mlCoins = alX;}
@@ -212,6 +223,15 @@ public:
 	void SetSanityDrainDisabled(bool abX){ mbSanityDrainDisabled = abX;}
 	bool GetSanityDrainDisabled(){ return mbSanityDrainDisabled;}
 
+	void SetLeanDisabled(bool abX) { mbLeanDisabled = abX; }
+	bool GetLeanDisabled() { return mbLeanDisabled; }
+
+	void SetRunDisabled(bool abX);
+	bool GetRunDisabled() { return mbRunDisabled; }
+
+	void SetLadderInteractionDisabled(bool abX) { mbLadderInteractionDisabled = abX; }
+	bool GetLadderInteractionDisabled() const { return mbLadderInteractionDisabled; }
+
 	float GetInteractionMoveSpeedMul(){ return mfInteractionMoveSpeedMul;}
 	void SetInteractionMoveSpeedMul(float afX){ mfInteractionMoveSpeedMul = afX;}
 
@@ -235,10 +255,10 @@ public:
 	float GetScriptJumpForceMul(){ return mfScriptJumpForceMul;}
 
 	void SetCurrentFocusDistance(float afX){ mfCurrentFocusDistance = afX;}
-	
+	float GetCurrentFocusDistance() { return mfCurrentFocusDistance; }
+
 	void SetEntityInFocus(iLuxEntity *apEntity){ mpEntityInFocus =apEntity;}
 	iLuxEntity* GetEntityInFocus(){ return mpEntityInFocus;}
-
 
 	void SetBodyInFocus(iPhysicsBody *apBody){ mpBodyInFocus =apBody;}
 	iPhysicsBody* GetBodyInFocus(){ return mpBodyInFocus;}
@@ -250,11 +270,24 @@ public:
 	float GetAvgSpeed(){ return mfAvgSpeed; }
 
 	void FadeFOVMulTo(float afX, float afSpeed);
+	void FadeMapTransitionFOVMulTo(float afX, float afFadeTime);
+	void FadeMovementFOVMulTo(float afX, float afSpeed);
+	void FadeUserFOVMulTo(float afX);
+	float GetUserFOVMul() { return mfUserFOVMulGoal; }
+
 	void FadeAspectMulTo(float afX, float afSpeed);
+	void FadeMovementAspectMulTo(float afX, float afSpeed);
+
 	void FadeRollTo(float afX, float afSpeedMul, float afMaxSpeed);
 	void FadeLeanRollTo(float afX, float afSpeedMul, float afMaxSpeed);
 	void SetRoll(float afX);
+	void SetBobRoll(float afX);
+	void SetClimbRoll(float afX);
+	void AddActionRoll(float afAmount, float afSpeed);
 
+	float GetBobRoll() { return mfBobRoll; };
+
+	bool FallDamage(float afYSpeed, eLuxFallDamageType aType);
 	bool GetNoFallDamage(){ return mbNoFallDamage;}
 	void SetNoFallDamage(bool abX){ mbNoFallDamage = abX;}
 
@@ -263,48 +296,69 @@ public:
 
 	eLuxFocusIconStyle GetFocusIconStyle() { return mFocusIconStyle; }
 	void SetFocusIconStyle(eLuxFocusIconStyle aX) { mFocusIconStyle = aX; }
+	void SetCompensateCrosshair(bool abX) { mbCompensateCrossHair = abX; }
+	bool GetCompensateCrosshair() { return mbCompensateCrossHair; }
 
 	static eLuxFocusIconStyle StringToFocusIconStyle(const tString& asX);
 	static tString FocusIconStyleToString(eLuxFocusIconStyle aX);
 	
+	bool CanSeeEntity(iLuxEntity* apEntity);
+
 	////////////////////
 	// Free cam
+	bool GetFreeCamActive() { return mbFreeCameraActive; }
 	void SetFreeCamActive(bool abX);
 	void SetFreeCamSpeed(float afSpeed);
-	
+	float GetFreeCamSpeed() const { return mfFreeCameraSpeed; }
+
+	////////////////////
+	// For enemies
+	void SetLastInteractionData(const cVector3f& avPropPos);
+	const cVector3f& GetLastInteractedPropPosition() const { return  mvLastPlayerInteractedPropPosition; }
+	const cVector3f& GetLastInteractionPosition() const { return mvLastPlayerInteractionPosition; }
+	bool HasValidLastInteractionData() const { return mbHasLastInteractionData; }
+
 	////////////////////
 	// Helpers
 	cLuxPlayerLightLevel *GetHelperLightLevel(){ return mpHelperLightLevel;}
 	cLuxPlayerInDarkness *GetHelperInDarkness(){ return mpHelperInDarkness;}
+	bool GetIsInDarkness();
 	cLuxPlayerHudEffect *GetHelperHudEffect(){ return mpHudEffect;}
 	cLuxPlayerLantern *GetHelperLantern(){ return mpLantern;}
+	bool GetHasLanternActive();
 	cLuxPlayerSanity *GetHelperSanity(){ return mpSanity; }
 	cLuxPlayerLookAt *GetHelperLookAt(){ return mpLookAt; }
 	cLuxPlayerDeath *GetHelperDeath(){ return mpDeath; }
+	void StartDeath(eLuxPlayerDeathType aType);
+
 	cLuxPlayerFlashback *GetHelperFlashback(){ return mpFlashback; }
 	cLuxPlayerSpawnPS* GetHelperSpawnPS(){ return mpSpawnPS;}
 	cLuxPlayerCamDirEffects* GetCamDirEffects(){ return mpCamDirEffects;}
 	cLuxPlayerInsanityCollapse* GetInsanityCollapse(){ return mpInsanityCollapse;}
+	cLuxPlayerLean* GetLean() { return mpLean; }
 
 	cLuxPlayerHands* GetHands(){ return mpHands;}
 
+	iLuxPlayerFear* GetFear(eLuxPlayerFear aType) { return mvFears[aType]; }
+
 	void RunHelperMessage(eUpdateableMessage aMessage, float afX);
 	void RunHelperLuxMessage(eLuxUpdateableMessage aMessage, void *apData);
-
 	
 private:
 	bool CanDrawCrossHair();
 	void DrawHud(float afFrameTime);
 
+	void UpdateHealth(float afTimeStep);
 	void UpdateHeadPosAdd(float afTimeStep);
 	void UpdateCamera(float afTimeStep);
 	void UpdateTerror(float afTimeStep);
-	void UpdateLean(float afTimeStep);
 	void UpdateFocusText(float afTimeStep);
 	void UpdateAvgSpeed(float afTimeStep);
 	
 	void SpinHead(float afSpeed);
 	void UpdateHeadSpin(float afTimeStep);
+
+	iLuxPlayerFear* CreateFear(eLuxPlayerFear aType);
 
 	void CreateCharacterBody(iPhysicsWorld *apPhysicsWorld);
 
@@ -320,8 +374,30 @@ private:
 
 	bool mbNoFallDamage;
 
+	float mfFallDamageBounceSizeMul;
+	float mfFallDamageBounceSpeedMul;
+
+	float mfFallDamageSpeed_Min;
+	float mfFallDamage_Min;
+	tString msFallDamageSound_Min;
+
+	float mfFallDamageSpeed_Med;
+	float mfFallDamage_Med;
+	tString msFallDamageSound_Med;
+
+	float mfFallDamageSpeed_Max;
+	float mfFallDamage_Max;
+	tString msFallDamageSound_Max;
+
 	eLuxPlayerState mState;
 	eLuxMoveState mMoveState;
+
+	bool mbBleedBroadcasted;
+	int mlBleedBroadcasted;
+
+	bool mbHealing;
+	float mfHealTo;
+	float mfHealSpeed;
 
 	float mfHealth;
 	float mfSanity;
@@ -329,6 +405,8 @@ private:
 	float mfTerror;
 	int mlCoins;
 	int mlTinderboxes;
+
+	eLuxPlayerDeathType mDeathType;
 
 	bool mbPressedMove;
 	bool mbPressingRun;
@@ -340,11 +418,17 @@ private:
 
 	float mfInteractionMoveSpeedMul;
 
-	float mfLookSpeedMul;
+	tFloatVec mvLookSpeedMuls;
+
+	bool mbAimAssistActive;
 
 	bool mbJumpDisabled;
 	bool mbCrouchDisabled;
 	bool mbSanityDrainDisabled;
+	bool mbLeanDisabled;
+	bool mbRunDisabled;
+
+	bool mbLadderInteractionDisabled;
 
 	float mfEventMoveSpeedMul;
 	float mfEventRunSpeedMul;
@@ -359,6 +443,8 @@ private:
 	float mfScriptJumpForceMul;
 
 	cVector2f mvHeadSpinSpeed;
+	cVector2f mvHeadSpinFwSpeed;
+	cVector2f mvHeadSpinBwSpeed;
 
 	cVector3f mvHeadPosAddSum;
 	
@@ -366,27 +452,59 @@ private:
 	iLuxEntity *mpEntityInFocus;
 	iPhysicsBody* mpBodyInFocus;
 
+	// Tracks if the player got detected fairly,
+	// don't count scripted chases and searches!
+	bool mbGotDetected;
+
 	tLuxEnemySet m_setTerrorEnemies;
 
 	cSoundEntry *mpTerrorSound;
 	int mlTerrorSoundID;
 
 	float mfAspectMul;
+	float mfMovementAspectMul;
+
+	float mfUserFOVMul;
+	float mfUserFOVMulGoal;
+
 	float mfFOVMul;
+	float mfMovementFOVMul;
+
 	float mfAspectMulGoal;
+	float mfMovementAspectMulGoal;
+
 	float mfFOVMulGoal;
+	float mfMovementFOVMulGoal;
+
 	float mfAspectMulSpeed;
+	float mfMovementAspectMulSpeed;
+
 	float mfFOVMulSpeed;
+	float mfMovementFOVMulSpeed;
 	
+	float mfMapTransFOVMul;
+	float mfMapTransFOVMulGoal;
+	float mfMapTransFOVFadeTime;
+
 	float mfRoll;
 	float mfRollGoal;
 	float mfRollSpeedMul;
 	float mfRollMaxSpeed;
 
+	float mfBobRoll;
+	float mfBobRollGoal;
+	
+	float mfClimbRoll;
+	float mfClimbRollGoal;
+
 	float mfLeanRoll;
 	float mfLeanRollGoal;
 	float mfLeanRollSpeedMul;
 	float mfLeanRollMaxSpeed;
+
+	float mfActionRoll;
+	float mfActionRollGoal;
+	float mfActionRollSpeed;
 
 	cVector3f mvCamAnimPos;
 	cVector3f mvCamAnimPosGoal;
@@ -396,8 +514,13 @@ private:
 	tWString msFocusText;
 	tWString msLastFocusText;
 	float mfFocusTextAlpha;
+	float mfFocusTextY;
+	float mfFocusTextMaxWidth;
+	cColor mFocusTextColor;
+	float mfFocusTextPadY;
 
 	bool mbShowCrossHair;
+	bool mbCompensateCrossHair;
 	bool mbScriptShowFocusIconAndCrossHair;
 
 	eLuxFocusIconStyle mFocusIconStyle;
@@ -428,8 +551,14 @@ private:
 	cVector2f mvHeadSpeed;
 
 	tString msTerrorSound;
+	bool mbTerrorSoundAllowed;
+
+	/* When not scared of the dark, how much to dampen all sanity decrease
+	 */
+	float mfFearOfDarkMinSanityMul;
 
 	iFontData *mpFocusFont;
+	cVector2f mvFocusFontSize;
 
 	std::vector<cLuxHeadPosAdd> mvHeadPosAdds;
 
@@ -446,22 +575,27 @@ private:
 	cLuxPlayerSpawnPS *mpSpawnPS;
 	cLuxPlayerCamDirEffects *mpCamDirEffects;
 	cLuxPlayerInsanityCollapse *mpInsanityCollapse;
-	
 
 	cLuxPlayerHands *mpHands;
 
 	std::vector<iLuxPlayerHelper*> mvHelpers;
 	std::vector<iLuxMoveState*> mvMoveStates;
 	std::vector<iLuxPlayerState*> mvStates;
-
+	std::vector<iLuxPlayerFear*>mvFears;
 
 	//////////////////////
 	// Free camera
 	bool mbFreeCameraActive;
+	float mfFreeCamForward;
+	float mfFreeCamRight;
 	float mfFreeCameraSpeed;
+
+	// For enemies
+	bool mbHasLastInteractionData;
+	cVector3f mvLastPlayerInteractedPropPosition;
+	cVector3f mvLastPlayerInteractionPosition;
 };
 
 //----------------------------------------------
-
 
 #endif // LUX_PLAYER_H

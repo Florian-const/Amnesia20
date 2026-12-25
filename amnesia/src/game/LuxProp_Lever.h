@@ -38,6 +38,10 @@ public:
 	int mlAutoMoveGoal;
 
 	bool mbInteractionDisablesStuck;
+
+	bool mbScriptAutoMove;
+	bool mbStickAfterAutoMove;
+	bool mbAutoMoveGoalEffects;
 };
 
 //----------------------------------------------
@@ -77,6 +81,8 @@ public:
 
 	void SetInteractionDisablesStuck(bool abX){ mbInteractionDisablesStuck = abX;}
 	bool GetInteractionDisablesStuck(bool abX){ return mbInteractionDisablesStuck;}
+
+	void MoveToState(int alState, bool abStickAtGoal, bool abEffects);
 
 	//////////////////////
 	//Connection callbacks
@@ -131,6 +137,10 @@ private:
 	tString msStuckSound;
 
 	bool mbInteractionDisablesStuck;
+
+	bool mbStickAfterAutoMove;
+	bool mbAutoMoveGoalEffects;
+	bool mbScriptAutoMove;
 };
 
 //----------------------------------------------

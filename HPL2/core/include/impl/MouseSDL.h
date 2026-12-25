@@ -48,7 +48,7 @@ namespace hpl {
 		 * \todo Fix so it works and handles screen size
 		 * \return 
 		 */
-		cVector2l GetRelPosition();
+		cVector2f GetRelPosition();
 
 		void Reset();
 		
@@ -56,7 +56,7 @@ namespace hpl {
 		bool mbFirstTime;
 
 		cVector2l mvMouseAbsPos;
-		cVector2l mvMouseRelPos;
+		cVector2f mvMouseRelPos;
 
 		std::vector<bool> mvMButtonArray;
 

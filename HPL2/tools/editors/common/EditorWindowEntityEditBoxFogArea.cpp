@@ -39,8 +39,13 @@ cEditorWindowEntityEditFogArea::~cEditorWindowEntityEditFogArea()
 
 void cEditorWindowEntityEditFogArea::Create()
 {
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fTextInputWidthReserve = (fPadding * 2) + mpSkin->GetAttribute(eGuiSkinAttribute_SliderButtonSize).x;
+	const float fTabLabelWidth = (mpTabs->GetSize().x - (fPadding * 2)) / 2;
+	/////////////
+	// General Tab
 	cWidgetTab* pTabGeneral = mpTabs->AddTab(_W("General"));
-	cWidgetTab* pTab = mpTabs->AddTab(_W("Fog"));
+	pTabGeneral->GetTabLabel()->SetSize(cVector2f(fTabLabelWidth, pTabGeneral->GetTabLabel()->GetSize().y));
 
 	AddPropertyName(pTabGeneral);
 	AddPropertyActive(pTabGeneral);
@@ -50,31 +55,48 @@ void cEditorWindowEntityEditFogArea::Create()
 
 	mpInpScale->SetLabel(_W("Size"));
 
-	cVector3f vPos = cVector3f(10,10,0.1f);
+	cVector3f vPos = cVector3f(fPadding,fPadding,0.1f);
 	mpInpName->SetPosition(vPos);
-	vPos.y += mpInpName->GetSize().y+5;
+	vPos.y += mpInpName->GetSize().y+fPadding;
 	mpInpActive->SetPosition(vPos);
-	vPos.y += mpInpActive->GetSize().y+5;
+	vPos.y += mpInpActive->GetSize().y+fPadding;
 	mpInpPosition->SetPosition(vPos);
-	vPos.y += mpInpPosition->GetSize().y+5;
+	vPos.y += mpInpPosition->GetSize().y+fPadding;
 	mpInpRotation->SetPosition(vPos);
-	vPos.y += mpInpRotation->GetSize().y+5;
+	vPos.y += mpInpRotation->GetSize().y+fPadding;
 	mpInpScale->SetPosition(vPos);
-	vPos.y += mpInpScale->GetSize().y+5;
+	vPos.y += mpInpScale->GetSize().y+fPadding*2;
 	
+	/////////////
+	// Fog Tab
+	const float fInputWidth = mpTabs->GetSize().x - fTextInputWidthReserve;
 
-	vPos = cVector3f(10,10,0.1f);
+	cWidgetTab* pTab = mpTabs->AddTab(_W("Fog"));
+	pTab->GetTabLabel()->SetSize(cVector2f(fTabLabelWidth, pTab->GetTabLabel()->GetSize().y));
+
+	vPos = cVector3f(fPadding,fPadding,0.1f);
 	mpInpColor = CreateInputColorFrame(vPos, _W("Color"),"", pTab);
-	vPos.y += mpInpColor->GetSize().y;
-	mpInpStart = CreateInputNumber(vPos, _W("Start"), "", pTab);
-	vPos.y += mpInpStart->GetSize().y;
-	mpInpEnd = CreateInputNumber(vPos, _W("End"), "", pTab);
-	vPos.y += mpInpEnd->GetSize().y;
-	mpInpFalloffExp = CreateInputNumber(vPos, _W("FalloffExp"), "", pTab);	
-	vPos.y += mpInpFalloffExp->GetSize().y;
-	mpInpShowBacksideWhenInside = CreateInputBool(vPos, _W("Show backside when inside"), "", pTab);	
-	vPos.y += mpInpShowBacksideWhenInside->GetSize().y;
-	mpInpShowBacksideWhenOutside = CreateInputBool(vPos, _W("Show backside when outside"), "", pTab);	
+	vPos.y += mpInpColor->GetSize().y + fPadding * 0.5f;
+
+	mpInpShowBacksideWhenInside = CreateInputBool(vPos, _W("Show backside when inside"), "", pTab);
+	mpInpShowBacksideWhenInside->GetInputWidget()->SetToolTip(_W("If false, the fog is fully visible when the camera is inside it."));
+	vPos.y += mpInpShowBacksideWhenInside->GetSize().y + fPadding * 0.5f;
+
+	mpInpShowBacksideWhenOutside = CreateInputBool(vPos, _W("Show backside when outside"), "", pTab);
+	mpInpShowBacksideWhenOutside->GetInputWidget()->SetToolTip(_W("If false, the fog is fully visible when the camera is outside it."));
+	vPos.y += mpInpShowBacksideWhenOutside->GetSize().y + fPadding * 2;
+
+	mpInpStart = CreateInputNumber(vPos, _W("Start"), "", pTab, fInputWidth, 1.0f);
+	mpInpStart->GetInputWidget()->SetToolTip(_W("Distance from the camera at which the fog starts."));
+	vPos.y += mpInpStart->GetSize().y + fPadding * 0.5f;
+
+	mpInpEnd = CreateInputNumber(vPos, _W("End"), "", pTab, fInputWidth, 1.0f);
+	mpInpEnd->GetInputWidget()->SetToolTip(_W("Distance from the camera at which the fog ends."));
+	vPos.y += mpInpEnd->GetSize().y + fPadding *0.5f;
+
+	mpInpFalloffExp = CreateInputNumber(vPos, _W("FalloffExp"), "", pTab, fInputWidth, 0.05f);
+	mpInpFalloffExp->GetInputWidget()->SetToolTip(_W("Speed at which the fog reaches full color."));
+
 }
 
 //------------------------------------------------------------

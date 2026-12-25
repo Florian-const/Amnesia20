@@ -24,6 +24,8 @@
 #include "EditorVar.h"
 #include "EditorHelper.h"
 
+#include "../common/EditorWindowOptions.h"
+
 #include <algorithm>
 
 //------------------------------------------------------------------------------------
@@ -948,6 +950,8 @@ iMaterialType* cMaterialWrapper::GetTypePointer()
 
 cTextureUnitPanel::cTextureUnitPanel(cEditorWindowMaterialEditor* apWin, eMaterialTexture aUnit)
 {
+	const float fPadding = apWin->GetEditor()->GetUserInterfacePadding();
+
 	mpWindow = apWin;
 	mUnit = aUnit;
 
@@ -958,53 +962,74 @@ cTextureUnitPanel::cTextureUnitPanel(cEditorWindowMaterialEditor* apWin, eMateri
 	tString sLabel = mpWindow->GetEditor()->GetEngine()->GetResources()->GetMaterialManager()->GetTextureString(mUnit);
 	cGuiSet* pSet = mpWindow->GetSet();
 
-	mpHandle = pSet->CreateWidgetDummy(0, pParent);
-	mpLUnit = pSet->CreateWidgetLabel(0, 0, cString::To16Char(sLabel), mpHandle);
-	mpLUnit->SetDefaultFontSize(cVector2f(12));
+	mpHandle = pSet->CreateWidgetGroup(0, 0, L"", pParent);
+	cVector3f vPos = cVector3f(fPadding, fPadding, 0.1f);
+	
+	mpLUnit = pSet->CreateWidgetLabel(vPos, 0, cString::To16Char(sLabel), mpHandle);
+	mpLUnit->SetDefaultFontType(apWin->GetSet()->GetSkin()->GetFont(eGuiSkinFont_WindowLabel)->mpFont);
+	mpLUnit->SetDefaultFontSize(apWin->GetSet()->GetSkin()->GetFont(eGuiSkinFont_WindowLabel)->mvSize);
+	vPos.y += mpLUnit->GetSize().y+fPadding;
+	
+	mpInputs = pSet->CreateWidgetDummy(vPos, mpHandle);
 
-	mpInputs = pSet->CreateWidgetDummy(cVector3f(10,10,0) + cVector3f(0,mpLUnit->GetSize().y,0), mpHandle);
+	float fInputWidth = (pParent->GetSize().x) - ((fPadding*5) + apWin->GetSet()->GetSkin()->GetAttribute(eGuiSkinAttribute_FrameSliderWidth).x);
+	float fHalfInputWidth = fInputWidth / 2;
 
-	cVector3f vPos = 0;
-
-	mpInpFile = mpWindow->CreateInputFile(vPos, _W("File"), "", mpInputs);
+	mpInpFile = mpWindow->CreateInputFile(vPos, _W("File"), "", mpInputs, fInputWidth);
 	mpInpFile->SetBrowserType(eEditorResourceType_Texture);
-	if(cString::ToLowerCase(sLabel)=="cubemap")
+	if (cString::ToLowerCase(sLabel) == "cubemap")
 		mpInpFile->SetBrowserSubType(eEditorTextureResourceType_CubeMap);
 	mpInpFile->SetUserData(this);
 
-	vPos.y += mpInpFile->GetSize().y; 
+	vPos.x = fPadding;
+	vPos.y = mpInpFile->GetPosition().y + mpInpFile->GetSize().y + (fPadding * 0.5f);
 
-	cWidgetFrame* pFThumb = pSet->CreateWidgetFrame(cVector3f(150,15,-0.01f), cVector2f(100), false, mpInputs);
-	pFThumb->SetBackgroundZ(0);
-	pFThumb->SetDrawBackground(true);
-	pFThumb->SetBackGroundColor(cColor(0,1));
-	
-	mpImgThumb = pSet->CreateWidgetImage("", cVector3f(0,0,0.01f), cVector2f(100), eGuiMaterial_Diffuse, false, pFThumb);
-
-	mpInpWrap = mpWindow->CreateInputEnum(vPos, _W("Wrap Mode"), "", tWStringList(), mpInputs);
+	mpInpWrap = mpWindow->CreateInputEnum(vPos, _W("Wrap Mode"), "", tWStringList(), mpInputs, fHalfInputWidth);
 	mpInpWrap->AddValue(_W("Repeat"));
 	mpInpWrap->AddValue(_W("Clamp"));
 	mpInpWrap->AddValue(_W("ClampToEdge"));
 	mpInpWrap->AddValue(_W("ClampToBorder"));
 	mpInpWrap->SetUserData(this);
+	mpInpWrap->GetInputWidget()->SetToolTip(_W("Determines how edge pixels are handled."));
 
-	vPos.y += mpInpWrap->GetSize().y;
+	vPos.y += mpInpWrap->GetLabelWidget()->GetSize().y;
+	vPos.x += mpInpWrap->GetSize().x + fPadding;
 
-	mpInpMipMaps = mpWindow->CreateInputBool(vPos, _W("Use Mip Maps"), "", mpInputs);
-	mpInpMipMaps->SetUserData(this);
+	cWidgetFrame* pFThumb = pSet->CreateWidgetFrame(vPos, fHalfInputWidth - (fPadding), false, mpInputs);
+	pFThumb->SetBackgroundZ(0);
+	pFThumb->SetDrawBackground(true);
+	pFThumb->SetBackGroundColor(cColor(0, 1));
 
-	vPos.y += mpInpMipMaps->GetSize().y;
+	mpImgThumb = pSet->CreateWidgetImage("", cVector3f(0, 0, 0.1f), fHalfInputWidth-(fPadding), eGuiMaterial_Diffuse, false, pFThumb);
 
-	mpInpAnimMode = mpWindow->CreateInputEnum(vPos, _W("Animation mode"), "", tWStringList(), mpInputs);
+	vPos.x = fPadding;
+	vPos.y = mpInpWrap->GetPosition().y + mpInpWrap->GetSize().y + (fPadding * 0.5f);
+
+	mpInpAnimMode = mpWindow->CreateInputEnum(vPos, _W("Animation mode"), "", tWStringList(), mpInputs, fHalfInputWidth);
 	mpInpAnimMode->AddValue(_W("None"));
 	mpInpAnimMode->AddValue(_W("Loop"));
 	mpInpAnimMode->AddValue(_W("Oscillate"));
 	mpInpAnimMode->SetUserData(this);
+	mpInpAnimMode->GetInputWidget()->SetToolTip(_W("If texture names are properly indexed (name_001.dds, name_002.dds) animation can be used.\nLoop: 1-2-3-4-5-1-2-3-4-5\nOscillate: 1-2-3-4-5-4-3-2-1"));
 
-	vPos.y += mpInpAnimMode->GetSize().y;
+	vPos.y += mpInpAnimMode->GetSize().y + (fPadding * 0.5f);
 
-	mpInpFrameTime = mpWindow->CreateInputNumber(vPos, _W("Frame time"), "", mpInputs);
+	mpInpFrameTime = mpWindow->CreateInputNumber(vPos, _W("Frame time"), "", mpInputs, fHalfInputWidth);
 	mpInpFrameTime->SetUserData(this);
+	mpInpFrameTime->GetInputWidget()->SetToolTip(_W("Time, in seconds, for which each frame is displayed."));
+
+	vPos.y += mpInpFrameTime->GetSize().y + (fPadding * 0.5f);
+	
+	mpInpMipMaps = mpWindow->CreateInputBool(vPos, _W("Use Mip Maps"), "", mpInputs);
+	mpInpMipMaps->SetUserData(this);
+	mpInpMipMaps->GetInputWidget()->SetToolTip(_W("If true, a lower resolution version of this texture will be used when far from the camera.\nCan fix shimmer and improve memory usage."));
+
+	cVector2f vInputsSize;
+	vInputsSize.x = mpInputs->GetLocalPosition().x + mpInpFile->GetPosition().x + mpInpFile->GetSize().x + (fPadding * 2);
+	vInputsSize.y = cMath::Max(
+		mpInputs->GetLocalPosition().y + pFThumb->GetLocalPosition().y + pFThumb->GetSize().y + (fPadding * 2),
+		mpInputs->GetLocalPosition().y + mpInpMipMaps->GetPosition().y + mpInpMipMaps->GetSize().y + (fPadding * 2));
+	mpHandle->SetSize(vInputsSize);
 
 	Reset();
 }
@@ -1113,12 +1138,9 @@ bool cTextureUnitPanel::PanelSpecificInputCallback(iEditorInput* apInput)
 //------------------------------------------------------------------------------------
 
 
-cEditorWindowMaterialEditor::cEditorWindowMaterialEditor(iEditorBase* apEditor, iFrameBuffer* apFB, 
-														 const tWString& asMatFile, cEditorInputFile* apInput, 
-														 bool abStandAlone) : iEditorWindowPopUp(apEditor,"Material Editor Window", 
-																								 abStandAlone==false, abStandAlone==false, abStandAlone==false,
-																								 cVector2f(900,725)),
-																			  iEditorViewport(apEditor, NULL, NULL, true)
+cEditorWindowMaterialEditor::cEditorWindowMaterialEditor(iEditorBase* apEditor, iFrameBuffer* apFB, const tWString& asMatFile):	
+															iEditorWindowPopUp(apEditor,"Material Editor Window",false,false,false,cVector2f(900, 725)),
+															iEditorViewport(apEditor, NULL, NULL, true)
 {
 	///////////////////////////////////////////////////////////////
 	// Set up world
@@ -1184,11 +1206,7 @@ cEditorWindowMaterialEditor::cEditorWindowMaterialEditor(iEditorBase* apEditor, 
 
 	mpInputPanel = NULL;
 
-	mpDestInput = apInput;
-
 	msInitMatFile = asMatFile;
-
-	mbStandAlone = abStandAlone;
 }
 
 //------------------------------------------------------------------------------------
@@ -1206,37 +1224,39 @@ cEditorWindowMaterialEditor::~cEditorWindowMaterialEditor()
 
 void cEditorWindowMaterialEditor::SetUpUnits()
 {
-	for(int i = 0; i< eMaterialTexture_LastEnum; ++i)
+	for (int i = 0; i < eMaterialTexture_LastEnum; ++i)
 	{
 		cEditorInputBool* pSwitch = mvUnitSwitches[i];
 		cTextureUnitPanel* pPanel = mvUnitPanels[i];
 		pSwitch->GetHandle()->SetEnabled(false);
-		pSwitch->GetHandle()->SetVisible(false);		
+		pSwitch->GetHandle()->SetVisible(false);
 		pPanel->GetHandle()->SetEnabled(false);
 		pPanel->GetHandle()->SetVisible(false);
 		pPanel->Update();
 	}
 
-	if(mpMaterial==NULL)
-		return;
-		
-	iMaterialType* pType = mpMaterial->GetTypePointer();
-	if(pType==NULL)
+	if (mpMaterial == NULL)
 		return;
 
-	cVector3f vSwitchPos = cVector3f(10,10,0.1f);
-	for(int i=0;i<pType->GetUsedTextureNum();++i)
+	iMaterialType* pType = mpMaterial->GetTypePointer();
+	if (pType == NULL)
+		return;
+
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+
+	cVector3f vSwitchPos = cVector3f(fPadding, fPadding, 0.1f);
+	for (int i = 0; i < pType->GetUsedTextureNum(); ++i)
 	{
 		eMaterialTexture index = pType->GetUsedTexture(i)->mType;
 		bool bIsEnabled = mpMaterial->GetTextureWrapper((eMaterialTexture)index)->IsEnabled();
-		
+
 		cEditorInputBool* pSwitch = mvUnitSwitches[index];
 		pSwitch->GetHandle()->SetEnabled(true);
 		pSwitch->GetHandle()->SetVisible(true);
 		pSwitch->SetValue(bIsEnabled, false);
 		pSwitch->GetHandle()->SetPosition(vSwitchPos);
 
-		vSwitchPos.y += pSwitch->GetHandle()->GetSize().y + 5;
+		vSwitchPos.y += pSwitch->GetHandle()->GetSize().y + fPadding * 0.25f;
 	}
 }
 
@@ -1244,21 +1264,21 @@ void cEditorWindowMaterialEditor::SetUpUnits()
 
 void cEditorWindowMaterialEditor::SetUpPanels()
 {
-	cVector3f vPanelPos = cVector3f(0,0,0.1f);
-	for(int i=0;i<eMaterialTexture_LastEnum;++i)
+	cVector3f vPanelPos = cVector3f(0, 0, 0.1f);
+	for (int i = 0; i < eMaterialTexture_LastEnum; ++i)
 	{
 		bool bIsTextureEnabled = mpMaterial->GetTextureWrapper((eMaterialTexture)i)->IsEnabled();
 		bool bIsShown = bIsTextureEnabled && mvUnitSwitches[i]->GetHandle()->IsVisible();
-	
+
 		cTextureUnitPanel* pPanel = mvUnitPanels[i];
 		pPanel->GetHandle()->SetEnabled(bIsShown);
 		pPanel->GetHandle()->SetVisible(bIsShown);
 		pPanel->UpdateTexture();
 		pPanel->Update();
-		if(bIsShown)
+		if (bIsShown)
 		{
 			pPanel->GetHandle()->SetPosition(vPanelPos);
-			vPanelPos.y += pPanel->GetHandle()->GetSize().y + 10;
+			vPanelPos.y += pPanel->GetHandle()->GetSize().y + mpEditor->GetUserInterfacePadding();
 		}
 	}
 }
@@ -1437,6 +1457,9 @@ void cEditorWindowMaterialEditor::UpdateUVAnimInputs()
 		mpInpUVAnimAxis->SetValue(pAnim->mAxis,false);
 		mpInpUVAnimSpeed->SetValue(pAnim->mfSpeed,false);
 		mpInpUVAnimAmp->SetValue(pAnim->mfAmp,false);
+
+		pAnim->mType = (eMaterialUvAnimation)mpInpUVAnimType->GetValue();
+		mpInpUVAnimAmp->SetEnabled(pAnim->mType == eMaterialUvAnimation_Sin);
 	}
 	else
 	{
@@ -1449,17 +1472,16 @@ void cEditorWindowMaterialEditor::UpdateUVAnimInputs()
 	mpInpUVAnimType->GetHandle()->SetEnabled(pAnim!=NULL);
 	mpInpUVAnimAxis->GetHandle()->SetEnabled(pAnim!=NULL);
 	mpInpUVAnimSpeed->GetHandle()->SetEnabled(pAnim!=NULL);
-	mpInpUVAnimAmp->GetHandle()->SetEnabled(pAnim!=NULL);
+	mpInpUVAnimAmp->GetHandle()->SetEnabled(pAnim!= NULL);
+
+
 }
 
 //------------------------------------------------------------------------------------
 
 void cEditorWindowMaterialEditor::SetWindowCaption(const tWString& asCaption)
 {
-	if(mbStandAlone)
-		mpEditor->GetEngine()->GetGraphics()->GetLowLevel()->SetWindowCaption(cString::To8Char(asCaption));
-	else
-		mpWindow->SetText(asCaption);
+	mpEditor->GetEngine()->GetGraphics()->GetLowLevel()->SetWindowCaption(cString::To8Char(asCaption));
 }
 
 //------------------------------------------------------------------------------------
@@ -1496,20 +1518,20 @@ void cEditorWindowMaterialEditor::OnInit()
 
 void cEditorWindowMaterialEditor::OnInitLayout()
 {
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fUIScale = mpEditor->GetUserInterfaceScale();
+
 	iEditorWindowPopUp::OnInitLayout();
 	iWidget* pParent = (iWidget*)mpWindow;
 
-	if(mbStandAlone)
-	{
-		pParent = (iWidget*)mpBGFrame;
-		mpWindow->SetSize(0);
-		mpWindow->SetVisible(false);
-		mpWindow->SetEnabled(false);
-		mpBGFrame->SetPosition(cVector3f(0,0,0.05f));
-		mpBGFrame->SetSize(mpSet->GetVirtualSize());
-		mpBGFrame->SetVisible(true);
-		mpBGFrame->SetEnabled(true);
-	}
+	pParent = (iWidget*)mpBGFrame;
+	mpWindow->SetSize(0);
+	mpWindow->SetVisible(false);
+	mpWindow->SetEnabled(false);
+	mpBGFrame->SetPosition(cVector3f(0, 0, 0.05f));
+	mpBGFrame->SetSize(mpSet->GetVirtualSize());
+	mpBGFrame->SetVisible(true);
+	mpBGFrame->SetEnabled(true);
 
 	//////////////////////////////////////////////////
 	// Window Main menu setup
@@ -1519,199 +1541,306 @@ void cEditorWindowMaterialEditor::OnInitLayout()
 	// File.New
 	mpMenuNew = pItem->AddMenuItem(_W("New"));
 	mpMenuNew->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MenuCallback));
+	mpMenuNew->AddShortcut(eKeyModifier_Ctrl, eKey_N);
+
 	pItem->AddSeparator();
 	//////////////////
 	// File.Open
 	mpMenuOpen = pItem->AddMenuItem(_W("Open"));
 	mpMenuOpen->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MenuCallback));
+	mpMenuOpen->AddShortcut(eKeyModifier_Ctrl, eKey_O);
+
 	//////////////////
 	// File.Save
 	mpMenuSave = pItem->AddMenuItem(_W("Save"));
 	mpMenuSave->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MenuCallback));
+	mpMenuSave->AddShortcut(eKeyModifier_Ctrl, eKey_S);
+
 	//////////////////
 	// File.Save As
 	mpMenuSaveAs = pItem->AddMenuItem(_W("Save As"));
 	mpMenuSaveAs->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MenuCallback));
+	mpMenuSaveAs->AddShortcut(eKeyModifier_Shift, eKey_S);
+
 	pItem->AddSeparator();
+
+	////////////////////
+	//// File.OpenFolder
+	mpMainMenuProjectDir = pItem->AddMenuItem(_W("Open folder"));
+	mpMainMenuProjectDir->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MenuCallback));
+
+	////////////////////
+	//// File.Backups
+	mpMenuBackups = pItem->AddMenuItem(_W("Backups"));
+	mpMenuBackups->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MenuCallback));
+
+	//pItem->AddSeparator();
 	//////////////////
 	// File.Exit
 	mpMenuExit = pItem->AddMenuItem(_W("Exit"));
 	mpMenuExit->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MenuCallback));
+	mpMenuExit->AddShortcut(eKeyModifier_None, eKey_Escape);
+	mpMenuExit->AddShortcut(eKeyModifier_Alt, eKey_F4);
 
+	//////////////////
+	// File.Options
+	cWidgetMenuItem* pItem2 = pMenu->AddMenuItem(_W("Edit"));
+	mpMenuOptions = pItem2->AddMenuItem(_W("Options"));
+	mpMenuOptions->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MenuCallback));
+	mpMenuOptions->AddShortcut(0, eKey_SemiColon);
 
-	float fStartY = pMenu->GetLocalPosition().y+pMenu->GetSize().y+5;
+	
+	////////////////////////////////
+	// Main Window
+	float fStartY = pMenu->GetLocalPosition().y+pMenu->GetSize().y + fPadding;
 
 	cWidgetGroup* pGroup = NULL;
+	cVector2f vScreenSize = mpEditor->GetEngine()->GetGraphics()->GetLowLevel()->GetScreenSizeFloat();
+	cVector2f vPreviewGroupSize = cVector2f((vScreenSize.x * (4.0f/7.0f) - (fPadding * 3)), vScreenSize.y * (2.0f/3.0f));
+	cVector2f vViewPortSize = cVector2f(vPreviewGroupSize.x - (fPadding * 2), vPreviewGroupSize.y * (3.0f/4.0f));
+
+	cVector3f vPos = cVector3f(0, 0, 0.1f);
 
 	////////////////////////////////////////////////
 	// Preview
 	{
-		pGroup = mpSet->CreateWidgetGroup(cVector3f(440,fStartY,0.1f), cVector2f(450,565), _W("Preview"), pParent);
+		const float fInputWidth = 200.0f * fUIScale;
 
 		////////////////////////////////////////////////
 		// Set up preview viewport
+		
+		vPos.x = vScreenSize.x - (vPreviewGroupSize.x + fPadding);
+		vPos.y = fStartY;
+
+		pGroup = mpSet->CreateWidgetGroup(vPos, vPreviewGroupSize, _W("Material Preview"), pParent);
+
 		CreateGuiViewport(pGroup);
-		SetGuiViewportPos(cVector3f(10,10,0.1f));
-		SetGuiViewportSize(cVector2f(430));
+		SetGuiViewportPos(cVector3f(fPadding, fPadding,0.1f));
+		SetGuiViewportSize(vViewPortSize);
+		cVector2l vViewPortl(cMath::RoundToInt(vViewPortSize));
 
 		iTexture* pTex = mpEditor->GetEngine()->GetGraphics()->CreateTexture("", eTextureType_Rect, eTextureUsage_RenderTarget);
 		pTex->SetWrapR(eTextureWrap_ClampToEdge);
 		pTex->SetWrapS(eTextureWrap_ClampToEdge);
-		pTex->CreateFromRawData(cVector3l(512,512,0), ePixelFormat_RGB, 0);
+		pTex->CreateFromRawData(cVector3l(vViewPortl.x, vViewPortl.y,0), ePixelFormat_RGB, 0);
 
 		iFrameBuffer* pFB = mpEditor->GetEngine()->GetGraphics()->CreateFrameBuffer("MaterialEditor");
 		pFB->SetTexture2D(0, pTex);
 		pFB->CompileAndValidate();
 		SetFrameBuffer(pFB);
 
-		SetEngineViewportPositionAndSize(0, 512);
+		SetEngineViewportPositionAndSize(0, vViewPortl);
 		UpdateViewport();
 		SetViewportActive(true);
 
 		////////////////////////////////
 		// Preview Controls
 
-		// Preview Model selector
-		mpInpPreviewModel = CreateInputEnum(cVector3f(10,15,0.1f) + cVector3f(0,GetGuiViewportSize().y,0), _W("Model"), "", tWStringList(),pGroup);
+		// Preview Model Selector
+		vPos.x = fPadding;
+		vPos.y = fPadding + vViewPortSize.y + fPadding;
+
+		mpInpPreviewModel = CreateInputEnum(vPos, _W("Model"), "", tWStringList(), pGroup, fInputWidth);
 		mpInpPreviewModel->AddValue(_W("Box"));
 		mpInpPreviewModel->AddValue(_W("Cylinder"));
 		mpInpPreviewModel->AddValue(_W("Sphere"));
 		mpInpPreviewModel->AddValue(_W("Plane"));
+		vPos.x += mpInpPreviewModel->GetSize().x + fPadding;
+		vPos.y += mpInpPreviewModel->GetSize().y / 2;
 
 		// Rotate Model
-		mpInpRotateModel = CreateInputBool(mpInpPreviewModel->GetPosition() + cVector3f(mpInpPreviewModel->GetSize().x+10, 15, 0), _W("Rotate Model"), "", pGroup);
+		mpInpRotateModel = CreateInputBool(vPos, _W("Rotate Model"), "", pGroup);
+		vPos.x = fPadding;
+		vPos.y = mpInpPreviewModel->GetPosition().y + mpInpPreviewModel->GetSize().y + fPadding;
 
 		// Background Type
-		mpInpBGType = CreateInputEnum(mpInpPreviewModel->GetPosition()+ cVector3f(0,mpInpPreviewModel->GetSize().y + 10,0), _W("Background Type"), "", tWStringList(), pGroup);
+		mpInpBGType = CreateInputEnum(vPos, _W("Background Type"), "", tWStringList(), pGroup, fInputWidth);
 		mpInpBGType->AddValue(_W("CubeMap"));
 		mpInpBGType->AddValue(_W("Flat"));
+		vPos.x += mpInpBGType->GetSize().x + fPadding;
 
 		// Background CubeMap
-		mpInpBGCubeMap = CreateInputFile(mpInpBGType->GetPosition() + cVector3f(mpInpBGType->GetSize().x + 10,0,0), _W("CubeMap file"), "", pGroup);
+		mpInpBGCubeMap = CreateInputFile(vPos, _W("CubeMap File"), "", pGroup, fInputWidth);
 		mpInpBGCubeMap->SetBrowserSubType(eEditorTextureResourceType_CubeMap);
+		vPos.x += mpInpBGCubeMap->GetSize().x + fPadding;
+		vPos.y += mpInpBGCubeMap->GetSize().y / 2;
+
 		// Background Color
-		mpInpBGColor = CreateInputColorFrame(mpInpBGCubeMap->GetPosition() + cVector3f(mpInpBGCubeMap->GetSize().x +10,15,0), _W("Background color"),"", pGroup);
+		mpInpBGColor = CreateInputColorFrame(vPos, _W("Background Color"),"", pGroup);
+		vPos.x = fPadding;
+		vPos.y = mpInpBGType->GetPosition().y + mpInpBGType->GetSize().y + fPadding;
 
 		// Lights color
-		mpInpFixedLightColor = CreateInputColorFrame(mpInpBGType->GetPosition() + cVector3f(0,mpInpBGType->GetSize().y+10,0),_W("Fixed light color"),"", pGroup);
-		mpInpMovableLightColor = CreateInputColorFrame(mpInpFixedLightColor->GetPosition() + cVector3f(mpInpFixedLightColor->GetSize().x+10,0,0),_W("Movable light color"),"", pGroup);
+		mpInpFixedLightColor = CreateInputColorFrame(vPos,_W("Fixed Light Color"),"", pGroup);
+		vPos.x += fInputWidth + fPadding;
+
+		mpInpMovableLightColor = CreateInputColorFrame(vPos,_W("Movable Light Color"),"", pGroup);
+		tWString sToolTip = _W("Move with Right Mouse Button");
+		mpInpMovableLightColor->GetInputWidget()->SetToolTip(sToolTip);
+		mpInpMovableLightColor->GetLabelWidget()->SetToolTip(sToolTip);
+		vPos.y += mpInpMovableLightColor->GetSize().y + fPadding;
+
+		vPreviewGroupSize.y = vPos.y;
+		pGroup->SetSize(vPreviewGroupSize);
 	}
 
-
-
-	cVector3f vPos;
 	////////////////////////////////////////////////////////
 	// General inputs
 	{
-		pGroup = mpSet->CreateWidgetGroup(cVector3f(10,fStartY,0.1f), cVector2f(420, 85), _W("General"), pParent);
+		cVector2f vGeneralGroupSize;
+		vGeneralGroupSize.x = vScreenSize.x-(vPreviewGroupSize.x + (fPadding*3));
+		vGeneralGroupSize.y = -1;
 
-		vPos = cVector3f(10,10,0.1f);
-		// Material Type
-		mpInpMatType = CreateInputEnum(vPos, _W("Type:"), "", tWStringList(), pGroup);
+		const float fInputWidth = vGeneralGroupSize.x / 2 - (fPadding * 3);
+
+		vPos.x = fPadding;
+		vPos.y = fStartY;
+
+		pGroup = mpSet->CreateWidgetGroup(vPos, vGeneralGroupSize, _W("General"), pParent);
+
+		vPos = cVector3f(fPadding, fPadding,0.1f);
 		
-		// Add type names
+		// Material Type
+		mpInpMatType = CreateInputEnum(vPos, _W("Mat. Type"), "", tWStringList(), pGroup, fInputWidth);
+		mpInpMatType->GetLabelWidget()->SetToolTip(_W("Material Type"));
+		mpInpMatType->GetInputWidget()->SetToolTip(_W("Choose a shader for the material"));
+
 		tStringVec vTypeNames = mpEditor->GetEngine()->GetGraphics()->GetMaterialTypeNames();
 		for(int i=0;i<(int)vTypeNames.size();++i)
 			mpInpMatType->AddValue(cString::To16Char(vTypeNames[i]));
 
-		vPos.y += mpInpMatType->GetSize().y;
+		vPos.y += mpInpMatType->GetSize().y + fPadding;
 
-		// Physisc material
-		mpInpPhysicsMat = CreateInputEnum(vPos, _W("Physics Material"), "", tWStringList(), pGroup);
-		// Populate physics material data
+		// Physics material
+		mpInpPhysicsMat = CreateInputEnum(vPos, _W("Physics Material"), "", tWStringList(), pGroup, fInputWidth);
+		mpInpPhysicsMat->GetInputWidget()->SetToolTip(_W("Physics materials are defined in materials.cfg"));
+
 		cSurfaceDataIterator it = mpEditor->GetEngine()->GetPhysics()->GetSurfaceDataIterator();
 		while(it.HasNext())
 		{
 			cSurfaceData* pData = it.Next();
 			mpInpPhysicsMat->AddValue(cString::To16Char(pData->GetName()));
 		}
-
-		vPos = cVector3f(130, 22, 0.1f);
-		// Depth Test
-		mpInpDepthTest = CreateInputBool(vPos, _W("Depth Test"), "", pGroup);
-
-		vPos.y += mpInpDepthTest->GetSize().y;
-
-		// Value (TODO: I still dont know what this is for)
-		mpInpValue = CreateInputNumber(vPos, _W("Value"), "", pGroup);
-
-		vPos = cVector3f(230,10, 0.1f);
+		vPos.x = (vGeneralGroupSize.x / 2) + (fPadding/2);
+		vPos.y = fPadding;
 
 		// Blend Mode
-		mpInpBlendMode = CreateInputEnum(vPos, _W("Blend Mode"), "", tWStringList(), pGroup);
-		// Add blend modes
+		mpInpBlendMode = CreateInputEnum(vPos, _W("Mat. Blend Mode"), "", tWStringList(), pGroup, fInputWidth);
+		mpInpBlendMode->GetLabelWidget()->SetToolTip(_W("Material Blend Mode"));
+		mpInpBlendMode->GetInputWidget()->SetToolTip(_W("Add: Background + Material\nMul: Background x Material\nMulx2: Background x Material x 2\nAlpha: Background + (Material x Alpha)\nPremulAlpha: Background + Alpha-Premultiplied Material"));
+
 		for(int i=1;gsBlendModeStrings[i]!="";++i)
 			mpInpBlendMode->AddValue(cString::To16Char(gsBlendModeStrings[i]));
-	}
 
-	vPos = cVector3f(10, mpInpPhysicsMat->GetPosition().y + mpInpPhysicsMat->GetSize().y+10,0.1f);
+		vPos.y += (mpInpBlendMode->GetSize().y * 1.5f) + fPadding;
+		
+		// Depth Test
+		mpInpDepthTest = CreateInputBool(vPos, _W("Depth Test"), "", pGroup);
+		mpInpDepthTest->GetInputWidget()->SetToolTip(_W("When true, material will not be visible when behind geometry."));
+		vPos.y = mpInpPhysicsMat->GetPosition().y + mpInpPhysicsMat->GetSize().y + fPadding;
+
+		vGeneralGroupSize.y = vPos.y;
+		pGroup->SetSize(vGeneralGroupSize);
+	}	
+
+	vPos.x = fPadding;
+	vPos.y = pGroup->GetLocalPosition().y + pGroup->GetSize().y + fPadding;
 
 	////////////////////////////////////////
 	// Animations
 	{
-		pGroup = mpSet->CreateWidgetGroup(pGroup->GetLocalPosition() + cVector3f(0, pGroup->GetSize().y+10,0), cVector2f(420,80), _W("UV Animations"), pParent);
+		cVector2f vAnimGroupSize;
+		vAnimGroupSize.x = vScreenSize.x - (vPreviewGroupSize.x + (fPadding * 3));
+		vAnimGroupSize.y = -1;
 
-		vPos = cVector3f(10,10,0.1f);
+		pGroup = mpSet->CreateWidgetGroup(vPos, vAnimGroupSize, _W("UV Animations"), pParent);
+
+		vPos = cVector3f(fPadding, fPadding,0.1f);
+
+		const float fButtonPad = fPadding * 0.25f;
+		const float fButtonSize = mpInpPhysicsMat->GetInputWidget()->GetSize().y;
+
+		float fInputWidth = (vAnimGroupSize.x - ((fPadding * 3) + (fButtonSize * 2) + (fButtonPad * 2))) / 2;
 
 		// Animation selector
-		mpInpUVAnimation = CreateInputEnum(vPos, _W("UV Animation"), "", tWStringList(), pGroup);
+		mpInpUVAnimation = CreateInputEnum(vPos, _W("UV Animation"), "", tWStringList(), pGroup, fInputWidth);
+		vPos.y += mpInpUVAnimation->GetLabelWidget()->GetSize().y;
+		vPos.x += mpInpUVAnimation->GetSize().x + fButtonPad;
 
-		// Add anim button
-		mpBAddAnim = mpSet->CreateWidgetButton(vPos + cVector3f(0, mpInpUVAnimation->GetSize().y + 5,0), cVector2f(50,20), _W("Create"), pGroup);
+		// Buttons
+		mpBAddAnim = mpSet->CreateWidgetButton(vPos, fButtonSize, _W("+"), pGroup);
 		mpBAddAnim->AddCallback(eGuiMessage_ButtonPressed,this,kGuiCallback(ButtonPressed));
+		mpBAddAnim->SetToolTip(_W("Add"));
+		vPos.x += mpBAddAnim->GetSize().x + fButtonPad;
 
-		// Remove anim button
-		mpBRemAnim = mpSet->CreateWidgetButton(vPos + cVector3f(55,mpInpUVAnimation->GetSize().y + 5,0), cVector2f(50,20), _W("Delete"), pGroup);
+		mpBRemAnim = mpSet->CreateWidgetButton(vPos, fButtonSize, _W("-"), pGroup);
 		mpBRemAnim->AddCallback(eGuiMessage_ButtonPressed,this,kGuiCallback(ButtonPressed));
-
-		vPos.x += mpInpUVAnimation->GetSize().x + 30;
+		mpBRemAnim->SetToolTip(_W("Remove"));
+		vPos.x += mpBRemAnim->GetSize().x + fPadding;
+		vPos.y = fPadding;
 
 		// Anim type
-		mpInpUVAnimType = CreateInputEnum(vPos, _W("Anim Type"), "", tWStringList(), pGroup, 80);
+		mpInpUVAnimType = CreateInputEnum(vPos, _W("Anim. Type"), "", tWStringList(), pGroup, fInputWidth);
 		mpInpUVAnimType->AddValue(_W("Translate"));
 		mpInpUVAnimType->AddValue(_W("Sin"));
 		mpInpUVAnimType->AddValue(_W("Rotate"));
+		vPos.x = fPadding;
+		vPos.y += mpInpUVAnimation->GetSize().y;
 
-		vPos.x += mpInpUVAnimType->GetSize().x +5;
+		fInputWidth = (vAnimGroupSize.x - (fPadding * 4)) / 3;
 
 		// Axis
-		mpInpUVAnimAxis = CreateInputEnum(vPos, _W("Axis"), "", tWStringList(), pGroup, 40);
+		mpInpUVAnimAxis = CreateInputEnum(vPos, _W("Axis"), "", tWStringList(), pGroup, fInputWidth);
 		mpInpUVAnimAxis->AddValue(_W("X"));
 		mpInpUVAnimAxis->AddValue(_W("Y"));
 		mpInpUVAnimAxis->AddValue(_W("Z"));
-
-		vPos.x += mpInpUVAnimAxis->GetSize().x +5;
+		vPos.x += fInputWidth + fPadding;
 
 		// Speed
-		mpInpUVAnimSpeed = CreateInputNumber(vPos, _W("Speed"), "", pGroup, 40, 0.1f);
-
-		vPos.x += mpInpUVAnimSpeed->GetSize().x +5;
+		mpInpUVAnimSpeed = CreateInputNumber(vPos, _W("Speed"), "", pGroup, fInputWidth, 0.1f);
+		vPos.x += fInputWidth + fPadding;
 
 		// Sin Amplitude
-		mpInpUVAnimAmp = CreateInputNumber(vPos, _W("Amplitude"), "", pGroup, 40, 0.1f);
+		mpInpUVAnimAmp = CreateInputNumber(vPos, _W("Amp."), "", pGroup, fInputWidth, 0.1f);
+		vPos.y += mpInpUVAnimAmp->GetSize().y + fPadding;
 
-		vPos.x += mpInpUVAnimAmp->GetSize().x +5;
+		vAnimGroupSize.y = vPos.y;
+		pGroup->SetSize(vAnimGroupSize);
 	}
 
-
-	pGroup = mpSet->CreateWidgetGroup(pGroup->GetLocalPosition() + cVector3f(0,pGroup->GetSize().y+10,0), cVector2f(420,380), _W("Texture Units"), pParent);
+	vPos.x = fPadding;
+	vPos.y = pGroup->GetLocalPosition().y + pGroup->GetSize().y + fPadding;
+	
 
 	////////////////////////////////////////////////////
 	// Texture Unit Panels
 	{
-		mpFUnits = mpSet->CreateWidgetFrame(cVector3f(110,10,0.1f), cVector2f(300,340),false, pGroup, false, true);
+		cVector2f vTexUnitGroupSize;
+		vTexUnitGroupSize.x = vScreenSize.x - (vPreviewGroupSize.x + (fPadding * 3));
+		vTexUnitGroupSize.y = (fStartY + vPreviewGroupSize.y) - vPos.y;
+		pGroup = mpSet->CreateWidgetGroup(vPos, vTexUnitGroupSize, _W("Texture Units"), pParent);
+		
+		cVector3f vUnitsPos;
+		vUnitsPos.x = (vTexUnitGroupSize.x * (1.0f/3.0f)) - fPadding;
+		vUnitsPos.y = fPadding;
+
+		cVector2f vUnitsSize;
+		vUnitsSize.x = (vTexUnitGroupSize.x - vUnitsPos.x) - fPadding;
+		vUnitsSize.y = vTexUnitGroupSize.y - (fPadding * 2);
+
+		mpFUnits = mpSet->CreateWidgetFrame(vUnitsPos, vUnitsSize, false, pGroup, false, true);
 
 		mvUnitSwitches.resize(eMaterialTexture_LastEnum);
 		mvUnitPanels.resize(eMaterialTexture_LastEnum);
-		for(int i=0;i<eMaterialTexture_LastEnum;++i)
+		for (int i = 0; i < eMaterialTexture_LastEnum; ++i)
 		{
 			// Texture Unit Panel itself
-			cTextureUnitPanel* pPanel = hplNew( cTextureUnitPanel,(this, (eMaterialTexture)i));
+			cTextureUnitPanel* pPanel = hplNew(cTextureUnitPanel, (this, (eMaterialTexture)i));
 			pPanel->GetHandle()->SetVisible(false);
 			pPanel->GetHandle()->SetEnabled(false);
 
 			// Texture Unit switch
-			cEditorInputBool* pSwitch = CreateInputBool(0,pPanel->mpLUnit->GetText(), "", pGroup);
+			cEditorInputBool* pSwitch = CreateInputBool(0, pPanel->mpLUnit->GetText(), "", pGroup);
 			pSwitch->GetHandle()->SetVisible(false);
 			pSwitch->GetHandle()->SetEnabled(false);
 
@@ -1719,13 +1848,34 @@ void cEditorWindowMaterialEditor::OnInitLayout()
 			mvUnitSwitches[i] = pSwitch;
 		}
 	}
-
 	//////////////////////////////////////////////////////////
 	// Material specific vars
-	{
-		pGroup = mpSet->CreateWidgetGroup(pGroup->GetLocalPosition() + cVector3f(0,pGroup->GetSize().y+10,0), cVector2f(880, 90), _W("Material Specific Variables"), pParent);
+	{ 
+		tWString sTitle = _W("Material Specific Variables");
 
-		mpFMaterialVars = mpSet->CreateWidgetFrame(cVector3f(15,10,0.1f), cVector2f(860,75), false, pGroup, false, true);
+		
+		///////////////////
+		// Group properties		
+		cVector3f vMaterialSpecificVarsPos;
+		vMaterialSpecificVarsPos.x = fPadding;
+		vMaterialSpecificVarsPos.y = mpFUnits->GetGlobalPosition().y + mpFUnits->GetSize().y + fPadding * 2;
+		vMaterialSpecificVarsPos.z = 0.1f;
+
+		cVector2f vMaterialSpecificVarsSize;
+		vMaterialSpecificVarsSize.x = vScreenSize.x - (fPadding * 2);
+		vMaterialSpecificVarsSize.y = vScreenSize.y - vMaterialSpecificVarsPos.y - fPadding;
+
+		pGroup = mpSet->CreateWidgetGroup(vMaterialSpecificVarsPos, vMaterialSpecificVarsSize, sTitle, pParent);
+		
+		///////////////////
+		// Frame properties
+		cVector3f vMaterialSpecificVarsFramePos = cVector3f(fPadding, fPadding, 0.1f);
+
+		cVector2f vMaterialSpecificVarsFrameSize;
+		vMaterialSpecificVarsFrameSize.x = pGroup->GetSize().x - (vMaterialSpecificVarsFramePos.x * 2);
+		vMaterialSpecificVarsFrameSize.y = pGroup->GetSize().y - (vMaterialSpecificVarsFramePos.y * 2);
+		
+		mpFMaterialVars = mpSet->CreateWidgetFrame(vMaterialSpecificVarsFramePos, vMaterialSpecificVarsFrameSize, false, pGroup, false, true);
 	}
 }
 
@@ -1742,12 +1892,8 @@ void cEditorWindowMaterialEditor::PostInitLayout()
 
 void cEditorWindowMaterialEditor::OnSetActive(bool abX)
 {
-	cVector3f vPos = GetPosition();
 	iEditorWindowPopUp::OnSetActive(abX);
-	if(mbStandAlone)
-	{
-		SetPosition(vPos);
-	}
+	SetPosition(cVector3f(0,0,0.05f));
 }
 
 //------------------------------------------------------------------------------------
@@ -1759,7 +1905,13 @@ void cEditorWindowMaterialEditor::OnUpdate(float afTimeStep)
 	tWString sFile = _W("Unnamed material");
 	if(msMatFilename!=_W(""))
 		sFile = cString::GetFileNameW(msMatFilename);
-	SetWindowCaption(sFile + _W(" - HPL Material Editor"));
+	SetWindowCaption(sFile + _W(" - HPL2.0 Material Editor"));
+
+	/////////////////////////////////////////////////////
+	// Grey out if disabled
+	bool fX = mpMaterial->IsSaveable();
+	mpMenuSave->SetEnabled(fX);
+	mpMenuSaveAs->SetEnabled(fX);
 
 	/////////////////////////////////////////////////////
 	// Update type, physics material and blend mode
@@ -1790,7 +1942,7 @@ void cEditorWindowMaterialEditor::OnUpdate(float afTimeStep)
 	
 	mpInpUVAnimation->SetValue(lSelectedAnim,false);
 	UpdateUVAnimInputs();
-	
+
 	//////////////////////////////////////////////////////
 	// Update preview controls
 	mpInpBGColor->SetValue(mpMatWorld->GetSkyBoxColor(), false);
@@ -1902,12 +2054,48 @@ bool cEditorWindowMaterialEditor::MenuCallback(iWidget* apWidget, const cGuiMess
 	{
 		Command_SaveAs();
 	}
+	///////////////////////////////////////////////
+	// Menu Item "File.OpenFolder"
+	else if (apWidget == mpMainMenuProjectDir)
+	{
+		tWString sDirectory = msMatFilename;
+		if (sDirectory.empty())
+			return true;
+
+		for (wchar_t& ch : sDirectory)
+		{
+			if (ch == L'/')
+				ch = L'\\';
+		}
+
+		while (sDirectory.length() > 3 && sDirectory.back() == L'\\')
+			sDirectory.pop_back();
+
+		int lSlashPos = cString::GetLastStringPosW(sDirectory, _W("\\"));
+		if (lSlashPos < 0)
+			return true;
+
+		if (lSlashPos == 2 && sDirectory[1] == L':')
+			sDirectory = cString::SubW(sDirectory, 0, 3);
+		else
+			sDirectory = cString::SubW(sDirectory, 0, lSlashPos);
+
+		cEditorHelper::OpenDirInExplorer(sDirectory);
+	}
+	else if(apWidget==mpMenuBackups)
+	{
+		mpEditor->Command_Backups();
+	}
 	else if(apWidget==mpMenuExit)
 	{
-		if(mbStandAlone)
-			mpEditor->Command_Exit();
-		else
-			SetActive(false);
+		mpEditor->Command_Exit();
+	}
+	else if (apWidget == mpMenuOptions)
+	{
+		mpWindowOptions = hplNew(cEditorWindowOptions, (mpEditor));
+		mpWindowOptions->Init();
+		mpWindowOptions->SetActive(true);
+		mpEditor->AddWindow(mpWindowOptions);
 	}
 
 	return true;
@@ -1926,7 +2114,10 @@ bool cEditorWindowMaterialEditor::WindowSpecificInputCallback(iEditorInput* apIn
 	// Material type
 	if(apInput==mpInpMatType)
 	{
-		mpMaterial->SetType(mpInpMatType->GetEnumValue(mpInpMatType->GetValue()));
+		tWString sType = mpInpMatType->GetEnumValue(mpInpMatType->GetValue());
+		mpMaterial->SetType(sType);
+		mpInpBlendMode->SetEnabled((sType==_W("translucent")) || (sType==_W("decal")));
+		mpInpDepthTest->SetEnabled(sType==_W("translucent"));
 		SetUpUnits();
 		SetUpPanels();
 		SetUpVars();
@@ -1961,8 +2152,11 @@ bool cEditorWindowMaterialEditor::WindowSpecificInputCallback(iEditorInput* apIn
 	else if(apInput==mpInpUVAnimType)
 	{
 		cMaterialUvAnimation* pAnim = mpMaterial->GetUVAnim(mpInpUVAnimation->GetValue());
-		if(pAnim)
+		if (pAnim)
+		{
 			pAnim->mType = (eMaterialUvAnimation)mpInpUVAnimType->GetValue();
+			mpInpUVAnimAmp->SetEnabled(pAnim->mType == eMaterialUvAnimation_Sin);
+		}
 		mpMaterial->SetUpdated();
 	}
 	/////////////////////////////////////
@@ -2013,9 +2207,14 @@ bool cEditorWindowMaterialEditor::WindowSpecificInputCallback(iEditorInput* apIn
 		// CubeMap
 		if(mpInpBGType->GetValue()==0)
 		{
+			mpInpBGColor->SetEnabled(false);
+			mpInpBGCubeMap->SetEnabled(true);
+
 			iTexture* pTexture = NULL;
 			if(cEditorHelper::LoadTextureResource( eEditorTextureResourceType_CubeMap, cString::To8Char(mpInpBGCubeMap->GetValue()), &pTexture))
 			{
+				pTexture->SetFilter(eTextureFilter_Trilinear);
+				pTexture->SetUseMipMaps(false);
 				mpMatWorld->SetSkyBox(pTexture,true);
 				mpMatWorld->SetSkyBoxColor(cColor(1));
 			}
@@ -2025,6 +2224,9 @@ bool cEditorWindowMaterialEditor::WindowSpecificInputCallback(iEditorInput* apIn
 		// Flat
 		else
 		{
+			mpInpBGColor->SetEnabled(true);
+			mpInpBGCubeMap->SetEnabled(false);
+		
 			mpMatWorld->SetSkyBox(NULL, true);
 			mpMatWorld->SetSkyBoxColor(mpInpBGColor->GetValue());
 		}

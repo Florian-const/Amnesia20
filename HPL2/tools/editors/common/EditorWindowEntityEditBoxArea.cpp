@@ -55,11 +55,15 @@ cEditorWindowEntityEditBoxArea::~cEditorWindowEntityEditBoxArea()
 
 void cEditorWindowEntityEditBoxArea::Create()
 {
-	mpTabGeneral = mpTabs->AddTab(_W("General"));
-	mpTabArea = mpTabs->AddTab(_W("Area"));
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fTextInputWidthReserve = (fPadding * 2) + mpSkin->GetAttribute(eGuiSkinAttribute_SliderButtonSize).x;
+	const float fTabLabelWidth = (mpTabs->GetSize().x - (fPadding * 2)) / 2;
 
 	////////////////////////////////////////
 	// Properties in Tab 'General'
+	mpTabGeneral = mpTabs->AddTab(_W("General"));
+	mpTabGeneral->GetTabLabel()->SetSize(cVector2f(fTabLabelWidth, mpTabGeneral->GetTabLabel()->GetSize().y));
+
 	AddPropertyName(mpTabGeneral);
 	AddPropertyActive(mpTabGeneral);
 	AddPropertyPosition(mpTabGeneral);
@@ -68,10 +72,10 @@ void cEditorWindowEntityEditBoxArea::Create()
 
 	mpInpScale->SetLabel(_W("Size"));
 
-	cVector3f vPos = cVector3f(10,10,0.1f);
-	////////////////////////////////////////
-	//
-	mpInpType = CreateInputEnum(vPos, _W("Type"), "", tWStringList(), mpTabGeneral);
+	cVector3f vPos = cVector3f(fPadding, fPadding,0.1f);
+	const float fInputWidth = mpTabGeneral->GetSize().x - fTextInputWidthReserve;
+
+	mpInpType = CreateInputEnum(vPos, _W("Type"), "", tWStringList(), mpTabGeneral, fInputWidth);
 	cEditorEditModeAreas* pEditMode = (cEditorEditModeAreas*)mpEditor->GetEditMode("Areas");
 	for(int i=0;i<pEditMode->GetTypeNum();++i)
 	{
@@ -79,26 +83,28 @@ void cEditorWindowEntityEditBoxArea::Create()
 		tWString sTypeName = cString::To16Char(pType->GetAreaType());
 		mpInpType->AddValue(sTypeName);
 	}
-	vPos.y += mpInpType->GetSize().y + 5;
+	vPos.y += mpInpType->GetSize().y + fPadding;
 
 	mpInpName->SetPosition(vPos);
-	vPos.y += mpInpName->GetSize().y+5;
+	vPos.y += mpInpName->GetSize().y+ fPadding;
 	mpInpActive->SetPosition(vPos);
-	vPos.y += mpInpActive->GetSize().y+5;
+	vPos.y += mpInpActive->GetSize().y+ fPadding;
 	mpInpPosition->SetPosition(vPos);
-	vPos.y += mpInpPosition->GetSize().y+5;
+	vPos.y += mpInpPosition->GetSize().y+ fPadding;
 	mpInpRotation->SetPosition(vPos);
-	vPos.y += mpInpRotation->GetSize().y+5;
+	vPos.y += mpInpRotation->GetSize().y+ fPadding;
 	mpInpScale->SetPosition(vPos);
-	vPos.y += mpInpScale->GetSize().y+5;
+	vPos.y += mpInpScale->GetSize().y + fPadding + fPadding;
 
-
-	mpInpMesh = CreateInputFile(vPos, _W("Mesh"), "", mpTabGeneral);
+	mpInpMesh = CreateInputFile(vPos, _W("Mesh"), "", mpTabGeneral, fInputWidth);
 	mpInpMesh->SetBrowserType(eEditorResourceType_Model);
 
     ////////////////////////////////////////
 	// Properties in Tab 'Specific'
-	AddInputs(mpTabArea, cVector3f(15,30,0.1f));
+	mpTabArea = mpTabs->AddTab(_W("Area"));
+	mpTabArea->GetTabLabel()->SetSize(cVector2f(fTabLabelWidth, mpTabArea->GetTabLabel()->GetSize().y));
+
+	AddInputs(mpTabArea);
 }
 
 //----------------------------------------------------------------------------

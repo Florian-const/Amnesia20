@@ -67,6 +67,7 @@ void cIconEntityPS::Update()
 			pPS->SetMinFadeDistanceEnd(pParent->GetMinFadeDistanceEnd());
 			pPS->SetMaxFadeDistanceStart(pParent->GetMaxFadeDistanceStart());
 			pPS->SetMaxFadeDistanceEnd(pParent->GetMaxFadeDistanceEnd());
+			pPS->SetAffectedByLightLevel(pParent->GetAffectedByLights());
 		}
 	}
 }
@@ -98,6 +99,7 @@ cEntityWrapperTypeParticleSystem::cEntityWrapperTypeParticleSystem() : iEntityWr
 	
 	AddColor(eParticleSystemCol_Color, "Color");
 	AddBool(eParticleSystemBool_FadeAtDistance, "FadeAtDistance");
+	AddBool(eParticleSystemBool_AffectedByLights, "AffectedByLights", true);
 
 	AddFloat(eParticleSystemFloat_MinFadeDistanceStart, "MinFadeDistanceStart", 2);
 	AddFloat(eParticleSystemFloat_MaxFadeDistanceStart, "MaxFadeDistanceStart", 100);
@@ -173,6 +175,9 @@ bool cEntityWrapperParticleSystem::GetProperty(int alPropID, bool& abX)
 	{
 	case eParticleSystemBool_FadeAtDistance:
 		abX = GetFadeAtDistance();
+		break;
+	case eParticleSystemBool_AffectedByLights:
+		abX = GetAffectedByLights();
 		break;
 	default:
 		return false;
@@ -250,7 +255,10 @@ bool cEntityWrapperParticleSystem::SetProperty(int alPropID, const bool& abX)
 	{
 	case eParticleSystemBool_FadeAtDistance:
 		SetFadeAtDistance(abX);
-	
+		break;
+	case eParticleSystemBool_AffectedByLights:
+		SetAffectedByLights(abX);
+		break;
 	default:
 		return false;
 	}
@@ -331,17 +339,84 @@ bool cEntityWrapperParticleSystem::EntitySpecificCheckCulled(cEditorClipPlane* a
 //------------------------------------------------------------------------------
 
 
-void cEntityWrapperParticleSystem::Draw(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions,iEditorEditMode* apEditMode,
-						bool abIsSelected, const cColor& aHighlightCol, const cColor& aDisabledCol)
+void cEntityWrapperParticleSystem::DrawImpl(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode,
+	bool abIsSelected, const cColor& aHighlightCol, const cColor& aDisabledCol)
 {
-	iEntityWrapper::Draw(apViewport,apFunctions,apEditMode,abIsSelected, aHighlightCol);
-		
+	iEntityWrapper::DrawImpl(apViewport, apFunctions, apEditMode, abIsSelected, aHighlightCol, aDisabledCol);
+
+	if (!abIsSelected) return;
+
+	///////////////////////////
+	//Draw Squares
+	apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
+
 	apFunctions->SetDepthTest(true);
 	apFunctions->SetDepthWrite(false);
 
-	if(abIsSelected) DrawArrow(apViewport, apFunctions, GetWorldMatrix(), 1, true, cVector2f(0.05f, 0.4f), cColor(1,1));
-
 	apFunctions->SetMatrix(NULL);
+	apFunctions->SetProgram(NULL);
+
+	cColor cVtxCol = mColor;
+	float fMaxValue = cMath::Max(mColor.r, cMath::Max(mColor.g, mColor.b));
+	if (fMaxValue > 0.0f && fMaxValue < 1.0f)
+		cVtxCol = mColor * (1.0f / fMaxValue);
+	cVtxCol.a = 1.0f;
+	const float fLineScale = apViewport->GetEditor()->GetUserInterfaceScale();
+
+	cParticleSystem* pPS = static_cast<cParticleSystem*>(mpEngineEntity->GetEntity());
+	
+	if (pPS)
+	{
+		apFunctions->SetMatrix(&pPS->GetWorldMatrix());
+
+		int lEmitters = pPS->GetEmitterNum();
+		for (int i = 0; i < lEmitters; ++i)
+		{
+			iParticleEmitter* pEmitter = pPS->GetEmitter(i);
+			iVertexBuffer* pVtxBuffer = pEmitter->GetVertexBuffer();
+		
+			if(pVtxBuffer->GetElementNum() > 0)
+			{
+				cMatrixf m = *pEmitter->GetModelMatrix(apFunctions->GetFrustum());
+				apFunctions->SetMatrix(&m);
+
+				apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+				cVtxCol.a = 0.4f;
+				apFunctions->DrawWireFrame(pVtxBuffer, cVtxCol, 2* fLineScale);
+
+				if (!apViewport->GetOverMaxDepthTestRenders())
+				{
+					apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+					cVtxCol.a = 0.1f;
+					apFunctions->DrawWireFrame(pVtxBuffer, cVtxCol, 1 * fLineScale);
+				}
+			}
+		}
+	}
+
+	///////////////////////////
+	//Draw Orientation Arrow
+	cMatrixf mtxArrow = GetWorldMatrix();
+
+	cVector3f vRight = mtxArrow.GetRight();
+	cVector3f vUp = mtxArrow.GetUp();
+	cVector3f vForward = mtxArrow.GetForward();
+
+	vRight.Normalize();
+	vUp.Normalize();
+	vForward.Normalize();
+
+	mtxArrow.SetRight(vRight);
+	mtxArrow.SetUp(vUp);
+	mtxArrow.SetForward(vForward);
+	
+	apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+	DrawArrow(apViewport, apFunctions, mtxArrow, 0.5f, true, cVector2f(0.05f, 0.4f), cColor(1,1));
+	
+	//reset
+	apFunctions->SetBlendMode(eMaterialBlendMode_None);
+	apFunctions->SetMatrix(NULL);
+	apFunctions->SetDepthTest(false);
 }
 
 
@@ -409,6 +484,14 @@ void cEntityWrapperParticleSystem::SetMaxFadeDistanceStart(float afX)
 void cEntityWrapperParticleSystem::SetMaxFadeDistanceEnd(float afX)
 {
 	mfMaxFadeDistanceEnd = afX;
+	mbDataUpdated = true;
+}
+
+//------------------------------------------------------------------------------
+
+void cEntityWrapperParticleSystem::SetAffectedByLights(bool abX)
+{
+	mbAffectedByLights = abX;
 	mbDataUpdated = true;
 }
 

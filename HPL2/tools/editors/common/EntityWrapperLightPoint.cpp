@@ -120,8 +120,24 @@ void cEntityWrapperLightPoint::DrawLightTypeSpecific(cEditorWindowViewport* apVi
 													 iEditorEditMode* apEditMode, bool abIsSelected)
 {
 	if(abIsSelected==false) return;
-	
-	apFunctions->GetLowLevelGfx()->DrawSphere(mvPosition, mfRadius, mcolDiffuseColor);
+	bool bLimitRender = apViewport->GetOverMaxDepthTestRenders();
+	apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
+	const float fLineScale = apViewport->GetEditor()->GetUserInterfaceScale();
+
+	cColor cCol = mcolDiffuseColor;
+	cCol.a = 1.0f;
+	apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+	apFunctions->GetLowLevelGfx()->DrawSphere(mvPosition, mfRadius, cCol, 3*fLineScale);
+
+	if (!bLimitRender)
+	{
+		cCol.a *= 0.25f;
+		apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+		apFunctions->GetLowLevelGfx()->DrawSphere(mvPosition, mfRadius, cCol, 1*fLineScale);
+	}
+
+	apFunctions->SetBlendMode(eMaterialBlendMode_None);
+	apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
 }
 
 //---------------------------------------------------------------------------

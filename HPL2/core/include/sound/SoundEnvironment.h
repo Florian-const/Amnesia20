@@ -21,10 +21,55 @@
 #define HPL_SOUNDENVIRONMENT_H
 
 #include "system/String.h"
+#include "SoundTypes.h"
 
 namespace hpl
 {
 	class cSoundManager;
+
+	struct iSoundEffectParams
+	{
+		virtual ~iSoundEffectParams() {}
+		virtual eSoundEffectType GetType() const = 0;
+	};
+
+	struct cSoundEffect_ReverbParams : iSoundEffectParams
+	{
+		eSoundEffectType GetType() const override { return eSoundEffectType_Reverb; }
+
+		float mfDensity = 1.0f;
+		float mfDiffusion = 1.0f;
+
+		float mfGain = 0.32f;
+		float mfGainHF = 0.89f;
+		float mfGainLF = 0.0f;
+
+		float mfDecayTime = 1.49f;
+		float mfDecayHFRatio = 0.83f;
+		float mfDecayLFRatio = 1.0f;
+
+		float mfReflectionsGain = 0.05f;
+		float mfReflectionsDelay = 0.007f;
+
+		float mfLateReverbGain = 1.25f;
+		float mfLateReverbDelay = 0.011f;
+
+		float mfEchoTime = 0.25f;
+		float mfEchoDepth = 0.0f;
+		float mfModulationTime = 0.25f;
+		float mfModulationDepth = 0.0f;
+
+		float mfAirAbsorptionGainHF = 0.994f;
+
+		float mfHFReference = 5000.0f;
+		float mfLFReference = 250.0f;
+
+		float mfRoomRolloffFactor = 0.0f;
+
+		bool mbDecayHFLimit = false;
+	};
+
+	//---------------------------------------
 
 	class iSoundEnvironment
 	{

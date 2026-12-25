@@ -36,7 +36,6 @@ namespace hpl {
 	#define eAIFreePathFlag_SkipStatic	 (0x00000001)
 	#define eAIFreePathFlag_SkipDynamic	 (0x00000002)
 	#define eAIFreePathFlag_SkipVolatile (0x00000004)
-
 	
 	//--------------------------------
 	class cAINode;
@@ -255,6 +254,12 @@ namespace hpl {
 		void SetMaxHeight(float afX){ mfMaxHeight = afX;}
 		float GetMaxHeight()const{ return mfMaxHeight;}
 
+		void SetMaxEdgeHeight(float afX) { mfMaxEdgeHeight = afX; }
+		float GetMaxEdgeHeight() { return mfMaxEdgeHeight; }
+
+		void SetMaxSlopeAngle(float afX) { mfMaxSlopeAngle = afX; }
+		float GetMaxSlopeAngle() const { return mfMaxSlopeAngle; }
+		
 		/**
 		 * When calculating if there is a free path between two nodes. Is the node postion the center of the collider.
 		 * If not the position is the feet postion.
@@ -270,7 +275,7 @@ namespace hpl {
 		/**
 		* Loads all node connections from file. Only to be done after all nodes are loaded.
 		*/
-		void LoadFromFile(const tWString &asFile);
+		bool LoadFromFile(const tWString &asFile);
 
 	private:
 		cVector2l GetGridPosFromLocal(const cVector2f &avLocalPos);
@@ -302,6 +307,8 @@ namespace hpl {
 		int mlMinNodeEnds;
 		float mfMaxEndDistance;
 		float mfMaxHeight;
+		float mfMaxEdgeHeight;
+		float mfMaxSlopeAngle;
 	};
 
 };

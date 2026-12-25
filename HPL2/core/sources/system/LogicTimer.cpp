@@ -22,6 +22,8 @@
 #include "system/LowLevelSystem.h"
 #include "system/Platform.h"
 
+#include "engine/Engine.h"
+
 namespace hpl {
 
 	//////////////////////////////////////////////////////////////////////////
@@ -30,16 +32,14 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	cLogicTimer::cLogicTimer(int alUpdatesPerSec, iLowLevelSystem *apLowLevelSystem)
+	cLogicTimer::cLogicTimer(float afMaxStep)
 	{
-		mlMaxUpdates = alUpdatesPerSec/10;
-		mlUpdateCount =0;
-		
-		mpLowLevelSystem = apLowLevelSystem;
+		mfSpeedMul		= 1.0f;
+		mfStepSize		= 0.0f;
 
-		mfSpeedMul = 1.0f;
+		mfMaxTimeStep = afMaxStep;
 
-		SetUpdatesPerSec(alUpdatesPerSec);
+		Reset();
 	}
 
 	//-----------------------------------------------------------------------
@@ -57,62 +57,26 @@ namespace hpl {
 	//-----------------------------------------------------------------------
 	void cLogicTimer::Reset()
 	{
-		mlLocalTime = (double)cPlatform::GetApplicationTime();
+		mlLocalTime		= (double)cPlatform::GetApplicationTimeDouble();
+		mfStepSize		= 0.0f;
 	}
 
 	//-----------------------------------------------------------------------
 
 	bool cLogicTimer::WantUpdate()
 	{
-		++mlUpdateCount;
-		if(mlUpdateCount > mlMaxUpdates) return false;
+		const double dAppTime = cPlatform::GetApplicationTimeDouble();
+		const double dElapsed = dAppTime - mlLocalTime;
 
-		if(mlLocalTime< (double)cPlatform::GetApplicationTime())
-		{
-			Update();
-			return true;
-		}
-		return false;
-	}
-	
-	//-----------------------------------------------------------------------
+		float fStep = static_cast<float>(dElapsed);
 
-	void cLogicTimer::EndUpdateLoop()
-	{
-		if(mlUpdateCount > mlMaxUpdates){
-			Reset();
-		}
+		if (fStep > mfMaxTimeStep)
+			fStep = mfMaxTimeStep;
 
-		mlUpdateCount=0;
-	}
+		mfStepSize = fStep * mfSpeedMul;
+		mlLocalTime = dAppTime;
 
-	//-----------------------------------------------------------------------
-
-	void cLogicTimer::SetUpdatesPerSec(int alUpdatesPerSec)
-	{
-		mlLocalTimeAdd = 1000.0/((double)alUpdatesPerSec);
-		Reset();
-	}
-
-	//-----------------------------------------------------------------------
-
-	void cLogicTimer::SetMaxUpdates(int alMax)
-	{
-		mlMaxUpdates = alMax;
-	}
-
-	//-----------------------------------------------------------------------
-
-	int cLogicTimer::GetUpdatesPerSec()
-	{
-		return (int)(1000.0 / ((double)mlLocalTimeAdd));
-	}
-	
-	//-----------------------------------------------------------------------
-
-	float cLogicTimer::GetStepSize()
-	{
-		return ((float)mlLocalTimeAdd)/1000.0f;
+		return true;
 	}
 
 	//-----------------------------------------------------------------------
@@ -120,13 +84,6 @@ namespace hpl {
 	//////////////////////////////////////////////////////////////////////////
 	// PRIVATE METHODS
 	//////////////////////////////////////////////////////////////////////////
-
-	//-----------------------------------------------------------------------
-
-	void cLogicTimer::Update()
-	{
-		mlLocalTime += mlLocalTimeAdd/mfSpeedMul;
-	}
 
 	//-----------------------------------------------------------------------
 

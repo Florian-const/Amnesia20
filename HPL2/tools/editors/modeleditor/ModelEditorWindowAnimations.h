@@ -25,6 +25,7 @@
 
 class cModelEditor;
 class cAnimationWrapper;
+class cAnimationEventWrapper;
 
 //-------------------------------------------------------------------------
 
@@ -60,6 +61,7 @@ protected:
 	cWidgetListBox* mpListAnimations;
 	cEditorInputText* mpInpAnimName;
 	cEditorInputFile* mpInpAnimFile;
+	cEditorInputEnum* mpInpAnimClip;
 	cEditorInputNumber* mpInpAnimSpeed;
 	cEditorInputNumber* mpInpAnimSpecialEventTime;
 
@@ -76,6 +78,9 @@ protected:
 	cEditorInputText* mpInpEventValue;
 
 	std::vector<cAnimationWrapper> mvTempAnimations;
+
+private:
+	tWString GetEventListText(int alIdx, cAnimationEventWrapper& aEvent);
 };
 
 //-------------------------------------------------------------------------

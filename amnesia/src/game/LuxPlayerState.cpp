@@ -77,9 +77,9 @@ iLuxPlayerState::iLuxPlayerState(cLuxPlayer *apPlayer, eLuxPlayerState aType)
 	mType = aType;
 
 	cGui *pGui = gpBase->mpEngine->GetGui();
-	mpDefaultCrosshairGfx = pGui->CreateGfxImage("hud_crosshair_default.tga",eGuiMaterial_Alpha);
-	mpSimpleInteractCrosshairGfx = pGui->CreateGfxImage("hud_crosshair_active.tga",eGuiMaterial_Alpha);
-	
+	mpDefaultCrosshairGfx = pGui->CreateGfxImage("hud"+gpBase->GetHudFolder()+"hud_crosshair_default.tga", eGuiMaterial_Alpha);
+	mpSimpleInteractCrosshairGfx = pGui->CreateGfxImage("hud"+gpBase->GetHudFolder()+"hud_crosshair_active.tga",eGuiMaterial_Alpha);
+
 	mPreviousState = eLuxPlayerState_LastEnum;
 }
 
@@ -125,6 +125,18 @@ kEndSerialize()
 void iLuxPlayerState::SaveToSaveData(iLuxPlayerState_SaveData* apSaveData)
 {
 	apSaveData->mlPreviousState = mPreviousState;
+}
+
+//-----------------------------------------------------------------------
+
+cVector2f iLuxPlayerState::GetModernCrosshairOffset(eLuxFocusCrosshair aCrossHairType)
+{
+	size_t lIdx = static_cast<size_t>(aCrossHairType);
+
+	if (lIdx >= mvModernFocusCrosshairOffset.size())
+		return cVector2f(0, 0);
+
+	return mvModernFocusCrosshairOffset[lIdx];
 }
 
 //-----------------------------------------------------------------------

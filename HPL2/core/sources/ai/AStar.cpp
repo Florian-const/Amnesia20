@@ -83,6 +83,9 @@ namespace hpl {
 
 	bool cAStarHandler::GetPath(const cVector3f& avStart, const cVector3f& avGoal,tAINodeList *apNodeList)
 	{
+		int lStartNodes = 0;
+		int lGoalNodes = 0;
+		
 		float fMaxHeight = mpContainer->GetMaxHeight()*1.5f;
 
 		/////////////////////////////////////////////////
@@ -127,6 +130,7 @@ namespace hpl {
 				if(mpContainer->FreePath(avStart,pAINode->GetPosition(),-1,	eAIFreePathFlag_SkipDynamic))
 				{
 					AddOpenNode(pAINode,NULL,fDist);
+					++lStartNodes;
 				}
 			}
 		}
@@ -135,20 +139,21 @@ namespace hpl {
 		////////////////////////////////
 		//Check with Goal
 		//Log(" Get Goal\n");
-		cAINodeIterator goalNodeIt =  mpContainer->GetNodeIterator(avGoal,fMaxDist);
-		while(goalNodeIt.HasNext())
+		cAINodeIterator goalNodeIt = mpContainer->GetNodeIterator(avGoal, fMaxDist);
+
+		while (goalNodeIt.HasNext())
 		{
-			cAINode *pAINode = goalNodeIt.Next();
-			//Log("Check node: %s\n",pAINode->GetName().c_str());
-			
+			cAINode* pAINode = goalNodeIt.Next();
+
 			float fHeight = fabs(avGoal.y - pAINode->GetPosition().y);
-			float fDist = cMath::Vector3Dist(avGoal,pAINode->GetPosition()); //fDist = cMath::Vector3DistSqr(avGoal,pAINode->GetPosition());
-			if(fDist < fMaxDist && fHeight <= fMaxHeight)
+			float fDist = cMath::Vector3Dist(avGoal, pAINode->GetPosition());
+
+			if (fDist < fMaxDist && fHeight <= fMaxHeight)
 			{
-				//Check if path is clear
-				if(mpContainer->FreePath(avGoal,pAINode->GetPosition(),-1, eAIFreePathFlag_SkipDynamic))
+				if (mpContainer->FreePath(avGoal, pAINode->GetPosition(), -1, eAIFreePathFlag_SkipDynamic))
 				{
 					m_setGoalNodes.insert(pAINode);
+					++lGoalNodes;
 				}
 			}
 		}
@@ -186,7 +191,7 @@ namespace hpl {
 				}
 			}
 		}*/
-
+		
 		////////////////////////////////////////////////
 		//Iterate the algorithm
 		IterateAlgorithm();

@@ -156,6 +156,18 @@ namespace hpl {
 	typedef tShortcutList::iterator tShortcutListIt;
 
 	//-----------------------------------------------
+
+	class cTextInlineGfx
+	{
+	public:
+		cTextInlineGfx(cGuiGfxElement* apGfx, const tWString& asOverlayText = _W("")) : mpGfx(apGfx), msOverlayText(asOverlayText){}
+		cTextInlineGfx() : mpGfx(NULL) {}
+		
+		cGuiGfxElement* mpGfx;
+		tWString msOverlayText;
+	};
+
+	//-----------------------------------------------
 	
 	class cGuiSet
 	{
@@ -189,6 +201,7 @@ namespace hpl {
 		void Render(cFrustum *apFrustum);
 
 		void ClearRenderObjects();
+		void ClearDrawData();
 
 		void SetDrawOffset(const cVector3f& avOffset){ mvDrawOffset = avOffset;}
 		void SetCurrentClipRegion(cGuiClipRegion *apRegion){ mpCurrentClipRegion = apRegion;}
@@ -218,6 +231,20 @@ namespace hpl {
 						const cVector2f &avSize, const cColor& aColor,
 						const wchar_t* fmt,...);
 		
+
+		//////////////////////////////
+		// Draws font but adds gfx elements inline.
+		// * Looks for {gfx} marker to place the gfx at!
+		void DrawFontWithGfx(
+						iFontData* apFont,
+						const cVector3f& avPos,
+						const cVector2f& avSize,
+						const cColor& aColor,
+						eFontAlign aAlign,
+						eGuiMaterial aMaterial,
+						const tWString& asText,
+						const std::vector<cTextInlineGfx>& avGfx);
+
 		////////////////////////////////////
 		// Widget Creation
 		cWidgetWindow* CreateWidgetWindow(	tWidgetWindowButtonFlag alFlags=eWidgetWindowButtonFlag_None,
@@ -387,7 +414,7 @@ namespace hpl {
 		const tString& GetName() { return msName;}
 
 		cGui* GetGui(){ return mpGui;}
-
+		
 		void SetDrawMouse(bool abX);
 		bool GetDrawMouse(){ return mbDrawMouse;}
 
@@ -442,7 +469,6 @@ namespace hpl {
 		bool HasFocus();
 
 		void PositionWidgetInsideBounds(iWidget* apWidget);
-
 
 		void SetSkin(cGuiSkin* apSkin);
 		cGuiSkin* GetSkin(){ return mpSkin;}

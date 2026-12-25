@@ -132,6 +132,7 @@ namespace hpl {
 		int lSize = mlElementNum;
 		if(mlElementNum<0) lSize = GetIndexNum();
 
+
 		glDrawElements(mode,lSize,GL_UNSIGNED_INT, (char*) NULL);
 		//glDrawRangeElements(mode,0,GetVertexNum(),lSize,GL_UNSIGNED_INT, NULL);
 

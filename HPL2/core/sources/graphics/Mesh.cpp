@@ -111,7 +111,6 @@ namespace hpl {
 	cSubMesh* cMesh::GetSubMesh(unsigned int alIdx)
 	{
 		if(alIdx >= mvSubMeshes.size()) return NULL;
-
 		return mvSubMeshes[alIdx];
 	}
 

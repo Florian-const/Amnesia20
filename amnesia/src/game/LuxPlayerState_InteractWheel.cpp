@@ -35,6 +35,8 @@
 
 cLuxPlayerState_InteractWheel::cLuxPlayerState_InteractWheel(cLuxPlayer *apPlayer) : iLuxPlayerState_InteractRotateBase(apPlayer, eLuxPlayerState_InteractWheel)
 {
+	mfCharBodyMoveToMouseMul = gpBase->mpGameCfg->GetFloat("Player_Interaction", "Wheel_CharBodyMoveToMouseMul", 1.0f);
+
 	mRotatePid.p = 5.0f;
 	mRotatePid.i = 0.0f;
 	mRotatePid.d = 0.1f;
@@ -140,6 +142,7 @@ float cLuxPlayerState_InteractWheel::GetSpeedAdd(cCamera *apCam)
 		}
 
         cVector2f vDiff = vNormalPos - vPrevPos;
+		vPrevPos = vNormalPos;
 		if(vDiff.Length() < 0.00001f) continue;
 
 		cVector2f vTangent[2] = { cVector2f(vDiff.y, -vDiff.x), cVector2f(-vDiff.y, vDiff.x) };
@@ -154,6 +157,9 @@ float cLuxPlayerState_InteractWheel::GetSpeedAdd(cCamera *apCam)
 		fProperPosCount += 1;
 	}
 	
+	if (fProperPosCount <= 0.0f)
+		return 0.0f;
+
 	//The the median tan center vec
 	float fTanCenterDist[2]={0,0};
 	for(int i=0; i<2; ++i)

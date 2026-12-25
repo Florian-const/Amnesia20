@@ -7,6 +7,8 @@ cOAL_Effect::cOAL_Effect() : iOAL_LowLevelObject("Effect"),
 							 mpMutex(NULL)
 {
 	mbStatus = CreateLowLevelID();
+	msName = "";
+	mType = eOALEffectType_Null;
 }
 
 cOAL_Effect::~cOAL_Effect()

@@ -27,13 +27,18 @@
 //----------------------------------------------
 
 class cLuxNode_Pos;
+class cLuxNode_Item;
 class cLuxNode_PlayerStart;
 class cLuxArea_Sticky;
+class cLuxArea_Reverb;
 class cLuxLampLightConnection;
 class cLuxProp_Lamp;
 
 typedef std::multimap<tString,cLuxNode_Pos*> tLuxPosNodeMap;
 typedef tLuxPosNodeMap::iterator tLuxPosNodeMapIt;
+
+typedef std::multimap<tString, cLuxNode_Item*> tLuxItemNodeMap;
+typedef tLuxItemNodeMap::iterator tLuxItemNodeMapIt;
 
 typedef std::multimap<tString,cLuxNode_PlayerStart*> tLuxPlayerStartMap;
 typedef tLuxPlayerStartMap::iterator tLuxPlayerStartMapIt;
@@ -41,11 +46,52 @@ typedef tLuxPlayerStartMap::iterator tLuxPlayerStartMapIt;
 typedef std::list<cLuxArea_Sticky*> tLuxArea_StickyList;
 typedef tLuxArea_StickyList::iterator tLuxArea_StickyListIt;
 
+typedef std::list<cLuxArea_Reverb*> tLuxArea_ReverbList;
+typedef tLuxArea_ReverbList::iterator tLuxArea_ReverbListIt;
+
 typedef std::list<cLuxLampLightConnection*> tLuxLampLightConnectionList;
 typedef tLuxLampLightConnectionList::iterator tLuxLampLightConnectionListIt;
 
 //----------------------------------------------
+
 class cLuxMap;
+
+//----------------------------------------------
+
+struct cLuxItemNodeCandidate
+{
+	int mlNodeIdx;
+	cMatrixf m_mtxPlacement;
+};
+
+typedef std::vector<cLuxItemNodeCandidate> tLuxItemNodeCandidateVec;
+
+class cLuxItemRandomization
+{
+public:
+	cLuxItemRandomization() : mpEntity(NULL),
+		mpBody(NULL),
+		mCategory(eLuxItemRandomCategory_LastEnum),
+		mvOriginalPosition(0),
+		mbSpecificEntity(false)
+	{
+	}
+
+	iLuxEntity* mpEntity;
+	iPhysicsBody* mpBody;
+
+	eLuxItemRandomCategory mCategory;
+	cVector3f mvOriginalPosition;
+
+	tString msEntityName;
+	bool mbSpecificEntity;
+
+	tLuxItemNodeCandidateVec mvCandidates;
+};
+
+typedef std::vector<cLuxItemRandomization> tLuxItemRandomizationVec;
+
+//----------------------------------------------
 
 class cLuxDissolveEntity
 {
@@ -89,7 +135,14 @@ public:
 	void Update(float afTimeStep);
 
 	void RunScript(const tString& asCommand);
+	void RunUpdateScript(float afTimeStep);
+	void RunItemActionScript(const tString& asItemName);
 	bool RecompileScript(tString *apOutput);
+	const tWString& GetScriptFileFullPath(){ return msScriptFileFullPath; }
+	
+	bool GetScriptCompileFailed() { return mbScriptCompileFailed; }
+	const tString& GetScriptErrorMessage() { return msScriptErrorMessage;}
+	void ClearScriptError();
 
 	void OnRenderSolid(cRendererCallbackFunctions* apFunctions);
 	
@@ -99,6 +152,8 @@ public:
 	void PlacePlayerAtStartPos(const tString& asPosName);
 
 	void CreateEntity(const tString& asName, const tString& asFile, const cMatrixf& a_mtxTransform, const cVector3f& avScale);
+	
+	void SetItemRandomizationDone();
 
 	/**
 	 * This also destroys timer and light connections
@@ -113,23 +168,30 @@ public:
 	void DestroyEntity(iLuxEntity *apEntity);
 	iLuxEntity *GetEntityByName(const tString& asName, eLuxEntityType aType=eLuxEntityType_LastEnum, int alSubType=-1);
 	iLuxEntity *GetEntityByID(int alID, eLuxEntityType aType=eLuxEntityType_LastEnum, int alSubType=-1);
+	int GetEntityCountFromFile(const tString& asFile, bool abCheckActive);
 	iLuxEntity *GetLatestEntity(){ return mpLatestAddedEntity;}
 	void ResetLatestEntity(){ mpLatestAddedEntity=NULL;}
 	bool EntityExists(iLuxEntity *apEntity);
 	cLuxEntityIterator GetEntityIterator();
 	cLuxEnemyIterator GetEnemyIterator();
+	tLuxEnemyList GetEnemyList() {return mlstEnemies;}
 
 	void BroadcastEnemyMessage(eLuxEnemyMessage aType, bool abHasPosition, const cVector3f& avPos, float afRadius,
 								float afTime=0, bool abLocalScope=false, const cVector3f& avX=0,float afX=0, int alX=0);
-	void BroadcastEnemySoundMessage(const cVector3f& avPos, float afVolume ,float afMinDist, float afMaxDist);
+	void BroadcastEnemySoundMessage(const cVector3f& avPos, float afVolume ,float afMinDist, float afMaxDist, int alSoundIndex);
 	/**
 	 * Gets number of enemies that are in range of player
 	 */
 	int GetInRangeEnemyNum();
 
 	bool AINodeIsUsedAsGoal(cAINode *apNode);
+	cVector3f GetDoorOpenDirection(int alId);
 	bool DoorIsBroken(int alID);
 	bool DoorIsClosed(int alID);
+	bool DoorIsBreakable(int alID);
+	bool DoorIsLocked(int alID);
+	void SetDoorClosed(int alID, bool abClosed);
+	float GetDoorOpenAmount(int alID);
 	/**
 	* -1 = angle is close to 0, 1=angle is 70% or higher of max, 0=inbetween -1 and 1.
 	*/
@@ -152,6 +214,9 @@ public:
 
 	void AddPosNode(cLuxNode_Pos *apNode);
 	cLuxNode_Pos *GetPosNode(const tString & asName);
+	
+	void AddItemNode(cLuxNode_Item* apNode);
+	cLuxNode_Item* GetItemNode(const tString& asName);
 
 	void SetCheckPoint(const tString& asName, const tString& asStartPos, const tString& asCallback);
 	void LoadCheckPoint();
@@ -161,7 +226,7 @@ public:
 	void RemoveUseItemCallback( const tString& asName);
 
 	/**
-	 * if asName is not "" it can be used as a safty check so it really is the correct callback that is destroyed!
+	 * if asName is not "" it can be used as a safety check so it really is the correct callback that is destroyed!
 	 */
 	void RemoveUseItemCallback( cLuxUseItemCallback * apCallback, const tString& asName="");
 	cLuxUseItemCallback* GetUseItemCallback(const tString& asItem, const tString& asEntity);
@@ -172,10 +237,11 @@ public:
 	
 	void AddDissolveEntity(cMeshEntity *apMeshEntity, float afTime);
 
-	cLuxLampLightConnection* AddLampLightConnection(cLuxProp_Lamp *apLamp, iLight *apLight, float afAmount, bool abUseOnColor, bool abUseSpec);
+	cLuxLampLightConnection* AddLampLightConnection(cLuxProp_Lamp *apLamp, iLight *apLight, float afAmount, bool abUseOnColor, bool abUseSpec, bool abStartBlack);
 	cLuxLampLightConnection* GetLampLightConnection(iLight *apLight);
 
 	cLuxScriptVar* GetVar(const tString &asName);
+	const tLuxScriptVarMap& GetVars() const { return m_mapVars; }
 
 	bool IsDeletingAllWorldEntities(){ return mbDeletingAllWorldEntities;}
 
@@ -187,8 +253,9 @@ public:
 
 	void SetLanternLitCallback(const tString& asCallback){ msLanternLitCallback = asCallback;}
 	const tString& GetLanternLitCallback(){ return msLanternLitCallback;}
-	
-	
+
+	eLuxReverbSize GetCurrentReverbSize() { return mReverbSize; }
+
 private:
 	void CalculateTotalCompletionAmount();
 
@@ -199,6 +266,12 @@ private:
 	void UpdateDissolveEntities(float afTimeStep);
 	void UpdateLampLightConnections(float afTimeStep);
 	void UpdateCheckCommentaryIconActive(float afTimeStep);
+	void UpdateCheckReverbAreas(float afTimeStep);
+
+	void RandomizeItemPositions();
+	void RunItemRandomization();
+
+	float mfT;
 
 	tString msName;
 	tString msFileName;
@@ -214,6 +287,11 @@ private:
 	iPhysicsWorld *mpPhysicsWorld;
 
 	iScript *mpScript;
+	bool mbOnUpdateScript;
+	tWString msScriptFileFullPath;
+	
+	bool mbScriptCompileFailed;
+	tString msScriptErrorMessage;
 
 	tString msLanternLitCallback;
 
@@ -243,11 +321,17 @@ private:
 	tLuxEntityList mlstToBeDestroyedEntities;
 	iLuxEntity *mpLatestAddedEntity;
 	tLuxArea_StickyList mlstStickyAreas;
+	tLuxArea_ReverbList mlstReverbAreas;
+	eLuxReverbSize mReverbSize;
 
 	tLuxPlayerStartMap m_mapPlayerStartNodes;
 	std::vector<cLuxNode_PlayerStart*> mvPlayerStartNodes;
 
 	tLuxPosNodeMap m_mapPosNodes;
+	
+	tLuxItemNodeMap m_mapItemNodes;
+	bool mbItemRandomizationPending;
+	bool mbItemRandomizationDone;
 
 	tLuxUseItemCallbackList mlstUseItemCallbacks;
 

@@ -45,7 +45,7 @@ class cEditorVarInputPanel;
 class iEditorVar
 {
 public:
-	iEditorVar(eVariableType aType);
+	iEditorVar(eVariableType aType, eVariableInputType aInpType);
 
 	virtual bool Create(cXmlElement* apElement);
 
@@ -56,9 +56,11 @@ public:
 	cEditorVarInstance* CreateInstance();
 
 	eVariableType GetType() { return mType; }
+	eVariableInputType GetInputType() { return mInputType; }
 	const tWString& GetName() { return msName; }
 	const tWString& GetDefaultValue() { return msDefaultValue; }
 	const tWString& GetDescription() { return msDescription; }
+	const tWString& GetCodeSnippet() { return msCodeSnippet; }
 
 	void SetExtData(void* apData) { mpExtData = apData; }
 	void* GetExtData() { return mpExtData; }
@@ -69,9 +71,11 @@ protected:
 												 cEditorVarInstance* apVar)=0;
 
 	eVariableType mType;
+	eVariableInputType mInputType;
 	tWString msName;
 	tWString msDefaultValue;
 	tWString msDescription;
+	tWString msCodeSnippet;
 
 	void*	mpExtData;
 };

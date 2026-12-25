@@ -44,6 +44,8 @@
 #include "EntityWrapper.h"
 #include "EntityWrapperCompoundObject.h"
 
+#include "system/SystemTypes.h"
+
 #include <algorithm>
 
 
@@ -413,15 +415,24 @@ void cEditorEditModeSelect::OnViewportMouseDown(int alButtons)
 
 void cEditorEditModeSelect::OnViewportMouseUp(int alButtons)
 {
-	/////////////////////////////////////////////
-	// If not left mouse button, nothing to do
 	if((alButtons&eGuiMouseButton_Left)==0)
+	{
+		/////////////////////////////////////////////
+		// RIGHT MOUSE BUTTON
+		if (alButtons & eGuiMouseButton_Right)
+		{
+			cEditorSelection* pSelection = mpEditor->GetSelection();
+			tIntList list = pSelection->GetEntityIDs();
+			mpEditor->AddAction(CreateSelectEntityAction(list, eSelectActionType_Clear));
+		}
 		return;
+	}
 
-	///////////////////////////////////////////////////////////////////
-	// If transforms are allowed and the tool is working, use tool, else use selector
+	/////////////////////////////////////////////
+	// LEFT MOUSE BUTTON
 	if(mbAllowTransform && mpCurrentTool && mpCurrentTool->OnViewportMouseUp(alButtons))
 	{
+		//use tool
 		cEditorActionCompoundAction* pAction = GetCurrentCompoundAction();
 		if(pAction)
 		{
@@ -431,6 +442,7 @@ void cEditorEditModeSelect::OnViewportMouseUp(int alButtons)
 	}
 	else
 	{
+		//use selector
 		if(mpCurrentSelector) 
 		{
 			mpCurrentSelector->OnViewportMouseUp();

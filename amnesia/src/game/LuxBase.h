@@ -40,6 +40,7 @@ class cLuxScriptHandler;
 class cLuxHelpFuncs;
 class cLuxEffectRenderer;
 class cLuxMusicHandler;
+class cLuxSoundHandler;
 class cLuxMessageHandler;
 class cLuxJournal;
 class cLuxCompletionCountHandler;
@@ -50,7 +51,10 @@ class cLuxPostEffectHandler;
 class cLuxInsanityHandler;
 class cLuxProgressLogHandler;
 class cLuxLoadScreenHandler;
-class iLuxAchievementHandler;
+class cLuxAchievementHandler_Local;
+class cLuxPlayTimeTracker;
+
+class cLuxArea_Reverb;
 
 class cLuxInventory;
 
@@ -120,6 +124,11 @@ public:
 
 	tString msExtraLangFilePrefix;
 	tString msDefaultExtraLanguage;
+
+	bool mbSupportsDifficultyLevels;
+
+	tWString msInitCfgFile;
+	bool mbCSFullConversion;
 };
 
 typedef std::vector<cLuxCustomStorySettings*> tCustomStorySettingsVec;
@@ -139,9 +148,14 @@ public:
 
 	void Reset();
 
+	void Relaunch(const tWString& asArgs=_W(""));
+
 	void RunModuleMessage(eLuxUpdateableMessage aMessage, void * apData=NULL);
 
+	void SetContainer(const tString& asContainer);
+
 	bool StartGame(const tString& asFile, const tString& asFolder, const tString& asStartPos);
+	bool StartGameDev();
 	bool StartCustomStory();
 
 	void SaveConfig();
@@ -154,7 +168,10 @@ public:
 	void PreloadSound(const tString &asFile);
 	void PreloadParticleSystem(const tString &asFile);
 
+	tWString GetWorkShopPath(uint32_t appId = 57300);
 	void SetCustomStory(cLuxCustomStorySettings* apCustomStory);
+
+	const tWString& GetAdditionalResourceRootIdentifier() const { return msAdditionalResourcesRootIdentifier; }
 
 //private:
 	bool ParseCommandLine(const tString &asCommandline);
@@ -166,21 +183,22 @@ public:
 	void ExitConfig();
 
 	cConfigFile* LoadConfigFile(const tWString& asDefaultPath, const tWString& asWantedPath, bool abForceLoadDefault=false, bool *abDidLoadDefault = NULL);
-		
+
 	bool InitEngine();
 	void ExitEngine();
 
 	bool InitGame();
 	void ExitGame();
 
+	bool InitEnvSound();
+
 	void InitOver();
 
-	
 	bool LoadLanguage(const tString& asName, bool abForceReload=false);
+	const tWString& Translate(const tString& asCat, const tString& asEntry);
 
 	iLuxUpdateable *AddModule(iLuxUpdateable *apModule, const tString& asContainer);
 	iLuxUpdateable *AddGlobalModule(iLuxUpdateable *apModule);
-
 
 	void RaiseCrashFlag();
 	void LowerCrashFlag();
@@ -190,7 +208,23 @@ public:
 	void LowerFirstStartFlag();
 	bool CheckFirstStartFlag();
 
-	void InitAchievements();
+	void InitAchievements_Local(const tWString& asPathGame, const tWString& asPathUser);
+
+	void SetDifficulty(eLuxDifficultyLevel aLevel) { mCurrentDifficultyLevel = aLevel; };
+	eLuxDifficultyLevel GetDifficulty() { return mbAllowDifficultyLevels ? mCurrentDifficultyLevel : eLuxDifficultyLevel_Normal; }
+	bool GetDifficultyLevelsAllowed() { return mbAllowDifficultyLevels; }
+
+	tString		GetHudFolder() { return mbSkipLegacy_HUD ? "/" : "/legacy/"; }
+	void		SetHudLegacy(bool abX) { mbSkipLegacy_HUD = !abX;}
+	const bool	GetHudLegacy() { return !mbSkipLegacy_HUD; }
+
+	const float GetSkinScaleMul() { return mfSkinScaleMul; }
+
+	const bool DeveloperMode() { return mbDeveloperMode; }
+	const tString GetDeveloperMap() const { return msDevMap; }
+
+	void UnlockAchievement(const tString& asName);
+	bool GetAchievementUnlocked(const tString& asName);
 
 	/////////////////////////
 	// Public variables
@@ -200,17 +234,24 @@ public:
 	cConfigFile* mpMainConfig;
 	cConfigFile* mpUserConfig;
 	cConfigFile* mpUserKeyConfig;
+	cConfigFile* mpDefaultUserKeyConfig; // Cfg defined default key binds
 
 	cConfigFile* mpGameCfg;
 	cConfigFile* mpMenuCfg;
 	cConfigFile* mpDemoCfg;
+
+	cConfigFile* mpAchiDef;
+	cConfigFile* mpAchiProg;
+
 	cGuiSet *mpGameDebugSet;
 	cGuiSet *mpGameHudSet;
 	iFontData *mpDefaultFont;
+	iFontData* mpSubtitleFont;
 	cVector2f mvHudVirtualCenterSize;//This is size of what is inside a 4:3 ratio!
 	cVector2f mvHudVirtualSize;
 	cVector2f mvHudVirtualOffset;
 	cVector3f mvHudVirtualStartPos;
+	float mfSkinScaleMul;
 
 	cLuxCustomStorySettings* mpCustomStory;
 
@@ -228,7 +269,9 @@ public:
 	cLuxPreMenu *mpPreMenu;
 	cLuxMainMenu *mpMainMenu;
 	cLuxPlayer *mpPlayer;
+	cLuxPlayTimeTracker *mpPlayTimeTracker;
 	cLuxMusicHandler *mpMusicHandler;
+	cLuxSoundHandler *mpSoundHandler;
 	cLuxMessageHandler *mpMessageHandler;
 	cLuxJournal *mpJournal;
 	cLuxCompletionCountHandler *mpCompletionCountHandler;
@@ -240,7 +283,8 @@ public:
 	cLuxLoadScreenHandler *mpLoadScreenHandler;
 	cLuxCredits *mpCredits;
 	cLuxDemoEnd* mpDemoEnd;
-	iLuxAchievementHandler* mpAchievementHandler;
+	cLuxAchievementHandler_Local* mpAchievementHandler_Local;
+	cLuxAchievementHandler_Local* mpAchievementHandler_Local_CustomStories;
 
 	tString msGameName;
 	tWString msErrorMessage;
@@ -253,59 +297,89 @@ public:
 	tString msStartMapPos;
 
 	tWString msDefaultProfileName;
+	tWString msDevProfileName;
 
 	tWString msBaseSavePath;
 	tWString msProfileSavePath;
 	tWString msMainProfileSavePath;
 	tWString msProfileName;
-#ifdef USERDIR_RESOURCES
-	tWString msUserResourceDir;
-#endif
 
 	bool mbExitMenuDirectly;
 
-	bool mbPTestActivated;
+	bool mbGameFullConversion;
+	bool mbDeveloperMode;
+	bool mbAllowCustomStories;
 
 	cLuxMap *mpCurrentMapLoading;
 
 	/////////////////////////
-	// HARDMODE
-	bool mbHardMode;
-	bool mbAllowHardmode;
-
-	/////////////////////////
 	// Kinda private variables
+	//---------------------------
+	//startup
+	tWString msRootFolder;
+
 	tWString msDefaultInitConfigFile;
 	tWString msInitConfigFile;
-
+	//---------------------------
+	//config paths
 	tWString msDefaultMainConfigPath;
 	tWString msDefaultUserConfigPath;
 	tWString msDefaultUserKeyConfigPath;
+
 	tString msResourceConfigPath;
+	tString msLuxResourceConfigPath;
 	tString msMaterialConfigPath;
-	tString msDefaultBaseLanguage;
-	tString msDefaultGameLanguage;
-	
-	tString msBaseLanguageFolder;
-	tString msGameLanguageFolder;
 
-	tString msCustomStoryPath;
-
-	tString msCurrentLanguage;
-
-	tWString msMainSaveFolder;
 	tWString msGameConfigPath;
 	tWString msMenuConfigPath;
 	tWString msPreMenuConfigPath;
 	tWString msDemoConfigPath;
+	//---------------------------
+	//lang
+	tString msDefaultBaseLanguage;
+	tString msDefaultGameLanguage;
 
+	tString msBaseLanguageFolder;
+	tString msGameLanguageFolder;
+
+	tString msLuxBaseLanguage;
+	tString msLuxBaseLanguageFolder;
+
+	tString msLuxGameLanguage;
+	tString msLuxGameLanguageFolder;
+	//---------------------------
+	//directories
+	tString msCustomStoryPath[eLuxCustomStoriesScope_LastEnum];
+	tString msCurrentLanguage;
+	tWString msMainSaveFolder;
+	//---------------------------
+	//flags
 	tWString msCrashFlagPath;
 	tWString msFirstStartFlagPath;
+	//---------------------------
+	//sound
+	int mlReverbSizeSlot[eLuxReverbSize_LastEnum];
 
     bool mbSaveConfigAtExit;
 
 	std::vector<iLuxUpdateable*> mvModules;
 
+private:
+	/////////////////////////
+	// DIFFICULTY LEVELS
+	eLuxDifficultyLevel mCurrentDifficultyLevel;
+	bool mbAllowDifficultyLevels;
+
+	/////////////////////////
+	// HUD
+	bool  mbSkipLegacy_HUD;
+	tString msLegacyFolder_HUD;
+
+	/////////////////////////
+	// DEV
+	tString msDevMap;
+	bool LoadAdditionalResourcesSettings();
+	tWString msAdditionalResourcesRootIdentifier;
 };
 
 //----------------------------------------------

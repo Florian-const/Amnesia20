@@ -1,18 +1,18 @@
 /*
  * Copyright © 2009-2020 Frictional Games
- * 
+ *
  * This file is part of Amnesia: The Dark Descent.
- * 
+ *
  * Amnesia: The Dark Descent is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version. 
+ * (at your option) any later version.
 
  * Amnesia: The Dark Descent is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with Amnesia: The Dark Descent.  If not, see <https://www.gnu.org/licenses/>.
  */
@@ -54,14 +54,14 @@ namespace hpl {
 	public:
 		tString msId;
 		tString msName;
-		
+
 		tString msSource;
 	};
 
 	typedef std::vector<cColladaImage> tColladaImageVec;
-	
+
 	//------------------------------------------------
-	
+
 	class cColladaTexture
 	{
 	public:
@@ -72,7 +72,7 @@ namespace hpl {
 	};
 
 	typedef std::vector<cColladaTexture> tColladaTextureVec;
-	
+
 	//------------------------------------------------
 
 	class cColladaMaterial
@@ -86,9 +86,9 @@ namespace hpl {
 	};
 
 	typedef std::vector<cColladaMaterial> tColladaMaterialVec;
-	
+
 	//------------------------------------------------
-	
+
 	class cColladaLight
 	{
 	public:
@@ -102,14 +102,14 @@ namespace hpl {
 
 	typedef std::vector<cColladaLight> tColladaLightVec;
 
-	
+
 	//------------------------------------------------
 
 	class cColladaVtxArray
 	{
 	public:
-		cColladaVtxArray() : mbIsInVertex(false){}	
-	
+		cColladaVtxArray() : mbIsInVertex(false) {}
+
 		tString msId;
 		tString msType;
 		bool mbIsInVertex;
@@ -122,11 +122,11 @@ namespace hpl {
 	class cColladaVtxIndex
 	{
 	public:
-        int mlVtx;
+		int mlVtx;
 		int mlNorm;
 		int mlTex;
 	};
-	
+
 	typedef std::vector<cColladaVtxIndex> tColladaVtxIndexVec;
 
 	//------------------------------------------------
@@ -135,7 +135,7 @@ namespace hpl {
 	class cColladaExtraVtx
 	{
 	public:
-		cColladaExtraVtx(int alVtx,int alNorm,int alTex,int alNewVtx)
+		cColladaExtraVtx(int alVtx, int alNorm, int alTex, int alNewVtx)
 		{
 			mlVtx = alVtx;
 			mlNorm = alNorm;
@@ -143,7 +143,7 @@ namespace hpl {
 			mlNewVtx = alNewVtx;
 		}
 
-		cColladaExtraVtx(){}
+		cColladaExtraVtx() {}
 
 		int mlVtx;
 		int mlNorm;
@@ -153,7 +153,7 @@ namespace hpl {
 
 		bool Equals(const cColladaVtxIndex& aData)
 		{
-			if(mlVtx == aData.mlVtx && mlNorm == aData.mlNorm && mlTex == aData.mlTex)
+			if (mlVtx == aData.mlVtx && mlNorm == aData.mlNorm && mlTex == aData.mlTex)
 			{
 				return true;
 			}
@@ -172,24 +172,24 @@ namespace hpl {
 	class cColladaGeometry
 	{
 	public:
-		cColladaGeometry() : mlPosArrayIdx(-1),mlNormArrayIdx(-1),mlTexArrayIdx(-1),
-						mlPosIdxNum(-1),mlNormIdxNum(-1),mlTexIdxNum(-1)  {}
+		cColladaGeometry() : mlPosArrayIdx(-1), mlNormArrayIdx(-1), mlTexArrayIdx(-1),
+			mlPosIdxNum(-1), mlNormIdxNum(-1), mlTexIdxNum(-1) {}
 
 		void Clear()
 		{
 			mvIndices.clear();
 
-			for(int i=0; i<(int)mvArrayVec.size();i++)
+			for (int i = 0; i < (int)mvArrayVec.size(); i++)
 			{
 				mvArrayVec[i].mvArray.clear();
 			}
 			/*mvVertexVec.clear();
 			mvIndexVec.clear();
 			mvExtraVtxVec.clear();*/
-		}	
+		}
 
 		tString msId;
-		tString msName;	
+		tString msName;
 
 		tVertexVec mvVertexVec;
 		tUIntVec mvIndexVec;
@@ -202,7 +202,7 @@ namespace hpl {
 		//THe following are ONLY used when loading from a geometry element.!!
 		tColladaVtxArrayVec mvArrayVec;
 		tColladaVtxIndexVec mvIndices;
-		
+
 		int mlPosIdxNum; //The position in the triangle element
 		int mlNormIdxNum; //for eternal use only
 		int mlTexIdxNum;
@@ -213,13 +213,13 @@ namespace hpl {
 	};
 
 	typedef std::vector<cColladaGeometry> tColladaGeometryVec;
-	
+
 	//------------------------------------------------
-	
+
 	class cColladaJointPair
 	{
 	public:
-		cColladaJointPair(){}
+		cColladaJointPair() {}
 		cColladaJointPair(int alJoint, int alWeight)
 		{
 			mlJoint = alJoint;
@@ -238,16 +238,16 @@ namespace hpl {
 	class cColladaController
 	{
 	public:
-		cColladaController() : mlJointPairIdx(-1), mlWeightPairIdx(-1){}
+		cColladaController() : mlJointPairIdx(-1), mlWeightPairIdx(-1) {}
 
 		tString msTarget;
 		tString msId;
 
 		cMatrixf m_mtxBindShapeMatrix;
-		
+
 		int mlJointPairIdx;
 		int mlWeightPairIdx;
-		
+
 		tStringVec mvJoints;
 		tFloatVec mvWeights;
 		tMatrixfVec mvMatrices;
@@ -258,7 +258,7 @@ namespace hpl {
 	typedef std::vector<cColladaController> tColladaControllerVec;
 
 	//------------------------------------------------
-	
+
 	class cColladaChannel
 	{
 	public:
@@ -278,9 +278,9 @@ namespace hpl {
 
 		tString msTarget;
 	};
-	
+
 	typedef std::vector<cColladaSampler> tColladaSamplerVec;
-	
+
 	class cColladaAnimSource
 	{
 	public:
@@ -300,14 +300,14 @@ namespace hpl {
 
 		tColladaChannelVec mvChannels;
 		tColladaSamplerVec mvSamplers;
-        
+
 		tColladaAnimSourceVec mvSources;
 
 		tFloatVec* GetSourceVec(const tString& asId)
 		{
-			for(size_t i=0; i< mvSources.size(); i++)
+			for (size_t i = 0; i < mvSources.size(); i++)
 			{
-				if(mvSources[i].msId == asId)
+				if (mvSources[i].msId == asId)
 				{
 					return &mvSources[i].mvValues;
 				}
@@ -321,7 +321,7 @@ namespace hpl {
 
 
 	//------------------------------------------------
-	
+
 	class cColladaTransform
 	{
 	public:
@@ -341,8 +341,8 @@ namespace hpl {
 	class cColladaNode
 	{
 	public:
-		cColladaNode() : mlCount(0), pParent(NULL), mvScale(1,1,1), msInstanceMaterial("") {}
-		
+		cColladaNode() : mlCount(0), pParent(NULL), mvScale(1, 1, 1), msInstanceMaterial("") {}
+
 		tString msId;
 		tString msName;
 		tString msSid;
@@ -356,7 +356,7 @@ namespace hpl {
 		cMatrixf m_mtxTransform;
 		cMatrixf m_mtxWorldTransform;
 
-		cColladaNode *pParent;
+		cColladaNode* pParent;
 
 		cVector3f mvScale;
 
@@ -373,22 +373,22 @@ namespace hpl {
 
 		cColladaNode* CreateChild()
 		{
-			cColladaNode *pNode = hplNew( cColladaNode, () );
+			cColladaNode* pNode = hplNew(cColladaNode, ());
 			mlstChildren.push_back(pNode);
 			pNode->pParent = this;
 			return pNode;
 		}
 
-        cColladaTransform* GetTransform(const tString &asSid)
+		cColladaTransform* GetTransform(const tString& asSid)
 		{
 			tColladaTransformListIt it = mlstTransforms.begin();
-			for(; it != mlstTransforms.end(); it++)
+			for (; it != mlstTransforms.end(); it++)
 			{
-				 cColladaTransform &Trans = *it;
-				 if(Trans.msSid == asSid)
-				 {
-					 return &Trans;
-				 }
+				cColladaTransform& Trans = *it;
+				if (Trans.msSid == asSid)
+				{
+					return &Trans;
+				}
 			}
 			return NULL;
 		}
@@ -402,7 +402,7 @@ namespace hpl {
 			mRoot.m_mtxTransform = cMatrixf::Identity;
 			mRoot.m_mtxWorldTransform = cMatrixf::Identity;
 
-			mfDeltaTime =0;
+			mfDeltaTime = 0;
 		}
 
 		~cColladaScene()
@@ -420,10 +420,10 @@ namespace hpl {
 		cColladaNode* GetNode(const tString asId)
 		{
 			tColladaNodeListIt it = mlstNodes.begin();
-			for(; it != mlstNodes.end();++it)
-			{	
-				cColladaNode *pNode = *it;
-				if(pNode->msId == asId || pNode->msName == asId)
+			for (; it != mlstNodes.end(); ++it)
+			{
+				cColladaNode* pNode = *it;
+				if (pNode->msId == asId || pNode->msName == asId)
 				{
 					return pNode;
 				}
@@ -435,10 +435,10 @@ namespace hpl {
 		cColladaNode* GetNodeFromSource(const tString asSource)
 		{
 			tColladaNodeListIt it = mlstNodes.begin();
-			for(; it != mlstNodes.end();++it)
-			{	
-				cColladaNode *pNode = *it;
-				if(pNode->msSource == asSource)
+			for (; it != mlstNodes.end(); ++it)
+			{
+				cColladaNode* pNode = *it;
+				if (pNode->msSource == asSource)
 				{
 					return pNode;
 				}
@@ -457,26 +457,26 @@ namespace hpl {
 	};
 
 	//------------------------------------------------
-	
+
 	class cMeshLoaderCollada : public iMeshLoader
 	{
 	public:
-		cMeshLoaderCollada(iLowLevelGraphics *apLowLevelGraphics, cMeshLoaderMSH *apMeshLoaderMSH, bool abLoadAndSaveMSHFormat);
+		cMeshLoaderCollada(iLowLevelGraphics* apLowLevelGraphics, cMeshLoaderMSH* apMeshLoaderMSH, bool abLoadAndSaveMSHFormat);
 		~cMeshLoaderCollada();
 
-		void SetLoadAndSaveMSHFormat(bool abX){ mbLoadAndSaveMSHFormat = abX;} //Needed for tools!
+		void SetLoadAndSaveMSHFormat(bool abX) { mbLoadAndSaveMSHFormat = abX; } //Needed for tools!
 
 		cMesh* LoadMesh(const tWString& asFile, tMeshLoadFlag aFlags);
-		bool SaveMesh(cMesh* apMesh,const tWString& asFile){return false;}
+		bool SaveMesh(cMesh* apMesh, const tWString& asFile) { return false; }
 
 		cAnimation* LoadAnimation(const tWString& asFile);
-		bool SaveAnimation(cAnimation* apAnimation, const tWString& asFile){return false;}
+		bool SaveAnimation(cAnimation* apAnimation, const tWString& asFile) { return false; }
 
 		static void SetConvertUnit(bool abX) { mbConvertUnit = abX; }
 		static bool GetConvertUnit() { return mbConvertUnit; }
 
 	private:
-		cMeshLoaderMSH *mpMeshLoaderMSH;
+		cMeshLoaderMSH* mpMeshLoaderMSH;
 		bool mbLoadAndSaveMSHFormat;
 
 		float mfUnitScale;
@@ -486,103 +486,103 @@ namespace hpl {
 
 		tWorldLoadFlag mFlags;
 
-		void CleanUpNonAnimatedNodes(cAnimation *apAnimation, cSkeleton *apSkeleton, cColladaScene* apColladaScene );
+		void CleanUpNonAnimatedNodes(cAnimation* apAnimation, cSkeleton* apSkeleton, cColladaScene* apColladaScene);
 
-		tString GetParentName(cColladaNode *apNode, tColladaGeometryVec *apColladaGeometries);
+		tString GetParentName(cColladaNode* apNode, tColladaGeometryVec* apColladaGeometries);
 
-		void CreateMeshJoint(cMeshJoint* apJoint,ePhysicsJointType aJointType,cBoundingVolume &aBV, 
-							tStringVec &avStrings,cColladaNode* apNode,cColladaScene &aColladaScene,
-							tColladaGeometryVec &avColladaGeom);
+		void CreateMeshJoint(cMeshJoint* apJoint, ePhysicsJointType aJointType, cBoundingVolume& aBV,
+			tStringVec& avStrings, cColladaNode* apNode, cColladaScene& aColladaScene,
+			tColladaGeometryVec& avColladaGeom);
 
-		void CreateHierarchyNodes(cMesh *apMesh, cNode3D* mpParentNode, 
-			cColladaNode* apColladaNode, 
-			tColladaGeometryVec &avColladaGeom);
+		void CreateHierarchyNodes(cMesh* apMesh, cNode3D* mpParentNode,
+			cColladaNode* apColladaNode,
+			tColladaGeometryVec& avColladaGeom);
 
-		cColladaGeometry* GetGeometry(const tString& asId, tColladaGeometryVec &avGeomVec);
-		cColladaLight* GetLight(const tString& asId, tColladaLightVec &avLightVec);
+		cColladaGeometry* GetGeometry(const tString& asId, tColladaGeometryVec& avGeomVec);
+		cColladaLight* GetLight(const tString& asId, tColladaLightVec& avLightVec);
 
-		
-		cAnimationTrack* CreateAnimTrack(cAnimation *apAnimation , cSkeleton *apSkeleton,
-						cColladaAnimation &aAnim, cColladaScene *apScene);
+
+		cAnimationTrack* CreateAnimTrack(cAnimation* apAnimation, cSkeleton* apSkeleton,
+			cColladaAnimation& aAnim, cColladaScene* apScene);
 
 		void CalcLocalMatrixAfterControllerBindMatrixRec(cBone* apBone, cMatrixf a_mtxParentGlobal, int alDepth);
 
 		void CreateSkeletonBone(cColladaNode* apColladaNode, cBone* apParentBone);
 
-		iVertexBuffer *CreateVertexBuffer(cColladaGeometry & aGeometry, 
-											eVertexBufferUsageType aUsageType);
-											//tColladaExtraVtxListVec &vExtraVtxVec);
+		iVertexBuffer* CreateVertexBuffer(cColladaGeometry& aGeometry,
+			eVertexBufferUsageType aUsageType);
+		//tColladaExtraVtxListVec &vExtraVtxVec);
 
-		bool FillStructures(const tWString &asFile,
-							tColladaImageVec *apColladaImageVec,
-							tColladaTextureVec *apColladaTextureVec,
-							tColladaMaterialVec *apColladaMaterialVec,
-							tColladaLightVec *apColladaLightVec,
-							tColladaGeometryVec *apColladaGeometryVec,
-							tColladaControllerVec *apColladaControllerVec,
-							tColladaAnimationVec *apColladaAnimVec,
-							cColladaScene *apColladaScene,
-							bool abCache);
+		bool FillStructures(const tWString& asFile,
+			tColladaImageVec* apColladaImageVec,
+			tColladaTextureVec* apColladaTextureVec,
+			tColladaMaterialVec* apColladaMaterialVec,
+			tColladaLightVec* apColladaLightVec,
+			tColladaGeometryVec* apColladaGeometryVec,
+			tColladaControllerVec* apColladaControllerVec,
+			tColladaAnimationVec* apColladaAnimVec,
+			cColladaScene* apColladaScene,
+			bool abCache);
 
-		bool SaveStructures(const tWString &asFile,
-							tColladaImageVec *apColladaImageVec,
-							tColladaTextureVec *apColladaTextureVec,
-							tColladaMaterialVec *apColladaMaterialVec,
-							tColladaLightVec *apColladaLightVec,
-							tColladaGeometryVec *apColladaGeometryVec,
-							tColladaControllerVec *apColladaControllerVec,
-							tColladaAnimationVec *apColladaAnimVec,
-							cColladaScene *apColladaScene);
+		bool SaveStructures(const tWString& asFile,
+			tColladaImageVec* apColladaImageVec,
+			tColladaTextureVec* apColladaTextureVec,
+			tColladaMaterialVec* apColladaMaterialVec,
+			tColladaLightVec* apColladaLightVec,
+			tColladaGeometryVec* apColladaGeometryVec,
+			tColladaControllerVec* apColladaControllerVec,
+			tColladaAnimationVec* apColladaAnimVec,
+			cColladaScene* apColladaScene);
 
-		bool LoadStructures(const tWString &asFile,
-							tColladaImageVec *apColladaImageVec,
-							tColladaTextureVec *apColladaTextureVec,
-							tColladaMaterialVec *apColladaMaterialVec,
-							tColladaLightVec *apColladaLightVec,
-							tColladaGeometryVec *apColladaGeometryVec,
-							tColladaControllerVec *apColladaControllerVec,
-							tColladaAnimationVec *apColladaAnimVec,
-							cColladaScene *apColladaScene);
+		bool LoadStructures(const tWString& asFile,
+			tColladaImageVec* apColladaImageVec,
+			tColladaTextureVec* apColladaTextureVec,
+			tColladaMaterialVec* apColladaMaterialVec,
+			tColladaLightVec* apColladaLightVec,
+			tColladaGeometryVec* apColladaGeometryVec,
+			tColladaControllerVec* apColladaControllerVec,
+			tColladaAnimationVec* apColladaAnimVec,
+			cColladaScene* apColladaScene);
 
-		void LoadColladaScene(TiXmlElement* apRootElem,cColladaNode *apParentNode, cColladaScene *apScene,
-								tColladaLightVec *apColladaLightVec);
+		void LoadColladaScene(TiXmlElement* apRootElem, cColladaNode* apParentNode, cColladaScene* apScene,
+			tColladaLightVec* apColladaLightVec);
 
-		void LoadAnimations(TiXmlElement* apRootElem, tColladaAnimationVec &avAnimations,
-								cColladaScene *apColladaScene);
+		void LoadAnimations(TiXmlElement* apRootElem, tColladaAnimationVec& avAnimations,
+			cColladaScene* apColladaScene);
 
-		void LoadImages(TiXmlElement* apRootElem, tColladaImageVec &avColladaImageVec);
-		
-		void LoadTextures(TiXmlElement* apRootElem, tColladaTextureVec &avColladaTextureVec);
+		void LoadImages(TiXmlElement* apRootElem, tColladaImageVec& avColladaImageVec);
 
-		void LoadMaterials(TiXmlElement* apRootElem, tColladaMaterialVec &avColladaMaterialVec);
-		
-		void LoadLights(TiXmlElement* apRootElem, tColladaLightVec &avColladaLightVec);
+		void LoadTextures(TiXmlElement* apRootElem, tColladaTextureVec& avColladaTextureVec);
 
-		void LoadGeometry(TiXmlElement* apRootElem, tColladaGeometryVec &avColladaGeometryVec);
-		void LoadVertexData(TiXmlElement* apSourceElem, tVector3fVec &avVtxVec);
-		
-		void LoadControllers(TiXmlElement* apRootElem, tColladaControllerVec &avColladaControllerVec,
-							tColladaGeometryVec *apColladaGeometryVec);
-		void LoadJointData(TiXmlElement* apSourceElem, cColladaController &aController);
+		void LoadMaterials(TiXmlElement* apRootElem, tColladaMaterialVec& avColladaMaterialVec);
+
+		void LoadLights(TiXmlElement* apRootElem, tColladaLightVec& avColladaLightVec);
+
+		void LoadGeometry(TiXmlElement* apRootElem, tColladaGeometryVec& avColladaGeometryVec);
+		void LoadVertexData(TiXmlElement* apSourceElem, tVector3fVec& avVtxVec);
+
+		void LoadControllers(TiXmlElement* apRootElem, tColladaControllerVec& avColladaControllerVec,
+			tColladaGeometryVec* apColladaGeometryVec);
+		void LoadJointData(TiXmlElement* apSourceElem, cColladaController& aController);
 
 		//Helpers
-		void SplitVertices(cColladaGeometry &aGeometry,tColladaExtraVtxListVec &avExtraVtxVec, 
-							tVertexVec &avVertexVec, tUIntVec &avIndexVec);
+		void SplitVertices(cColladaGeometry& aGeometry, tColladaExtraVtxListVec& avExtraVtxVec,
+			tVertexVec& avVertexVec, tUIntVec& avIndexVec);
 
 
-		void FillVertexVec(const char* apChars,tVector3fVec &avVtxVec, int alElements, int alVtxCount);
+		void FillVertexVec(const char* apChars, tVector3fVec& avVtxVec, int alElements, int alVtxCount);
 		tString GetTopString(const tString asPath);
-		tString GetMaterialTextureFile(const tString &asMaterial, tColladaMaterialVec &avColladaMaterialVec,
-																tColladaTextureVec &avColladaTextureVec,
-																tColladaImageVec &avColladaImageVec);
+		tString GetMaterialTextureFile(const tString& asMaterial, tColladaMaterialVec& avColladaMaterialVec,
+			tColladaTextureVec& avColladaTextureVec,
+			tColladaImageVec& avColladaImageVec);
 
-		cVector3f GetVectorPos(const cVector3f &avVec);
-		cVector3f GetVectorNormal(const cVector3f &avVec);
-		cMatrixf GetMatrix(const cMatrixf &amtxA);
-		cVector3f GetVectorPosFromPtr(float *apVec);
-		cVector3f GetVectorRotationFromPtr(float *apVec);
-		cVector3f GetVectorScaleFromPtr(float *apVec);
-		
+		cVector3f GetVectorPos(const cVector3f& avVec);
+		cVector3f GetVectorNormal(const cVector3f& avVec);
+		cMatrixf GetMatrix(const cMatrixf& amtxA);
+		cVector3f GetVectorPosFromPtr(float* apVec);
+		cVector3f GetVectorRotationFromPtr(float* apVec);
+		cVector3f GetVectorScaleFromPtr(float* apVec);
+
 	};
 
 };

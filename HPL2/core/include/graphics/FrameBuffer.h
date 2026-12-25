@@ -61,7 +61,7 @@ namespace hpl {
 	};
 	
 	//-----------------------------------------------
-	
+
 	class iFrameBuffer
 	{
 	public:
@@ -90,12 +90,13 @@ namespace hpl {
 		*/
 		virtual void PostBindUpdate()=0;
 
-
 		iFrameBufferAttachment* GetColorBuffer(int alIdx){ return mpColorBuffer[alIdx];}
 		iFrameBufferAttachment* GetDepthBuffer(){ return mpDepthBuffer;}
 		iFrameBufferAttachment* GetStencilBuffer(){ return mpStencilBuffer;}
 
 		inline const cVector2l& GetSize(){ return mvSize;}
+
+		virtual eFrameBufferColorEncoding GetColorEncoding(int alColorIndex) const = 0;
 
 	protected:
 		iLowLevelGraphics* mpLowLevelGraphics;

@@ -190,11 +190,36 @@ void cEditorEditModeSelectToolRotate::DrawAxes(cEditorWindowViewport* apViewport
 
 	apFunctions->GetLowLevelGfx()->SetClipPlane(0,mClipPlane);
 
-	cColor col[3];
+	///////////////////////
+	//Color
+	bool bAnySelected = false;
+	for (int j = eSelectToolAxis_X; j < eSelectToolAxis_LastEnum; ++j)
+		bAnySelected |= mvAxisSelected[j];
 
-	for(int i=eSelectToolAxis_X; i<eSelectToolAxis_LastEnum; ++i)
-		col[i] = mvAxisSelected[i]?mColorSelected:(mvAxisMouseOver[i]?mColorMouseOver:mvAxisColor[i]);
+	cColor cC[3];
+	for (int i = eSelectToolAxis_X; i < eSelectToolAxis_LastEnum; ++i)
+	{
+		cC[i] = mvAxisColor[i];
 
+		float fF = 0.0f;
+		if (mvAxisMouseOver[i])	fF = mfColorMouseOverFactor;
+		if (mvAxisSelected[i])	fF = mfColorMouseSelectedFactor;
+
+		if (fF > 0.0f)
+		{
+			if (cC[i].r <= kEpsilonf) cC[i].r += fF;
+			if (cC[i].g <= kEpsilonf) cC[i].g += fF;
+			if (cC[i].b <= kEpsilonf) cC[i].b += fF;
+		}
+
+		if (bAnySelected && !mvAxisSelected[i] && !mvAxisMouseOver[i])
+		{
+			fF = mfColorActiveFadeFactor;
+			if (cC[i].r > kEpsilonf) cC[i].r -= fF;
+			if (cC[i].g > kEpsilonf) cC[i].g -= fF;
+			if (cC[i].b > kEpsilonf) cC[i].b -= fF;
+		}
+	}
 
 	cMatrixf mtxTransform = cMath::MatrixMul(cMath::MatrixTranslate(mpSelection->GetCenterTranslation()),
 											 cMath::MatrixRotate(mpSelection->GetCenterRotation(),eEulerRotationOrder_XYZ));
@@ -204,14 +229,19 @@ void cEditorEditModeSelectToolRotate::DrawAxes(cEditorWindowViewport* apViewport
 
 
 	apFunctions->GetLowLevelGfx()->SetClipPlaneActive(0,true);
-	
-	apFunctions->GetLowLevelGfx()->DrawSphere(0, afAxisLength, 
-											  col[0],
-											  col[1], 
-											  col[2]);
-	
-	apFunctions->GetLowLevelGfx()->SetClipPlaneActive(0,false);
+	apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
 
+	apFunctions->GetLowLevelGfx()->DrawSphere(
+		0, 
+		afAxisLength,
+		cC[0],
+		cC[1],
+		cC[2],
+		3);
+	
+	apFunctions->SetBlendMode(eMaterialBlendMode_None);
+	apFunctions->GetLowLevelGfx()->SetClipPlaneActive(0,false);
+	
 
 	apFunctions->SetMatrix(NULL);
 }

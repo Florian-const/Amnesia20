@@ -3,11 +3,7 @@
 
 #include "OpenAL/OAL_LowLevelObject.h"
 
-#ifdef USE_SDL2
 #include <SDL2/SDL.h>
-#else
-#include <SDL/SDL.h>
-#endif
 
 class cOAL_Effect : public iOAL_LowLevelObject
 {
@@ -28,15 +24,22 @@ public:
 	inline bool	NeedsUpdate () { return mbNeedsUpdate; }
 	inline void SetUpdated() { mbNeedsUpdate = false; }
 
-//	virtual void SetParams( cOAL_Effect_Params& aParams ){}
-//	virtual cOAL_Effect_Params GetParams(){};
+	//virtual void SetParams( cOAL_Effect_Params& aParams ){}
+	//virtual cOAL_Effect_Params GetParams(){};
 
 	void Lock();
 	void Unlock();
     
+	void SetName(const string& asName) { msName = asName; }
+	const string& GetName() { return msName;}
+	const eOALEffectType GetType() { return mType; }
+
 protected:
 	ALuint	mlEffectId;
 	bool	mbNeedsUpdate;
+
+	eOALEffectType mType;
+	string msName;
 
 	SDL_mutex* mpMutex;
 };

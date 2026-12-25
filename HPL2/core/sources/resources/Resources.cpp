@@ -363,6 +363,11 @@ namespace hpl {
 		mpFileSearcher->ClearDirectories();
 	}
 
+	void cResources::ClearResourceDirs(const tString& asFolder)
+	{
+		mpFileSearcher->ClearDirectories(asFolder);
+	}
+
 	//-----------------------------------------------------------------------
 
 	bool cResources::AddLanguageFile(const tString &asFilePath, bool abAddResourceDirs, const tWString &asAltPath)
@@ -384,16 +389,12 @@ namespace hpl {
 		}
 	}
 
-	const tWString& cResources::Translate(const tString& asCat, const tString& asName)
+	const tWString& cResources::Translate(const tString& asCat, const tString& asName, bool abSilent, bool* apFound)
 	{
-		if(mpLanguageFile)
-		{
-			return mpLanguageFile->Translate(asCat,asName);
-		}
-		else
-		{
-			return mwsEmptyString;
-		}
+		if (apFound) *apFound = false;
+
+		if(mpLanguageFile)	return mpLanguageFile->Translate(asCat, asName, abSilent, apFound);
+		else				return mwsEmptyString;
 	}
 
 	//-----------------------------------------------------------------------
@@ -457,7 +458,7 @@ namespace hpl {
 	
 	//-----------------------------------------------------------------------
 
-	bool cResources::LoadResourceDirsFile(const tString &asFile, const tWString &asAltPath)
+	bool cResources::LoadResourceDirsFile(const tString &asFile, const tWString &asAltPath, bool abAddBaseDirs)
 	{
 		iXmlDocument* pDoc = mpLowLevelResources->CreateXmlDocument();
 		if(pDoc->CreateFromFile(cString::To16Char(asFile))==false)
@@ -483,10 +484,17 @@ namespace hpl {
 			if(sPath[0]=='/' || sPath[0]=='\\') sPath = cString::Sub(sPath, 1);
 
 			tWString tsPath = cString::To16Char(sPath);
-			if (asAltPath.length() > 0) {
-				AddResourceDir(asAltPath + tsPath,bAddSubDirs);
+			
+			if (!asAltPath.empty())
+			{
+				AddResourceDir(cString::AddSlashAtEndW(asAltPath) + tsPath,
+					bAddSubDirs);
 			}
-			AddResourceDir(tsPath,bAddSubDirs);
+
+			if (abAddBaseDirs)
+			{
+				AddResourceDir(tsPath, bAddSubDirs);
+			}
 		}
 
 		hplDelete( pDoc);

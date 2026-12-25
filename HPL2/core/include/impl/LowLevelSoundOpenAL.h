@@ -23,7 +23,7 @@
 #include "sound/LowLevelSound.h"
 
 class cOAL_Effect_Reverb;
-
+class cOAL_Effect;
 
 namespace hpl 
 {
@@ -65,7 +65,7 @@ namespace hpl
 
 //		void LogSoundStatus();
 
-		void Init(int alSoundDeviceID, bool abUseEnvAudio,int alMaxChannels, 
+		void Init(int alSoundDeviceID, bool abUseEnvAudio, bool abUseHRTF, int alMaxChannels, 
 					int alStreamUpdateFreq, bool abUseThreading, bool abUseVoiceManagement,
 					int alMaxMonoSourceHint, int alMaxStereoSourceHint,
 					int alStreamingBufferSize, int alStreamingBufferCount, bool abEnableLowLevelLog);
@@ -73,6 +73,10 @@ namespace hpl
 		void SetVolume(float afVolume);
 
 		void SetEnvVolume( float afEnvVolume );
+
+		// If alSlot == -1, slot is auto-chosen.
+		// Returns the slot.
+		int CreateEffectAndAddToAuxSlot(eSoundEffectType aType, const tString& asName, const iSoundEffectParams* apParams = NULL, int alSlot = -1, bool abAutoAdjust = false);
 
 		iSoundEnvironment* LoadSoundEnvironment (const tString& asFilePath);
 		void SetSoundEnvironment ( iSoundEnvironment* apSoundEnv );
@@ -83,6 +87,8 @@ namespace hpl
 	private:
 		iSoundDeviceIdentifier* GetFirstValidDefaultDevice();
 		iSoundDeviceIdentifier* GetFirstDefaultDevice();
+
+		bool ApplyEffectParameters(cOAL_Effect* apEffect, const iSoundEffectParams* apParams);
 
 		tString mvFormats[30];
 		bool	mbLogSounds;

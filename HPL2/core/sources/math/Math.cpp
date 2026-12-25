@@ -73,13 +73,17 @@ namespace hpl {
 	}
 
 	//-----------------------------------------------------------------------
-	
+
 	cColor cMath::RandRectColor(const cColor &aMin,const cColor &aMax)
 	{
-		return cColor(	RandRectf(aMin.r, aMax.r),
-							RandRectf(aMin.g, aMax.g),
-							RandRectf(aMin.b, aMax.b),
-							RandRectf(aMin.a, aMax.a));
+		float fT = RandRectf(0.0f, 1.0f);
+
+		return cColor(	
+			aMin.r + (aMax.r - aMin.r) * fT,
+			aMin.g + (aMax.g - aMin.g) * fT,
+			aMin.b + (aMax.b - aMin.b) * fT,
+			aMin.a + (aMax.a - aMin.a) * fT
+					);
 	}
 
 	//-----------------------------------------------------------------------
@@ -152,43 +156,42 @@ namespace hpl {
 		return vHSB;
 	}
 
-	void cMath::RGBToHSBHelper(const cColor& aRGB, cVector3f& avX)
+	void cMath::RGBToHSBHelper(const cColor& aColor, cVector3f& avHSB)
 	{
-		/////////////////////////////////////////////////////////////
-		// Conversion algorithm taken from : 
-		
-		float r = aRGB.r;
-		float g = aRGB.g;
-		float b = aRGB.b;
+		float r = aColor.r;
+		float g = aColor.g;
+		float b = aColor.b;
 
-		float min, max, delta;
-		min = Min( r, Min(g, b));
-		max = Max( r, Max(g, b));
+		float maxc = cMath::Max(r, cMath::Max(g, b));
+		float minc = cMath::Min(r, cMath::Min(g, b));
+		float delta = maxc - minc;
 
-		delta = max-min;
-		
-		avX.z = max;
-		if(max == 0)
-			avX.y = 0;
-		else
-			avX.y = delta/max;
+		avHSB.z = maxc; // brightness
 
-		if(avX.y == 0)
+		if (maxc <= 0.0f)
 		{
-			avX.x = -1;
-			
+			avHSB.x = 0.0f;
+			avHSB.y = 0.0f;
 			return;
 		}
 
-		if(r == max)
-			avX.x = (g - b)/delta;		// between yellow & magenta
-		else if(g == max)
-			avX.x = 2 + (b - r)/delta;	// between cyan & yellow
+		avHSB.y = (delta / maxc); // 0..1 saturation
+
+		if (delta <= 0.0f)
+		{
+			avHSB.x = 0.0f;
+			return;
+		}
+
+		if (maxc == r)
+			avHSB.x = 60.0f * fmod(((g - b) / delta), 6.0f);
+		else if (maxc == g)
+			avHSB.x = 60.0f * (((b - r) / delta) + 2.0f);
 		else
-			avX.x = 4 + (r - g)/delta;	// between magenta & cyan
-		avX.x *= 60;					// degrees
-		if(avX.x < 0)
-			avX.x += 360;
+			avHSB.x = 60.0f * (((r - g) / delta) + 4.0f);
+
+		if (avHSB.x < 0.0f)
+			avHSB.x += 360.0f;
 	}
 
 	//-----------------------------------------------------------------------
@@ -202,139 +205,40 @@ namespace hpl {
 	}
 	void cMath::HSBToRGBHelper(const cVector3f& avHSB, cColor& aX)
 	{
-		/////////////////////////////////////////////////////////////
-		// Conversion algorithm taken from : 
-
 		int sextant;
 		float h = avHSB.x;
 		float s = avHSB.y;
 		float b = avHSB.z;
 		float fract, p, q, t;
 
-		if(s==0)
+		s = cMath::Clamp(s, 0.0f, 1.0f);
+
+		if (s == 0.0f)
 		{
 			aX.r = aX.g = aX.b = b;
 		}
 		else
 		{
-			if(h==360)	h = 0;
-			else		h /= 60;
+			if (h == 360.0f) h = 0.0f;
+			else             h /= 60.0f;
 
 			sextant = (int)floor(h);
-			fract = h-sextant;
+			fract = h - sextant;
 
-			p = b*(1-s);
-			q = b*(1-s*fract);
-			t = b*(1-s*(1-fract));
+			p = b * (1.0f - s);
+			q = b * (1.0f - s * fract);
+			t = b * (1.0f - s * (1.0f - fract));
 
-			switch(sextant)
+			switch (sextant)
 			{
-			case 0:			aX.r = b;	aX.g = t;	aX.b = p;	break;
-			case 1:			aX.r = q;	aX.g = b;	aX.b = p;	break;
-			case 2:			aX.r = p;	aX.g = b;	aX.b = t;	break;
-			case 3:			aX.r = p;	aX.g = q;	aX.b = b;	break;
-			case 4:			aX.r = t;	aX.g = p;	aX.b = b;	break;
-			case 5:			aX.r = b;	aX.g = p;	aX.b = q;	break;
+			case 0: aX.r = b; aX.g = t; aX.b = p; break;
+			case 1: aX.r = q; aX.g = b; aX.b = p; break;
+			case 2: aX.r = p; aX.g = b; aX.b = t; break;
+			case 3: aX.r = p; aX.g = q; aX.b = b; break;
+			case 4: aX.r = t; aX.g = p; aX.b = b; break;
+			default:aX.r = b; aX.g = p; aX.b = q; break;
 			}
 		}
-	}
-
-	//-----------------------------------------------------------------------
-
-	cColor cMath::HexToRGB(const tString& asHex)
-	{
-		cColor c;
-		HexToRGBHelper(asHex, c);
-
-		return c;
-	}
-
-	void cMath::HexToRGBHelper(const tString& asHex, cColor& aCol)
-	{
-		aCol.r = UCharColorToFloat( HexStringToUChar(cString::Sub(asHex, 0, 2)) );
-		aCol.g = UCharColorToFloat( HexStringToUChar(cString::Sub(asHex, 2, 2)) );
-		aCol.b = UCharColorToFloat( HexStringToUChar(cString::Sub(asHex, 4, 2)) );
-	}
-
-	cColor cMath::HexWToRGB(const tWString& asHex)
-	{
-		cColor c;
-		HexWToRGBHelper(asHex, c);
-
-		return c;
-	}
-
-	void cMath::HexWToRGBHelper(const tWString& asHex, cColor& aCol)
-	{
-		aCol.r = UCharColorToFloat( HexStringToUChar(cString::SubW(asHex, 0, 2)) );
-		aCol.g = UCharColorToFloat( HexStringToUChar(cString::SubW(asHex, 2, 2)) );
-		aCol.b = UCharColorToFloat( HexStringToUChar(cString::SubW(asHex, 4, 2)) );
-	}
-
-	cColor cMath::HexToRGBA(const tString& asHex)
-	{
-		cColor c;
-		HexToRGBAHelper(asHex, c);
-
-		return c;
-	}
-
-	void cMath::HexToRGBAHelper(const tString& asHex, cColor& aCol)
-	{
-		HexToRGBHelper(asHex, aCol);
-		aCol.a = UCharColorToFloat( HexStringToUChar(cString::Sub(asHex, 6, 2)) );
-	}
-
-	cColor cMath::HexWToRGBA(const tWString& asHex)
-	{
-		cColor c;
-		HexWToRGBAHelper(asHex, c);
-
-		return c;
-	}
-
-	void cMath::HexWToRGBAHelper(const tWString& asHex, cColor& aCol)
-	{
-		HexWToRGBHelper(asHex, aCol);
-		aCol.a = UCharColorToFloat( HexStringToUChar(cString::SubW(asHex, 6, 2)) );
-	}
-
-	//-----------------------------------------------------------------------
-
-	tString cMath::RGBToHex(const cColor& aRGB)
-	{
-		tString s;
-		s += UCharToHexString( FloatColorToUChar(aRGB.r) );
-		s += UCharToHexString( FloatColorToUChar(aRGB.g) );
-		s += UCharToHexString( FloatColorToUChar(aRGB.b) );
-
-		return s;
-	}
-
-	tWString cMath::RGBToHexW(const cColor& aRGB)
-	{
-		tWString s;
-		s += UCharToHexStringW( FloatColorToUChar(aRGB.r) );
-		s += UCharToHexStringW( FloatColorToUChar(aRGB.g) );
-		s += UCharToHexStringW( FloatColorToUChar(aRGB.b) );
-
-		return s;
-	}
-
-	tString cMath::RGBAToHex(const cColor& aRGB)
-	{
-		tString s = RGBToHex(aRGB);
-		s += UCharToHexString( FloatColorToUChar(aRGB.a) );
-
-		return s;
-	}
-
-	tWString cMath::RGBAToHexW(const cColor& aRGB)
-	{
-		tWString s = RGBToHexW(aRGB);
-		s += UCharToHexStringW( FloatColorToUChar(aRGB.a) );
-
-		return s;
 	}
 
 	//-----------------------------------------------------------------------
@@ -1295,6 +1199,51 @@ namespace hpl {
 	}
 
 	//-----------------------------------------------------------------------
+	
+	bool cMath::WorldToScreenPos(const cVector3f& avWorldPos, const cMatrixf& aViewMatrix, const cMatrixf& aProjMatrix, const cVector2f& avScreenSize, cVector2f& avScreenPos)
+	{
+		cMatrixf mViewProj = MatrixMul(aProjMatrix, aViewMatrix);
+
+		const float x = avWorldPos.x;
+		const float y = avWorldPos.y;
+		const float z = avWorldPos.z;
+
+		float fClipX =
+			mViewProj.m[0][0] * x +
+			mViewProj.m[0][1] * y +
+			mViewProj.m[0][2] * z +
+			mViewProj.m[0][3];
+
+		float fClipY =
+			mViewProj.m[1][0] * x +
+			mViewProj.m[1][1] * y +
+			mViewProj.m[1][2] * z +
+			mViewProj.m[1][3];
+
+		float fClipW =
+			mViewProj.m[3][0] * x +
+			mViewProj.m[3][1] * y +
+			mViewProj.m[3][2] * z +
+			mViewProj.m[3][3];
+
+		if (fClipW <= 0.0f)
+			return false;
+
+		float fInvW = 1.0f / fClipW;
+
+		float fNdcX = fClipX * fInvW;
+		float fNdcY = fClipY * fInvW;
+
+		if (fNdcX < -1.0f || fNdcX > 1.0f || fNdcY < -1.0f || fNdcY > 1.0f)
+			return false;
+
+		avScreenPos.x = (fNdcX * 0.5f + 0.5f) * avScreenSize.x;
+		avScreenPos.y = (-fNdcY * 0.5f + 0.5f) * avScreenSize.y;
+
+		return true;
+	}
+
+	//-----------------------------------------------------------------------
 
 	//////////////////////////////////////////////////////
 	// PLANES
@@ -1456,10 +1405,18 @@ namespace hpl {
 
 	float cMath::Clamp(float afX, float afMin, float afMax)
 	{
-		if(afX > afMax) afX = afMax;
-		else if(afX < afMin) afX = afMin;
+		if		(afX > afMax) afX = afMax;
+		else if (afX < afMin) afX = afMin;
 
 		return afX;
+	}
+
+	int cMath::Clamp(int alX, int alMin, int alMax)
+	{
+		if		(alX > alMax) alX = alMax;
+		else if (alX < alMin) alX = alMin;
+
+		return alX;
 	}
 
 	//-----------------------------------------------------------------------
@@ -2496,6 +2453,36 @@ namespace hpl {
 	// MATRICES
 	////////////////////////////////////////////////////////////////////////
 
+	
+	//-----------------------------------------------------------------------
+
+	cMatrixf cMath::MatrixFromNormal(const cVector3f& avNormal)
+	{
+		const float fE = kEpsilonf;
+
+		cVector3f vN = avNormal;
+		cVector3f vUp(0, 1, 0);
+
+		if (vN.SqrLength() > fE) vN.Normalize();
+		else vN = vUp;
+
+		cVector3f vHelper = (fabs(vN.y) < 1.0f - fE) ?
+			cVector3f(0, 1, 0) : cVector3f(1, 0, 0);
+
+		cVector3f vX = cMath::Vector3Cross(vHelper, vN);
+		if (vX.SqrLength() > fE) vX.Normalize(); else vX = cVector3f(1, 0, 0);
+
+		cVector3f vZ = cMath::Vector3Cross(vX, vN);
+		if (vZ.SqrLength() > fE) vZ.Normalize();
+
+		cMatrixf m;
+		m = cMatrixf::Identity;
+		m.m[0][0] = vX.x; m.m[1][0] = vX.y; m.m[2][0] = vX.z;
+		m.m[0][1] = vN.x; m.m[1][1] = vN.y; m.m[2][1] = vN.z;
+		m.m[0][2] = vZ.x; m.m[1][2] = vZ.y; m.m[2][2] = vZ.z;
+		return m;
+	}
+
 	//-----------------------------------------------------------------------
 
 	cMatrixf cMath::MatrixSlerp(float afT,const cMatrixf& a_mtxA, const cMatrixf& a_mtxB, 
@@ -2800,7 +2787,7 @@ namespace hpl {
 		else*/
 		{
 			vAngles.x = atan2(a_mtxA.m[2][1],a_mtxA.m[2][2]);
-			vAngles.y = -asin(Clamp(a_mtxA.m[2][0], -1, 1) );
+			vAngles.y = -asin(Clamp(a_mtxA.m[2][0], -1.0f, 1.0f) );
 			vAngles.z = atan2(a_mtxA.m[1][0],a_mtxA.m[0][0]);
 		}
 		return vAngles;
@@ -2839,7 +2826,7 @@ namespace hpl {
 			cVector2f vYZ(vFwd.y, vFwd.z);
 			vYZ.Normalize();
 
-			vOutput.x = acos(Clamp(vYZ.y,-1,1));
+			vOutput.x = acos(Clamp(vYZ.y,-1.0f,1.0f));
 			if(vYZ.x<0) vOutput.x = -vOutput.x;
 		}
 
@@ -2862,7 +2849,7 @@ namespace hpl {
 			cVector2f vXZ(vFwd.x, vFwd.z);
 			vXZ.Normalize();
 
-			vOutput.y = acos(Clamp(vXZ.y,-1,1));
+			vOutput.y = acos(Clamp(vXZ.y,-1.0f,1.0f));
 			if(vXZ.x>0) vOutput.y = -vOutput.y;
 		}
 		
@@ -2886,7 +2873,7 @@ namespace hpl {
 			cVector2f vXY(vUp.x, vUp.y);
 			vXY.Normalize();
 
-			vOutput.z = acos(Clamp(vXY.y,-1,1));
+			vOutput.z = acos(Clamp(vXY.y,-1.0f,1.0f));
 			if(vXY.x<0) vOutput.z = -vOutput.z;
 		}
 
@@ -3707,7 +3694,199 @@ namespace hpl {
 		return true;
 	}*/
 
+	//-----------------------------------------------------------------------
 
-	
+	//////////////////////////////////////////////////////////////////////////
+	// STRING
+	////////////////////////////////////////////////////////////////////////
+
+	//-----------------------------------------------------------------------
+
+	static void SkipSpaces(const tString& s, size_t& pos){
+		while (pos < s.size() && (s[pos] == ' ' || s[pos] == '\t' || s[pos] == '\n' || s[pos] == '\r'))
+			++pos;
+	}
+
+	float cMath::ParseNumber(const tString& asExpression, size_t& alPos, bool& abSuccessful)
+	{
+		SkipSpaces(asExpression, alPos);
+
+		size_t lStart = alPos;
+		bool bHasDigits = false;
+		bool bHasDot = false;
+
+		while (alPos < asExpression.size())
+		{
+			char c = asExpression[alPos];
+
+			if (c >= '0' && c <= '9')
+			{
+				bHasDigits = true;
+				++alPos;
+			}
+			else if (c == '.')
+			{
+				if (bHasDot)
+				{
+					abSuccessful = false;
+					return 0.0f;
+				}
+
+				bHasDot = true;
+				++alPos;
+			}
+			else
+			{
+				break;
+			}
+		}
+
+		if (bHasDigits == false)
+		{
+			abSuccessful = false;
+			return 0.0f;
+		}
+
+		tString sNumber = asExpression.substr(lStart, alPos - lStart);
+		return cString::ToFloat(sNumber.c_str(), 0.0f);
+	}
+
+	float cMath::ParseFactor(const tString& asExpression, size_t& alPos, bool& abSuccessful)
+	{
+		SkipSpaces(asExpression, alPos);
+
+		if (alPos >= asExpression.size()){
+			abSuccessful = false;
+			return 0.0f;
+		}
+
+		char c = asExpression[alPos];
+
+		// Plus
+		if (c == '+'){
+			++alPos;
+			return ParseFactor(asExpression, alPos, abSuccessful);
+		}
+
+		// Minus
+		if (c == '-'){
+			++alPos;
+			return -ParseFactor(asExpression, alPos, abSuccessful);
+		}
+
+		// Parentheses
+		if (c == '('){
+			++alPos;
+
+			float fValue = ParseExpression(asExpression, alPos, abSuccessful);
+			if (abSuccessful == false)
+				return 0.0f;
+
+			SkipSpaces(asExpression, alPos);
+
+			if (alPos >= asExpression.size() || asExpression[alPos] != ')'){
+				abSuccessful = false;
+				return 0.0f;
+			}
+
+			++alPos;
+			return fValue;
+		}
+
+		return ParseNumber(asExpression, alPos, abSuccessful);
+	}
+
+	float cMath::ParseTerm(const tString& asExpression, size_t& alPos, bool& abSuccessful)
+	{
+		float fValue = ParseFactor(asExpression, alPos, abSuccessful);
+		if (abSuccessful == false)
+			return 0.0f;
+
+		while (abSuccessful)
+		{
+			SkipSpaces(asExpression, alPos);
+
+			if (alPos >= asExpression.size())
+				break;
+
+			char c = asExpression[alPos];
+			if (c != '*' && c != '/')
+				break;
+
+			++alPos;
+
+			float fRhs = ParseFactor(asExpression, alPos, abSuccessful);
+			if (abSuccessful == false)
+				return 0.0f;
+
+			if (c == '*')
+			{
+				fValue *= fRhs;
+			}
+			else
+			{
+				if (fRhs == 0.0f)
+				{
+					abSuccessful = false;
+					return 0.0f;
+				}
+				fValue /= fRhs;
+			}
+		}
+
+		return fValue;
+	}
+
+	float cMath::ParseExpression(const tString& asExpression, size_t& alPos, bool& abSuccessful)
+	{
+		float fValue = ParseTerm(asExpression, alPos, abSuccessful);
+		if (abSuccessful == false)
+			return 0.0f;
+
+		while (abSuccessful)
+		{
+			SkipSpaces(asExpression, alPos);
+
+			if (alPos >= asExpression.size())
+				break;
+
+			char c = asExpression[alPos];
+			if (c != '+' && c != '-')
+				break;
+
+			++alPos;
+
+			float fRhs = ParseTerm(asExpression, alPos, abSuccessful);
+			if (abSuccessful == false)
+				return 0.0f;
+
+			if (c == '+')
+				fValue += fRhs;
+			else
+				fValue -= fRhs;
+		}
+
+		return fValue;
+	}
+
+	float cMath::EvaluateFromString(const tString& asExpression, float afDefault)
+	{
+		size_t lPos = 0;
+		bool bSuccessful = true;
+
+		float fValue = ParseExpression(asExpression, lPos, bSuccessful);
+		if (bSuccessful == false)
+			return afDefault;
+
+		SkipSpaces(asExpression, lPos);
+
+		if (lPos != asExpression.size())
+			return afDefault;
+
+		return fValue;
+	}
+
+	//////////////////////////////////////////////////////////////////////////
+
 
 }

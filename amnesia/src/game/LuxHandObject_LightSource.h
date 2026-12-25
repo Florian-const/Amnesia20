@@ -37,6 +37,7 @@ public:
 
 	void ImplementedCreateEntity(cLuxMap *apMap);
 	void ImplementedDestroyEntity(cLuxMap *apMap);
+	void ImplementedBeforeDestroyEntity(cLuxMap* apMap) override;
 
 	void ImplementedReset();
 
@@ -45,8 +46,21 @@ public:
 	bool DoAction(eLuxPlayerAction aAction, bool abPressed);
 	bool AnimationIsOver();
 
+	void SetCastShadows(bool abX);
+	bool GetCastShadows() { return mbCastShadows; }
+
+	tLightVec GetLights() const { return mvLights; }
+
+	void SetLightBrightnessMulTemp(float afX, float afTime);
+	void SetLightBrightnessMul(float afX) { mfBrightnessMulGoal = afX; }
+
+	float GetFadeInTime() const { return 1.0f / mfFadeInSpeed; }
+	const float GetLightBrightnessMulTemp() { return mfBrightnessMulTemp; }
+
+	void UpdateVisuals() override { mbUpdateVisuals = true; }
 private:
 	void UpdateSwayPhysics(float afTimeStep);
+	void UpdateBrightnessMul(float afTimeStep);
 
 	float mfFadeInSpeed;
 	float mfFadeOutSpeed;
@@ -65,10 +79,22 @@ private:
 	float mfSwayAngle;
 	float mfSwayVel;
 
+	float mfBrightnessMul;
+	float mfBrightnessMulGoal;
+	float mfBrightnessMulTemp;
+	float mfBrightnessMulTempGoal;
+	float mfBrightnessMulTime;
+	int mlT;
+
+	bool mbCastShadows;
+	bool mbUpdateVisuals;
+
 	std::vector<cColor> mvLightFadeOutColor;
 	std::vector<cColor> mvDefaultLightColors;
 	std::vector<bool> mvDefaultLightFlicker;
+
 	std::vector<cMatrixf> mvDefaultSubMeshMatrix;
+	std::vector<cLightSpot*> mvLightsShadowCasters;
 };
 
 //----------------------------------------------

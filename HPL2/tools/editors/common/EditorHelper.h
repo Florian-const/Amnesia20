@@ -28,8 +28,10 @@ using namespace hpl;
 
 //------------------------------------------------------------------------
 
+
 class iEditorBase;
 class iEditorWorld;
+class iEditorInput;
 
 class cEditorWindowViewport;
 
@@ -96,13 +98,19 @@ public:
 
 
 	static void DrawBillboard(iTexture *apGfx, const cVector3f& avWorldPosition,const cVector2f& avSize,const cColor& aColor,  
-						cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions);
+						cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, eMaterialBlendMode aBlendmode=eMaterialBlendMode_None);
 
-	static void DrawPyramid(cRendererCallbackFunctions* apFunctions, const cVector3f& avBaseCenter, const cVector3f& avTop, float afHalfWidth, const cColor& aColor);
+	static void DrawPyramid(cRendererCallbackFunctions* apFunctions, const cVector3f& avBaseCenter, const cVector3f& avTop, float afHalfWidth, const cColor& aColor, bool abDoubleSided=false);
 
 	static iVertexBuffer* CreatePyramidVtxBuffer(cGraphics* apGfx, const cVector3f& avBaseCenter, const cVector3f& avTip, float afHalfWidth, const cColor& aColor);
 
 	static void GetViewSpacePosAndSize(cCamera* apCamera, const cVector3f& avWorldPosition, const cVector3f& avWorldSize, cVector3f& avViewSpacePosition, cVector3f& avViewSpaceSize);
+
+	static bool OpenEditor(eEditor aEditor, const tWString& asCommandline);
+
+	static bool OpenDirInExplorer(const tWString& asDir);
+
+	static void TabInputToPos(iEditorInput* apInput, float afTabToPos);
 
 	static iEditorBase* mpEditor;
 };

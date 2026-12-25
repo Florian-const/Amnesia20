@@ -33,9 +33,8 @@ enum eLuxMainMenuWindow
 	eLuxMainMenuWindow_LoadGame,
 	eLuxMainMenuWindow_CustomStoryList,
 	eLuxMainMenuWindow_CustomStory,
+	eLuxMainmenuWindow_Achievements,
 
-	//////////////
-	// HARDMODE
 	eLuxMainMenuWindow_StartGame,
 
 	eLuxMainMenuWindow_LastEnum,
@@ -78,7 +77,7 @@ protected:
 	cGuiSkin *mpGuiSkin;
 	cGuiSet *mpGuiSet;
 
-	cWidgetWindow *mpWindow;
+	cWidgetWindow* mpWindow;
 
 	cVector2f mvScreenSize;
 };
@@ -124,11 +123,9 @@ public:
 
 	void ExitMenu(eLuxMainMenuExit aMessage);
 	tWString msLoadGameFile;
-#ifdef USE_GAMEPAD
 	void AppDeviceWasPlugged();
 	void AppDeviceWasRemoved();
-#endif
-	
+
 private:
 	///////////////////////
 	// Helper methods
@@ -139,18 +136,18 @@ private:
 
 	void UpdateTopMenu(float afTimeStep);
 	void SetTopMenuVisible(bool abVisible);
-	
+	void UpdatePauseMenuOverlay(float afTimeStep);
+
 	void CreateGui();
 
 	void CreateTopMenuGui();
 	void SetupTopMenuLabel(cWidgetLabel *apLabel);
 
+	void CreateShaders();
 	void CreateBackground();
-	void CreateScreenTextures();
-	void RenderBlurTexture();
-	void RenderBlur(iTexture *apInputTexture, iTexture *apTempTexture, iFrameBuffer **apBlurBuffers);
-
 	void DestroyBackground();
+
+	void PlaySound(tString& asSoundName);
 
 	///////////////////////
 	// Widget callbacks
@@ -162,6 +159,9 @@ private:
 
 	bool TopMenuTextPress(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(TopMenuTextPress);
+	
+	bool TopMenuGotFocus(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(TopMenuGotFocus);
 
 	bool TopMenuTextDraw(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(TopMenuTextDraw);
@@ -190,6 +190,9 @@ private:
 	bool PressCustomStory(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(PressCustomStory);
 
+	bool PressAchievements(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PressAchievements);
+
 	bool PressExit(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(PressExit);
 
@@ -211,27 +214,14 @@ private:
 	bool PressChangeProfile(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(PressChangeProfile);
 
+	bool PressSkipFlashback(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PressSkipFlashback);
+
 	bool PressOptions(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(PressOptions);
 
-
-	/////////////////////
-	// HARDMODE
-	// Callbacks
-	bool PressSaveGame(iWidget* apWidget, const cGuiMessageData& aData);
-	kGuiCallbackDeclarationEnd(PressSaveGame);
-
-	bool ClickedSaveGamePopup(iWidget* apWidget, const cGuiMessageData& aData);
-	kGuiCallbackDeclarationEnd(ClickedSaveGamePopup);
-
-	bool HardModeTextDraw(iWidget* apWidget, const cGuiMessageData& aData);
-	kGuiCallbackDeclarationEnd(HardModeTextDraw);
-
 	float mfDescriptionAlpha;
 	bool mbFadeInDescription;
-
-	cWidgetLabel * mpSaveCost;
-	cWidgetLabel * mpNumTinderboxes;
 
 	///////////////////////
 	// Settings
@@ -246,9 +236,17 @@ private:
 	cVector3f mvTopMenuStartPos;
 	cVector3f mvTopMenuStartPosInGame;
 
+	cColor mvTopMenuColor;
+	cColor mvTopMenuFocusColor;
+
 	tString msMusic;
 	tString msZoomSound;
 
+	tString msMenuLogo;
+	bool mbMenuLogoAdditive;
+	bool mbMenuRandomizeLogo;
+	int mlMenuRandomizeLogoNum;
+	float mfLogoSize;
 	cVector2f mvLogoSize;
 	cVector3f mvLogoPos;
 
@@ -268,12 +266,6 @@ private:
 	
 	cViewport *mpViewport;
 
-	iTexture *mpScreenTexture;
-	cGuiGfxElement *mpScreenGfx;
-	iTexture *mpScreenBlurTexture;
-	cGuiGfxElement *mpScreenBlurGfx;
-	iGpuProgram *mpBlurProgram[2]; //0=Hori, 1=Vert
-
 	cGuiGfxElement *mpLogoGfx;
 	
 	std::vector<iLuxMainMenuWindow*> mvWindows;
@@ -288,6 +280,8 @@ private:
 	cVector2f mvScreenSize;
 
 	std::vector<cWidgetLabel*> mvTopMenuLabels;
+	cWidgetLabel* mpPlayTimeLabel;
+	cWidgetLabel* mpSkipFlashbackLabel;
 	bool mbTopMenuVisible;
 	float mfTopMenuAlpha;
 	
@@ -298,8 +292,14 @@ private:
 	eLuxMainMenuExit mExitMessage;
 
 	cGuiGfxElement *mpBlackFade;
-	cGuiGfxElement *mpTopBackground;
-
+	cGuiGfxElement *mpPauseMenuOverlay;
+	bool mbPauseMenuUseMainMenuScene;
+	float mfPauseMenuOverlayPosY;
+	float mfPauseMenuOverlayStartY;
+	float mfPauseMenuOverlayPrevGoalY;
+	float mfPauseMenuOverlayTimer;
+	float mfPauseMenuOverlayMoveTime;
+	
 	float mfCamTimer;
 };
 

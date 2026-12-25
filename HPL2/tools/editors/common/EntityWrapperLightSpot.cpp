@@ -252,7 +252,6 @@ void cEntityWrapperLightSpot::SetSpotFalloffMap(const tString& asFalloffMap)
 	}
 	else
 	{
-		cEditorHelper::LoadTextureResource(eEditorTextureResourceType_1D, "core_falloff_linear", &pTex);
 		msSpotFalloffMap = "";
 	}
 
@@ -264,7 +263,25 @@ void cEntityWrapperLightSpot::SetSpotFalloffMap(const tString& asFalloffMap)
 void cEntityWrapperLightSpot::DrawLightTypeSpecific(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, 
 													iEditorEditMode* apEditMode, bool abIsSelected)
 {
-	((cLightSpot*)mpEngineEntity->GetEntity())->GetFrustum()->Draw(apFunctions->GetLowLevelGfx(), cColor(1,1));
+	cLightSpot* pSpot = static_cast<cLightSpot*>(mpEngineEntity->GetEntity());
+	bool bLimitRender = apViewport->GetOverMaxDepthTestRenders();
+	const float fLineScale = apViewport->GetEditor()->GetUserInterfaceScale();
+
+	cColor cCol = mcolDiffuseColor;
+	cCol.a = 1.0f;
+	apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+	apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
+	pSpot->GetFrustum()->Draw(apFunctions->GetLowLevelGfx(), cCol, 3 * fLineScale);
+
+	if (!bLimitRender)
+	{
+		cCol.a *= 0.5f;
+		apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+		pSpot->GetFrustum()->Draw(apFunctions->GetLowLevelGfx(), cCol, 1 * fLineScale);
+	}
+
+	apFunctions->SetBlendMode(eMaterialBlendMode_None);
+	apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
 }
 
 //---------------------------------------------------------------------------

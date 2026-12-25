@@ -45,11 +45,13 @@ namespace hpl {
 		void SetBackGroundColor(const cColor &aColor){ mBackGroundColor = aColor;}
 		const cColor& GetBackGroundColor(){ return mBackGroundColor;}
 
+		void SetBackGroundGfx(cGuiGfxElement* apGfx);
+
 		void OnAttachChild(iWidget* apChild);
 		void OnRemoveChild(iWidget* apChild);
 
 		void ScrollToPosition(const cVector2f& avPos);
-		
+
 	protected:
 		/////////////////////////
 		// Own functions
@@ -62,6 +64,8 @@ namespace hpl {
 
 		void OnInit();
 		void OnChangeSize();
+
+		void UpdateScrollBarLayout(bool abHori, bool abVert);
 
 		void OnChildUpdate(iWidget* apChild);
 		void OnUpdate(float afTimeStep);
@@ -77,6 +81,7 @@ namespace hpl {
 
 		/////////////////////////
 		// Data
+
 		bool mbAutoScroll;
 		bool mbHScrollBar, mbVScrollBar;
 		bool mbDrawFrame;
@@ -91,6 +96,8 @@ namespace hpl {
 
 		cVector3f mvMinWidgetCoord;
 		cVector3f mvMaxWidgetCoord;
+
+		float mfScrollbarSize;
 
 		cWidgetSlider* mpHSlider;
 		cWidgetSlider* mpVSlider;

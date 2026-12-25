@@ -47,7 +47,7 @@ namespace hpl {
 		 * Get the relative movement.
 		 * \return 
 		 */
-		virtual cVector2l GetRelPosition()=0;
+		virtual cVector2f GetRelPosition()=0;
 		/**
 		 * \param eMouseButton The button to change to string.
 		 * \return The name of the button as a string. 

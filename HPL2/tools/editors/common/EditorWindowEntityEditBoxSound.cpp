@@ -59,25 +59,30 @@ cEditorWindowEntityEditBoxSound::~cEditorWindowEntityEditBoxSound()
 
 void cEditorWindowEntityEditBoxSound::Create()
 {
-	mpTabGeneral = mpTabs->AddTab(_W("General"));
-	mpTabSound = mpTabs->AddTab(_W("Sound"));
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fTabLabelWidth = (mpTabs->GetSize().x - (fPadding * 2)) / 2;
 
 	////////////////////////////////////////
 	// Properties in Tab 'General'
+	mpTabGeneral = mpTabs->AddTab(_W("General"));
+	mpTabGeneral->GetTabLabel()->SetSize(cVector2f(fTabLabelWidth, mpTabGeneral->GetTabLabel()->GetSize().y));
+
 	AddPropertyName(mpTabGeneral);
 	AddPropertyActive(mpTabGeneral);
 	AddPropertyPosition(mpTabGeneral);
 
-	cVector3f vPos = cVector3f(10,10,0.1f);
+	cVector3f vPos = cVector3f(fPadding, fPadding, 0.1f);
 	mpInpName->SetPosition(vPos);
-	vPos.y += mpInpName->GetSize().y+5;
+	vPos.y += mpInpName->GetSize().y + fPadding;
 	mpInpActive->SetPosition(vPos);
-	vPos.y += mpInpActive->GetSize().y+5;
+	vPos.y += mpInpActive->GetSize().y + fPadding;
 	mpInpPosition->SetPosition(vPos);
-	vPos.y += mpInpPosition->GetSize().y+5;
+	vPos.y += mpInpPosition->GetSize().y + fPadding;
 
     ////////////////////////////////////////
 	// Properties in Tab 'Specific'
+	mpTabSound = mpTabs->AddTab(_W("Sound"));
+	mpTabSound->GetTabLabel()->SetSize(cVector2f(fTabLabelWidth, mpTabSound->GetTabLabel()->GetSize().y));
 	AddPropertySetSound(mpTabSound);
 }
 
@@ -91,26 +96,34 @@ void cEditorWindowEntityEditBoxSound::Create()
 
 void cEditorWindowEntityEditBoxSound::AddPropertySetSound(cWidgetTab* apParentTab)
 {
-	cVector3f vPos = cVector3f(15,35,0.1f);
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fTextInputWidthReserve = (mpEditor->GetUserInterfacePadding() * 2) + mpSkin->GetAttribute(eGuiSkinAttribute_SliderButtonSize).x;
+	const float fInputWidth = apParentTab->GetSize().x - fTextInputWidthReserve;
+	cVector3f vPos = cVector3f(fPadding, fPadding,0.1f);
 
-	mpInpSoundEntity = CreateInputFile(vPos, _W("Sound Entity file"), "", apParentTab);
+	mpInpSoundEntity = CreateInputFile(vPos, _W("Sound Entity file"), "", apParentTab, fInputWidth);
 	mpInpSoundEntity->SetBrowserType(eEditorResourceType_Sound);
 	mpInpSoundEntity->SetInitialPath(msLastPath);
-
-	vPos.y += mpInpSoundEntity->GetSize().y+10;
+	vPos.y += mpInpSoundEntity->GetSize().y+ fPadding;
 
 	mpInpUseDefault = CreateInputBool(vPos, _W("Use Default"), "", apParentTab);
+	vPos.y += mpInpUseDefault->GetSize().y+ fPadding;
 
-	vPos.y += mpInpUseDefault->GetSize().y+10;
+	tWStringVec vMinMax = { _W("Min."), _W("Max.") };
+	tFloatVec fMinMax = {
+		apParentTab->GetDefaultFontType()->GetLength(apParentTab->GetDefaultFontSize(), vMinMax[0].c_str()),
+		apParentTab->GetDefaultFontType()->GetLength(apParentTab->GetDefaultFontSize(), vMinMax[1].c_str())
+	};
+	tWStringList lstMinMax = { vMinMax[0], vMinMax[1] };
+	const float fVec2Width = fInputWidth - (fMinMax[0] + fMinMax[1]);
 
-	tWStringList vMinMax;
-	vMinMax.push_back(_W("Min"));
-	vMinMax.push_back(_W("Max"));
-	mpInpDistance = CreateInputVec2(vPos, _W("Distance"), "", apParentTab, 50, vMinMax, eEditorInputLayoutStyle_RowLabelOnTop, 0.5f);
+	mpInpDistance = CreateInputVec2(vPos, _W("Distance"), "", apParentTab, fVec2Width, lstMinMax, eEditorInputLayoutStyle_RowLabelOnTop, 0.5f);
+	mpInpDistance->SetLowerBound(true, 0);
+	mpInpDistance->GetInputWidget(0)->SetToolTip(_W("Inside this distance, sound is heard at full volume."));
+	mpInpDistance->GetInputWidget(1)->SetToolTip(_W("Above this distance, sounds is no longer audible."));
+	vPos.y += mpInpDistance->GetSize().y+fPadding;
 
-	vPos.y += mpInpDistance->GetSize().y+10;
-
-	mpInpVolume = CreateInputNumber(vPos, _W("Volume"), "", apParentTab, 50, 0.1f);
+	mpInpVolume = CreateInputNumber(vPos, _W("Volume"), "", apParentTab, fInputWidth, 0.1f);
 }
 
 
@@ -121,9 +134,15 @@ void cEditorWindowEntityEditBoxSound::OnUpdate(float afTimeStep)
 	cEditorWindowEntityEditBox::OnUpdate(afTimeStep);
 
 	mpInpSoundEntity->SetValue(cString::To16Char(mpEntity->GetSoundEntityFile()),false);
-	mpInpUseDefault->SetValue(mpEntity->GetUseDefault(),false);
+
+	const bool bDefault = mpEntity->GetUseDefault();
+	mpInpUseDefault->SetValue(bDefault,false);
+	
 	mpInpDistance->SetValue(cVector2f(mpEntity->GetMinDistance(), mpEntity->GetMaxDistance()), false);
+	mpInpDistance->SetEnabled(!bDefault);
+	
 	mpInpVolume->SetValue(mpEntity->GetVolume(), false);
+	mpInpVolume->SetEnabled(!bDefault);
 }
 
 //----------------------------------------------------------------------------

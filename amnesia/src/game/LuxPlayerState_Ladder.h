@@ -50,6 +50,12 @@ public:
 	cVector3f mvPosAdd;
 	cVector3f mvRotAdd;
 
+	cVector3f mvAttachStartPos;
+	cVector3f mvAttachEndPos;
+	cVector2f mvAttachStartRot;
+	cVector2f mvAttachEndRot;
+	float     mfAttachTotalTime;
+
 	float mfMoveMul;
 
 	float mfUpSpeed;
@@ -98,7 +104,7 @@ public:
 	
 	void OnSaveBody(iPhysicsBody *apBody, float &afMass, bool &abCollideCharacter){}
 
-	float DrawDebug(cGuiSet *apSet,iFontData *apFont, float afStartY);
+	float DrawDebug(cGuiSet* apSet, iFontData* apFont, cVector2f& avFontSize, cColor& aFontColor, float afStartY);
 
 	bool AllowPlayerMenus(){ return false;}
 
@@ -131,10 +137,22 @@ private:
 	cVector3f mvPosAdd;
 	cVector3f mvRotAdd;
 
+	cVector3f mvAttachStartPos;
+	cVector3f mvAttachEndPos;
+	cVector2f mvAttachStartRot; // x = pitch, y = yaw
+	cVector2f mvAttachEndRot;
+	float     mfAttachTotalTime;
+
 	float mfMoveMul;
 
 	float mfUpSpeed;
 	float mfDownSpeed;
+
+	float mfVerticalSpeed;
+	float mfUpSpeedAcceleration;
+	float mfDownSpeedAcceleration;
+	float mfUpSpeedDeacceleration;
+	float mfDownSpeedDeacceleration;
 
 	float mfStepLength;
 	float mfStepCount;
@@ -143,6 +161,8 @@ private:
 	float mfPitchMaxLimit;
 	float mfPitchMinLimit;
 	
+	float mfClimbRollCount;
+
 	float mfLeaveAtTopCount;
 
 	bool mbLanternDrawn;

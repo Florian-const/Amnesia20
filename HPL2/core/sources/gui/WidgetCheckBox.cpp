@@ -45,10 +45,16 @@ namespace hpl {
 	{
         mbChecked = false;
 		mbPressed = false;
+		mbEnableInput = true;
 
-		LoadGraphics();
 		mpLabel = mpSet->CreateWidgetLabel(	0,-1,_W(""), this);
 		mpLabel->SetAutogenerateSize(true);
+
+		mvBoxSize = mpLabel->GetDefaultFontSize().y;
+
+		mfCheckBoxLabelPadding = apSkin->GetFont(eGuiSkinFont_Default)->mpFont->GetLength(apSkin->GetFont(eGuiSkinFont_Default)->mvSize, _W("A"));
+		
+		LoadGraphics();
 	}
 
 	//-----------------------------------------------------------------------
@@ -146,16 +152,17 @@ namespace hpl {
 	void cWidgetCheckBox::UpdateLabel()
 	{
 		mpLabel->SetText(msText);
-		OnChangeSize();
+		UpdateLabelLayout();
 	}
 
 	//-----------------------------------------------------------------------
 
 	void cWidgetCheckBox::OnInit()
 	{
-		mpLabel->SetPosition( cVector3f(mvGfxBox[0][0]->GetActiveSize().x + 3, mvBoxSize.y/2 - mvDefaultFontSize.y/2,0));
-		mpLabel->AddCallback(eGuiMessage_MouseDown,this,kGuiCallback(Label_MouseDown));
-		mpLabel->AddCallback(eGuiMessage_MouseUp,this,kGuiCallback(Label_MouseUp));
+		mpLabel->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(Label_MouseDown));
+		mpLabel->AddCallback(eGuiMessage_MouseUp, this, kGuiCallback(Label_MouseUp));
+
+		UpdateLabel();
 	}
 
 	//-----------------------------------------------------------------------
@@ -172,13 +179,7 @@ namespace hpl {
 
 	void cWidgetCheckBox::OnChangeSize()
 	{
-		//if(mvSize.y < mvDefaultFontSize.y) mvSize.y = mvDefaultFontSize.y;
-		//if(mvSize.x < mvGfxBox[0][0]->GetActiveSize().x) mvSize.x = mvGfxBox[0][0]->GetActiveSize().x;
-		mvBoxSize.x = mvGfxBox[0][0]->GetActiveSize().x;
-		mvBoxSize.y = mvDefaultFontSize.y;
-
-		mvSize.x = mvBoxSize.x + 3 + mpLabel->GetLocalPosition().x+mpLabel->GetSize().x;
-		mvSize.y = mpLabel->GetSize().y;
+		UpdateLabelLayout();
 	}
 
 	//-----------------------------------------------------------------------
@@ -192,21 +193,8 @@ namespace hpl {
 
 	void cWidgetCheckBox::OnDraw(float afTimeStep, cGuiClipRegion *apClipRegion)
 	{
-		//Log("cWidgetCheckBox::OnDraw - text = %s - address:0x%x - Before DrawGfx ... ", cString::To8Char(msText).c_str(), this);
-		////////////////////////////////
-		// Box
-		mpSet->DrawGfx( mvGfxBox[IsEnabled()][mbChecked], GetGlobalPosition() +
-						cVector3f(0,mvBoxSize.y/2 - mvGfxBox[0][0]->GetActiveSize().y/2,0));
-
-		//Log("After DrawGfx\n");
-		/*
-		////////////////////////////////
-		// Text
-		eGuiSkinFont font = IsEnabled() ? eGuiSkinFont_Default : eGuiSkinFont_Disabled;
-		DrawSkinText(			msText,font, GetGlobalPosition() + 
-							cVector3f(	mvGfxBox[0][0]->GetActiveSize().x +3.0f,
-										mvSize.y/2 - mvDefaultFontSize.y/2,0),
-							eFontAlign_Left);*/
+		const cVector2f vBoxSize = mvBoxSize;
+		mpSet->DrawGfx(mvGfxBox[IsEnabled()][mbChecked],GetGlobalPosition() + cVector3f(0, (mvSize.y - vBoxSize.y) * 0.5f, 0),vBoxSize);
 	}
 
 	//-----------------------------------------------------------------------
@@ -220,6 +208,8 @@ namespace hpl {
 
 	bool cWidgetCheckBox::OnMouseDown(const cGuiMessageData& aData)
 	{
+		if (!mbEnableInput) return false;
+
 		if((aData.mlVal&eGuiMouseButton_Left)==0)
 			return false;
 
@@ -231,6 +221,8 @@ namespace hpl {
 
 	bool cWidgetCheckBox::OnMouseUp(const cGuiMessageData& aData)
 	{
+		if (!mbEnableInput) return false;
+
 		if(mbPressed) SetChecked(!mbChecked);
 		
 		mbPressed = false;
@@ -241,6 +233,11 @@ namespace hpl {
 
 	bool cWidgetCheckBox::OnMouseEnter(const cGuiMessageData& aData)
 	{
+		if (!mbEnableInput) return false;
+
+		if (!mpPointerGfx && mbEnabled)
+			mpGui->SetSystemCursor(eSystemCursorType_HandPointer);
+
 		return false;
 	}
 	
@@ -248,6 +245,10 @@ namespace hpl {
 	
 	bool cWidgetCheckBox::OnMouseLeave(const cGuiMessageData& aData)
 	{
+		if (!mbEnableInput) return false;
+
+		mpGui->SetSystemCursor(eSystemCursorType_Normal);
+
 		mbPressed = false;
 		return false;
 	}
@@ -256,6 +257,8 @@ namespace hpl {
 
 	bool cWidgetCheckBox::OnUIButtonPress(const cGuiMessageData& aData)
 	{
+		if (!mbEnableInput) return false;
+
 		if(HasFocus())
 		{
 			if(aData.mlVal==eUIButton_Primary)
@@ -267,6 +270,8 @@ namespace hpl {
 
 	bool cWidgetCheckBox::OnUIButtonRelease(const cGuiMessageData& aData)
 	{
+		if (!mbEnableInput) return false;
+
 		if(HasFocus())
 		{
 			if(aData.mlVal==eUIButton_Primary)
@@ -274,6 +279,26 @@ namespace hpl {
 		}
 
 		return false;
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cWidgetCheckBox::UpdateLabelLayout()
+	{
+		const cVector2f vBoxSize = mvBoxSize;
+		const cVector2f vLabelSize = mpLabel->GetSize();
+
+		float fHeight = vBoxSize.y;
+		
+		if (vLabelSize.y > fHeight)
+		{
+			fHeight = vLabelSize.y;
+		}
+
+		mpLabel->SetPosition(cVector3f(vBoxSize.x + mfCheckBoxLabelPadding,	(fHeight - vLabelSize.y) * 0.5f, 0));
+
+		mvSize.x = vBoxSize.x + mfCheckBoxLabelPadding + vLabelSize.x;
+		mvSize.y = fHeight;
 	}
 
 	//-----------------------------------------------------------------------

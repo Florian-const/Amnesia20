@@ -81,10 +81,17 @@
 #include "graphics/PostEffectComposite.h"
 #include "graphics/Material.h"
 #include "graphics/MaterialType.h"
-#include "graphics/PostEffect_Bloom.h"
 #include "graphics/PostEffect_ColorConvTex.h"
 #include "graphics/PostEffect_ImageTrail.h"
 #include "graphics/PostEffect_RadialBlur.h"
+#include "graphics/PostEffect_sRGBEncode.h"
+#include "graphics/PostEffect_Tonemap.h"
+#include "graphics/PostEffect_Bloom.h"
+#include "graphics/PostEffect_LensDistortion.h"
+#include "graphics/PostEffect_ColorGrade.h"
+#include "graphics/PostEffect_GaussianBlur.h"
+#include "graphics/PostEffect_FXAA.h"
+#include "graphics/PostEffect_Sharpen.h"
 
 #include "math/MathTypes.h"
 #include "math/Math.h"
@@ -143,7 +150,6 @@
 #include "scene/RopeEntity.h"
 #include "scene/FogArea.h"
 #include "scene/DummyRenderable.h"
-
 
 #include "sound/Sound.h"
 #include "sound/SoundChannel.h"

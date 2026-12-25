@@ -52,9 +52,6 @@
     <Filter Include="Impl\Sound">
       <UniqueIdentifier>{17ce1836-a4f9-42f1-9ad1-d2e73237b48e}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Impl\Sound\OpenAL">
-      <UniqueIdentifier>{d25e35ab-3cc2-43c3-810e-37aa5ca7e1d5}</UniqueIdentifier>
-    </Filter>
     <Filter Include="Impl\Haptic">
       <UniqueIdentifier>{448143f6-b204-46b5-901b-350c5d99def2}</UniqueIdentifier>
     </Filter>
@@ -72,6 +69,9 @@
     </Filter>
     <Filter Include="Resources">
       <UniqueIdentifier>{0276fcca-4f7b-4ed6-9450-82896f0b1ffc}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Impl\Sound\OpenAL">
+      <UniqueIdentifier>{d25e35ab-3cc2-43c3-810e-37aa5ca7e1d5}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
   <ItemGroup>
@@ -305,9 +305,6 @@
     </ClInclude>
     <ClInclude Include="include\graphics\MaterialType_Water.h">
       <Filter>Graphics\MaterialTypes</Filter>
-    </ClInclude>
-    <ClInclude Include="include\graphics\PostEffect_Bloom.h">
-      <Filter>Graphics\PostEffectTypes</Filter>
     </ClInclude>
     <ClInclude Include="include\graphics\PostEffect_ColorConvTex.h">
       <Filter>Graphics\PostEffectTypes</Filter>
@@ -1039,9 +1036,6 @@
     <ClInclude Include="include\input\Gamepad.h">
       <Filter>Input</Filter>
     </ClInclude>
-    <ClInclude Include="include\impl\GamepadSDL.h">
-      <Filter>Impl\Input</Filter>
-    </ClInclude>
     <ClInclude Include="include\input\ActionGamepadButton.h">
       <Filter>Input</Filter>
     </ClInclude>
@@ -1062,6 +1056,36 @@
     </ClInclude>
     <ClInclude Include="include\impl\GamepadSDL2.h">
       <Filter>Impl\Input</Filter>
+    </ClInclude>
+    <ClInclude Include="include\graphics\PostEffect_sRGBEncode.h">
+      <Filter>Graphics\PostEffectTypes</Filter>
+    </ClInclude>
+    <ClInclude Include="include\graphics\PostEffect_Tonemap.h">
+      <Filter>Graphics\PostEffectTypes</Filter>
+    </ClInclude>
+    <ClInclude Include="include\graphics\PostEffect_Bloom.h">
+      <Filter>Graphics\PostEffectTypes</Filter>
+    </ClInclude>
+    <ClInclude Include="include\graphics\PostEffect_LensDistortion.h">
+      <Filter>Graphics\PostEffectTypes</Filter>
+    </ClInclude>
+    <ClInclude Include="include\graphics\PostEffect_ColorGrade.h">
+      <Filter>Graphics\PostEffectTypes</Filter>
+    </ClInclude>
+    <ClInclude Include="include\graphics\PostEffect_GaussianBlur.h">
+      <Filter>Graphics\PostEffectTypes</Filter>
+    </ClInclude>
+    <ClInclude Include="include\graphics\PostEffect_FXAA.h">
+      <Filter>Graphics\PostEffectTypes</Filter>
+    </ClInclude>
+    <ClInclude Include="include\graphics\PostEffect_Sharpen.h">
+      <Filter>Graphics\PostEffectTypes</Filter>
+    </ClInclude>
+    <ClInclude Include="include\system\JSON.h">
+      <Filter>System</Filter>
+    </ClInclude>
+    <ClInclude Include="include\impl\MeshLoaderGLTF.h">
+      <Filter>Resources</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
@@ -1247,9 +1271,6 @@
     </ClCompile>
     <ClCompile Include="sources\graphics\MaterialType_Water.cpp">
       <Filter>Graphics\MaterialTypes</Filter>
-    </ClCompile>
-    <ClCompile Include="sources\graphics\PostEffect_Bloom.cpp">
-      <Filter>Graphics\PostEffectTypes</Filter>
     </ClCompile>
     <ClCompile Include="sources\graphics\PostEffect_ColorConvTex.cpp">
       <Filter>Graphics\PostEffectTypes</Filter>
@@ -1914,9 +1935,6 @@
     <ClCompile Include="sources\input\Gamepad.cpp">
       <Filter>Input</Filter>
     </ClCompile>
-    <ClCompile Include="sources\impl\GamepadSDL.cpp">
-      <Filter>Impl\Input</Filter>
-    </ClCompile>
     <ClCompile Include="sources\input\ActionGamepadButton.cpp">
       <Filter>Input</Filter>
     </ClCompile>
@@ -1937,6 +1955,38 @@
     </ClCompile>
     <ClCompile Include="sources\impl\GamepadSDL2.cpp">
       <Filter>Impl\Input</Filter>
+    </ClCompile>
+    <ClCompile Include="sources\graphics\PostEffect_sRGBEncode.cpp">
+      <Filter>Graphics\PostEffectTypes</Filter>
+    </ClCompile>
+    <ClCompile Include="sources\graphics\PostEffect_Tonemap.cpp">
+      <Filter>Graphics\PostEffectTypes</Filter>
+    </ClCompile>
+    <ClCompile Include="sources\graphics\PostEffect_Bloom.cpp">
+      <Filter>Graphics\PostEffectTypes</Filter>
+    </ClCompile>
+    <ClCompile Include="sources\graphics\PostEffect_LensDistortion.cpp">
+      <Filter>Graphics\PostEffectTypes</Filter>
+    </ClCompile>
+    <ClCompile Include="sources\graphics\PostEffect_ColorGrade.cpp">
+      <Filter>Graphics\PostEffectTypes</Filter>
+    </ClCompile>
+    <ClCompile Include="include\graphics\FrameBuffer.cpp" />
+    <ClCompile Include="include\graphics\Texture.cpp" />
+    <ClCompile Include="sources\graphics\PostEffect_GaussianBlur.cpp">
+      <Filter>Graphics\PostEffectTypes</Filter>
+    </ClCompile>
+    <ClCompile Include="sources\graphics\PostEffect_FXAA.cpp">
+      <Filter>Graphics\PostEffectTypes</Filter>
+    </ClCompile>
+    <ClCompile Include="sources\graphics\PostEffect_Sharpen.cpp">
+      <Filter>Graphics\PostEffectTypes</Filter>
+    </ClCompile>
+    <ClCompile Include="sources\system\JSON.cpp">
+      <Filter>System</Filter>
+    </ClCompile>
+    <ClCompile Include="include\impl\MeshLoaderGLTF.cpp">
+      <Filter>Resources</Filter>
     </ClCompile>
   </ItemGroup>
 </Project>

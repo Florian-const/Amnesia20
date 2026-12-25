@@ -66,6 +66,7 @@ private:
 	cVector2f mvEnterNameWindowSize;
 	float mfEnterNameButtonLength;
 
+	bool mbPlaySound;
 
 	///////////////////////
 	// Data and varaibles
@@ -127,6 +128,9 @@ private:
 
 	bool LockProfileList(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(LockProfileList);
+
+	bool SelectItem(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(SelectItem);
 };
 
 //----------------------------------------------

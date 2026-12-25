@@ -29,6 +29,7 @@
 #include "gui/GuiGfxElement.h"
 
 #include "gui/WidgetSlider.h"
+#include "gui/WidgetCheckBox.h"
 
 #include <algorithm>
 
@@ -42,6 +43,11 @@ namespace hpl {
 
 	cWidgetListBox::cWidgetListBox(cGuiSet *apSet, cGuiSkin *apSkin) : iWidgetListBoxBase(apSet, apSkin)
 	{
+		mpCheckBox = apSet->CreateWidgetCheckBox(0, -1, L"", this->GetParent(), "");
+		mpCheckBox->SetVisible(false);
+		mpCheckBox->SetInputEnabled(false);
+
+		mfRowHeight = -1;
 	}
 
 	//-----------------------------------------------------------------------
@@ -58,6 +64,23 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	void cWidgetListBox::SetItemImage(int lIdx, cGuiGfxElement* apIcon) 
+	{
+		if (lIdx >= 0 && lIdx < (int)mvItems.size())
+		{
+			mvItems[lIdx]->SetIcon(apIcon);
+		}
+	}
+	
+	//-----------------------------------------------------------------------
+
+	float cWidgetListBox::GetItemRowHeight(int lIdx) const
+	{
+		cWidgetItem* it = (lIdx >= 0 && lIdx < (int)mvItems.size()) ? mvItems[lIdx] : nullptr;
+		if (it && it->GetRowHeightOverride() > 0.f) return it->GetRowHeightOverride();
+		return GetRowHeight();
+	}
+
 	//-----------------------------------------------------------------------
 
 	//////////////////////////////////////////////////////////////////////////
@@ -65,32 +88,98 @@ namespace hpl {
 	//////////////////////////////////////////////////////////////////////////
 
 	//-----------------------------------------------------------------------
-	
+
 	void cWidgetListBox::DrawItems(float afTimeStep, cGuiClipRegion* apClipRegion)
 	{
-		cVector3f vPosition = GetItemStartPos()+cVector3f(3,0,mfBackgroundZ+0.1f);
+		////////////////////////
+		// Variables
+		const float fCheckBoxTextPad = 
+			mpCheckBox && mbDrawCheckBoxes ?
+			(3.0f + mpCheckBox->GetSize().x + 6.0f) : 
+			0.0f;
+
+		////////////////////////
+		// Draw
+		cVector3f vPosition = GetItemStartPos()+cVector3f(fCheckBoxTextPad,0,mfBackgroundZ+0.1f);
+
 		for(int i=mlFirstItem; i < (int)mvItems.size(); ++i)
 		{
-			if(i-mlFirstItem > mlMaxItems) break;
+			if (i - mlFirstItem >= mlMaxItems) break;
 			cWidgetItem* pItem = mvItems[i];
-			if(pItem==NULL)
-				continue;
+			if(!pItem) continue;
 
+			cVector3f vRowPos = vPosition;
+			float fRowHeight = GetItemRowHeight(i);
+
+			////////////////////////
+			// Entry
 			if(pItem->IsSelectable()==false)
 			{
-				mpSet->DrawGfx( mpGfxBackground, vPosition - cVector3f(3,0,0.01f), cVector2f(mvSize.x, mvDefaultFontSize.y), cColor(0.82f,0.81f,0.79f,1));
+				mpSet->DrawGfx( mpGfxBackground, vPosition - cVector3f(fCheckBoxTextPad,0,0.01f), cVector2f(mvSize.x, fRowHeight), cColor(0.82f,0.81f,0.79f,1));
 			}
 
-			if(pItem->IsSelected())
+			////////////////////////
+			// Selection
+			if (pItem->IsSelected())
 			{
-				mpSet->DrawGfx(	mpGfxSelection,vPosition - cVector3f(3,0,0.01f),
-								cVector2f(mvSize.x,mvDefaultFontSize.y));
-				DrawDefaultTextHighlight(pItem->GetText(),vPosition,eFontAlign_Left);
+				mpSet->DrawGfx(mpGfxSelection, vRowPos - cVector3f(3, 0, 0.01f),
+					cVector2f(mvSize.x, fRowHeight));
 			}
+
+			////////////////////////
+			// Graphic
+			float fIconPosOffset = 0.0f;
+			if (cGuiGfxElement* pIcon = pItem->GetIcon())
+			{
+				float fIconSize = fRowHeight;
+				mpSet->DrawGfx(pIcon, vRowPos, cVector2f(fIconSize, fIconSize), cColor(1, 1, 1, 1));
+				fIconPosOffset = fIconSize + 4.0f;
+			}
+
+			////////////////////////
+			// Text
+			cVector3f vTextPos = vRowPos + cVector3f(fIconPosOffset, 0, 0);
+			if (pItem->IsSelected())
+			DrawDefaultTextHighlight(pItem->GetText(), vTextPos, eFontAlign_Left);
 			else
-				DrawDefaultText(pItem->GetText(),vPosition,eFontAlign_Left);
-			
-			vPosition.y += mvDefaultFontSize.y +2;
+			DrawDefaultText(pItem->GetText(), vTextPos, eFontAlign_Left);
+
+			////////////////////////
+			// Sub-Text
+			const tWString& sSubText = pItem->GetSubText();
+			if (!sSubText.empty())
+			{
+				const cVector3f vSubTextPos = vRowPos + cVector3f(fIconPosOffset, 0.55f * GetRowHeight(), 0);
+				if (pItem->IsSelected())
+				DrawDefaultTextHighlight(sSubText, vSubTextPos, eFontAlign_Left);
+				else
+				DrawDefaultText(sSubText, vSubTextPos, eFontAlign_Left);
+
+			}
+
+			////////////////////////
+			// Check Boxes
+			if (mbDrawCheckBoxes && mpCheckBox)
+			{
+				const bool bChecked = pItem->GetUserValue() > 0;
+				if(mpCheckBox->IsChecked() != bChecked)
+				{
+					mpCheckBox->SetChecked(bChecked);
+				}
+
+				cVector2f vCheckBoxSize = mpCheckBox->GetSize();
+				cVector3f vCheckBoxPos =
+					vRowPos -
+					cVector3f(fCheckBoxTextPad, 0, 0) +
+					cVector3f(3.0f, 0.5f * (fRowHeight - vCheckBoxSize.y), 0.2f);
+
+				mpCheckBox->SetPosition(vCheckBoxPos);
+				mpCheckBox->SetVisible(true);
+				mpCheckBox->Draw(afTimeStep, apClipRegion);
+				mpCheckBox->SetVisible(false);
+			}
+
+			vPosition.y += fRowHeight +2;
 		}
 	}
 	

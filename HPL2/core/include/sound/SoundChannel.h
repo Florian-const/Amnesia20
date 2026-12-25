@@ -38,7 +38,7 @@ namespace hpl {
 
 		virtual void Play()=0;
 		virtual void Stop()=0;
-		
+
 		virtual void SetPaused(bool abX)=0;
 		virtual void SetSpeed(float afSpeed)=0;
 		virtual void SetVolume (float afVolume)=0; 
@@ -79,8 +79,12 @@ namespace hpl {
 
 		bool GetStopUsed(){ return mbStopUsed;}
 
+		void SetReverberate(bool abX) { mbReverberate = abX; }
+		bool GetReverberate() { return mbReverberate; }
+
 		bool GetBlockable(){ return mbBlockable;}
 		void SetBlockable(bool abX){ mbBlockable = abX;}
+		
 		void SetBlockVolumeMul(float afX){ mfBlockVolumeMul = afX;}
 		float GetBlockVolumeMul(){ return mfBlockVolumeMul;}
 
@@ -95,8 +99,9 @@ namespace hpl {
 
 		iSoundData* GetData(){return mpData;}
 
-		//virtual void SetFiltering ( iFilter* apFilter, int alFlags ) = 0;
-		virtual void SetAffectedByEnv ( bool abAffected )  { mbAffectedByEnv = abAffected; }
+		virtual void SetAuxSlot(int alSlot)= 0;
+		// TRUE avoids spatialization, e.g. HRTF
+		virtual void SetDirectChannels(bool abX)=0;
 		virtual void SetFiltering ( bool abEnabled, int alFlags ) = 0;
 		virtual void SetFilterGain(float afGain) =0;
 		virtual void SetFilterGainHF(float afGainHF)=0;
@@ -122,11 +127,10 @@ namespace hpl {
 		cVector3f mvPosition;
 		cVector3f mvRelPosition;
 
+		bool mbReverberate;
+
 		bool mbBlockable;
 		float mfBlockVolumeMul;
-
-		bool mbAffectedByEnv;
-        
 
 		int mlPriority;
 		int mlPriorityModifier;

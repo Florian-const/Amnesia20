@@ -135,7 +135,11 @@ void cLuxProp_Button::BeforePropDestruction()
 
 eLuxFocusCrosshair cLuxProp_Button::GetFocusCrosshair(iPhysicsBody *apBody, const cVector3f &avPos)
 {
-	if(CanInteract(apBody) ) return eLuxFocusCrosshair_Grab;
+	if (CanInteract(apBody)) 
+	{
+		if (mCustomFocusCrossHair) return mCustomFocusCrossHair;
+		return eLuxFocusCrosshair_Grab;
+	}
 
 	return eLuxFocusCrosshair_Default;
 }

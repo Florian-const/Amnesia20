@@ -107,34 +107,6 @@ namespace hpl {
 		*/
 		static cColor HSBToRGB(const cVector3f& avHSB);
 		static void	HSBToRGBHelper(const cVector3f& avHSB, cColor& aX);
-
-		/**
-		* Creates a cColor from a Hexcode string (8 and 16 bit chars)
-		* \param Color in Hex string format (XXYYZZ, with XX hex pair for R, YY hex pair for G and ZZ hex pair for B)
-		* \return cColor with given values
-		*/
-		static cColor	HexToRGB(const tString& asHex);
-		static void		HexToRGBHelper(const tString& asHex, cColor& aCol);
-
-		static cColor	HexWToRGB(const tWString& asHex);
-		static void		HexWToRGBHelper(const tWString& asHex, cColor& aCol);
-
-		static cColor	HexToRGBA(const tString& asHex);
-		static void		HexToRGBAHelper(const tString& asHex, cColor& aCol);
-
-		static cColor	HexWToRGBA(const tWString& asHex);
-		static void		HexWToRGBAHelper(const tWString& asHex, cColor& aCol);
-
-		/**
-		* Returns a hex encoded RGB value string (8 and 16 bit chars) given a cColor
-		* \param cColor
-		* \return string (XXYYZZ, with XX hex pair for R, YY hex pair for G and ZZ hex pair for B)
-		*/
-		static tString RGBToHex(const cColor& aRGB);
-		static tWString RGBToHexW(const cColor& aRGB);
-
-		static tString RGBAToHex(const cColor& aRGB);
-		static tWString RGBAToHexW(const cColor& aRGB);
 		
 		// Helpers
 		static unsigned char HexStringToUChar(const tString& asHexStr);
@@ -402,6 +374,7 @@ namespace hpl {
 		 * Clamps a value between min and max. Example Clamp(-1, 0,1) return 0.
 		 */
 		static float Clamp(float afX, float afMin, float afMax);
+		static int   Clamp(int alX, int alMin, int alMax);
 
 		inline static float Max(float afX,float afY){
 			if(afX>afY) return afX;
@@ -450,8 +423,6 @@ namespace hpl {
 		 * return x^2*(3-x*2), which is a curve that starts slow, speeds up and ends slow (if x is 0 -> 1)
 		 */
 		static float SmoothCurve(float afX);
-
-
 		
 		//////////////////////////////////////////////////////
 		////////// VECTOR 2D ///////////////////////////////
@@ -665,7 +636,7 @@ namespace hpl {
 
 		static inline float Vector3Dist(const cVector3f &avStartPos, const cVector3f &avEndPos)
 		{
-			return sqrt(Vector3DistSqr(avStartPos, avEndPos));
+			return sqrtf(Vector3DistSqr(avStartPos, avEndPos));
 		}
 
 
@@ -755,6 +726,8 @@ namespace hpl {
 		* Gets the world coordinates of a point in a sphere determined by its spherical coords and radius
 		*/
 		static cVector3f GetPoint3DFromSphericalCoords(const cVector3f& avSphCenter, float afSphRadius, const cVector2f& avSphCoords);
+
+		static bool WorldToScreenPos(const cVector3f& avWorldPos, const cMatrixf& aViewMatrix, const cMatrixf& aProjMatrix, const cVector2f& avScreenSize, cVector2f& avScreenPos);
 
 		//////////////////////////////////////////////////////
 		////////// PLANES ////////////////////////
@@ -908,6 +881,12 @@ namespace hpl {
 		////////// MATRICES ////////////////////////////////////
 		//////////////////////////////////////////////////////
 		
+		/**
+		 * Builds a rotation matrix from a normal vector.
+		 * \param avNormal The normal vector; treated as the up axis.
+		 */
+		static cMatrixf MatrixFromNormal(const cVector3f& avNormal);
+
 		/**
 		* Spherical Linear Interpolation between matrix A and B
 		* \param afT The amount inbetween the quaternions. 0.0 is A and 1 is B.
@@ -1089,6 +1068,16 @@ namespace hpl {
 								const unsigned int* apIndexArray,int alIndexNum,
 								const float* apVertexArray, int alVtxStride, int alVertexNum,
 								bool *apIsDoubleSided);
+
+
+		//////////////////////////////////////////////////////
+		////////// STRING ////////////////////////////////////
+		//////////////////////////////////////////////////////
+		static float ParseExpression(const tString& asExpression, size_t& alPos, bool& abSuccessful);
+		static float ParseTerm(const tString& asExpression, size_t& alPos, bool& abSuccessful);
+		static float ParseFactor(const tString& asExpression, size_t& alPos, bool& abSuccessful);
+		static float ParseNumber(const tString& asExpression, size_t& alPos, bool& abSuccessful);
+		static float EvaluateFromString(const tString& asExpression, float afDefault);
 };
 
 };

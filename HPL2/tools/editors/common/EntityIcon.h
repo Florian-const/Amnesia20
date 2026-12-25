@@ -51,7 +51,8 @@ public:
 	void SetVisible(bool abX) { mbVisible = abX; }
 protected:
 	iEntityWrapper* mpParent;
-	iTexture* mvIconGfx[2];
+	iTexture* mpIconGfx;
+	//iTexture* mvIconGfx[2];
 
 	cBoundingVolume mIconBV;
 	bool mbVisible;

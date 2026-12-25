@@ -32,11 +32,16 @@ class cLuxProp_Lamp_SaveData : public iLuxProp_SaveData
 public:
 	bool mbLit;
 	bool mbLightConnectionSetup;
+	bool mbShadowPropertiesSetup;
+	tString msShadowResolution;
+	tString msShadowSoftness;
+	bool mbCastsShadows;
 
-	tString msConnectionLight;
+	tString msConnectionLights;
 	float mfConnectionLightAmount;
 	bool mbConnectionLightUseOnColor;
 	bool mbConnectionLightUseSpec;
+	bool mbConnectionLightStartBlack;
 };
 
 
@@ -51,6 +56,7 @@ public:
 	float mfAmount;
 	bool mbUseLightOnColor;
 	bool mbUseLightSpec;
+	bool mbStartBlack;
 };
 
 typedef std::list<cLuxLampLightConnection_Lamp*> tLuxLampLightConnection_LampList;
@@ -65,13 +71,17 @@ public:
 	void Update(float afTimeStep);
 	
 	iLight* GetLight(){ return mpLight;}
-	void AddLamp(cLuxProp_Lamp *apLamp, float afAmount, bool abUseOnColor, bool abUseSpec);
+	void AddLamp(cLuxProp_Lamp *apLamp, float afAmount, bool abUseOnColor, bool abUseSpec, bool abStartBlack);
 	void RemoveLamp(cLuxProp_Lamp *apLamp);
 
 private:
     iLight *mpLight;   
 	tLuxLampLightConnection_LampList mlstLamps; 
 };
+
+//----------------------------------------------
+
+typedef std::vector<cLuxLampLightConnection*> tLuxLampLightConnectionVec;
 
 //----------------------------------------------
 
@@ -124,24 +134,30 @@ public:
 
 private:
 	void SetupLampLightConnection();
-
-	//Vars
+	void SetupShadowProperties();
 	bool mbLit;
 
-	bool mbLightConnectionSetup;
+	bool mbSelfCastSetup;
+	bool mbShadowPropertiesSetup;
+	tString msShadowResolution;
+	tString msShadowSoftness;
+	bool mbCastsShadows;
 
-	cLuxLampLightConnection *mpLightConnection;
-	tString msConnectionLight;
+	bool mbLightConnectionSetup; 
+	tLuxLampLightConnectionVec mvLightConnections;
+	tStringVec mvConnectionLights;
+	tString msConnectionLights;
 	float mfConnectionLightAmount;
 	bool mbConnectionLightUseOnColor;
 	bool mbConnectionLightUseSpec;
+	bool mbConnectionLightStartBlack;
 
-	
 	//Data
 	bool mbCanBeLitByPlayer;
 	bool mbCanBeGrabbed;
+	bool mbCastsShadowByOwnLight;
+	float mfLitImpulse;
 
-	
 	cLuxInteractData_Grab mGrabData;
 };
 

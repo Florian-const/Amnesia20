@@ -60,28 +60,34 @@ cEditorWindowEntityEditBoxBodyShape::~cEditorWindowEntityEditBoxBodyShape()
 
 void cEditorWindowEntityEditBoxBodyShape::Create()
 {
-	mpTabGeneral = mpTabs->AddTab(_W("General"));
-	mpTabBodyShape = mpTabs->AddTab(_W("Shape"));
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fTabLabelWidth = (mpTabs->GetSize().x - (fPadding * 2)) / 2;
 
 	////////////////////////////////////////
 	// Properties in Tab 'General'
+	mpTabGeneral = mpTabs->AddTab(_W("General"));
+	mpTabGeneral->GetTabLabel()->SetSize(cVector2f(fTabLabelWidth, mpTabGeneral->GetTabLabel()->GetSize().y));
+
 	AddPropertyName(mpTabGeneral);
 	AddPropertyPosition(mpTabGeneral);
 	AddPropertyRotation(mpTabGeneral);
 	AddPropertyScale(mpTabGeneral);
 
-	cVector3f vPos = cVector3f(10,10,0.1f);
+	cVector3f vPos = cVector3f(fPadding, fPadding,0.1f);
 	mpInpName->SetPosition(vPos);
-	vPos.y += mpInpName->GetSize().y;
+	vPos.y += mpInpName->GetSize().y + fPadding;
 	mpInpPosition->SetPosition(vPos);
-	vPos.y += mpInpPosition->GetSize().y;
+	vPos.y += mpInpPosition->GetSize().y + fPadding;
 	mpInpRotation->SetPosition(vPos);
-	vPos.y += mpInpRotation->GetSize().y;
+	vPos.y += mpInpRotation->GetSize().y + fPadding;
 	mpInpScale->SetPosition(vPos);
-	vPos.y += mpInpScale->GetSize().y;
+	vPos.y += mpInpScale->GetSize().y + fPadding;
 
     ////////////////////////////////////////
 	// Properties in Tab 'Specific'
+	mpTabBodyShape = mpTabs->AddTab(_W("Shape"));
+	mpTabBodyShape->GetTabLabel()->SetSize(cVector2f(fTabLabelWidth, mpTabBodyShape->GetTabLabel()->GetSize().y));
+
 	AddButtonBody(mpTabBodyShape);
 }
 
@@ -102,15 +108,18 @@ void cEditorWindowEntityEditBoxBodyShape::OnUpdate(float afTimeStep)
 
 void cEditorWindowEntityEditBoxBodyShape::AddButtonBody(cWidgetTab* apParentTab)
 {
-	cVector3f vPos = cVector3f(15,30,0.1f);
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	cVector3f vPos = cVector3f(fPadding, fPadding,0.1f);
+	
+	const cVector2f vButtonSize = cVector2f(apParentTab->GetSize().x - (fPadding * 2), mpSkin->GetFont(eGuiSkinFont_Default)->mvSize.y * 2);
+	const tWStringVec vText = { _W("Create Body") , _W("Detach from body") };
+
 	for(int i=0; i<2; ++i)
 	{
-		mvButtons[i] = mpSet->CreateWidgetButton(vPos + cVector3f(0,(float)i*30,0),cVector2f(160,25), _W(""), apParentTab);
+		vPos.y += (fPadding + vButtonSize.y) * i;
+		mvButtons[i] = mpSet->CreateWidgetButton(vPos,vButtonSize, vText[i], apParentTab);
 		mvButtons[i]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_OnPressed));
 	}
-
-	mvButtons[0]->SetText(_W("Create Body"));
-	mvButtons[1]->SetText(_W("Detach from body"));
 }
 
 //----------------------------------------------------------------------------
@@ -129,19 +138,6 @@ bool cEditorWindowEntityEditBoxBodyShape::Button_OnPressed(iWidget* apWidget, co
 			return true;
 
 		pAction = mpEntity->CreateActionCreateBody();
-
-		/*
-		cEntityWrapperDataBody* pData = (cEntityWrapperDataBody*)pWorld->GetEntityTypeByID(eEditorEntityType_Body)->CreateData();
-		pData->SetName(pWorld->GenerateName(pData->GetName()));
-
-		tIntList& lstShapeIDs = mpEditor->GetSelection()->GetEntityIDs();
-		tIntVec vShapeIDs;
-		vShapeIDs.insert(vShapeIDs.begin(), lstShapeIDs.begin(), lstShapeIDs.end());
-		pData->SetShapeIDs(vShapeIDs);
-		//lstShapeIDs.insert(lstShapeIDs.begin(), pData->mvShapeIDs.begin(), pData->mvShapeIDs.end());
-
-		pAction = hplNew(cEditorActionObjectCreate,(pWorld, pData));
-		*/
 	}
 	else if(apWidget==mvButtons[1])
 	{

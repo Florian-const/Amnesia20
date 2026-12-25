@@ -22,6 +22,7 @@
 #include "LuxMapHandler.h"
 #include "LuxMap.h"
 #include "LuxEnemy.h"
+#include "LuxProp.h"
 
 #include "LuxPlayer.h"
 #include "LuxPlayerHelpers.h"
@@ -346,14 +347,20 @@ bool cLuxMapHelper::ShapeDamage(iCollideShape *apShape, const cMatrixf& a_mtxTra
 			pEntity = (iLuxEntity*)pBody->GetUserData();
 
 		///////////////////////
-		//Calculate the hit position
+		//1) Calculate the hit position
+		//2) Calculate normal data
 		cVector3f vHitPos =0;
+		cVector3f vHitNormal = 0;
 		for(int i=0; i < collideData.mlNumOfPoints; ++i)
 		{
 			vHitPos += collideData.mvContactPoints[i].mvPoint;
+			vHitNormal += collideData.mvContactPoints[i].mvNormal;
 		}
 		vHitPos = vHitPos / (float)collideData.mlNumOfPoints;
 		lstHitPositions.push_back(vHitPos);
+
+		if (vHitNormal.SqrLength() > kEpsilonf) vHitNormal.Normalize();
+		cMatrixf mtxHit = cMath::MatrixFromNormal(vHitNormal);
 
         ///////////////////////
 		//Add Force
@@ -392,7 +399,10 @@ bool cLuxMapHelper::ShapeDamage(iCollideShape *apShape, const cMatrixf& a_mtxTra
 			if(pEnemy->GetHitPS(aWeaponHitType) != "")
 			{
 				cParticleSystem *pPS = pWorld->CreateParticleSystem("HitPS", pEnemy->GetHitPS(aWeaponHitType),1);
-				if(pPS)pPS->SetPosition(vHitPos);
+				if (pPS) {
+					pPS->SetPosition(vHitPos);
+					pPS->SetMatrix(mtxHit);
+				}
 			}
 
 		}
@@ -416,7 +426,10 @@ bool cLuxMapHelper::ShapeDamage(iCollideShape *apShape, const cMatrixf& a_mtxTra
 					if(pImpact->GetPSName()!="") 
 					{
 						cParticleSystem *pPS = pWorld->CreateParticleSystem("HitPS", pImpact->GetPSName(),1);
-						if(pPS)pPS->SetPosition(vHitPos);
+						if (pPS) {
+							pPS->SetPosition(vHitPos);
+							pPS->SetMatrix(mtxHit);
+						}
 					}
 				}
 			}
@@ -427,7 +440,7 @@ bool cLuxMapHelper::ShapeDamage(iCollideShape *apShape, const cMatrixf& a_mtxTra
 		float fDamage = cMath::RandRectf(afMinDamage, afMaxDamage);
 		if(pEntity)
 		{
-			pEntity->GiveDamage(fDamage,alStrength);
+			pEntity->GiveDamage(fDamage,alStrength,avOrigin);
 		}
 		else if(pBody == gpBase->mpPlayer->GetCharacterBody()->GetCurrentBody())
 		{
@@ -447,7 +460,6 @@ bool cLuxMapHelper::ShapeDamage(iCollideShape *apShape, const cMatrixf& a_mtxTra
 
 //-----------------------------------------------------------------------
 
-
 bool cLuxMapHelper::CheckLineOfSight(const cVector3f& avStart, const cVector3f& avEnd, bool abCheckShadows)
 {
 	////////////////////////////
@@ -465,26 +477,59 @@ bool cLuxMapHelper::CheckLineOfSight(const cVector3f& avStart, const cVector3f& 
 }
 //-----------------------------------------------------------------------
 
-bool cLuxMapHelper::GetClosestEntity(	const cVector3f& avStart,const cVector3f& avDir, float afRayLength,
-										float *afDistance, iPhysicsBody** apBody, iLuxEntity **apEntity)
+bool cLuxMapHelper::GetClosestEntity(const cVector3f& avStart, const cVector3f& avDir, float afRayLength,
+	float* afDistance, iPhysicsBody** apBody, iLuxEntity** apEntity)
 {
-	cLuxMap *pCurrentMap = gpBase->mpMapHandler->GetCurrentMap();
-	if(pCurrentMap==NULL) return false;
+	cLuxMap* pCurrentMap = gpBase->mpMapHandler->GetCurrentMap();
+	if (pCurrentMap == NULL) return false;
 
-	iPhysicsWorld *pPhysicsWorld = pCurrentMap->GetPhysicsWorld();
+	iPhysicsWorld* pPhysicsWorld = pCurrentMap->GetPhysicsWorld();
 
 	mClosestEntityCallback.Reset();
-	cVector3f vEnd = avStart + avDir*afRayLength;
-	pPhysicsWorld->CastRay(	&mClosestEntityCallback, avStart,vEnd,true,false,false,true);
+	cVector3f vEnd = avStart + avDir * afRayLength;
+	pPhysicsWorld->CastRay(&mClosestEntityCallback, avStart, vEnd, true, false, false, true);
 
 	//LogUpdate(" - Bodies checked: %d, Length: %f\n", mClosestEntityCallback.mlCheckCount, (vEnd - avStart).Length());
 
-	iPhysicsBody *pBodyFound = mClosestEntityCallback.mpClosestBody;
-	if(afDistance)	*afDistance = mClosestEntityCallback.mfClosestDist;
-	if(apBody)		*apBody = pBodyFound;
-	if(apEntity)	*apEntity = pBodyFound ? (iLuxEntity*)pBodyFound->GetUserData() : NULL;
+	iPhysicsBody* pBodyFound = mClosestEntityCallback.mpClosestBody;
+	if (afDistance)	*afDistance = mClosestEntityCallback.mfClosestDist;
+	if (apBody)		*apBody = pBodyFound;
+	if (apEntity)	*apEntity = pBodyFound ? (iLuxEntity*)pBodyFound->GetUserData() : NULL;
 
 	return *apEntity != NULL;
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxMapHelper::GetEntitiesInBV(cBoundingVolume* apBV, std::vector<iLuxEntity*>* apEntities)
+{
+	cLuxMap* pCurrentMap = gpBase->mpMapHandler->GetCurrentMap();
+	if (pCurrentMap == NULL) return;
+
+	apEntities->clear();
+
+	iPhysicsWorld* pPhysicsWorld = pCurrentMap->GetPhysicsWorld();
+
+	std::vector<iPhysicsBody*> vBodies;
+	pPhysicsWorld->GetBodiesInBV(apBV, &vBodies);
+
+	for (size_t i = 0; i < vBodies.size(); ++i)
+	{
+		iPhysicsBody* pBody = vBodies[i];
+		if (pBody == NULL)
+			continue;
+
+		if (pBody->IsCharacter())
+			continue;
+
+		void* pUserData = pBody->GetUserData();
+		if (pUserData == NULL)
+			continue;
+
+		iLuxEntity* pEntity = static_cast<iLuxEntity*>(pUserData);
+
+		apEntities->push_back(pEntity);
+	}
 }
 
 //-----------------------------------------------------------------------
@@ -510,6 +555,90 @@ bool cLuxMapHelper::GetClosestCharCollider(const cVector3f& avStart,const cVecto
 
 //-----------------------------------------------------------------------
 
+bool cLuxMapHelper::GetClosestPropAtCameraCenter(cCamera* apCam, cBoundingVolume* aSearchBV, eLuxPropType aPropType, float afBVEnlarge, float afRayLength, cVector3f* apTarget)
+{
+	std::vector<iLuxEntity*> vEntities;
+	GetEntitiesInBV(aSearchBV, &vEntities);
+
+	bool bFoundTarget = false;
+	cVector3f vBestTarget;
+	float fBestT = FLT_MAX;
+
+	const cVector3f vStart = apCam->GetPosition();
+	const cVector3f vEnd = vStart + apCam->GetForward() * afRayLength;
+
+	for (iLuxEntity* pEntity : vEntities)
+	{
+		if (pEntity == NULL) continue;
+		if (pEntity->GetEntityType() != eLuxEntityType_Prop) continue;
+
+		iLuxProp* pProp = static_cast<iLuxProp*>(pEntity);
+		if (pProp->GetPropType() != aPropType) continue;
+		
+		if (!pProp->IsActive() || pProp->GetInteractionDisabled()) continue;
+
+		cMeshEntity* pMesh = pProp->GetMeshEntity();
+		if (pMesh == NULL) continue;
+
+		for (int i = 0; i < pMesh->GetSubMeshEntityNum(); ++i)
+		{
+			cSubMeshEntity* pSubEnt = pMesh->GetSubMeshEntity(i);
+			cBoundingVolume* pBV = pSubEnt->GetBoundingVolume();
+
+			if (apCam->GetFrustum()->CollideBoundingVolume(pBV) == eCollision_Outside)
+				continue;
+
+			const cVector3f vEnlarge = cVector3f(afBVEnlarge);
+
+			const cVector3f vMin = pBV->GetMin() - vEnlarge;
+			const cVector3f vMax = pBV->GetMax() + vEnlarge;
+
+			cVector3f vIntersection;
+			float fT;
+
+			if (!cMath::CheckAABBLineIntersection(vMin, vMax, vStart, vEnd, &vIntersection, &fT))
+				continue;
+
+			const cVector3f vTarget = pBV->GetWorldCenter();
+			cVector3f vRayDir = vTarget - vStart;
+			const float fDistance = vRayDir.Length();
+
+			if (fDistance <= kEpsilonf) continue;
+
+			vRayDir /= cVector3f(fDistance);
+
+			const cVector3f vHalfSize = pBV->GetSize() * 0.5f;
+
+			const float fTargetRadius =
+				cMath::Abs(vRayDir.x) * vHalfSize.x +
+				cMath::Abs(vRayDir.y) * vHalfSize.y +
+				cMath::Abs(vRayDir.z) * vHalfSize.z;
+
+			const float fEndOffset = cMath::Min(fTargetRadius + kEpsilonf * 100.0f, fDistance * 0.9f);
+			const cVector3f vRayEnd = vTarget - vRayDir * fEndOffset;
+
+			if (!CheckLineOfSight(vStart, vRayEnd, false))
+				continue;
+
+			if (fT < fBestT)
+			{
+				fBestT = fT;
+				vBestTarget = vTarget;
+				bFoundTarget = true;
+			}
+
+			break;
+		}
+	}
+
+	if (bFoundTarget && apTarget)
+		*apTarget = vBestTarget;
+
+	return bFoundTarget;
+}
+
+//-----------------------------------------------------------------------
+
 static float GetMaxRGB(const cColor &aCol)
 {
 	float fAmount = aCol.r;
@@ -521,86 +650,65 @@ static float GetMaxRGB(const cColor &aCol)
 
 float cLuxMapHelper::GetLightLevelAtPos(const cVector3f& avPos, std::vector<iLight*>* apSkipLightsVec, float afRadiusAdd)
 {
-	////////////////////////////
-	//Check so there really is a world
-	cLuxMap *pCurrentMap = gpBase->mpMapHandler->GetCurrentMap();
-	if(pCurrentMap==NULL) return 0.0f;
+	//TODO: what about afRadiusAdd?
 
-	
-	////////////////////////////
-	//Setup data
-	tLightList lstIntersectingLights; 
+	cLuxMap* pCurrentMap = gpBase->mpMapHandler->GetCurrentMap();
+	if (pCurrentMap == NULL) return 0.0f;
 
-	cWorld *pWorld = pCurrentMap->GetWorld();
-	iPhysicsWorld *pPhysicsWorld = pCurrentMap->GetPhysicsWorld();
-	
-	float fLightLevel =0;
+	cWorld* pWorld = pCurrentMap->GetWorld();
 
-	iLight *pPlayerAmbLight = gpBase->mpPlayer->GetHelperInDarkness()->GetAmbientLight();
-	
-	////////////////////////////
-	//Get lights from world
-	GetLightsAtNode(pWorld->GetRenderableContainer(eWorldContainerType_Static)->GetRoot(), lstIntersectingLights, avPos);
-	GetLightsAtNode(pWorld->GetRenderableContainer(eWorldContainerType_Dynamic)->GetRoot(), lstIntersectingLights, avPos);
+	tLightList lstIntersectingLights;
+	pWorld->GetLightsAtPoint(avPos, lstIntersectingLights);
 
-	////////////////////////////
-	//Iterate lights and get lightlevel from each
-	tLightListIt it = lstIntersectingLights.begin();
-	for(; it != lstIntersectingLights.end(); ++it)
+	float fLightLevel = 0.0f;
+
+	iLight* pPlayerAmbLight = gpBase->mpPlayer->GetHelperInDarkness()->GetAmbientLight();
+
+	for (tLightListIt it = lstIntersectingLights.begin(); it != lstIntersectingLights.end(); ++it)
 	{
-		iLight *pLight = *it;
+		iLight* pLight = *it;
 
-		if(pLight == pPlayerAmbLight) continue;
-		
+		if (pLight == NULL) continue;
+
 		///////////////////////////
-		//Check if the light is on the skip list
-        if(apSkipLightsVec)
+		// Player exclusion
+		if (pLight == pPlayerAmbLight) continue;
+
+		///////////////////////////
+		// Skip list
+		if (apSkipLightsVec)
 		{
-			bool bSkip=false;
-			for(size_t i=0; i<apSkipLightsVec->size(); ++i)
+			bool bSkip = false;
+
+			for (size_t i = 0; i < apSkipLightsVec->size(); ++i)
 			{
-				iLight *pTestLight = (*apSkipLightsVec)[i];
-                if(pTestLight == pLight) 
+				if ((*apSkipLightsVec)[i] == pLight)
 				{
 					bSkip = true;
 					break;
 				}
 			}
-			if(bSkip) continue;
+
+			if (bSkip) continue;
 		}
 
-		
 		///////////////////////////
-		//Box light
-		if(pLight->GetLightType() == eLightType_Box)
-		{
-			fLightLevel += GetMaxRGB(pLight->GetDiffuseColor());
-		}
+		// Contribution
+		const cColor colContrib = pLight->GetContributionAtPoint(avPos);
+
+		const float fAmount = GetMaxRGB(colContrib);
+
+		if (fAmount <= 0.0f) continue;
+
 		///////////////////////////
-		//Spot and Point
-		else
+		// Check for shadows
+		if (pLight->GetLightType() == eLightType_Spot && pLight->GetCastShadows() && CheckLineOfSight(pLight->GetWorldPosition(), avPos, true) == false)
 		{
-			//Check line of sight
-			if(	pLight->GetLightType() == eLightType_Spot && pLight->GetCastShadows() &&
-				CheckLineOfSight(pLight->GetWorldPosition(),avPos, true)==false)
-			{
-				continue;
-			}
-
-			//Get highest value of rg b
-			float fAmount = GetMaxRGB(pLight->GetDiffuseColor());
-
-			//Get distance to the light
-			float fDist = cMath::Vector3Dist(pLight->GetWorldPosition(), avPos);
-
-			//Calculate attenuation
-			float fT = 1 - fDist / (pLight->GetRadius() + afRadiusAdd);
-			if(fT<0)fT =0;
-			fAmount *= fT;
-
-			fLightLevel += fAmount;
+			continue;
 		}
-  	}
+
+		fLightLevel += fAmount;
+	}
 
 	return fLightLevel;
 }
@@ -613,64 +721,3 @@ float cLuxMapHelper::GetLightLevelAtPos(const cVector3f& avPos, std::vector<iLig
 //////////////////////////////////////////////////////////////////////////
 
 //-----------------------------------------------------------------------
-
-void cLuxMapHelper::GetLightsAtNode(iRenderableContainerNode *apNode, tLightList &alstLights, const cVector3f& avPos)
-{
-	///////////////////////////////////////
-	//Make sure node is updated and check point in bv
-	apNode->UpdateBeforeUse();
-
-	////////////////////////
-	//Iterate children
-	if(apNode->HasChildNodes())
-	{
-		tRenderableContainerNodeListIt childIt = apNode->GetChildNodeList()->begin();
-		for(; childIt != apNode->GetChildNodeList()->end(); ++childIt)
-		{
-			iRenderableContainerNode *pChildNode = *childIt;
-			
-			//Make sure point is in node AABB.
-			if(cMath::CheckPointInAABBIntersection(avPos, apNode->GetMin(),apNode->GetMax()) )
-			{
-				GetLightsAtNode(pChildNode, alstLights, avPos);
-			}
-		}
-	}
-
-	/////////////////////////////
-	//Iterate objects
-	if(apNode->HasObjects())
-	{
-		tRenderableListIt it = apNode->GetObjectList()->begin();
-		for(; it != apNode->GetObjectList()->end(); ++it)
-		{
-			iRenderable *pObject = *it;
-			if(pObject->IsVisible()==false || pObject->GetRenderType() != eRenderableType_Light) continue;
-
-			bool bAdd = false;
-
-			iLight *pLight = static_cast<iLight*>(pObject);
-			switch(pLight->GetLightType())
-			{
-			case eLightType_Box:
-				bAdd = cMath::CheckPointInBVIntersection(avPos, *pLight->GetBoundingVolume());
-				break;
-			case eLightType_Point:
-				bAdd = cMath::CheckPointInSphereIntersection(avPos, pLight->GetWorldPosition(), pLight->GetRadius());
-				break;
-			case eLightType_Spot:
-				cLightSpot *pSpotLight = static_cast<cLightSpot*>(pLight);
-				bAdd = pSpotLight->GetFrustum()->CollidePoint(avPos);
-				break;
-			}
-
-			if(bAdd) alstLights.push_back(pLight);
-		}
-	}
-
-}
-
-//-----------------------------------------------------------------------
-
-
-

@@ -42,7 +42,7 @@
 cEditorWindowSoundBrowser::cEditorWindowSoundBrowser(iEditorBase* apEditor, 
 													 const tWString& asStartDir, 
 													 tWString& asFilename, 
-													 void* apCallbackObject, tGuiCallbackFunc apCallback) : iEditorWindowPopUp(apEditor, "Sound Browser",true,true,true, cVector2f(570,430)),
+													 void* apCallbackObject, tGuiCallbackFunc apCallback) : iEditorWindowPopUp(apEditor, "Sound Browser",true,true,true, cVector2f(-1)),
 																							iFileBrowser(asFilename.empty()?asStartDir : cString::GetFilePathW(asFilename)),
 																							msFilename(asFilename)
 {
@@ -52,6 +52,9 @@ cEditorWindowSoundBrowser::cEditorWindowSoundBrowser(iEditorBase* apEditor,
 	mpCallback = apCallback;
 	mpTestSound = NULL;
 	mpSoundEntity = NULL;
+
+	for (int i = 0; i < 2; ++i)
+	mvGfxButtonsInvAbility[i] = false;
 
 	int lCat = AddCategory(_W("Sounds"), _W("*.snt"));
 	//AddFilter(lCat, _W("*.wav"));
@@ -81,66 +84,116 @@ cEditorWindowSoundBrowser::~cEditorWindowSoundBrowser()
 
 void cEditorWindowSoundBrowser::OnInitLayout()
 {
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fScale = mpEditor->GetUserInterfaceScale();
+	const float fStartY = 35.0f * fScale;
+
+	cVector2f vWinSize = cVector2f(570, 430);
+	vWinSize.x *= fScale;
+	vWinSize.y *= fScale;
+
 	iEditorWindowPopUp::OnInitLayout();
 	mpWindow->SetText(_W("Sound Browser"));
+	mpWindow->SetSize(vWinSize);
 	mpWindow->AddCallback(eGuiMessage_OnUpdate, this, kGuiCallback(Window_OnUpdate));
 
-	cVector3f vPos = cVector3f(15,30,0.1f);
+	///////////////////////////////////////
+
+	cVector3f vPos = cVector3f(fPadding,fStartY,0.1f);
+	cVector2f vSize;
+	vSize.x = mpWindow->GetSize().x - (fPadding * 2);
+	vSize.y = -1;
+
+	cWidgetGroup* pDirGroup = mpSet->CreateWidgetGroup(vPos, vSize, _W(""), mpWindow);
+
+	vPos = cVector3f(fPadding, fPadding, vPos.z);
+
+	float fInputWidth = pDirGroup->GetSize().x * (1.0f/3.0f);
 	
-	mpCBCurrentDirectory = mpSet->CreateWidgetComboBox(vPos-cVector3f(1,0,0), cVector2f(200,25), _W(""), mpWindow);
+	// Current Dir.
+	mpCBCurrentDirectory = mpSet->CreateWidgetComboBox(vPos, fInputWidth, _W(""), pDirGroup);
 	mpCBCurrentDirectory->SetCanEdit(false);
 	mpCBCurrentDirectory->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(CurrentDirectory_OnSelectionChange));
+	vPos.y += mpCBCurrentDirectory->GetSize().y + fPadding;
 
-	vPos.y += mpCBCurrentDirectory->GetSize().y + 5;
+	// File ListBox
+	vSize.x = pDirGroup->GetSize().x - (fPadding*2);
+	vSize.y = mpWindow->GetSize().y - (fStartY + (mpCBCurrentDirectory->GetSize().y*2) + (fPadding*7));
 
-	// File ListBox        
-	mpLBFiles = mpSet->CreateWidgetMultiPropertyListBox(vPos,cVector2f(540,300),mpWindow);
+	mpLBFiles = mpSet->CreateWidgetMultiPropertyListBox(vPos,vSize, pDirGroup);
+
+	vSize.x = mpLBFiles->GetSize().x + fPadding * 2;
+	vSize.y = (fPadding * 3) + mpLBFiles->GetSize().y + mpCBCurrentDirectory->GetSize().y;
+	pDirGroup->SetSize(vSize);
+
+	float fListWidth = mpLBFiles->GetSize().x - mpCBCurrentDirectory->GetSize().y;
+
+	tFloatVec vColumnsWidths = {
+		mpCBCurrentDirectory->GetSize().y,
+		fListWidth * (4.0f / 7.0f),
+		fListWidth * (1.0f / 7.0f),
+		fListWidth * (2.0f / 7.0f)
+	};
 
 	mpLBFiles->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(FileList_OnClick)); 
 	mpLBFiles->AddCallback(eGuiMessage_SelectionDoubleClick, this, kGuiCallback(FileList_OnDblClick)); 
 	mpLBFiles->SetBackgroundZ(-0.01f);
 	mpLBFiles->AddColumn("",0);
-	mpLBFiles->SetColumnWidth(0,24);
-	mpLBFiles->AddColumn("Name",1);
-	mpLBFiles->SetColumnWidth(1,300);
-	mpLBFiles->AddColumn("Size",2);
-	mpLBFiles->SetColumnWidth(2,75);
-	mpLBFiles->AddColumn("Date modified",3);
-	mpLBFiles->SetColumnWidth(3,125);
+	mpLBFiles->SetColumnWidth(0, vColumnsWidths[0]);
+	mpLBFiles->AddColumn("Name", 1);
+	mpLBFiles->SetColumnWidth(1, vColumnsWidths[1]);
+	mpLBFiles->AddColumn("Size", 2);
+	mpLBFiles->SetColumnWidth(2, vColumnsWidths[2]);
+	mpLBFiles->AddColumn("Date Modified", 3);
+	mpLBFiles->SetColumnWidth(3, vColumnsWidths[3]);
 
-	vPos.y += mpLBFiles->GetSize().y+10;
+	vPos.y = pDirGroup->GetLocalPosition().y + pDirGroup->GetSize().y + fPadding;
+	
+	///////////////////////////////////////
 
-	mpBPlayStop = mpSet->CreateWidgetButton(vPos, cVector2f(22), _W(""), mpWindow);
+	vSize.x = mpWindow->GetSize().x - (fPadding * 2);
+	vSize.y = mpWindow->GetSize().y - (vPos.y + fPadding);
+	cWidgetGroup* pPlayGroup = mpSet->CreateWidgetGroup(vPos, vSize, _W(""), mpWindow);
+
+	vPos.x = fPadding;
+	vPos.y = fPadding;
+	mpBPlayStop = mpSet->CreateWidgetButton(vPos, mpCBCurrentDirectory->GetSize().y, _W(""), pPlayGroup);
 
 	mpBPlayStop->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(PlayStop_OnClick));
-	vPos.x += mpBPlayStop->GetSize().x+2;
-	mpTBCurrentFileName = mpSet->CreateWidgetTextBox(vPos, cVector2f(300,25), _W(""), mpWindow);
+	vPos.x += mpBPlayStop->GetSize().x + (fPadding*0.25f);
+	
+	cVector2f vButtonsSize = cVector2f(65.0f * fScale, mpCBCurrentDirectory->GetSize().y);
+
+	fInputWidth = pPlayGroup->GetSize().x - ((fPadding*4) + (fPadding * 0.25f) + mpBPlayStop->GetSize().x + (vButtonsSize.x*2));
+	mpTBCurrentFileName = mpSet->CreateWidgetTextBox(vPos, fInputWidth, _W(""), pPlayGroup);
 
 	mpTBCurrentFileName->SetForceCallBackOnEnter(true);
 	mpTBCurrentFileName->SetCallbackOnLostFocus(false);
 	mpTBCurrentFileName->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(Button_OnPressed));
 
-	vPos.x = mpLBFiles->GetLocalPosition().x+mpLBFiles->GetSize().x-70;
+	vPos.x = mpTBCurrentFileName->GetLocalPosition().x + mpTBCurrentFileName->GetSize().x + fPadding;
 
-	for(int i=1; i>=0; --i)
+	tWStringVec vBText = { _W("Load"), _W("Cancel") };
+	for(int i=0; i<2; i++)
 	{
-		mvButtons[i] = mpSet->CreateWidgetButton(vPos,cVector2f(70,25), _W(""), mpWindow);
-
+		mvButtons[i] = mpSet->CreateWidgetButton(vPos, vButtonsSize, vBText[i], pPlayGroup);
 		mvButtons[i]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_OnPressed));
-
-		vPos.x -= mvButtons[i]->GetSize().x+5;
+		vPos.x += mvButtons[i]->GetSize().x+fPadding;
 	}
-	mvButtons[0]->SetText(_W("Load"));
-	mvButtons[1]->SetText(_W("Cancel"));
 	
 	mvGfxTypes[0] = mpSkin->GetGfx(eGuiSkinGfx_FilePickerIconFolder);
 	mvGfxTypes[1] = mpSkin->GetGfx(eGuiSkinGfx_FilePickerIconSounds);
 
 	tString vIconNames[] = { "gui_icon_play.tga", "gui_icon_stop.tga" };
-	for(int i=0;i<2;++i)
-		mvGfxButtons[i] = mpSet->GetGui()->CreateGfxImage(vIconNames[i], eGuiMaterial_Alpha);
+
+	for (int i = 0; i < 2; ++i)
+	{
+		mvGfxButtons[i] = mpSet->GetGui()->CreateSkinSpecificGfx(vIconNames[i], mpEditor->GetSkinGuiFolder(), eGuiMaterial_Alpha, mvGfxButtonsInvAbility[i]);
+		mvGfxButtons[i]->SetActiveSize(mpBPlayStop->GetSize().y * (2.0f/3.0f));
+	}
 
 	mpBPlayStop->SetImage(mvGfxButtons[0]);
+	mpBPlayStop->SetInvertGraphics(mvGfxButtonsInvAbility[0]);
 }
 
 //----------------------------------------------------------------------------------------

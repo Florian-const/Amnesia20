@@ -135,7 +135,7 @@ namespace hpl {
 		virtual void SetGravity(bool abEnabled)=0;
 		virtual bool GetGravity() const=0;
 
-		virtual void RenderDebugGeometry(iLowLevelGraphics *apLowLevel,const cColor &aColor)=0;
+		virtual void RenderDebugGeometry(iLowLevelGraphics *apLowLevel,const cColor &aColor, float afLineThickness)=0;
 
 		bool UpdateBeforeSimulate(float afTimeStep);
 		void UpdateAfterSimulate(float afTimeStep);
@@ -241,6 +241,9 @@ namespace hpl {
 		void AddConnectedCharacter(iCharacterBody *apCharBody);
 		void RemoveConnectedCharacter(iCharacterBody *apCharBody);
 
+		virtual void SetUseCollisionSkin(bool abX) = 0;
+		bool GetUseCollisionSkin() { return mbUseCollisionSkin; }
+
 		bool IsInUpdateList(){ return mbInUpdateList;}
 		void SetInUpdateList(bool abX){ mbInUpdateList = abX;}
 
@@ -323,6 +326,8 @@ namespace hpl {
 		tVerletParticleContainerList mlstAttachedVerletContainers;
 
 		bool mbCollide;
+
+		bool mbUseCollisionSkin;
 	};
 };
 #endif // HPL_PHYSICS_BODY_H

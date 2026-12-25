@@ -63,7 +63,7 @@ public:
 	void LoadFonts();
 
 		
-	bool PlayGuiSoundData(	const tString& asName, eSoundEntryType aDestType, float afVolMul=1.0f,
+	bool PlayGuiSoundData(	const tString& asName, eSoundEntryType aDestType, bool abAllowReverb=true, float afVolMul=1.0f,
 							eSoundEntityType aSoundType= eSoundEntityType_Main, bool abSkipPreviousRandom=true,
 							cLuxSoundExtraData *apOutputData= NULL);
 
@@ -72,18 +72,38 @@ public:
 	void CleanupData();
 
 	tWString ParseString(const tWString& asInput);
+	/**
+	* Parses action buttons from lang file and 
+	  collects appropriate gfx elements into a vector.
+	*/
+	void ParseStringWithInputGfx(const tWString& asInput,tWString& asOutText,std::vector<cTextInlineGfx>& avOutGfx);
 
 	float GetStringDuration(const tWString& asStr);
 
+	void CreateAndBlurScreenCapture(bool abDrawFullHUD);
+	cGuiGfxElement* GetScreenCapture() { return mpScreenGfx; }
+	cGuiGfxElement* GetBlurredScreenCapture() { return mpScreenBlurGfx; }
 	/**
 	 * To be used in journal and inventory, renders the screen without icons and such.
 	 */
 	void RenderBackgroundScreen(bool abDrawFullHUD);
-
+	void InitBlurPrograms();
+	void RenderBlur(iTexture* apInputTexture, iTexture* apTempTexture, iFrameBuffer** apBlurBuffers);
 
 	cGuiSet* GetSet(){ return mpSet;}
 private:
 	tWString ParseStringCommand(const tWString& asCommand);
+	void ParseStringCommandWithInputGfx(const tWString& asCommand, tWString& asOutText, std::vector<cTextInlineGfx>& avOutGfx);
+
+	/////////////////////////
+	// Screen capture & Blur render
+	void RenderBlurTexture();
+	void DestroyScreenCaptures();
+	iGpuProgram* mpBlurProgram[2]; //0=Hori, 1=Vert
+	iTexture* mpScreenTexture;
+	cGuiGfxElement* mpScreenGfx;
+	iTexture* mpScreenBlurTexture;
+	cGuiGfxElement* mpScreenBlurGfx;
 
 	cGuiSet *mpSet;
 	iLowLevelGraphics *mpLowLevelGfx;

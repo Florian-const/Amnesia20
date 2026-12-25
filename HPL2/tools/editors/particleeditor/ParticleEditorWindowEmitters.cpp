@@ -36,6 +36,7 @@
 
 cParticleEditorWindowEmitters::cParticleEditorWindowEmitters(iEditorBase* apEditor) : iEditorWindow(apEditor, "Emitters window")
 {
+	mvScreenSize = apEditor->GetEngine()->GetGraphics()->GetLowLevel()->GetScreenSizeFloat();
 	mbEmittersUpdated = false;
 }
 
@@ -76,22 +77,53 @@ void cParticleEditorWindowEmitters::Reset()
 
 void cParticleEditorWindowEmitters::OnInitLayout()
 {
-	SetSize(cVector2f(512,100));
-	SetPosition(cVector3f(0,25,0.1f));
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fScale = mpEditor->GetUserInterfaceScale();
 
-	cVector3f vPos = cVector3f(10,10,0.1f);
-	mpEnumEmitters = CreateInputEnum(vPos, _W("Emitters"), "InpEmitters", tWStringList());
+	//////////////////////////////////////
 
-	vPos.y += mpEnumEmitters->GetSize().y;
+	cVector2f vWinSize;
+	vWinSize.x = mvScreenSize.x - mpEditor->GetLayoutVec3f(eLayoutVec3_ViewportAreaPos).x;
+	vWinSize.y = -1;
 
-	mpBNewEmitter = mpSet->CreateWidgetButton(vPos, cVector2f(70,25), _W("Add"), mpBGFrame);
+	cVector3f vWinPos;
+	vWinPos.x = 0;
+	vWinPos.y = mpEditor->GetMainMenu()->GetSize().y + (3 * fScale);
+	vWinPos.z = 0.1f;
+
+	SetPosition(vWinPos);
+
+	cVector3f vPos = cVector3f(fPadding, fPadding, 0.1f);
+	
+	//////////////////
+	// Combobox
+
+	const float fButtonPadding = (fPadding * 0.25f);
+	const float fInputWidth = 250.0f * fScale;
+	mpEnumEmitters = CreateInputEnum(vPos, _W("Emitters"), "InpEmitters", tWStringList(), mpBGFrame, fInputWidth);
+	vPos.y += mpEnumEmitters->GetSize().y + fButtonPadding;
+
+	//////////////////
+	// Buttons
+
+	cVector2f vButtonsSize;
+	vButtonsSize.x = (mpEnumEmitters->GetSize().x - (fButtonPadding * 2)) / 3.0f;
+	vButtonsSize.y = mpEnumEmitters->GetInputWidget()->GetSize().y;
+
+	mpBNewEmitter = mpSet->CreateWidgetButton(vPos, vButtonsSize, _W("Add"), mpBGFrame);
 	mpBNewEmitter->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_OnPressed));
+	vPos.x += mpBNewEmitter->GetSize().x + fButtonPadding;
 
-	mpBCopyEmitter = mpSet->CreateWidgetButton(vPos + cVector3f(80,0,0), cVector2f(70,25), _W("Copy"), mpBGFrame);
+	mpBCopyEmitter = mpSet->CreateWidgetButton(vPos, vButtonsSize, _W("Copy"), mpBGFrame);
 	mpBCopyEmitter->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_OnPressed));
+	vPos.x += mpBCopyEmitter->GetSize().x + fButtonPadding;
 
-	mpBDeleteEmitter = mpSet->CreateWidgetButton(vPos + cVector3f(160,0,0), cVector2f(70,25), _W("Delete"), mpBGFrame);
+	mpBDeleteEmitter = mpSet->CreateWidgetButton(vPos, vButtonsSize, _W("Delete"), mpBGFrame);
 	mpBDeleteEmitter->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_OnPressed));
+	vPos.y += mpBDeleteEmitter->GetSize().y + fPadding;
+
+	vWinSize.y = vPos.y;
+	SetSize(vWinSize);
 
 	mpWEmitterParams = hplNew(cParticleEditorWindowEmitterParams,(mpEditor));
 	mpWEmitterParams->Init();
@@ -148,12 +180,12 @@ bool cParticleEditorWindowEmitters::Button_OnPressed(iWidget* apWidget, const cG
 	iEntityWrapper* pEmitter = NULL;
 	int lEnumItem = mpEnumEmitters->GetValue();
 
-	if(apWidget==mpBNewEmitter)
+	if (apWidget == mpBNewEmitter)
 	{
 		lEnumItem = mpEnumEmitters->GetNumValues();
 		pEmitter = pWorld->AddEmitter();
 	}
-	else if(apWidget==mpBCopyEmitter)
+	else if (apWidget == mpBCopyEmitter)
 	{
 		if(lEnumItem>=0)
 		{

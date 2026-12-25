@@ -77,7 +77,7 @@ namespace hpl {
 		void OnSlide(float afSpeed,const cVector3f &avPos,int alContacts, iPhysicsBody *apBody,
 						iPhysicsBody *apSlideAgainstBody);
 		void CreateImpactEffect(float afSpeed,const cVector3f &avPos,int alContacts, 
-								cSurfaceData *apSecondSurface, iPhysicsWorld *apPhysicsWorld);
+								cSurfaceData *apSecondSurface, iPhysicsWorld *apPhysicsWorld, const cVector3f& avNormal= cVector3f(0));
 
 		void UpdateRollEffect(iPhysicsBody *apBody);
 

@@ -32,7 +32,7 @@ namespace hpl {
 	public:
 		union{
 			struct {
-				float r,g,b,a;
+				float r, g, b, a;
 			};
 			float v[4];
 		};	
@@ -51,11 +51,16 @@ namespace hpl {
 		cColor operator*(const cColor &aCol) const;
 		cColor operator/(const cColor &aCol) const;
 		
+		cColor& operator+=(const cColor& aCol);
 		bool operator==(cColor aCol) const;
+		bool operator!=(cColor& aCol) const;
 
-		tString ToString() const;
+		tString ToString(int alDecimals=6) const;
 
 		tString ToFileString() const;
+
+		static tString ToHex(const cColor& c);
+		static cColor FromHex(const tString& s);
 
 		void FromVec(float *apV);
 	};

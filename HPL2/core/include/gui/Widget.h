@@ -121,13 +121,16 @@ namespace hpl {
 		const tWString& GetText()const{ return msText; }
 
 		iFontData *GetDefaultFontType(){ return mpDefaultFontType;}
-		virtual void SetDefaultFontType(iFontData *apFont){ mpDefaultFontType = apFont;}
+		virtual void SetDefaultFontType(iFontData* apFont);
 
 		const cColor& GetDefaultFontColor(){ return mDefaultFontColor;}
-		virtual void SetDefaultFontColor(const cColor& aColor){ mDefaultFontColor = aColor;}
+		virtual void SetDefaultFontColor(const cColor& aColor);
 		
+		const cColor& GetDefaultFontHighlightColor() { return mDefaultFontHighlightColor; }
+		virtual void SetDefaultFontHighlightColor(const cColor& aColor);
+
 		const cVector2f& GetDefaultFontSize(){ return mvDefaultFontSize;}
-		virtual void SetDefaultFontSize(const cVector2f& avSize){ mvDefaultFontSize = avSize;}
+		virtual void SetDefaultFontSize(const cVector2f& avSize);
 
 		void SetClipActive(bool abX){ mbClipsGraphics = abX;}
 		bool GetClipActive(){ return mbClipsGraphics;}
@@ -245,7 +248,7 @@ namespace hpl {
 		//Corners: LEftUp, RightUp, RightDown and LEftDown.
 		void DrawBordersAndCorners(cGuiGfxElement *apBackground,
 									cGuiGfxElement **apBorderVec,cGuiGfxElement **apCornerVec,
-									const cVector3f &avPosition, const cVector2f &avSize, bool abBordersOutside=false);
+									const cVector3f &avPosition, const cVector2f &avSize, bool abBordersOutside=false, bool abFullBackground=false, eGuiMaterial aMaterial=eGuiMaterial_LastEnum);
 
 		void DrawSkinText(const tWString& asText,eGuiSkinFont aFont,const cVector3f& avPosition,
 							eFontAlign aAlign = eFontAlign_Left);
@@ -289,6 +292,11 @@ namespace hpl {
 		cColor mDefaultFontHighlightColor;
 		cVector2f mvDefaultFontSize;
 
+		bool mbForceDefaultFontType;
+		bool mbForceDefaultFontColor;
+		bool mbForceDefaultFontHighlightColor;
+		bool mbForceDefaultFontSize;
+
 		iWidget *mpParent;
 
 		tWidgetList mlstChildren;
@@ -317,6 +325,8 @@ namespace hpl {
 		bool mbTextChanged;
 
 		bool mbCallbacksDisabled;
+
+		float mfBuffer;
 	private:
 		void SetMouseIsOver(bool abX){ mbMouseIsOver = abX;}        
 		bool ProcessCallbacks(eGuiMessage aMessage, const cGuiMessageData& aData);

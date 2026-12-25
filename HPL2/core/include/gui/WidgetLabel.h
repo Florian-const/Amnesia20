@@ -24,6 +24,7 @@
 
 namespace hpl {
 
+	class cTextInlineGfx;
 	class cGuiSkinFont;
 
 	class cWidgetLabel : public iWidget
@@ -59,6 +60,9 @@ namespace hpl {
 
 		void SetScrollSpeedMul(float afX) { mfScrollSpeedMul = afX; }
 		float GetScrollSpeedMul() { return mfScrollSpeedMul; }
+
+		using iWidget::SetText;
+		void SetText(const tWString& asText, const std::vector<cTextInlineGfx>& avGfx);
 
 	protected:
 		/////////////////////////
@@ -102,6 +106,8 @@ namespace hpl {
 		int mlMaxCharacters;
 
         bool mbAutogenerateSize;
+
+		std::vector<cTextInlineGfx> mvInlineGfx;
 	};
 
 };

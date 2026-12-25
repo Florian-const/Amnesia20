@@ -40,8 +40,10 @@
 #include "LuxProp_Item.h"
 #include "LuxProp_Lamp.h"
 #include "LuxArea_Sticky.h"
+#include "LuxArea_Reverb.h"
 
 #include <sstream>
+#include <algorithm>
 
 //////////////////////////////////////////////////////////////////////////
 // DISSOLVE ENTITIES
@@ -76,6 +78,10 @@ cLuxMap::cLuxMap(const tString& asName)
 	mpLatestAddedEntity = NULL;
 
 	mpScript = NULL;
+	mbOnUpdateScript = false;
+	msScriptFileFullPath = _W("");
+	
+	ClearScriptError();
 
 	msLanternLitCallback = "";
 
@@ -88,6 +94,9 @@ cLuxMap::cLuxMap(const tString& asName)
 	mbDeletingAllWorldEntities = false;
 
 	mbCommentaryIconsActive = false;
+
+	mbItemRandomizationPending = false;
+	mbItemRandomizationDone = false;
 }
 
 //-----------------------------------------------------------------------
@@ -98,7 +107,6 @@ cLuxMap::~cLuxMap()
 	
 	STLDeleteAll(mlstLampLightConnections);
 
-
 	mbDeletingAllWorldEntities = true;
 	STLDeleteAll(mlstEntities);
 	mbDeletingAllWorldEntities = false;
@@ -106,6 +114,7 @@ cLuxMap::~cLuxMap()
 
 	STLMapDeleteAll(m_mapPlayerStartNodes);
 	STLMapDeleteAll(m_mapPosNodes);
+	STLMapDeleteAll(m_mapItemNodes);
 	STLDeleteAll(mlstUseItemCallbacks);
 	STLDeleteAll(mlstDissolveEntities);
 
@@ -129,16 +138,6 @@ bool cLuxMap::LoadFromFile(const tString & asFile, bool abLoadEntities)
 
 	gpBase->mpCurrentMapLoading = this;	
 
-	//////////////////////////////
-	//Extra demo check!
-	#ifdef LUX_DEMO_VERSION
-		if(cString::GetFirstStringPos(asFile, "demo")<0)
-		{
-			FatalError("Do not use demo exe to run full game!\n");
-		}
-		static int lDemoCount;
-	#endif
-
 	tWorldLoadFlag lFlags =0;
 	//if(abLoadEntities==false) lFlags |= eWorldLoadFlag_NoGameEntities;
 	if(abLoadEntities==false) lFlags |= eWorldLoadFlag_NoDynamicGameEntities;
@@ -149,7 +148,8 @@ bool cLuxMap::LoadFromFile(const tString & asFile, bool abLoadEntities)
 	//Script file
 	bool bScriptExists = false;
 	tString sScriptFile = cString::SetFileExt(asFile,"hps");
-	if(gpBase->mpEngine->GetResources()->GetFileSearcher()->GetFilePath(sScriptFile)!=_W("")) 
+	msScriptFileFullPath = gpBase->mpEngine->GetResources()->GetFileSearcher()->GetFilePath(sScriptFile);
+	if(msScriptFileFullPath !=_W(""))
 	{
 		bScriptExists = true;
 	}
@@ -168,21 +168,28 @@ bool cLuxMap::LoadFromFile(const tString & asFile, bool abLoadEntities)
 		mpScript = mpEngine->GetResources()->GetScriptManager()->CreateScript(sScriptFile, &sCompileMessages);
 		if(mpScript==NULL)
 		{
-			//Only get errors!
-			tStringVec sMessRows;
-			tString sSepp = "\n";
-			cString::GetStringVec(sCompileMessages, sMessRows, &sSepp);
-			
-			tString sErrorMess="";
-			for(size_t i=0; i<sMessRows.size(); ++i)
+			if(gpBase->mbDeveloperMode || gpBase->mpConfigHandler->mbLoadDebugMenu)
 			{
-				if(cString::GetFirstStringPos(sMessRows[i], "ERR") >= 0)
-				{
-					sErrorMess += " "+sMessRows[i]+"\n";
-				}
+				mbScriptCompileFailed = true;
+				msScriptErrorMessage = sCompileMessages;
 			}
+			else
+			{
+				tStringVec sMessRows;
+				tString sSepp = "\n";
+				cString::GetStringVec(sCompileMessages, sMessRows, &sSepp);
 
-			FatalError("Could not load script file '%s'!\n%s", sScriptFile.c_str(), sErrorMess.c_str());
+				tString sErrorMess = "";
+				for (size_t i = 0; i < sMessRows.size(); ++i)
+				{
+					if (cString::GetFirstStringPos(sMessRows[i], "ERR") >= 0)
+					{
+						sErrorMess += " " + sMessRows[i] + "\n";
+					}
+				}
+
+				FatalError("Could not load script file '%s'!\n%s", sScriptFile.c_str(), sErrorMess.c_str());
+			}
 		}
 	}
 	else
@@ -192,126 +199,18 @@ bool cLuxMap::LoadFromFile(const tString & asFile, bool abLoadEntities)
 
 	//Load the world
 	mpWorld = mpEngine->GetScene()->LoadWorld(asFile,lFlags);
-	if(mpWorld==NULL) 
+	if(mpWorld==NULL)
+	{
 		FatalError("Could not load world file '%s'\n", asFile.c_str());
+	}
 
 	mpPhysicsWorld = mpWorld->GetPhysicsWorld();
+
+	mpWorld->SetParticleCollisionsEnabled(gpBase->mpConfigHandler->mbParticleCollisions);
 
 	if(abLoadEntities) AfterWorldLoadEntitySetup();
 
 	gpBase->mpCurrentMapLoading = NULL;
-	
-
-	//////////////////
-	// HARDMODE
-	if (gpBase->mbHardMode)
-	{
-		std::vector<iLuxEntity*> vEntitiesToDestroy;
-			
-		int lNumTotalTinderboxes = 0;
-		int lNumRemovedTinderboxes = 0;
-		
-
-		float fMin = 7.0f / 10.0f;
-		float fMax = 9.5f / 10.0f;
-
-		float fCurrentNumTinderBoxes = static_cast<float>(gpBase->mpPlayer->GetTinderboxes());
-		float fMaxNumTinderboxes = 6;
-
-		float fT = fCurrentNumTinderBoxes / fMaxNumTinderboxes;
-
-		float fTinderBoxRemoveEvery = (1.0f - fT)*fMin + fT*fMax;
-
-		float fTinderBoxCounter = 0.0f;
-		//float fTinderBoxRemoveEvery = 8.5f / 10.0f;
-
-		int lNumTotalOil = 0;
-		int lNumRemovedOil = 0;
-
-		float fLampOilCounter = 0.0f;
-		float fLampOilRemoveEvery = 6.5f / 10.0f;
-		
-		/////////////////////
-		// Go through all entities
-		for (tLuxEntityListIt entityIt = mlstEntities.begin(); entityIt != mlstEntities.end(); ++entityIt)
-		{
-			iLuxEntity *pEntity = *entityIt;
-
-			eLuxEntityType entityType = pEntity->GetEntityType();
-
-			/////////////////////
-			// Check if entity is right type
-			if (entityType == eLuxEntityType_Prop)
-			{
-				iLuxProp *pProp = static_cast<iLuxProp*>(pEntity);
-				eLuxPropType propType = pProp->GetPropType();
-
-
-				if (propType == eLuxPropType_Item)
-				{
-					cLuxProp_Item *pItem = static_cast<cLuxProp_Item*>(pProp);
-					eLuxItemType itemType = pItem->GetItemType();
-					
-					/////////////////////
-					// Tinderbox
-					if (itemType == eLuxItemType_Tinderbox)
-					{
-						lNumTotalTinderboxes++;
-						fTinderBoxCounter += fTinderBoxRemoveEvery; 
-
-						if (fTinderBoxCounter >= 1.0f)
-						{
-							fTinderBoxCounter -= 1.0f;
-							vEntitiesToDestroy.push_back(pEntity);
-							lNumRemovedTinderboxes++;
-							continue;
-						}
-					}
-
-					/////////////////////
-					// Lamp oil
-					if (itemType == eLuxItemType_LampOil)
-					{
-						fLampOilCounter += fLampOilRemoveEvery;
-						lNumTotalOil++;
-						if (fLampOilCounter >= 1.0f)
-						{
-							fLampOilCounter -= 1.0f;
-							vEntitiesToDestroy.push_back(pEntity);
-							lNumRemovedOil++;
-							continue;
-						}
-					}
-				}
-			}
-		}
-
-#if 0
-		//////////////////////////
-		// Print what i've done
-		#if not MAC_OS && not LINUX
-		sDebugMsg += L" of ";
-		sDebugMsg += std::to_wstring(static_cast<long long>(lNumTotalTinderboxes));
-		sDebugMsg += L" tinderboxes removed, ";
-		sDebugMsg += std::to_wstring(static_cast<long double>(fTinderBoxRemoveEvery));
-		gpBase->mpDebugHandler->AddMessage(sDebugMsg, false);
-
-		sDebugMsg = std::to_wstring(static_cast<long long>(lNumRemovedOil));
-		sDebugMsg += L" of ";
-		sDebugMsg += std::to_wstring(static_cast<long long>(lNumTotalOil));
-		sDebugMsg += L" oil removed";
-
-		gpBase->mpDebugHandler->AddMessage(sDebugMsg, false);
-        #endif
-#endif
-
-		//////////////////////////
-		// Remove the entities from above
-		for (size_t i = 0; i < vEntitiesToDestroy.size(); ++i)
-		{
-			DestroyEntity(vEntitiesToDestroy[i]);
-		}
-	}
 
 	return true;
 }
@@ -334,6 +233,12 @@ void cLuxMap::AfterWorldLoadEntitySetup()
 
 void cLuxMap::OnEnter(bool abRunScript, bool abFirstTime)
 {
+	////////////////
+	//Sound
+	gpBase->mpMapHandler->ReloadEnemyHearableSounds();
+	mpEngine->GetSound()->GetSoundHandler()->SetAuxSlot(gpBase->mlReverbSizeSlot[eLuxReverbSize_None]);
+	mReverbSize = eLuxReverbSize_None;
+
 	///////////////
 	//On world load for all entities
 	tLuxEntityListIt entityIt = mlstEntities.begin();
@@ -342,6 +247,17 @@ void cLuxMap::OnEnter(bool abRunScript, bool abFirstTime)
 		iLuxEntity *pEntity = *entityIt;
 
 		pEntity->OnMapEnter();
+	}
+
+	///////////////
+	//Scripts
+	mbOnUpdateScript = true;
+
+	///////////////
+	// Item randomization
+	if (abFirstTime)
+	{
+		RunItemRandomization();
 	}
 
 	if(abRunScript)
@@ -359,14 +275,22 @@ void cLuxMap::OnEnter(bool abRunScript, bool abFirstTime)
 			mpScript->Run("OnEnter()");
 		}
 	}
-	
 }
-
 
 //-----------------------------------------------------------------------
 
 void cLuxMap::OnLeave(bool abRunScript)
 {
+	mpEngine->GetResources()->GetSoundManager()->ClearPreloadedStreams();
+
+	/////////////////////
+	//Sound
+	gpBase->mpMapHandler->ReloadEnemyHearableSounds();
+	mpEngine->GetSound()->GetSoundHandler()->SetAuxSlot(gpBase->mlReverbSizeSlot[eLuxReverbSize_None]);
+	mReverbSize = eLuxReverbSize_None;
+
+	/////////////////////
+	//Scripts
 	if(abRunScript)
 	{
 		if(mpScript) mpScript->Run("OnLeave()");
@@ -377,11 +301,14 @@ void cLuxMap::OnLeave(bool abRunScript)
 
 void cLuxMap::Update(float afTimeStep)
 {
+	mfT += afTimeStep;
+
 	UpdateCheckCommentaryIconActive(afTimeStep);
     UpdateDissolveEntities(afTimeStep);
 	UpdateTimers(afTimeStep);
-	
-	UpdateToBeDesotroyedEntities(true);	
+	RunUpdateScript(afTimeStep);
+
+	UpdateToBeDesotroyedEntities(true);
 
 	////////////////////////////////////
 	// Iterate entities
@@ -396,7 +323,40 @@ void cLuxMap::Update(float afTimeStep)
 
 	UpdateToBeDesotroyedEntities(true);
 
+	const float fUpdate = 1.f / 60.f;
+	if (mfT < fUpdate) return;
+	mfT -= fUpdate;
+
 	UpdateLampLightConnections(afTimeStep);
+	UpdateCheckReverbAreas(afTimeStep);
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxMap::RunUpdateScript(float afTimeStep)
+{
+	if (mpScript == NULL) return;
+	if (!mbOnUpdateScript) return;
+	if (this != gpBase->mpMapHandler->GetCurrentMap()) return;
+
+	mpScript->RunFuncFloat("OnUpdate", afTimeStep);
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxMap::RunItemActionScript(const tString& asItemName)
+{
+	static const tString sFunc = "OnItemAction";
+
+	for (tLuxUseItemCallbackListIt it = mlstUseItemCallbacks.begin();
+		it != mlstUseItemCallbacks.end(); ++it)
+	{
+		cLuxUseItemCallback* pCallback = *it;
+		if (pCallback && pCallback->msFunction == sFunc)
+			return;
+	}
+
+	RunScript(sFunc + "(\"" + asItemName + "\")");
 }
 
 //-----------------------------------------------------------------------
@@ -416,7 +376,8 @@ bool cLuxMap::RecompileScript(tString *apOutput)
 	mpScript = NULL;
 
 	tString sScriptFile = cString::SetFileExt(msFileName,"hps");
-	if(gpBase->mpEngine->GetResources()->GetFileSearcher()->GetFilePath(sScriptFile)!=_W(""))
+	msScriptFileFullPath = gpBase->mpEngine->GetResources()->GetFileSearcher()->GetFilePath(sScriptFile);
+	if(msScriptFileFullPath !=_W(""))
 	{
 		mpScript = mpEngine->GetResources()->GetScriptManager()->CreateScript(sScriptFile, apOutput);
 		
@@ -449,17 +410,16 @@ void cLuxMap::OnRenderSolid(cRendererCallbackFunctions* apFunctions)
 
 void cLuxMap::PlacePlayerAtStartPos(const tString& asPosName)
 {
-	cLuxNode_PlayerStart *pNode = GetPlayerStart(asPosName);
+	cLuxNode_PlayerStart* pNode = NULL;
+	
+	if(asPosName != "")
+		pNode = GetPlayerStart(asPosName);
 
 	if(pNode == NULL)
-	{
-		Error("StartPos '%s' does not exist!\n", asPosName.c_str());
 		pNode = GetFirstPlayerStart();
-	}
+
 	if(pNode)
-	{
 		gpBase->mpPlayer->PlaceAtStartNode(pNode);
-	}
 }
 
 //-----------------------------------------------------------------------
@@ -484,21 +444,15 @@ void cLuxMap::SetCheckPoint(const tString& asName, const tString& asStartPos, co
 			msCheckPointMusic = pMusic->msFile;
 			mlCheckPointMusicPrio = i;
 			mbCheckPointMusicResume = pMusic->mbResume;
-
 			mfCheckPointMusicVolume = pMusic->mfVolume;
-			
-			//When music handler plays music, it multiplies it to get a new volume. Need to change that back when storing.
-			float fMusicVolumeMul =gpBase->mpMusicHandler->GetVolumeMul();
-			if(fMusicVolumeMul>0) mfCheckPointMusicVolume /= fMusicVolumeMul;
-
 			break;
 		}
 	}
 	
 	gpBase->mpDebugHandler->AddMessage(	_W("Setting check point ") + cString::To16Char(msCheckPointName) +
-										_W(" Music: '") + cString::To16Char(msCheckPointMusic)+_W("'"), 
+										(msCheckPointMusic.empty() ? _W(".") : 
+										_W(" Music: '") + cString::To16Char(msCheckPointMusic) + _W("'")),
 										false);
-
 }
 
 //-----------------------------------------------------------------------
@@ -558,6 +512,15 @@ void cLuxMap::CreateEntity(const tString& asName, const tString& asFile, const c
 
 	if(bSetCurrentMapLoading)	gpBase->mpCurrentMapLoading = NULL;
 }
+
+//-----------------------------------------------------------------------
+
+void cLuxMap::ClearScriptError()
+{
+	mbScriptCompileFailed = false;
+	msScriptErrorMessage.clear();
+}
+
 //-----------------------------------------------------------------------
 
 void cLuxMap::DestroyAllEntities()
@@ -598,9 +561,16 @@ void cLuxMap::AddEntity(iLuxEntity *apEntity)
 	else if(apEntity->GetEntityType() == eLuxEntityType_Area)
 	{
 		iLuxArea *pArea = static_cast<iLuxArea*>(apEntity);
-		if(pArea->GetAreaType() == eLuxAreaType_Sticky)
+		eLuxAreaType areaType = pArea->GetAreaType();
+
+		switch (areaType)
 		{
+		case eLuxAreaType_Sticky: 
 			mlstStickyAreas.push_back(static_cast<cLuxArea_Sticky*>(pArea));
+			break;
+		case eLuxAreaType_Reverb:
+			mlstReverbAreas.push_back(static_cast<cLuxArea_Reverb*>(pArea));
+			break;
 		}
 	}
 }
@@ -638,6 +608,39 @@ iLuxEntity *cLuxMap::GetEntityByID(int alID, eLuxEntityType aType, int alSubType
 	if(LuxIsCorrectType(pEntity, aType, alSubType)== false) return NULL;
 
 	return pEntity;
+}
+
+//-----------------------------------------------------------------------
+
+int cLuxMap::GetEntityCountFromFile(const tString& asFile, bool abCheckActive)
+{
+	int lCount = 0;
+
+	tString sSearchedFile = cString::GetFileName(asFile);
+	sSearchedFile = cString::SetFileExt(sSearchedFile, "");
+	sSearchedFile = cString::ToLowerCase(sSearchedFile);
+	sSearchedFile = cString::RemoveSlashAtEnd(sSearchedFile);
+
+	tLuxEntityListIt entityIt = mlstEntities.begin();
+	for (; entityIt != mlstEntities.end(); ++entityIt)
+	{
+		iLuxEntity* pEntity = *entityIt;
+		if (!pEntity || !pEntity->GetMeshEntity())
+			continue;
+
+		tString sEntFile = cString::GetFileName(pEntity->GetMeshEntity()->GetSourceFile());
+		sEntFile = cString::SetFileExt(sEntFile, "");
+		sEntFile = cString::ToLowerCase(sEntFile);
+		sEntFile = cString::RemoveSlashAtEnd(sEntFile);
+
+		if (sEntFile != sSearchedFile) continue;
+
+		if (abCheckActive && !pEntity->IsActive()) continue;
+
+		++lCount;
+	}
+
+	return lCount;
 }
 
 //-----------------------------------------------------------------------
@@ -698,7 +701,7 @@ void cLuxMap::BroadcastEnemyMessage(eLuxEnemyMessage aType, bool abHasPosition, 
 
 //-----------------------------------------------------------------------
 
-void cLuxMap::BroadcastEnemySoundMessage(const cVector3f& avPos, float afVolume ,float afMinDist, float afMaxDist)
+void cLuxMap::BroadcastEnemySoundMessage(const cVector3f& avPos, float afVolume ,float afMinDist, float afMaxDist, int alSoundIndex)
 {
 	cLuxEnemyIterator it =GetEnemyIterator();
 	while(it.HasNext())
@@ -706,30 +709,42 @@ void cLuxMap::BroadcastEnemySoundMessage(const cVector3f& avPos, float afVolume 
 		iLuxEnemy *pEnemy = it.Next();
 		if(pEnemy->IsActive()==false) continue;
 
+		iPhysicsBody* pBody = pEnemy->GetCharacterBody()->GetCurrentBody();
+		cBoundingVolume* pBv = pBody->GetBoundingVolume();
+		const cVector3f& vCenter = pBv->GetWorldCenter();
+
 		/////////////////////////
-		//Check intersection
-		cBoundingVolume *pBv = pEnemy->GetCharacterBody()->GetCurrentBody()->GetBoundingVolume();
-		if(cMath::CheckSphereIntersection(avPos, afMaxDist, pBv->GetWorldCenter(), pBv->GetRadius())==false)
+		// Check intersection
+		if (cMath::CheckSphereIntersection(avPos, afMaxDist, vCenter, pBv->GetRadius()) == false)
+		{
+			continue;
+		}
+
+		iCollideShape* pCharShape = pBody->GetShape();
+		float fRadius = pCharShape->GetRadius() + 0.1f;
+		float fHalfHeight = pCharShape->GetHeight() * 0.5f + 0.1f;
+		cVector3f vDelta = avPos - vCenter;
+
+		/////////////////////////
+		// Check if not too close
+		if ((vDelta.x * vDelta.x + vDelta.z * vDelta.z <= fRadius * fRadius) && cMath::Abs(vDelta.y) <= fHalfHeight)
 		{
 			continue;
 		}
 
 		/////////////////////////
-		//Calculate volume
+		// Calculate volume
 		float fDistance = cMath::Vector3Dist(pBv->GetWorldCenter(), avPos);
-		if(fDistance < 2.0f) continue; //Skip sounds that are too close!
-
 		float fHearVolume = 1.0f - cMath::Clamp( (fDistance - afMinDist)/(afMaxDist - afMinDist), 0.0f ,1.0f);
 		fHearVolume *= afVolume;
 
 		/////////////////////////
-		//Send message
-		pEnemy->SendMessage(eLuxEnemyMessage_SoundHeard, 0, false, avPos, fHearVolume,0);
+		// Send message
+		pEnemy->SendMessage(eLuxEnemyMessage_SoundHeard, 0, false, avPos, fHearVolume, alSoundIndex);
 	}
 }
 
 //-----------------------------------------------------------------------
-
 
 int cLuxMap::GetInRangeEnemyNum()
 {
@@ -766,6 +781,19 @@ bool cLuxMap::AINodeIsUsedAsGoal(cAINode *apNode)
 
 //-----------------------------------------------------------------------
 
+cVector3f cLuxMap::GetDoorOpenDirection(int alId)
+{
+	iLuxEntity* pEntity = GetEntityByID(alId);
+	if (pEntity == NULL) return cVector3f(-1);
+	if (pEntity->GetEntityType() != eLuxEntityType_Prop) return cVector3f(-1);
+
+	iLuxProp* pProp = static_cast<iLuxProp*>(pEntity);
+	if (pProp->GetPropType() != eLuxPropType_SwingDoor) return cVector3f(-1);
+
+	cLuxProp_SwingDoor* pDoor = static_cast<cLuxProp_SwingDoor*>(pProp);
+	return pDoor->GetDoorOpenDirection();
+}
+
 bool cLuxMap::DoorIsBroken(int alID)
 {
 	iLuxEntity *pEntity = GetEntityByID(alID);
@@ -777,6 +805,32 @@ bool cLuxMap::DoorIsBroken(int alID)
 
     cLuxProp_SwingDoor *pDoor = static_cast<cLuxProp_SwingDoor*>(pProp);
 	return pDoor->IsBroken();
+}
+
+bool cLuxMap::DoorIsBreakable(int alID)
+{
+	iLuxEntity* pEntity = GetEntityByID(alID);
+	if (pEntity == NULL) return false;
+	if (pEntity->GetEntityType() != eLuxEntityType_Prop) return false;
+
+	iLuxProp* pProp = static_cast<iLuxProp*>(pEntity);
+	if (pProp->GetPropType() != eLuxPropType_SwingDoor) return false;
+
+	cLuxProp_SwingDoor* pDoor = static_cast<cLuxProp_SwingDoor*>(pProp);
+	return !pDoor->GetDisableBreakable();
+}
+
+bool cLuxMap::DoorIsLocked(int alID)
+{
+	iLuxEntity* pEntity = GetEntityByID(alID);
+	if (pEntity == NULL) return false;
+	if (pEntity->GetEntityType() != eLuxEntityType_Prop) return false;
+
+	iLuxProp* pProp = static_cast<iLuxProp*>(pEntity);
+	if (pProp->GetPropType() != eLuxPropType_SwingDoor) return false;
+
+	cLuxProp_SwingDoor* pDoor = static_cast<cLuxProp_SwingDoor*>(pProp);
+	return pDoor->GetLocked();
 }
 
 bool cLuxMap::DoorIsClosed(int alID)
@@ -792,6 +846,20 @@ bool cLuxMap::DoorIsClosed(int alID)
 	return pDoor->GetClosed();	
 }
 
+void cLuxMap::SetDoorClosed(int alID, bool abClosed)
+{
+	iLuxEntity* pEntity = GetEntityByID(alID);
+	if (pEntity == NULL) return;
+	if (pEntity->GetEntityType() != eLuxEntityType_Prop) return;
+
+	iLuxProp* pProp = static_cast<iLuxProp*>(pEntity);
+	if (pProp->GetPropType() != eLuxPropType_SwingDoor) return;
+
+	cLuxProp_SwingDoor* pDoor = static_cast<cLuxProp_SwingDoor*>(pProp);
+	pDoor->SetDisableAutoClose(!abClosed);
+	pDoor->SetClosed(abClosed, false);
+}
+
 int cLuxMap::GetDoorState(int alID)
 {
 	iLuxEntity *pEntity = GetEntityByID(alID);
@@ -803,6 +871,19 @@ int cLuxMap::GetDoorState(int alID)
 
 	cLuxProp_SwingDoor *pDoor = static_cast<cLuxProp_SwingDoor*>(pProp);
 	return pDoor->GetDoorState();
+}
+
+float cLuxMap::GetDoorOpenAmount(int alID)
+{
+	iLuxEntity* pEntity = GetEntityByID(alID);
+	if (pEntity == NULL) return 0.0f;
+	if (pEntity->GetEntityType() != eLuxEntityType_Prop) return 0.0f;
+
+	iLuxProp* pProp = static_cast<iLuxProp*>(pEntity);
+	if (pProp->GetPropType() != eLuxPropType_SwingDoor) return 0.0f;
+
+	cLuxProp_SwingDoor* pDoor = static_cast<cLuxProp_SwingDoor*>(pProp);
+	return pDoor->GetOpenAmount();
 }
 
 //-----------------------------------------------------------------------
@@ -917,6 +998,7 @@ bool cLuxMap::CheckCollision(iLuxCollideCallbackContainer *apCollider1, iLuxColl
 }
 
 //-----------------------------------------------------------------------
+
 void cLuxMap::AddPlayerStart(cLuxNode_PlayerStart *apNode)
 {
 	m_mapPlayerStartNodes.insert(tLuxPlayerStartMap::value_type(apNode->GetName(), apNode));
@@ -926,7 +1008,8 @@ void cLuxMap::AddPlayerStart(cLuxNode_PlayerStart *apNode)
 cLuxNode_PlayerStart * cLuxMap::GetPlayerStart(const tString & asName)
 {
 	tLuxPlayerStartMapIt it = m_mapPlayerStartNodes.find(asName);
-	if(it == m_mapPlayerStartNodes.end()){
+	if(it == m_mapPlayerStartNodes.end())
+	{
 		Warning("Could not find player start node '%s'\n", asName.c_str());
 		return NULL;
 	}
@@ -956,6 +1039,25 @@ cLuxNode_Pos *cLuxMap::GetPosNode(const tString & asName)
 	tLuxPosNodeMapIt it = m_mapPosNodes.find(asName);
 	if(it == m_mapPosNodes.end()){
 		Warning("Could not find pos node '%s'\n", asName.c_str());
+		return NULL;
+	}
+
+	return it->second;
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxMap::AddItemNode(cLuxNode_Item* apNode)
+{
+	m_mapItemNodes.insert(tLuxItemNodeMap::value_type(apNode->GetName(), apNode));
+	mbItemRandomizationPending = true;
+}
+
+cLuxNode_Item* cLuxMap::GetItemNode(const tString& asName)
+{
+	tLuxItemNodeMapIt it = m_mapItemNodes.find(asName);
+	if (it == m_mapItemNodes.end()) {
+		Warning("Could not find item node '%s'\n", asName.c_str());
 		return NULL;
 	}
 
@@ -1027,7 +1129,6 @@ cLuxUseItemCallback* cLuxMap::GetUseItemCallback(const tString& asItem, const tS
 		//Log("Checking '%s' n '%s' vs callback: '%s' '%s' '%s' '%s'\n", 
 		//	asItem.c_str(), asEntity.c_str(), 
 		//	pCallback->msName.c_str(), pCallback->msEntity.c_str(), pCallback->msItem.c_str(), pCallback->msFunction.c_str());
-
 
         if(pCallback->msItem == asItem && pCallback->msEntity == asEntity)
 		{
@@ -1161,7 +1262,7 @@ void cLuxMap::AddDissolveEntity(cMeshEntity *apMeshEntity, float afTime)
 
 //-----------------------------------------------------------------------
 
-cLuxLampLightConnection* cLuxMap::AddLampLightConnection(cLuxProp_Lamp *apLamp, iLight *apLight, float afAmount, bool abUseOnColor, bool abUseSpec)
+cLuxLampLightConnection* cLuxMap::AddLampLightConnection(cLuxProp_Lamp *apLamp, iLight *apLight, float afAmount, bool abUseOnColor, bool abUseSpec, bool abStartBlack)
 {
 	cLuxLampLightConnection *pConnection = GetLampLightConnection(apLight);
 	if(pConnection == NULL)
@@ -1170,7 +1271,7 @@ cLuxLampLightConnection* cLuxMap::AddLampLightConnection(cLuxProp_Lamp *apLamp, 
 		mlstLampLightConnections.push_back(pConnection);
 	}
     
-	pConnection->AddLamp(apLamp, afAmount, abUseOnColor, abUseSpec);
+	pConnection->AddLamp(apLamp, afAmount, abUseOnColor, abUseSpec, abStartBlack);
 	pConnection->Update(0.001f);
 	return pConnection;
 }
@@ -1202,6 +1303,319 @@ cLuxScriptVar* cLuxMap::GetVar(const tString &asName)
 
 //-----------------------------------------------------------------------
 
+static eLuxItemRandomCategory GetItemRandomCategory(eLuxItemType aItemType)
+{
+	switch (aItemType)
+	{
+	case eLuxItemType_Health:
+	case eLuxItemType_LampOil:
+	case eLuxItemType_Coins:
+	case eLuxItemType_Sanity:
+	case eLuxItemType_Tinderbox:	return eLuxItemRandomCategory_Consumable;
+
+	case eLuxItemType_Diary:
+	case eLuxItemType_Note:			return eLuxItemRandomCategory_Journal;
+
+	case eLuxItemType_Puzzle:		return eLuxItemRandomCategory_Puzzle;
+
+	default:						return eLuxItemRandomCategory_LastEnum;
+	}
+}
+
+//-----------------------------------------------------------------------
+
+static bool MatchItemToNode(int alItemIdx, const tLuxItemRandomizationVec& avItems, tIntVec& avNodeToItem, tIntVec& avItemToCandidate, tBoolVec& avVisitedNodes)
+{
+	const tLuxItemNodeCandidateVec& vCandidates = avItems[alItemIdx].mvCandidates;
+
+	for (size_t candidateIdx = 0; candidateIdx < vCandidates.size(); ++candidateIdx)
+	{
+		const int lNodeIdx = vCandidates[candidateIdx].mlNodeIdx;
+
+		if (avVisitedNodes[lNodeIdx])
+		{
+			continue;
+		}
+
+		avVisitedNodes[lNodeIdx] = true;
+
+		const int lPreviousItem = avNodeToItem[lNodeIdx];
+
+		if (lPreviousItem < 0 || MatchItemToNode(lPreviousItem, avItems, avNodeToItem, avItemToCandidate, avVisitedNodes))
+		{
+			avNodeToItem[lNodeIdx] = alItemIdx;
+			avItemToCandidate[alItemIdx] = (int)candidateIdx;
+			return true;
+		}
+	}
+
+	return false;
+}
+
+void cLuxMap::RandomizeItemPositions()
+{
+	if (m_mapItemNodes.empty()) return;
+
+	////////////////////////////////////
+	// Get all nodes
+	std::vector<cLuxNode_Item*> vNodes;
+	vNodes.reserve(m_mapItemNodes.size());
+
+	for (tLuxItemNodeMapIt it = m_mapItemNodes.begin(); it != m_mapItemNodes.end(); ++it)
+	{
+		cLuxNode_Item* pNode = it->second;
+
+		if (!pNode) continue;
+
+		pNode->SetOccupied(false);
+		vNodes.push_back(pNode);
+	}
+
+	if (vNodes.empty()) return;
+
+	////////////////////////////////////
+	// Shuffle nodes order
+	for (int i = (int)vNodes.size() - 1; i > 0; --i)
+	{
+		const int j = cMath::RandRectl(0, i);
+		std::swap(vNodes[i], vNodes[j]);
+	}
+
+	////////////////////////////////////
+	// Check for specific entities
+	std::set<tString> setSpecificEntities;
+	for (size_t nodeIdx = 0; nodeIdx < vNodes.size(); ++nodeIdx)
+	{
+		cLuxNode_Item* pNode = vNodes[nodeIdx];
+
+		if (!pNode) continue;
+
+		const tStringVec& vNames = pNode->GetSpecificEntityNames();
+
+		for (size_t nameIdx = 0; nameIdx < vNames.size(); ++nameIdx)
+		{
+			if (!vNames[nameIdx].empty())
+			{
+				setSpecificEntities.insert(vNames[nameIdx]);
+			}
+		}
+	}
+
+	////////////////////////////////////
+	// Collect all items
+	tLuxItemRandomizationVec vItems;
+
+	for (tLuxEntityListIt it = mlstEntities.begin(); it != mlstEntities.end(); ++it)
+	{
+		iLuxEntity* pEntity = *it;
+
+		if (!pEntity || !pEntity->IsActive() || pEntity->GetInteractionDisabled())
+		{
+			continue;
+		}
+
+
+		if (pEntity->GetEntityType() != eLuxEntityType_Prop) continue;
+		
+		iLuxProp* pProp = static_cast<iLuxProp*>(pEntity);
+
+		if (pProp->GetStaticPhysics()) continue;
+
+		const tString& sEntityName = pProp->GetName();
+		const bool bSpecificallyNamed = setSpecificEntities.find(sEntityName) != setSpecificEntities.end();
+
+		///////////////////////
+		// We do not really care whether its an item if specifically named to relocate
+		eLuxItemRandomCategory itemCategory = eLuxItemRandomCategory_LastEnum;
+		if(!bSpecificallyNamed)
+		{
+			if (pProp->GetPropType() != eLuxPropType_Item) continue;
+
+			cLuxProp_Item* pItem = static_cast<cLuxProp_Item*>(pProp);
+
+			itemCategory = GetItemRandomCategory(pItem->GetItemType());
+
+			if (itemCategory == eLuxItemRandomCategory_LastEnum) continue;
+		}
+
+		if (pProp->GetBodyNum() <= 0)
+		{
+			Warning("Cannot randomize '%s': entity has no physics bodies. Specifically named? %s\n", pProp->GetName().c_str(), bSpecificallyNamed ? "Yes" : "No");
+			continue;
+		}
+
+		iPhysicsBody* pBody = pProp->GetBody(0);
+
+		if (!pBody)
+		{
+			Warning("Cannot randomize item '%s': body was null!\n", pProp->GetName().c_str()); 
+			continue;
+		}
+
+		cLuxItemRandomization itemRandomization;
+		itemRandomization.msEntityName			= sEntityName;
+		itemRandomization.mpEntity				= pEntity;
+		itemRandomization.mpBody				= pBody;
+		itemRandomization.mCategory				= itemCategory;
+		itemRandomization.mvOriginalPosition	= pBody->GetWorldPosition();
+		itemRandomization.mbSpecificEntity		= bSpecificallyNamed;
+
+		vItems.push_back(itemRandomization);
+	}
+
+	if (vItems.empty()) return;
+
+	////////////////////////////////////
+	// Shuffle items
+	for (int i = (int)vItems.size() - 1; i > 0; --i)
+	{
+		const int j = cMath::RandRectl(0, i);
+		std::swap(vItems[i], vItems[j]);
+	}
+
+	////////////////////////////////////
+	// Build candidate graph
+	for (size_t itemIndex = 0; itemIndex < vItems.size(); ++itemIndex)
+	{
+		cLuxItemRandomization& item = vItems[itemIndex];
+
+		for (size_t nodeIdx = 0; nodeIdx < vNodes.size(); ++nodeIdx)
+		{
+			cLuxNode_Item* pNode = vNodes[nodeIdx];
+
+			if (!pNode)
+			{
+				continue;
+			}
+
+			if (pNode->HasSpecificEntityNames())
+			{
+				if (!pNode->AcceptsSpecificEntity(item.msEntityName))
+				{
+					continue;
+				}
+				if (gpBase->GetDifficulty() < pNode->GetMinDifficulty())
+				{
+					continue;
+				}
+			}
+			else
+			{
+				if (item.mbSpecificEntity)
+				{
+					continue;
+				}
+
+				if (!pNode->CanAccept(item.mCategory, item.mvOriginalPosition, gpBase->GetDifficulty()))
+				{
+					continue;
+				}
+			}
+
+			cMatrixf mtxPlacement;
+
+			if (!pNode->FindPlacement(mpPhysicsWorld, item.mpBody, mtxPlacement))
+			{
+				continue;
+			}
+
+			cLuxItemNodeCandidate candidate;
+			candidate.mlNodeIdx = (int)nodeIdx;
+			candidate.m_mtxPlacement = mtxPlacement;
+
+			item.mvCandidates.push_back(candidate);
+		}
+
+		////////////////////////////////////
+		// Shuffle candidates
+		for (int i = (int)item.mvCandidates.size() - 1; i > 0; --i)
+		{
+			const int j = cMath::RandRectl(0, i);
+			std::swap(item.mvCandidates[i], item.mvCandidates[j]);
+		}
+	}
+
+	////////////////////////////////////
+	// Match the picky items first
+	tIntVec vItemOrder = tIntVec(vItems.size());
+
+	for (size_t i = 0; i < vItems.size(); ++i)
+	{
+		vItemOrder[i] = (int)i;
+	}
+
+	for (int i = (int)vItemOrder.size() - 1; i > 0; --i)
+	{
+		const int j = cMath::RandRectl(0, i);
+		std::swap(vItemOrder[i], vItemOrder[j]);
+	}
+
+	std::stable_sort(vItemOrder.begin(),vItemOrder.end(),[&vItems](int alLeft, int alRight)
+	{
+		return vItems[alLeft].mvCandidates.size() < vItems[alRight].mvCandidates.size();
+	} );
+
+	tIntVec vNodeToItem(vNodes.size(), -1);
+	tIntVec vItemToCandidate(vItems.size(), -1);
+
+	for (size_t i = 0; i < vItemOrder.size(); ++i)
+	{
+		tBoolVec vVisitedNodes = tBoolVec(vNodes.size(), false);
+		MatchItemToNode(vItemOrder[i], vItems, vNodeToItem, vItemToCandidate, vVisitedNodes);
+	}
+
+	////////////////////////////////////
+	// Apply assigned
+	for (size_t itemIndex = 0; itemIndex < vItems.size(); ++itemIndex)
+	{
+		cLuxItemRandomization& item = vItems[itemIndex];
+
+		const int lCandidateIdx = vItemToCandidate[itemIndex];
+
+		if (lCandidateIdx < 0)
+		{
+			if (item.mpEntity)
+			{
+				/*Warning("Item randomization deactivated unassigned item '%s'.\n", item.mpItem->GetName().c_str());
+
+				item.mpItem->SetFullGameSave(true);
+				item.mpItem->SetActive(false);*/
+			}
+
+			continue;
+		}
+
+		const cLuxItemNodeCandidate& candidate = item.mvCandidates[lCandidateIdx];
+
+		cLuxNode_Item* pNode = vNodes[candidate.mlNodeIdx];
+
+		item.mpEntity->SetFullGameSave(true);
+		item.mpBody->SetMatrix(candidate.m_mtxPlacement);
+
+		pNode->SetOccupied(true);
+	}
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxMap::SetItemRandomizationDone()
+{
+	mbItemRandomizationPending  = false;
+	mbItemRandomizationDone		= true;
+}
+
+void cLuxMap::RunItemRandomization()
+{
+	if (!mbItemRandomizationPending || mbItemRandomizationDone || mlstEntities.empty() || m_mapItemNodes.empty())
+	{
+		return;
+	}
+
+	SetItemRandomizationDone();
+	RandomizeItemPositions();
+}
+
+//-----------------------------------------------------------------------
 
 //////////////////////////////////////////////////////////////////////////
 // PRIVATE METHODS
@@ -1403,7 +1817,6 @@ void cLuxMap::UpdateLampLightConnections(float afTimeStep)
 	for(; it != mlstLampLightConnections.end(); ++it)
 	{
 		cLuxLampLightConnection* pConnection = *it;
-		
 		pConnection->Update(afTimeStep);
 	}
 }
@@ -1432,5 +1845,39 @@ void cLuxMap::UpdateCheckCommentaryIconActive(float afTimeStep)
 
 //-----------------------------------------------------------------------
 
+void cLuxMap::UpdateCheckReverbAreas(float afTimeStep)
+{
+	if (!gpBase->mpConfigHandler->mbEnableReverb)
+	{
+		if (mReverbSize != eLuxReverbSize_None)
+		{
+			mpEngine->GetSound()->GetSoundHandler()->SetAuxSlot(-1);
+			mReverbSize = eLuxReverbSize_None;
+		}
+		return;
+	}
 
+	int lBestPrio = 0;
+	eLuxReverbSize newRevSize = eLuxReverbSize_None;
 
+	for (cLuxArea_Reverb* pReverbArea : mlstReverbAreas)
+	{
+		if (!pReverbArea->GetCollidesWithPlayer()) continue;
+
+		const int lPrio = pReverbArea->GetPriority();
+		if (lPrio > lBestPrio)
+		{
+			lBestPrio = lPrio;
+			newRevSize = pReverbArea->GetReverbSize();
+		}
+	}
+
+	if (newRevSize != mReverbSize)
+	{
+		mpEngine->GetSound()->GetSoundHandler()->SetAuxSlot(
+			gpBase->mlReverbSizeSlot[newRevSize]);
+		mReverbSize = newRevSize;
+	}
+}
+
+//-----------------------------------------------------------------------

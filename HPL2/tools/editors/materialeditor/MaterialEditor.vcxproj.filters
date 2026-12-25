@@ -168,6 +168,9 @@
     <ClCompile Include="..\common\DirectoryHandler.cpp">
       <Filter>Common</Filter>
     </ClCompile>
+    <ClCompile Include="..\common\EditorActionsBodies.cpp">
+      <Filter>Common</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\common\EditorAction.h">
@@ -326,5 +329,15 @@
     <ClInclude Include="..\common\DirectoryHandler.h">
       <Filter>Common</Filter>
     </ClInclude>
+    <ClInclude Include="resource.h" />
+    <ClInclude Include="..\common\EditorActionsBodies.h">
+      <Filter>Common</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="MaterialEditor.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="MaterialEditor.ico" />
   </ItemGroup>
 </Project>

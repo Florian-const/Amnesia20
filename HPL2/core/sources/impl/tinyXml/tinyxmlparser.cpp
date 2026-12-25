@@ -1162,14 +1162,17 @@ const char* TiXmlElement::Parse( const char* p, TiXmlParsingData* data, TiXmlEnc
 			#else
 			TiXmlAttribute* node = attributeSet.Find( attrib->Name() );
 			#endif
+
 			if ( node )
 			{
-				if ( document ) document->SetError( TIXML_ERROR_PARSING_ELEMENT, pErr, data, encoding );
+				//// * HPL modification: allow duplicate attributes:
+				node->SetValue( attrib->Value() );
 				delete attrib;
-				return 0;
 			}
-
-			attributeSet.Add( attrib );
+			else
+			{
+				attributeSet.Add( attrib );
+			}
 		}
 	}
 	return p;

@@ -39,7 +39,6 @@
 
 #include "input/Keyboard.h"
 
-
 #include "gui/GuiMaterialBasicTypes.h"
 
 namespace hpl {
@@ -55,7 +54,6 @@ namespace hpl {
 	cGui::cGui()  : iUpdateable("HPL_Gui")
 	{
 		mpSetInFocus = NULL;
-
 		mlLastRenderTime = 0;
 	}
 
@@ -183,7 +181,7 @@ namespace hpl {
 		//Delete all gfx elements to be deleted (this way, all pointers in set stay valid!)
 		STLDeleteAll(mlstToBeDestroyedGfxElements);
 	}
-	
+
 	//-----------------------------------------------------------------------
 
 	iGuiMaterial* cGui::GetMaterial(eGuiMaterial aType)
@@ -193,7 +191,7 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	cGuiSkin* cGui::CreateSkin(const tString& asFile)
+	cGuiSkin* cGui::CreateSkin(const tString& asFile, float afScale)
 	{
 		tString sName = cString::SetFileExt(cString::GetFileName(asFile),"");
 		
@@ -208,10 +206,15 @@ namespace hpl {
 		cGuiSkin *pSkin = hplNew( cGuiSkin, (sName, this) );
 		tWString sPath = mpResources->GetFileSearcher()->GetFilePath(asFile);
 
-		if(pSkin->LoadFromFile(sPath)==false)
+		if (pSkin)
 		{
-			hplDelete(pSkin);
-			return NULL;
+			pSkin->SetScale(afScale);
+
+			if (pSkin->LoadFromFile(sPath) == false)
+			{
+				hplDelete(pSkin);
+				return NULL;
+			}
 		}
 
 		m_mapSkins.insert(tGuiSkinMap::value_type(sName,pSkin));
@@ -315,7 +318,6 @@ namespace hpl {
 		if(mpSetInFocus == apSet) return;
 
 		//TODO: Call lost focus or stuff
-
 		mpSetInFocus = apSet;
 	}
 	
@@ -342,6 +344,14 @@ namespace hpl {
 	}
 
 	//-----------------------------------------------------------------------
+
+	void cGui::SetSystemCursor(eSystemCursorType aType)
+	{
+		mpGraphics->GetLowLevel()->SetCursor(aType);
+	}
+
+	//-----------------------------------------------------------------------
+
 
 	cGuiGfxElement* cGui::CreateGfxFilledRect(const cColor& aColor, eGuiMaterial aMaterial, bool abAddToList)
 	{
@@ -499,6 +509,104 @@ namespace hpl {
 		return pGfxElem;
 	}
 
+	//-----------------------------------------------------------------------
+
+	//////////////////////////////////////////////////
+	// Match exact folder by using '/' as boundaries
+	static bool ContainsFolder(const tWString& asPath, const tWString& asFolder)
+	{
+		if (asPath.empty() || asFolder.empty())
+			return false;
+
+		tWString sPath = cString::ReplaceCharToW(asPath, _W("\\"), _W("/"));
+		tWString sFolder = cString::ReplaceCharToW(asFolder, _W("\\"), _W("/"));
+
+		sPath = cString::RemoveSlashAtEndW(sPath);
+		sFolder = cString::RemoveSlashAtEndW(sFolder);
+
+		const wchar_t* SEP = L"/";
+
+		size_t tPos = sPath.find(sFolder);
+		while (tPos != tWString::npos)
+		{
+			bool bBoundaryBefore = (tPos == 0) || wcschr(SEP, sPath[tPos - 1]) != nullptr;
+
+			size_t tAfter = tPos + sFolder.size();
+			bool bBoundaryAfter = (tAfter == sPath.size()) || wcschr(SEP, sPath[tAfter]) != nullptr;
+
+			if (bBoundaryBefore && bBoundaryAfter)
+				return true;
+
+			tPos = sPath.find(sFolder, tPos + 1);
+		}
+
+		return false;
+	}
+
+	///////////////////////////////////////////////////
+	// Serves to load Gui elements based on current skin used
+	cGuiGfxElement* cGui::CreateSkinSpecificGfx(const tString& asFileName, const tWString& asSkinSpecificFolder, eGuiMaterial aMaterial, bool& abInvertable)
+	{
+		tString sFileName = asFileName;
+
+		////////////////////////////////////////
+		// graphic.tga and /graphic.tga 
+		while (!sFileName.empty() && (sFileName[0] == '/' || sFileName[0] == '\\'))
+		{
+			sFileName = cString::Sub(sFileName, 1, -1);
+		}
+
+		tString sInvFileName;
+
+		int lDotPos = cString::GetLastStringPos(sFileName, ".");
+		if (lDotPos != -1)
+		{
+			sInvFileName = cString::Sub(sFileName, 0, lDotPos) + "_invertable" + cString::Sub(sFileName, lDotPos, -1);
+		}
+		else
+		{
+			sInvFileName = sFileName + "_invertable";
+		}
+
+		////////////////////////////////////////
+		// folder and folder/
+		tWString sFolder = cString::RemoveSlashAtEndW(asSkinSpecificFolder);
+
+		tString sImgInv = cString::To8Char(sFolder + cString::To16Char("/" + sInvFileName));
+		tString sImgNrm = cString::To8Char(sFolder + cString::To16Char("/" + sFileName));
+
+		/*Log("Skin-specific gfx requested file: %s\n",				sFileName.c_str());
+		Log("Skin-specific gfx requested invertable path: %s\n",	sImgInv.c_str());
+		Log("Skin-specific gfx requested normal path: %s\n",		sImgNrm.c_str());*/
+
+		cGuiGfxElement* pImgInv = CreateGfxImage(sImgInv, aMaterial);
+
+		if (pImgInv && pImgInv->GetImage(0))
+		{
+			const tWString& sLoadedPath = pImgInv->GetImage(0)->GetFullPath();
+
+			/*Log("Loaded invertable texture path: %ls\n", sLoadedPath.c_str());
+			Log("Skin-specific GUI folder: %ls\n", sFolder.c_str());*/
+
+			if (ContainsFolder(sLoadedPath, sFolder))
+			{
+				abInvertable = true;
+				return pImgInv;
+			}
+			DestroyGfx(pImgInv);
+		}
+
+		abInvertable = false;
+
+		cGuiGfxElement* pImgNrm = CreateGfxImage(sImgNrm, aMaterial);
+
+		/*if (pImgNrm && pImgNrm->GetImage(0))
+		{
+			Log("Loaded normal texture path: %ls\n", pImgNrm->GetImage(0)->GetFullPath().c_str());
+		}*/
+
+		return pImgNrm;
+	}
 
 	//-----------------------------------------------------------------------
 
@@ -521,8 +629,7 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	
-	bool cGui::SendMousePos(const cVector2l &avPos, const cVector2l &avRel)
+	bool cGui::SendMousePos(const cVector2l &avPos, const cVector2f &avRel)
 	{
 		if(mpSetInFocus==NULL) return false;
 
@@ -716,12 +823,12 @@ namespace hpl {
 		AddAttribute(SliderButtonSize);
 
 		AddAttribute(ListBoxSliderWidth);
+		
+		AddAttribute(FrameSliderWidth);
 
 		AddAttribute(ComboBoxButtonWidth);
 		AddAttribute(ComboBoxSliderWidth);
 
-		AddAttribute(ContextMenuItemArrowSize);
-		AddAttribute(ContextMenuItemCheckSize);
 		AddAttribute(ContextMenuItemHPadding);
 		AddAttribute(ContextMenuItemVPadding);
 		AddAttribute(ContextMenuItemSeparation);
@@ -748,7 +855,14 @@ namespace hpl {
 		AddAttribute(GroupHeaderOffset);
 		AddAttribute(GroupHeaderOverUpperBorder);
 
+		AddAttribute(GeneralBackgroundColor);
 		AddAttribute(DefaultFontHighlightColor);
+		AddAttribute(ButtonHoverInvertTextColor);
+		AddAttribute(ButtonHoverArrowSetColor);
+		AddAttribute(WindowCrossHoverSetColor);
+
+		AddAttribute(MenuItemArrowHoverSetColor);
+		AddAttribute(MenuCheckedHoverSetColor);
 
 		AddAttribute(TabFrameButtonSize);
 
@@ -798,6 +912,16 @@ namespace hpl {
 
 		///////////////////////////////////
 		// Text box Graphics
+		AddGfx(TextBoxBorderRight);
+		AddGfx(TextBoxBorderLeft);
+		AddGfx(TextBoxBorderUp);
+		AddGfx(TextBoxBorderDown);
+
+		AddGfx(TextBoxCornerLU);
+		AddGfx(TextBoxCornerRU);
+		AddGfx(TextBoxCornerRD);
+		AddGfx(TextBoxCornerLD);
+
 		AddGfx(TextBoxBackground);
 		AddGfx(TextBoxSelectedTextBack);
 		AddGfx(TextBoxMarker);
@@ -805,6 +929,16 @@ namespace hpl {
 		///////////////////////////////////
 		// List box Graphics
 		AddGfx(ListBoxBackground);
+
+		AddGfx(ListBoxBorderRight);
+		AddGfx(ListBoxBorderLeft);
+		AddGfx(ListBoxBorderUp);
+		AddGfx(ListBoxBorderDown);
+
+		AddGfx(ListBoxCornerLU);
+		AddGfx(ListBoxCornerRU);
+		AddGfx(ListBoxCornerRD);
+		AddGfx(ListBoxCornerLD);
 
 		///////////////////////////////////
 		// List box Graphics
@@ -847,6 +981,18 @@ namespace hpl {
 
 		///////////////////////
 		//Button Graphics
+		AddGfx(ButtonHoverBorderRight);
+		AddGfx(ButtonHoverBorderLeft);
+		AddGfx(ButtonHoverBorderUp);
+		AddGfx(ButtonHoverBorderDown);
+
+		AddGfx(ButtonHoverCornerLU);
+		AddGfx(ButtonHoverCornerRU);
+		AddGfx(ButtonHoverCornerRD);
+		AddGfx(ButtonHoverCornerLD);
+
+		AddGfx(ButtonHoverBackground);
+
 		AddGfx(ButtonUpBorderRight);
 		AddGfx(ButtonUpBorderLeft);
 		AddGfx(ButtonUpBorderUp);
@@ -890,6 +1036,16 @@ namespace hpl {
 		AddGfx(TabLabelCornerRD);
 		AddGfx(TabLabelCornerLD);
 
+		AddGfx(TabLabelInactiveBorderRight);
+		AddGfx(TabLabelInactiveBorderLeft);
+		AddGfx(TabLabelInactiveBorderUp);
+		AddGfx(TabLabelInactiveBorderDown);
+
+		AddGfx(TabLabelInactiveCornerLU);
+		AddGfx(TabLabelInactiveCornerRU);
+		AddGfx(TabLabelInactiveCornerRD);
+		AddGfx(TabLabelInactiveCornerLD);
+
 		AddGfx(TabBorderRight);
 		AddGfx(TabBorderLeft);
 		AddGfx(TabBorderUp);
@@ -923,6 +1079,7 @@ namespace hpl {
 
 		//////////////////////////
 		//File Picker Graphics
+		AddGfx(FilePickerNewFolderButton);
 		AddGfx(FilePickerUpButton);
 
 		AddGfx(FilePickerIconGraphics);

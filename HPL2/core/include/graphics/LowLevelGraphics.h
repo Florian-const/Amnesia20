@@ -49,7 +49,7 @@ namespace hpl {
 		/////////////// GENERAL SETUP ///////////////////////
 		/////////////////////////////////////////////////////
 
-		virtual bool Init(	int alWidth, int alHeight, int alDisplay, int alBpp, int abFullscreen, int alMultisampling,
+		virtual bool Init(	int alWidth, int alHeight, int alDisplay, int alBpp, eDisplayMode aDisplayMode, int alMultisampling,
 							eGpuProgramFormat aGpuProgramFormat, const tString& asWindowCaption,
 							const cVector2l &avWindowPos)=0;
 
@@ -64,7 +64,9 @@ namespace hpl {
 		/**
 		 * Show the cursor or not. Default is false
 		 */
+		virtual bool GetCursorShown() = 0;
 		virtual void ShowCursor(bool abX)=0;
+		virtual void SetCursor(eSystemCursorType aType) = 0;
 
 		virtual void SetWindowGrab(bool abX)=0;
 
@@ -80,6 +82,8 @@ namespace hpl {
 
 		virtual int GetMultisampling()=0;
 		
+		virtual bool GetStandardRGBPipeline()=0;
+
 		/**
 		 * Get Size of screen
 		 */
@@ -87,9 +91,9 @@ namespace hpl {
 		virtual const cVector2l& GetScreenSizeInt()=0;
 
 		/*
-		* Get fullscreen mode
+		* Get display mode
 		*/
-		virtual bool GetFullscreenModeActive() = 0;
+		virtual eDisplayMode GetDisplayMode() = 0;
 		
 		/**
 		 * Set if vsync should be active
@@ -98,8 +102,9 @@ namespace hpl {
 
 		virtual void SetMultisamplingActive(bool abX)=0;
 
-		virtual void SetGammaCorrection(float afX)=0;
-		virtual float GetGammaCorrection()=0;
+		virtual void SetBrightness(float afBrightness)=0;
+		virtual float GetBrightness()=0;
+		virtual bool GetUseGammaCorrection()=0;
 
 		/////////////////////////////////////////////////////
 		/////////////// DATA CREATION ///////////////////////
@@ -135,6 +140,8 @@ namespace hpl {
 		virtual void FlushRendering()=0;
 		virtual void WaitAndFinishRendering()=0;
 		virtual void SwapBuffers()=0;
+
+		virtual void SetFrameBufferStandardRGB(bool abX)=0;
 
 		/**
 		* Copies the current frame buffer to a texture.
@@ -215,7 +222,6 @@ namespace hpl {
 		virtual void SetPolygonOffsetActive(bool abX)=0;
 		virtual void SetPolygonOffset(float afBias, float afSlopeScaleBias)=0;
 
-		
 		/////////////////////////////////////////////////////
 		/////////// MATRIX //////////////////////////////////
 		/////////////////////////////////////////////////////
@@ -260,15 +266,20 @@ namespace hpl {
 		virtual void DrawQuad(const tVertexVec &avVtx,const float afZ,const cColor &aCol)=0;
 		virtual void DrawQuadMultiTex(const tVertexVec &avVtx,const tVector3fVec &avExtraUvs)=0;
 
-		virtual void DrawLine(const cVector3f& avBegin, const cVector3f& avEnd, cColor aCol)=0;
-		virtual void DrawLine(const cVector3f& avBegin, const cColor& aBeginCol, const cVector3f& avEnd, const cColor& aEndCol)=0;
-		virtual void DrawBoxMinMax(const cVector3f& avMin, const cVector3f& avMax, cColor aCol)=0;
-		virtual void DrawSphere(const cVector3f& avPos, float afRadius, cColor aCol)=0;
-		virtual void DrawSphere(const cVector3f& avPos, float afRadius, cColor aColX, cColor aColY, cColor aColZ)=0;
+		virtual void DrawLine(const cVector3f& avBegin, const cVector3f& avEnd, cColor aCol, float afThickness = 1) = 0;
+		virtual void DrawLine(const cVector3f& avBegin, const cColor& aBeginCol, const cVector3f& avEnd, const cColor& aEndCol, float afThickness = 1) = 0;
+		virtual void DrawLines(const float* apXYZ, int aVertexCount, const cColor& aCol, float afThickness = 1)=0;
+		
+		virtual void DrawBoxMinMax(const cVector3f& avMin, const cVector3f& avMax, cColor aCol, float afThickness=1)=0;
+		virtual void DrawSphere(const cVector3f& avPos, float afRadius, cColor aCol, float afThickness = 1) = 0;
+		virtual void DrawSphere(const cVector3f& avPos, float afRadius, cColor aColX, cColor aColY, cColor aColZ, float afThickness = 1) = 0;
 
 		virtual void DrawLineQuad(const cRect2f& aRect, float afZ, cColor aCol)=0;
 		virtual void DrawLineQuad(const cVector3f &avPos,const cVector2f &avSize, cColor aCol)=0;
 		
+		virtual void DrawCircle(const cVector3f& avCenter, float afRadius, const cVector3f& avNormal, cColor aCol, int alSegments = 32, float afThickness=1.0f)=0;
+		virtual void DrawCircleBillboard(const cVector3f& avCenter, float afRadius, const cVector3f& avCamForward, cColor aCol, int alSegments = 32, float afThickness = 1.0f)=0;
+
 		/////////////////////////////////////////////////////
 		/////////// VERTEX BATCHING /////////////////////////
 		/////////////////////////////////////////////////////
@@ -294,6 +305,12 @@ namespace hpl {
 		virtual void ClearBatch()=0;
 
 		/////////////////////////////////////////////////////
+		/////////// VIEWPORT  ///////////////////////////////
+		/////////////////////////////////////////////////////
+
+		virtual void GetViewport(cVector2l& avPosition, cVector2l& avSize) = 0;
+
+		/////////////////////////////////////////////////////
 		/////////// STATIC VARIABLES /////////////////////////
 		/////////////////////////////////////////////////////
 
@@ -302,6 +319,7 @@ namespace hpl {
 	
 	protected:
 		static bool mbForceShaderModel3And4Off;
+		static bool mbCursorShown;
 	};
 };
 #endif // HPL_LOWLEVELGRAPHICS_H

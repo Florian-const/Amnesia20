@@ -24,7 +24,6 @@
 #include "EditorWorld.h"
 #include "EditorWindowViewport.h"
 
-
 iEditorBase* cEditorHelper::mpEditor = NULL;
 
 //----------------------------------------------------------------------------------
@@ -630,7 +629,7 @@ bool cEditorHelper::LoadTextureResource(eEditorTextureResourceType aTexType, con
 	}
 	else
 	{
-		eTextureType texType;
+		eTextureType texType = eTextureType_LastEnum;
 		eTextureAnimMode animMode = eTextureAnimMode_None;
 		switch(aTexType)
 		{
@@ -736,7 +735,7 @@ bool cEditorHelper::LoadResourceFile(eEditorResourceType aResType, const tString
 
 void cEditorHelper::DrawBillboard(iTexture *apGfx, const cVector3f& avWorldPosition,
 									const cVector2f& avSize, const cColor& aColor, 
-									cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions)
+									cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, eMaterialBlendMode aBlendMode)
 {
 	apFunctions->SetModelViewMatrix(cMatrixf::Identity);
 
@@ -751,19 +750,21 @@ void cEditorHelper::DrawBillboard(iTexture *apGfx, const cVector3f& avWorldPosit
 	apFunctions->SetDepthTest(true);
 	apFunctions->SetDepthWrite(true);
 	apFunctions->SetTexture(0, apGfx);
-	apFunctions->SetAlphaMode(eMaterialAlphaMode_Trans);
+	apFunctions->SetBlendMode(aBlendMode);
+	apFunctions->SetAlphaMode(aBlendMode == eMaterialBlendMode_Alpha ? eMaterialAlphaMode_Solid : eMaterialAlphaMode_Trans);
 	apFunctions->GetLowLevelGfx()->SetCullActive(false);
 	apFunctions->DrawQuad(vViewSpacePos - cVector3f(vViewSpaceSize.x,vViewSpaceSize.y,0)*0.5f, cVector2f(vViewSpaceSize.x, vViewSpaceSize.y), cVector2f(0,1), cVector2f(1,0),false, aColor);
 	apFunctions->GetLowLevelGfx()->SetCullActive(true);
 	apFunctions->SetTexture(0,NULL);
 	apFunctions->SetAlphaMode(eMaterialAlphaMode_Solid);
+	apFunctions->SetBlendMode(eMaterialBlendMode_None);
 	apFunctions->SetDepthWrite(false);
 	apFunctions->SetMatrix(NULL);
 }
 
 //----------------------------------------------------------------------------------
 
-void cEditorHelper::DrawPyramid(cRendererCallbackFunctions* apFunctions, const cVector3f& avBaseCenter, const cVector3f& avTop, float afHalfWidth, const cColor& aColor)
+void cEditorHelper::DrawPyramid(cRendererCallbackFunctions* apFunctions, const cVector3f& avBaseCenter, const cVector3f& avTop, float afHalfWidth, const cColor& aColor, bool abDoubleSided)
 {
 	cVector3f vNormal = avTop-avBaseCenter;
 	cVector3f vPoint = avBaseCenter+1;
@@ -800,9 +801,15 @@ void cEditorHelper::DrawPyramid(cRendererCallbackFunctions* apFunctions, const c
 	//apFunctions->SetMatrix(NULL);
 	apFunctions->SetDepthTest(true);
 	apFunctions->SetDepthWrite(true);
-	for(int i=0;i<4;++i)
+	for (int i = 0; i < 4; ++i)
 	{
 		apFunctions->GetLowLevelGfx()->DrawTriangle(vTriPoints[i]);
+		if (abDoubleSided)
+		{
+			std::reverse(vTriPoints[i].begin(), vTriPoints[i].end());
+			apFunctions->GetLowLevelGfx()->DrawTriangle(vTriPoints[i]);
+			std::reverse(vTriPoints[i].begin(), vTriPoints[i].end());
+		}
 	}
 	apFunctions->SetDepthWrite(false);
 }
@@ -890,6 +897,161 @@ void cEditorHelper::GetViewSpacePosAndSize(cCamera* apCamera, const cVector3f& a
 			break;
 		}
 	}
+}
+
+//----------------------------------------------------------------------------------
+
+bool cEditorHelper::OpenEditor(eEditor aEditor, const tWString& asCommandline)
+{
+	tWString vExeNames[2];
+	tWString sCmdLine = asCommandline;
+
+	if (cString::GetFileExtW(asCommandline) != _W(""))
+	{
+		sCmdLine = cPlatform::GetFullFilePath(asCommandline);
+
+		if (!cPlatform::FileExists(sCmdLine))
+		{
+			tWString sFoundFile = cPlatform::FindFileInDir(cPlatform::GetWorkingDir(),cString::GetFileNameW(asCommandline));
+			if (sFoundFile.empty() == false) sCmdLine = sFoundFile;
+		}
+	}
+
+	//Log("Opening Editor | CMD: %s\n", cString::To8Char(sCmdLine).c_str());
+
+	switch (aEditor)
+	{
+	case eEditor_Entity:
+		vExeNames[0] = _W("HPL2.0_EntityEditor.exe");
+		vExeNames[1] = _W("ModelEditor.exe");
+		break;
+
+	case eEditor_Level:
+		vExeNames[0] = _W("HPL2.0_LevelEditor.exe");
+		vExeNames[1] = _W("LevelEditor.exe");
+		break;
+
+	case eEditor_Material:
+		vExeNames[0] = _W("HPL2.0_MaterialEditor.exe");
+		vExeNames[1] = _W("MaterialEditor.exe");
+		break;
+
+	case eEditor_Particle:
+		vExeNames[0] = _W("HPL2.0_ParticleEditor.exe");
+		vExeNames[1] = _W("ParticleEditor.exe");
+		break;
+
+	default:
+		Error("Failed to open editor: Invalid type!\n");
+		return false;
+	}
+
+	tWString sExePath;
+
+	for (const tWString& sExeName : vExeNames)
+	{
+		sExePath = cPlatform::FindExecutableByOriginalName(sExeName, cPlatform::GetWorkingDir());
+
+		if (!sExePath.empty())
+			break;
+	}
+
+	if (sExePath.empty())
+	{
+		Error("Failed to open editor: No executable path!\n");
+		return false;
+	}
+
+	if (!cPlatform::RunProgram(sExePath, sCmdLine))
+	{
+		Error("Failed to open editor: Failed to run executable!\n");
+		return false;
+	}
+
+	return true;
+}
+
+//----------------------------------------------------------------------------------
+
+bool cEditorHelper::OpenDirInExplorer(const tWString& asDir)
+{
+	if (asDir.empty())
+		return false;
+
+	tWString sDir = asDir;
+
+	for (wchar_t& ch : sDir)
+	{
+		if (ch == L'/')
+			ch = L'\\';
+	}
+
+	while (sDir.length() > 3 && sDir.back() == L'\\')
+		sDir.pop_back();
+
+	// Quote because paths can contain spaces.
+	tWString sArg = _W("\"") + sDir + _W("\"");
+
+	return cPlatform::RunProgram(L"C:\\Windows\\explorer.exe", sArg);
+}
+
+//----------------------------------------------------------------------------------
+
+void cEditorHelper::TabInputToPos(iEditorInput* apInput, float afTabToPos)
+{
+	if (!apInput) return;
+	if (!apInput->GetInputWidget()) return;
+
+	float fX = afTabToPos - apInput->GetPosition().x;
+
+	if (apInput->GetInputType() == eEditorInputType_File)
+	{
+		cEditorInputFile* pFile = static_cast<cEditorInputFile*>(apInput);
+		pFile->SetTextBoxPosX(fX, true);
+		return;
+	}
+	else if (apInput->GetInputType() == eEditorInputType_Bool)
+	{
+		cEditorInputBool* pBool = static_cast<cEditorInputBool*>(apInput);
+		cWidgetCheckBox* pChB = static_cast<cWidgetCheckBox*>(pBool->GetInputWidget());
+
+		const cVector3f vOldCheckBoxPos = pChB->GetLocalPosition();
+
+		cVector3f vNewCheckBoxPos = vOldCheckBoxPos;
+		vNewCheckBoxPos.x = fX;
+		pChB->SetPosition(vNewCheckBoxPos);
+
+		if (iWidget* pLabel = pChB->GetLabelWidget())
+		{
+			cVector3f vLabelPos = pLabel->GetLocalPosition();
+			vLabelPos.x = vOldCheckBoxPos.x - vNewCheckBoxPos.x;
+			pLabel->SetPosition(vLabelPos);
+		}
+
+		return;
+	}
+	else if (apInput->GetInputType() == eEditorInputType_Vec2 || apInput->GetInputType() == eEditorInputType_Vec3)
+	{
+		cEditorInputText* pText = static_cast<cEditorInputText*>(apInput);
+		const int lCount = apInput->GetInputType() == eEditorInputType_Vec2 ? 2 : 3;
+		iWidget* pFirst = pText->GetInputWidget(0);
+		const float fDeltaX = fX - pFirst->GetLocalPosition().x;
+
+		for (int i = 0; i < lCount; ++i)
+		{
+			iWidget* pWidget = pText->GetInputWidget(i);
+
+			cVector3f vPos = pWidget->GetLocalPosition();
+			vPos.x += fDeltaX;
+			pWidget->SetPosition(vPos);
+		}
+
+		return;
+	}
+
+	cVector3f vInputWidgetPos = apInput->GetInputWidget()->GetLocalPosition();
+	vInputWidgetPos.x = fX;
+	apInput->GetInputWidget()->SetPosition(vInputWidgetPos);
 }
 
 //----------------------------------------------------------------------------------

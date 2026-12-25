@@ -81,7 +81,7 @@ public:
 
 	eLuxFocusCrosshair GetFocusCrosshair(iPhysicsBody *apBody, const cVector3f &avPos);
 
-	float OnInteractDebugDraw(cGuiSet *apSet,iFontData *apFont, float afStartY);
+	float OnInteractDebugDraw(cGuiSet* apSet, iFontData* apFont, cVector2f& avFontSize, cColor& aFontColor, float afStartY);
 
 	//////////////////////
 	//Properties
@@ -95,6 +95,9 @@ public:
 
 	float GetMinLimit(){ return mfMinLimit;}
 	float GetMaxLimit(){ return mfMaxLimit;}
+
+	void SetMaxLimit(float afRadians){ mfMaxLimit = afRadians; }
+	void SetMinLimit(float afRadians) { mfMinLimit = afRadians; }
 
 	void SetInteractionDisablesStuck(bool abX){ mbInteractionDisablesStuck = abX;}
 	bool GetInteractionDisablesStuck(bool abX){ return mbInteractionDisablesStuck;}

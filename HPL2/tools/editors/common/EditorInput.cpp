@@ -19,7 +19,7 @@
 
 #include "EditorInput.h"
 #include "EditorWindow.h"
-
+#include "EditorHelper.h"
 
 cVector2f iEditorInput::mvFontSize = cVector2f(12);
 
@@ -28,13 +28,15 @@ cVector2f iEditorInput::mvFontSize = cVector2f(12);
 iEditorInput::iEditorInput(iEditorWindow* apWindow, 
 						   const cVector3f& avPos, 
 						   const tWString& asLabel,
-						   const tString& asName, 
+						   const tString& asName, eEditorInputType aType,
 						   iWidget* apParent,
 						   eEditorInputLayoutStyle aStyle)
 {
 	mpWindow = apWindow;
 	mpSet = apWindow->GetSet();
 
+	mvFontSize = mpSet->GetSkin()->GetFont(eGuiSkinFont_Default)->mvSize;
+		
 	mLayoutStyle = aStyle;
 
 	if(apParent==NULL)
@@ -46,6 +48,8 @@ iEditorInput::iEditorInput(iEditorWindow* apWindow,
 	mfTabWidth = 0;
 
 	mpUserData = NULL;
+
+	mType = aType;
 }
 
 //--------------------------------------------------------
@@ -117,9 +121,9 @@ kGuiCallbackDeclaredFuncEnd(iEditorInput, ValueEnter);
 iEditorInputLabeled::iEditorInputLabeled(iEditorWindow* apWindow,
 										 const cVector3f& avPos,
 										 const tWString& asLabel,
-										 const tString& asName,
+										 const tString& asName, eEditorInputType aType,
 										 iWidget* apParent,
-										 eEditorInputLayoutStyle aStyle) : iEditorInput(apWindow,avPos,asLabel,asName,apParent,aStyle)
+										 eEditorInputLayoutStyle aStyle) : iEditorInput(apWindow,avPos,asLabel,asName,aType,apParent,aStyle)
 {
 	mpL = mpSet->CreateWidgetLabel(0,-1,asLabel, mpHandle);
 	mpL->SetAutogenerateSize(true);
@@ -130,6 +134,17 @@ iEditorInputLabeled::iEditorInputLabeled(iEditorWindow* apWindow,
 
 iEditorInputLabeled::~iEditorInputLabeled()
 {
+}
+
+//--------------------------------------------------------
+
+void iEditorInputLabeled::SetEnabled(bool abX)
+{
+	if (iWidget* pWidget = GetInputWidget())
+		pWidget->SetEnabled(abX);
+	
+	if(mpL)
+		mpL->SetEnabled(abX);
 }
 
 //--------------------------------------------------------
@@ -149,10 +164,9 @@ cEditorInputBool::cEditorInputBool(iEditorWindow* apWindow,
 								   const cVector3f& avPos,
 								   const tWString& asLabel,
 								   const tString& asName,
-								   iWidget* apParent) : iEditorInput(apWindow,avPos, asLabel, asName, apParent)
+								   iWidget* apParent) : iEditorInput(apWindow,avPos, asLabel, asName, eEditorInputType_Bool, apParent)
 {
-	mpChB = mpSet->CreateWidgetCheckBox(0,0, _W(""), mpHandle, asName);
-
+	mpChB = mpSet->CreateWidgetCheckBox(0, 0, _W(""), mpHandle, asName);
 	mpChB->AddCallback(eGuiMessage_CheckChange, (iEditorInput*)this, kGuiCallback(ValueEnter));
 	mpChB->SetDefaultFontSize(mvFontSize);
 	mpChB->SetText(asLabel);
@@ -162,6 +176,14 @@ cEditorInputBool::cEditorInputBool(iEditorWindow* apWindow,
 
 cEditorInputBool::~cEditorInputBool()
 {
+}
+
+//--------------------------------------------------------
+
+void cEditorInputBool::SetEnabled(bool abX)
+{
+	if (mpChB)
+		mpChB->SetEnabled(abX);
 }
 
 //--------------------------------------------------------
@@ -204,19 +226,22 @@ bool cEditorInputBool::GetValue()
 }
 
 //--------------------------------------------------------
-//--------------------------------------------------------
 
 cEditorInputText::cEditorInputText(iEditorWindow* apWindow,
 								   const cVector3f& avPos, 
 								   const tWString& asLabel,
 								   const tString& asName,
 								   float afTextBoxWidth,
-								   int alAmount, 
-								   bool abNumeric,
-                                   float afNumericAdd,
+								   int alAmount,
+								   bool abNumeric, 
+                                   float afNumericAdd, eEditorInputType aType,
 								   iWidget* apParent,
-								   const tWStringList& alstInputLabels) : iEditorInputLabeled(apWindow, avPos, asLabel, asName, apParent)
+								   const tWStringList& alstInputLabels) : iEditorInputLabeled(apWindow, avPos, asLabel, asName, aType, apParent)
 {
+	mpCopyButton = NULL;
+	mbCopyButtonEnabled = false;
+	msCopyText = _W("");
+
 	tWStringList::const_iterator itLabels = alstInputLabels.begin();
 	for(int i=0;i<alAmount;++i)
 	{
@@ -239,6 +264,8 @@ cEditorInputText::cEditorInputText(iEditorWindow* apWindow,
 														 afNumericAdd,
 														 afNumericAdd!=0);
 
+		mfTextBoxWidth = afTextBoxWidth;
+
 		mvTB.push_back(pTB);
 		pTB->SetDefaultFontSize(mvFontSize);
 		pTB->AddCallback(eGuiMessage_TextBoxEnter, (iEditorInput*)this, kGuiCallback(TBIdCheckerCallback));
@@ -260,16 +287,50 @@ cEditorInputText::~cEditorInputText()
 
 //--------------------------------------------------------
 
+void cEditorInputText::SetEnabled(bool abX)
+{
+	for (int i = 0; i < (int)mvTB.size(); ++i)
+	{
+		if (cWidgetTextBox* pTb = mvTB[i])
+			pTb->SetEnabled(abX);
+	}
+	for (int i = 0; i < (int)mvL.size(); ++i)
+	{
+		if (cWidgetLabel* pL = mvL[i])
+			pL->SetEnabled(abX);
+	}
+	if (mpCopyButton)
+	{
+		mpCopyButton->SetEnabled(abX);
+	}
+
+	iEditorInputLabeled::SetEnabled(abX);
+}
+
+//--------------------------------------------------------
+
 void cEditorInputText::SetLowerBound(bool abX, float afX)
 {
-	for(int i=0;i<(int)mvTB.size();++i)
-		mvTB[i]->SetLowerBound(abX, afX);
+	for (int i = 0; i < (int)mvTB.size(); ++i)
+	SetLowerBound(i, abX, afX);
 }
+void cEditorInputText::SetLowerBound(int alIdx, bool abX, float afX)
+{
+	if(cWidgetTextBox* pTb = mvTB[alIdx]) 
+	pTb->SetLowerBound(abX, afX);
+}
+
+//--------------------------------------------------------
 
 void cEditorInputText::SetUpperBound(bool abX, float afX)
 {
-	for(int i=0;i<(int)mvTB.size();++i)
-		mvTB[i]->SetUpperBound(abX, afX);
+	for (int i = 0; i < (int)mvTB.size(); ++i)
+	SetUpperBound(i, abX, afX);
+}
+void cEditorInputText::SetUpperBound(int alIdx, bool abX, float afX)
+{
+	if (cWidgetTextBox* pTb = mvTB[alIdx])
+	pTb->SetUpperBound(abX, afX);
 }
 
 //--------------------------------------------------------
@@ -324,20 +385,23 @@ void cEditorInputText::CopyValueToInput()
 
 void cEditorInputText::UpdateLayout()
 {
+	const float fPadding = mpWindow->GetEditor()->GetUserInterfacePadding();
 	cVector3f vPos = 0;
 	cVector2f vLabelSize = mpL->GetSize();
 	cVector2f vInputSize = mvTB[0]->GetSize();
-	if(mLayoutStyle==eEditorInputLayoutStyle_RowLabelOnLeft ||
-		mLayoutStyle==eEditorInputLayoutStyle_ColumnLabelOnLeft)
+
+	if (mLayoutStyle == eEditorInputLayoutStyle_RowLabelOnLeft ||
+		mLayoutStyle == eEditorInputLayoutStyle_ColumnLabelOnLeft)
 	{
-		mpL->SetPosition(cVector3f(0,(vInputSize.y-vLabelSize.y)*0.5f,0));
-        vPos.x += vLabelSize.x + 5;
-		if(mfTabWidth>0)
+		mpL->SetPosition(cVector3f(0, (vInputSize.y - vLabelSize.y) * 0.5f, 0));
+		vPos.x += vLabelSize.x + fPadding * 0.5f;
+
+		if (mfTabWidth > 0)
 		{
-			for(int i=0;;++i)
+			for (int i = 0;; ++i)
 			{
-				float fTab = i*mfTabWidth;
-				if(vPos.x<fTab)
+				float fTab = i * mfTabWidth;
+				if (vPos.x < fTab)
 				{
 					vPos.x = fTab;
 					break;
@@ -350,34 +414,119 @@ void cEditorInputText::UpdateLayout()
 		mpL->SetPosition(0);
 		vPos.y += vLabelSize.y;
 	}
-	
+
+	const bool bRowLayout =
+		mLayoutStyle == eEditorInputLayoutStyle_RowLabelOnLeft ||
+		mLayoutStyle == eEditorInputLayoutStyle_RowLabelOnTop;
+
+	const int lBoxCount = (int)mvTB.size();
+
+	bool bHasNumericButtons = false;
+	for (int i = 0; i < lBoxCount; ++i)
+	{
+		if (mvTB[i]->GetNumericAdd() != 0)
+		{
+			bHasNumericButtons = true;
+			break;
+		}
+	}
+
+	const float fComponentPad =
+		(bRowLayout && lBoxCount > 1 && !bHasNumericButtons) ?  (fPadding*0.1f) : 0.0f;
+
+	float fSlotWidth = mfTextBoxWidth;
+
+	if (bRowLayout && lBoxCount > 1)
+	{
+		const float fTotalComponentPad = fComponentPad * (float)(lBoxCount - 1);
+		fSlotWidth = cMath::Max(0.0f, mfTextBoxWidth - fTotalComponentPad) / (float)lBoxCount;
+	}
+
+	for (int i = 0; i < lBoxCount; ++i)
+	{
+		cWidgetTextBox* pTB = mvTB[i];
+
+		float fNumericButtonWidth = 0.0f;
+		if (pTB->GetNumericAdd() != 0)
+			fNumericButtonWidth = pTB->GetSize().y * 2 + ((fPadding * 0.1f) *2);
+
+		float fCopyButtonWidth = 0.0f;
+		if (i == 0 && mpCopyButton && mbCopyButtonEnabled)
+			fCopyButtonWidth = mpCopyButton->GetSize().x + (fPadding * 0.1f);
+
+		cVector2f vSize = pTB->GetSize();
+
+		// Width includes:
+		// [textbox body][+/- buttons][copy button]
+		vSize.x = cMath::Max(
+			0.0f,
+			fSlotWidth - fNumericButtonWidth - fCopyButtonWidth
+		);
+
+		pTB->SetSize(vSize);
+	}
+
 	float fMaxLabelLength = 0;
-	for(int i=0;i<(int)mvL.size();++i)
-		if(fMaxLabelLength<mvL[i]->GetSize().x)
+	for (int i = 0; i < (int)mvL.size(); ++i)
+		if (fMaxLabelLength < mvL[i]->GetSize().x)
 			fMaxLabelLength = mvL[i]->GetSize().x;
 
-	for(int i=0;i<(int)mvL.size();++i)
+	for (int i = 0; i < (int)mvL.size(); ++i)
 	{
-		cVector3f vLabelPos = vPos + cVector3f(0,(vInputSize.y-vLabelSize.y)*0.5f,0);
+		cVector3f vLabelPos = vPos + cVector3f(0, (vInputSize.y - vLabelSize.y) * 0.5f, 0);
 		cVector3f vInputPos;
 
-        iWidget* pL = mvL[i];
-		iWidget* pTB = mvTB[i];
+		iWidget* pL = mvL[i];
+		cWidgetTextBox* pTB = mvTB[i];
 
-		switch(mLayoutStyle)
+		float fNumericButtonWidth = 0.0f;
+		if (pTB->GetNumericAdd() != 0)
+			fNumericButtonWidth = pTB->GetSize().y * 2 + ((fPadding * 0.1f) *2);
+
+		float fCopyButtonWidth = 0.0f;
+		if (i == 0 && mpCopyButton && mbCopyButtonEnabled)
+			fCopyButtonWidth = mpCopyButton->GetSize().x + (fPadding * 0.1f);
+
+		const float fPadding = mpWindow->GetEditor()->GetUserInterfacePadding();
+		
+		switch (mLayoutStyle)
 		{
 		case eEditorInputLayoutStyle_RowLabelOnLeft:
 		case eEditorInputLayoutStyle_RowLabelOnTop:
-			vInputPos = vPos + cVector3f(pL->GetSize().x,0,0);
-			
-			vPos = vInputPos + cVector3f(pTB->GetSize().x,0,0);
+		{
+			vInputPos = vPos + cVector3f(pL->GetSize().x, 0, 0);
+
+			vPos = vInputPos + cVector3f(
+				pTB->GetSize().x + fNumericButtonWidth + fCopyButtonWidth,
+				0,
+				0);
+
+			if (fComponentPad > 0.0f && i < lBoxCount - 1)
+				vPos.x += fComponentPad;
+
 			break;
+		}
+
+
 		case eEditorInputLayoutStyle_ColumnLabelOnLeft:
 		case eEditorInputLayoutStyle_ColumnLabelOnTop:
-			vInputPos = vPos + cVector3f(fMaxLabelLength,0,0);
-			
-			vPos.y = vInputPos.y + pTB->GetSize().y;
+		{
+			vInputPos = vPos + cVector3f(fMaxLabelLength, 0, 0);
+			vPos.y = vInputPos.y + pTB->GetSize().y + (fPadding * 0.1f);
 			break;
+		}
+		}
+
+		if (i == 0 && mpCopyButton && mbCopyButtonEnabled)
+		{
+			const cVector2f vButtonSize = mpCopyButton->GetSize();
+			const cVector2f vTextBoxSize = pTB->GetSize();
+
+			mpCopyButton->SetPosition(
+				vInputPos + cVector3f(
+					vTextBoxSize.x + fNumericButtonWidth + (fPadding * 0.1f),
+					(vTextBoxSize.y - vButtonSize.y) * 0.5f,
+					0.0f));
 		}
 
 		pL->SetPosition(vLabelPos);
@@ -385,6 +534,42 @@ void cEditorInputText::UpdateLayout()
 	}
 
 	UpdateSize();
+}
+
+//--------------------------------------------------------
+
+void cEditorInputText::SetTextBoxWidth(float afWidth)
+{
+	mfTextBoxWidth = afWidth;
+	UpdateLayout();
+}
+
+//--------------------------------------------------------
+
+void cEditorInputText::SetCopyButtonEnabled(bool abX)
+{
+	if (mvTB.empty()) return;
+
+	const bool bVisible = abX;
+	if (bVisible) 
+	{
+		if (!mpCopyButton) 
+		{
+			mpCopyButton = mpSet->CreateWidgetButton(0, cVector2f(mvTB[0]->GetSize().y*2, mvTB[0]->GetSize().y), _W("COPY"), mpHandle);
+			mpCopyButton->SetToolTip(_W("Copy code snippet to clipboard."));
+			mpCopyButton->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(OnCopyButtonPressed));
+		}
+		mpCopyButton->SetVisible(true);
+		mpCopyButton->SetEnabled(!msCopyText.empty());
+	}
+	else if (mpCopyButton) 
+	{
+		mpCopyButton->SetVisible(false);
+		mpCopyButton->SetEnabled(false);
+	}
+
+	mbCopyButtonEnabled = bVisible;
+	UpdateLayout();
 }
 
 //--------------------------------------------------------
@@ -405,28 +590,81 @@ bool cEditorInputText::TBIdCheckerCallback(iWidget* apWidget, const cGuiMessageD
 kGuiCallbackDeclaredFuncEnd(cEditorInputText, TBIdCheckerCallback);
 
 //--------------------------------------------------------
+
+static tWString ReplaceAllW(tWString aS, const tWString& asFrom, const tWString& asTo)
+{
+	///////////////////
+	//Helper to parse
+	if (asFrom.empty()) return aS;
+	size_t pos = 0;
+	while ((pos = aS.find(asFrom, pos)) != tWString::npos) 
+	{
+		aS.replace(pos, asFrom.size(), asTo);
+		pos += asTo.size();
+	}
+	return aS;
+}
+bool cEditorInputText::OnCopyButtonPressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if (msCopyText.empty())
+		return true;
+
+	tWString sFinalCopyText = msCopyText;
+
+	tWString sUserText = (!mvTB.empty()) ? mvTB[0]->GetText() : _W("");
+
+	tWString sFunc = sUserText;
+	tWString sEntry = sUserText;
+	if (sUserText.empty()) 
+	{
+		if (sFinalCopyText.find(_W("[$]")) != tWString::npos)
+		{
+			sFunc = _W("YourFunctionName");
+			mvTB[0]->SetText(sFunc);
+		}
+		if (sFinalCopyText.find(_W("[#]")) != tWString::npos)
+		{
+			sEntry = _W("YourEntryName");
+			mvTB[0]->SetText(sEntry);
+		}
+		UpdateLayout();
+	}
+
+	// Substitutions
+	sFinalCopyText = ReplaceAllW(sFinalCopyText, _W("[$]"), sFunc);
+	sFinalCopyText = ReplaceAllW(sFinalCopyText, _W("[#]"), sEntry);
+	sFinalCopyText = ReplaceAllW(sFinalCopyText, _W("[br]"), _W("\n"));
+	sFinalCopyText = ReplaceAllW(sFinalCopyText, _W("[tab]"), _W("\t"));
+	sFinalCopyText = ReplaceAllW(sFinalCopyText, _W("[q]"), _W("\""));
+	sFinalCopyText = ReplaceAllW(sFinalCopyText, _W("[amp]"), _W("&"));
+	sFinalCopyText = ReplaceAllW(sFinalCopyText, _W("[lesser]"), _W("<"));
+	sFinalCopyText = ReplaceAllW(sFinalCopyText, _W("[greater]"), _W(">"));
+
+	cPlatform::CopyTextToClipboard(sFinalCopyText);
+
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cEditorInputText, OnCopyButtonPressed);
+
+//--------------------------------------------------------
 //--------------------------------------------------------
 //--------------------------------------------------------
 
 cEditorInputFile::cEditorInputFile(iEditorWindow* apWindow,
 								   const cVector3f& avPos, 
 								   const tWString& asLabel, 
-								   const tString& asName, 
+								   const tString& asName,
 								   float afTextBoxWidth,
-								   iWidget* apParent) : cEditorInputText(apWindow,
-																			   avPos,
-																			   asLabel, 
-																			   asName, 
-																			   afTextBoxWidth,
-																			   1, false, 0,
-																			   apParent)
+								   iWidget* apParent) : cEditorInputText(apWindow, avPos, asLabel, asName, afTextBoxWidth, 1, false, 0, eEditorInputType_File, apParent)
 {
+	
 	iWidget* pTB = mvTB.back();
 	const cVector3f& vPos = pTB->GetLocalPosition();
 	const cVector2f& vSize = pTB->GetSize();
-	mpBBrowse = mpSet->CreateWidgetButton(0, cVector2f(20), _W("..."), mpHandle, false, asName+"Browse");
-
-	mpBNew = mpSet->CreateWidgetButton(0, cVector2f(20), _W("+"), mpHandle, false, asName+"New");
+	mfTextBoxWidth = afTextBoxWidth;
+	
+	mpBBrowse = mpSet->CreateWidgetButton(0, vSize.y, _W("..."), mpHandle, false, asName+"Browse");
+	mpBNew = mpSet->CreateWidgetButton(0, vSize.y, _W("+"), mpHandle, false, asName+"New");
 
 	mpBBrowse->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BrowseButton_OnPressed));
 	mpBNew->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(NewButton_OnPressed));
@@ -450,10 +688,20 @@ cEditorInputFile::~cEditorInputFile()
 void cEditorInputFile::SetBrowserType(eEditorResourceType aType)
 {
 	mBrowserType = aType;
-	bool bIsMaterial = mBrowserType==eEditorResourceType_Material;
+	bool bEnabled = false;
 
-	mpBNew->SetEnabled(bIsMaterial);
-	mpBNew->SetVisible(bIsMaterial);
+	switch (aType)
+	{
+	case eEditorResourceType_Material:
+	case eEditorResourceType_ParticleSystem:
+	case eEditorResourceType_EntityFile:
+		bEnabled = true;
+	}
+
+	mpBNew->SetEnabled(bEnabled);
+	mpBNew->SetVisible(bEnabled);
+
+	UpdateLayout();
 }
 
 //--------------------------------------------------------
@@ -461,12 +709,44 @@ void cEditorInputFile::SetBrowserType(eEditorResourceType aType)
 void cEditorInputFile::UpdateLayout()
 {
 	cEditorInputText::UpdateLayout();
+	UpdateFileInputLayout();
+}
 
+//--------------------------------------------------------
+
+void cEditorInputFile::UpdateFileInputLayout()
+{
 	iWidget* pTB = mvTB.back();
+
 	const cVector3f& vPos = pTB->GetLocalPosition();
 	const cVector2f& vSize = pTB->GetSize();
-	mpBBrowse->SetPosition(vPos+cVector3f(vSize.x+5,0,0));
-	mpBNew->SetPosition(mpBBrowse->GetLocalPosition()+cVector3f(mpBBrowse->GetSize().x+5,0,0));
+
+	const float fPadding = mpWindow->GetEditor()->GetUserInterfacePadding();
+	const float fButtonPadding = fPadding / 2.0f;
+
+	const float fBrowseWidth = mpBBrowse->GetSize().x;
+	const float fNewWidth = mpBNew->GetSize().x;
+
+	float fCursor = vPos.x + mfTextBoxWidth;
+
+	if (GetDrawNewButton())
+	{
+		fCursor -= fNewWidth;
+		mpBNew->SetPosition(cVector3f(fCursor, vPos.y, vPos.z));
+
+		fCursor -= fButtonPadding;
+	}
+
+	fCursor -= fBrowseWidth;
+	mpBBrowse->SetPosition(cVector3f(fCursor, vPos.y, vPos.z));
+
+	fCursor -= fButtonPadding;
+
+	float fNewTextBoxWidth = fCursor - vPos.x;
+	if (fNewTextBoxWidth < 0)
+		fNewTextBoxWidth = 0;
+
+	pTB->SetSize(cVector2f(fNewTextBoxWidth, vSize.y));
 
 	UpdateSize();
 }
@@ -512,6 +792,27 @@ void cEditorInputFile::AddCustomFileType(const tWString& asType)
 }
 
 //--------------------------------------------------------
+
+void cEditorInputFile::SetTextBoxWidth(float afWidth)
+{
+	mfTextBoxWidth = afWidth;
+	UpdateLayout();
+}
+
+//--------------------------------------------------------
+
+void cEditorInputFile::SetEnabled(bool abX)
+{
+	if (mpBBrowse)
+		mpBBrowse->SetEnabled(abX);
+
+	if (mpBNew)
+		mpBNew->SetEnabled(abX);
+
+	cEditorInputText::SetEnabled(abX);
+}
+
+//--------------------------------------------------------
 //--------------------------------------------------------
 //--------------------------------------------------------
 
@@ -524,6 +825,30 @@ void cEditorInputFile::CopyValueToInput()
 		sText = cString::GetFileNameW(msFilename);
 
 	mvTB[0]->SetText(sText);
+}
+
+//--------------------------------------------------------
+
+void cEditorInputFile::SetTextBoxPosX(float afX, bool abKeepWidth)
+{
+	iWidget* pTB = mvTB.back();
+	if (!pTB) return;
+
+	cVector3f vPos = pTB->GetLocalPosition();
+
+	const float fOldRight = vPos.x + mfTextBoxWidth;
+
+	vPos.x = afX;
+	pTB->SetPosition(vPos);
+
+	if(!abKeepWidth)
+	{
+		mfTextBoxWidth = fOldRight - afX;
+		if (mfTextBoxWidth < 0)
+			mfTextBoxWidth = 0;
+	}
+
+	UpdateFileInputLayout();
 }
 
 //--------------------------------------------------------
@@ -589,7 +914,8 @@ bool cEditorInputFile::BrowseButton_OnPressed(iWidget* apWidget, const cGuiMessa
 		case eEditorResourceType_Model:
 			sCatName = _W("Models");
 			lstCatString.push_back(_W("*.dae"));
-			//lstCatString.push_back(_W("*.fbx"));
+			lstCatString.push_back(_W("*.gltf"));
+			lstCatString.push_back(_W("*.glb"));
 			pEditor->ShowLoadFilePicker(mvTempLoadedFiles, cString::GetFilePathW(msTempLoadedFile), this, kGuiCallback(Browser_OnOkay), sCatName, lstCatString);
 			break;
 		case eEditorResourceType_ModelAnim:
@@ -604,6 +930,11 @@ bool cEditorInputFile::BrowseButton_OnPressed(iWidget* apWidget, const cGuiMessa
 		case eEditorResourceType_EntityFile:
 			sCatName = _W("Entities");
 			lstCatString.push_back(_W("*.ent"));
+			pEditor->ShowLoadFilePicker(mvTempLoadedFiles, cString::GetFilePathW(msTempLoadedFile), this, kGuiCallback(Browser_OnOkay), sCatName, lstCatString);
+			break;
+		case eEditorResourceType_Skin:
+			sCatName = _W("Skins");
+			lstCatString.push_back(_W("*.skin"));
 			pEditor->ShowLoadFilePicker(mvTempLoadedFiles, cString::GetFilePathW(msTempLoadedFile), this, kGuiCallback(Browser_OnOkay), sCatName, lstCatString);
 			break;
 		}
@@ -639,15 +970,34 @@ kGuiCallbackDeclaredFuncEnd(cEditorInputFile, Browser_OnOkay);
 
 bool cEditorInputFile::NewButton_OnPressed(iWidget* apWidget, const cGuiMessageData& aData)
 {
-	mpWindow->GetEditor()->ShowMaterialEditor(this);
+	tWString sPath = msFullPath.empty() ? msFilename : msFullPath;
+
+	switch (mBrowserType)
+	{
+	case eEditorResourceType_Material:
+		cEditorHelper::OpenEditor(eEditor_Material, sPath);
+		break;
+	case eEditorResourceType_ParticleSystem:
+		cEditorHelper::OpenEditor(eEditor_Particle,	sPath);
+		break;
+	case eEditorResourceType_EntityFile:
+		cEditorHelper::OpenEditor(eEditor_Entity,	sPath);
+		break;
+	}
+
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cEditorInputFile, NewButton_OnPressed);
 
 //--------------------------------------------------------
-//--------------------------------------------------------
 
-//--------------------------------------------------------
+bool cEditorInputFile::GetDrawNewButton()
+{
+	return	(mBrowserType == eEditorResourceType_Material)		||
+			(mBrowserType == eEditorResourceType_ParticleSystem)||
+			(mBrowserType == eEditorResourceType_EntityFile)	;
+}
+
 //--------------------------------------------------------
 
 void cEditorInputNumber::SetValue(float afX, bool abGenerateCallback, bool abCopyToInput)
@@ -664,13 +1014,12 @@ float cEditorInputNumber::GetValue()
 }
 
 //--------------------------------------------------------
-//--------------------------------------------------------
 
 void cEditorInputVec2::SetValue(const cVector2f& avX, bool abGenerateCallback, bool abCopyToInput)
 {
 	tWString sValue;
 
-	for(int i=0;i<4;++i)
+	for(int i=0;i<2;++i)
 	{
 		sValue += cString::ToStringW(avX.v[i],mlDecimals,true) + _W(" ");
 	}
@@ -690,7 +1039,6 @@ cVector2f cEditorInputVec2::GetValue()
 	return vTemp;
 }
 
-//--------------------------------------------------------
 //--------------------------------------------------------
 
 void cEditorInputVec3::SetValue(const cVector3f& avX, bool abGenerateCallback , bool abCopyToInput)
@@ -754,7 +1102,7 @@ cEditorInputEnum::cEditorInputEnum(iEditorWindow* apWindow,
 								   const tWString& asLabel,
 								   const tString& asName,
 								   float afComboBoxWidth,
-								   iWidget* apParent) : iEditorInputLabeled(apWindow, avPos, asLabel, asName, apParent)
+								   iWidget* apParent) : iEditorInputLabeled(apWindow, avPos, asLabel, asName, eEditorInputType_Enum, apParent)
 {
 	mpCB = mpSet->CreateWidgetComboBox(0, cVector2f(afComboBoxWidth,25), _W(""), mpHandle);
 	mpCB->AddCallback(eGuiMessage_SelectionChange, (iEditorInput*)this, kGuiCallback(ValueEnter));
@@ -857,6 +1205,30 @@ void cEditorInputEnum::UpdateLayout()
 
 //--------------------------------------------------------
 
+void cEditorInputEnum::SetEnabled(bool abX)
+{
+	if (mpCB)
+		mpCB->SetEnabled(abX);
+
+	iEditorInputLabeled::SetEnabled(abX);
+}
+
+//--------------------------------------------------------
+
+void cEditorInputEnum::SetComboBoxWidth(float afWidth)
+{
+	if (!mpCB) return;
+
+	cVector2f vSize = mpCB->GetSize();
+	vSize.x = afWidth;
+	mpCB->SetSize(vSize);
+
+	UpdateLayout();
+	UpdateSize();
+}
+
+//--------------------------------------------------------
+
 int cEditorInputEnum::GetNumValues()
 {
 	return mpCB->GetItemNum();
@@ -893,23 +1265,48 @@ cEditorInputColorFrame::cEditorInputColorFrame(iEditorWindow* apWindow,
 											   const cVector3f& avPos, 
 											   const tWString& asLabel, 
 											   const tString& asName, 
-											   iWidget* apParent) : iEditorInputLabeled(apWindow, avPos, asLabel, asName, apParent, eEditorInputLayoutStyle_RowLabelOnLeft)
+											   iWidget* apParent) : iEditorInputLabeled(apWindow, avPos, asLabel, asName, eEditorInputType_Color, apParent, eEditorInputLayoutStyle_RowLabelOnLeft)
 {
 	mCol = cColor(1,1);
 
-	mpFColor = mpSet->CreateWidgetFrame(0, cVector2f(15), true, mpHandle);
+	mpCheckerTex = mpWindow->GetEditor()->GetEngine()->GetGraphics()->GetTextureCreator()->CreateCheckerTexture(
+		"EditorInputColorFrameChecker",
+		15, 15, 3,
+		cColor(0.75f, 1.0f),
+		cColor(0.55f, 1.0f));
+
+	mpGfxBGPattern = mpSet->GetGui()->CreateGfxTexture(mpCheckerTex, false, eGuiMaterial_Diffuse);
+	mpGfxBG = mpSet->GetGui()->CreateGfxFilledRect(cColor(1.0f, 1.0f), eGuiMaterial_Alpha);
+
+	cVector2f vColorFrameSize = cVector2f(15 * apWindow->GetEditor()->GetUserInterfaceScale());
+
+	mpFColor = mpSet->CreateWidgetFrame(0, vColorFrameSize, true, mpHandle);
 	mpFColor->AddCallback(eGuiMessage_MouseUp, this, kGuiCallback(Frame_OnClick));
+	mpFColor->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(Frame_OnDraw));
 	mpFColor->SetDrawBackground(true);
+	mpFColor->SetBackGroundGfx(mpGfxBG);
 	mpFColor->SetBackgroundZ(0);
 	mpFColor->SetBackGroundColor(mCol);
 }
 
 //--------------------------------------------------------
 
+cEditorInputColorFrame::~cEditorInputColorFrame()
+{
+	mpSet->GetGui()->DestroyGfx(mpGfxBG);
+	mpSet->GetGui()->DestroyGfx(mpGfxBGPattern);
+	mpWindow->GetEditor()->GetEngine()->GetGraphics()->DestroyTexture(mpCheckerTex);
+}
+
+//--------------------------------------------------------
+//--------------------------------------------------------
+//--------------------------------------------------------
+//--------------------------------------------------------
+
 void cEditorInputColorFrame::UpdateLayout()
 {
 	cVector2f vSize = mpL->GetSize();
-	vSize.x += 10;
+	vSize.x += mpWindow->GetEditor()->GetUserInterfacePadding();
 	if(mfTabWidth>0)
 	{
 		for(int i=0;;++i)
@@ -935,9 +1332,45 @@ bool cEditorInputColorFrame::Frame_OnClick(iWidget* apWidget, const cGuiMessageD
 		return false;
 
 	mpSet->CreatePopUpColorPicker(&mCol,apWidget->GetGlobalPosition()+cVector3f(-50,0,20),this,kGuiCallback(ColorPicker_OnOK));
+
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cEditorInputColorFrame, Frame_OnClick);
+
+//--------------------------------------------------------
+
+bool cEditorInputColorFrame::Frame_OnDraw(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	cWidgetFrame* pFrame = static_cast<cWidgetFrame*>(apWidget);
+
+	/*This should be a helper func
+	same as color picker ondraw*/
+
+	cVector3f vPos = pFrame->GetGlobalPosition();
+	cVector2f vSize = pFrame->GetSize();
+
+	vPos.z += pFrame->GetBackgroundZ() - 0.1f;
+
+	cColor colAlpha = pFrame->GetBackGroundColor();
+	cColor colSolid = colAlpha;
+	colSolid.a = 1.0f;
+
+	mpSet->DrawGfx(mpGfxBGPattern, vPos, vSize);
+	vPos.z += 0.1f;
+	mpSet->DrawGfx(mpGfxBG, vPos, vSize, colAlpha, eGuiMaterial_Alpha);
+
+	const float fDiagonal = sqrt(vSize.x * vSize.x + vSize.y * vSize.y);
+	const float fRgbWidth = fDiagonal + 2.0f;
+	const float fRgbHeight = cMath::Max(vSize.x, vSize.y) + 2.0f;
+
+	vSize = cVector2f(fRgbWidth, fRgbHeight);
+	vPos = vPos + cVector3f(0, vSize.y - fRgbHeight, 0.02f);
+
+	mpSet->DrawGfx(mpGfxBG, vPos, vSize, colSolid, eGuiMaterial_Alpha, cMath::ToRad(-45.0f), true, cVector3f(0, fRgbHeight, 0));
+
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cEditorInputColorFrame, Frame_OnDraw);
 
 //--------------------------------------------------------
 
@@ -947,6 +1380,17 @@ bool cEditorInputColorFrame::ColorPicker_OnOK(iWidget* apWidget, const cGuiMessa
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cEditorInputColorFrame, ColorPicker_OnOK);
+
+//--------------------------------------------------------
+
+void cEditorInputColorFrame::SetEnabled(bool abX)
+{
+	if(mpFColor)
+		mpFColor->SetEnabled(abX);
+
+	iEditorInputLabeled::SetEnabled(abX);
+}
+
 //--------------------------------------------------------
 
 void cEditorInputColorFrame::UpdateValue()
@@ -960,7 +1404,7 @@ void cEditorInputColorFrame::CopyValueToInput()
 {
 	const tWString& sValue = iEditorInput::GetValue();
 	mCol = cString::ToColor(cString::To8Char(sValue).c_str(), cColor(1));
-	mpFColor->SetBackGroundColor(cColor(mCol.r, mCol.g, mCol.b, 1));
+	mpFColor->SetBackGroundColor(mCol);
 }
 //--------------------------------------------------------
 

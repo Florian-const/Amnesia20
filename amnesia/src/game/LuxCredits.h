@@ -39,6 +39,7 @@ public:
 	void Update(float afTimeStep);
 
 	void AddKeyPart(int alKey);
+	tWString GetKeyString() const;
 	void Setup(const tString& asMusic, bool abLoopMusic, const tString& asTextCat, const tString& asTextEntry, int alEndNum);
 
 	void OnEnterContainer(const tString& asOldContainer);
@@ -75,13 +76,19 @@ private:
 	cVector2f mvNormalFontSize;
 	cVector2f mvHeaderFontSize;
 	cVector2f mvTheEndFontSize;
+	cVector2f mvSecretTextFontSize;
+
+	cColor mNormalFontColor;
+	cColor mHeaderFontColor;
+	cColor mTheEndFontColor;
+	cColor mSecretTextFontColor;
 
 	float mfScrollSpeed;
 	float mfFadeSpeed;
 
 	///////////////////////
 	// Vars
-	cBinaryBuffer mKeyBuffer;
+	tWString msEndKey;
 	tString msMusic;
 	bool mbLoopMusic;
 	int mlEndNum;
@@ -94,6 +101,19 @@ private:
 	float mfTime;
 	float mfFadeAlpha;
 
+	float mfMaxTextWidth;
+	float mfMusicFadeY;
+	float mfFadeOutY;
+	float mfMusicFadeVolumeSpeed;
+	float mfMusicVolume;
+	float mfMinSkipTime;
+
+	float mfNormalFontPosX;
+	float mfHeaderFontPosX;
+	cVector2f mvTheEndTextPos;
+	cVector2f mvSecretCodeTextPos;
+
+	float mfTextAlphaFadeY;
 };
 
 //----------------------------------------------

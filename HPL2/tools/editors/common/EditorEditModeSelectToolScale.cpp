@@ -49,6 +49,7 @@ bool cEditorEditModeSelectToolScale::IsActive()
 
 void cEditorEditModeSelectToolScale::DrawAxes(cEditorWindowViewport* apViewport, cRendererCallbackFunctions *apFunctions, float afAxisLength)
 {
+	apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
 
 	float fHalfSide = 0.05f*afAxisLength;
 
@@ -93,19 +94,42 @@ void cEditorEditModeSelectToolScale::DrawAxes(cEditorWindowViewport* apViewport,
 	vAxes[1] = cVector3f(0,afAxisLength + mvAxisAddedLength.y,0);
 	vAxes[2] = cVector3f(0,0,afAxisLength + mvAxisAddedLength.z);
 
-	cColor col[3];
 
-	for(int i=eSelectToolAxis_X; i<eSelectToolAxis_LastEnum; ++i)
+	///////////////////////
+	//Color
+	bool bAnySelected = false;
+	for (int j = eSelectToolAxis_X; j < eSelectToolAxis_LastEnum; ++j)
+		bAnySelected |= mvAxisSelected[j];
+
+	cColor cC[3];
+	for (int i = eSelectToolAxis_X; i < eSelectToolAxis_LastEnum; ++i)
 	{
-		col[i] = mvAxisSelected[i]?mColorSelected:(mvAxisMouseOver[i]?mColorMouseOver:mvAxisColor[i]);
-		apFunctions->GetLowLevelGfx()->DrawLine(0, vAxes[i], col[i]);
+		cC[i] = mvAxisColor[i];
 
-		for(int j=0; j<6;++j)
-			apFunctions->GetLowLevelGfx()->DrawQuad(mvCubeQuads[j],col[0] + col[1] + col[2]);
+		float fF = 0.0f;
+		if (mvAxisMouseOver[i])	fF = mfColorMouseOverFactor;
+		if (mvAxisSelected[i])	fF = mfColorMouseSelectedFactor;
 
-		// DEBUG: draw axes bounding boxes
-		//apFunctions->GetLowLevelGfx()->DrawBoxMinMax(mvAxisMin[i], mvAxisMax[i], cColor(1,1));
-		//apFunctions->GetLowLevelGfx()->DrawBoxMinMax(mvHeadMin[i], mvHeadMax[i], cColor(1,1));
+		if (fF > 0.0f)
+		{
+			if (cC[i].r <= kEpsilonf) cC[i].r += fF;
+			if (cC[i].g <= kEpsilonf) cC[i].g += fF;
+			if (cC[i].b <= kEpsilonf) cC[i].b += fF;
+		}
+
+		if (bAnySelected && !mvAxisSelected[i] && !mvAxisMouseOver[i])
+		{
+			fF = mfColorActiveFadeFactor;
+			if (cC[i].r > kEpsilonf) cC[i].r -= fF;
+			if (cC[i].g > kEpsilonf) cC[i].g -= fF;
+			if (cC[i].b > kEpsilonf) cC[i].b -= fF;
+		}
+
+		apFunctions->GetLowLevelGfx()->DrawLine(0, vAxes[i], cC[i], 3);
+
+		for (int j = 0; j < 6; ++j)
+			apFunctions->GetLowLevelGfx()->DrawQuad(mvCubeQuads[j], cC[0] + cC[1] + cC[2]);
+
 	}
 	
 	float fCubeCenterOffset = 0.05f*afAxisLength;
@@ -118,11 +142,12 @@ void cEditorEditModeSelectToolScale::DrawAxes(cEditorWindowViewport* apViewport,
 	{
 		apFunctions->SetMatrix(&mtxTranslate[i]);
 		for(int j=0; j<6;++j)
-			apFunctions->GetLowLevelGfx()->DrawQuad(mvCubeQuads[j],col[i]);
+			apFunctions->GetLowLevelGfx()->DrawQuad(mvCubeQuads[j], cC[i]);
 	}
 
 	apFunctions->SetMatrix(NULL);
 
+	apFunctions->SetBlendMode(eMaterialBlendMode_None);
 }
 
 //----------------------------------------------------------------
@@ -155,8 +180,20 @@ void cEditorEditModeSelectToolScale::UpdateTransformation()
 	vMousePos.y = pViewport->GetGuiViewportSize().y - vMousePos.y;
 
 	cVector3f vDisplacement = (vMousePos - mvOldMousePos);
+	const float fZoom = pViewport->GetVCamera()->GetZoom();
+	const float fMinZoom = pViewport->GetVCamera()->GetMinZoom();
+	const float fMaxZoom = pViewport->GetVCamera()->GetMaxZoom();
+	const float fMiddleZoom = (fMinZoom + fMaxZoom) * 0.25f;
+	
+	const float fBaseFac = 0.05f;
+	float fFactor;
+	if (fZoom >= fMiddleZoom)
+		fFactor = fBaseFac * (fMiddleZoom / fZoom);
+	else
+		fFactor = fBaseFac;
+
 	vDisplacement.z = 0;
-	vDisplacement = vDisplacement * 0.05f;
+	vDisplacement = vDisplacement * fFactor;
 
 	fScaleAmount = cMath::Vector3Dot(vDisplacement,mvScreenSpaceAxis);
 
@@ -225,10 +262,8 @@ void cEditorEditModeSelectToolScale::CheckMouseOverAxis()
 	mvScreenSpaceAxis.z = 0;
 	mvScreenSpaceAxis.Normalize();
 
-	mvOldMousePos = pViewport->GetMouseViewportPosition();
+	mvOldMousePos   = pViewport->GetMouseViewportPosition();
 	mvOldMousePos.y = pViewport->GetGuiViewportSize().y - mvOldMousePos.y;
-
-	
 
 /*
 	mvAxisMouseOver[eSelectToolAxis_X] = mvAxisMouseOver[eSelectToolAxis_X] || bRayIntersectedPlane[0] || bRayIntersectedPlane[2];

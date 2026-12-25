@@ -66,10 +66,10 @@ namespace hpl {
 			fI = (float)i;
 			
 			//I = V
-			mpYuvToR[y + i*256] = (unsigned char)cMath::Clamp(fY + 1.596f*(fI - 128),0,255);
+			mpYuvToR[y + i*256] = (unsigned char)cMath::Clamp(fY + 1.596f*(fI - 128),0.0f,255.0f);
 
 			//I = U
-			mpYuvToB[y + i*256] = (unsigned char)cMath::Clamp(fY + 2.018f * (fI - 128),0,255);
+			mpYuvToB[y + i*256] = (unsigned char)cMath::Clamp(fY + 2.018f * (fI - 128),0.0f,255.0f);
 		}
 
 		///////////////////////////////////////////////////
@@ -86,7 +86,7 @@ namespace hpl {
 			fI = (float)i;
 
 			float fUV = 0.813f*(fJ - 128) - 0.391f * (fI - 128);
-			mpYuv_G_UV[i*256 + j] = (unsigned short)cMath::Clamp(((fUV - fMinVal) / (fMaxVal - fMinVal)) * 1023.0f,0,1023.0f);
+			mpYuv_G_UV[i*256 + j] = (unsigned short)cMath::Clamp(((fUV - fMinVal) / (fMaxVal - fMinVal)) * 1023.0f,0.0f,1023.0f);
 		}
 
 		//Green Y * UV part
@@ -97,7 +97,7 @@ namespace hpl {
 			fUV = (float)i;
 			fUV = (fUV / 1023.0f) * (fMaxVal - fMinVal) + fMinVal;
 
-			mpYuv_G_Y_UV[i*256 + y] = (unsigned char)cMath::Clamp(fY - fUV, 0, 255);
+			mpYuv_G_Y_UV[i*256 + y] = (unsigned char)cMath::Clamp(fY - fUV, 0.0f, 255.0f);
 		}
 
 	}

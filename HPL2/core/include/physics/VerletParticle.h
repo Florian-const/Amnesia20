@@ -73,7 +73,7 @@ namespace hpl {
 		cVerletParticle(iVerletParticleContainer *apRope, const cVector3f& avPos, float afInvMass);
 		~cVerletParticle();
 
-		void UpdateMovement(float afTimeStep);
+		void UpdateMovement(float afTimeStep, float afPrevTimeStep);
 
 		void SetPosition(const cVector3f& avPos, bool abSetPrevPos);
 		void AddPosition(const cVector3f& avAdd, bool abSetPrevPos){ SetPosition(mvPosition+avAdd, abSetPrevPos); }
@@ -92,8 +92,11 @@ namespace hpl {
 		iVerletParticleContainer *mpContainer;
 
 		cVector3f mvPosition;
-		cVector3f mvPrevPosition;
 		cVector3f mvSmoothPosition;
+
+		cVector3f mvPrevPosition;
+		float mfPrevTimeStep;
+
 		float mfInvMass;
 	};
 

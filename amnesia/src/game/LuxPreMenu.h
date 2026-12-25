@@ -46,6 +46,7 @@ public:
 	cWidgetLabel* CreateLabel(cGuiSet* apSet);
 
 private:
+	iFontData*	mpTextFont;
 	tWString	msText;
 	cVector3f	mvPos;
 	cVector2f	mvFrameSize;
@@ -81,20 +82,22 @@ public:
 	float GetTime() { return mfTime; }
 
 	bool ShowFirstStartOnly(){ return mbShowFirstStartOnly;}
-
-	bool HasGammaSettings() { return mbHasGammaSettings; }
-
 public:
 	cColor mBackgroundColor;
 	tString msBackgroundFile;
 	tPreMenuTextList mlstTextElements;
 	float mfTime;
 	bool mbShowFirstStartOnly;
-	bool mbHasGammaSettings;
+	
 	tString msMusic;
 	float mfMusicVolume;
 	float mfMusicFadeTime;
 	bool mbAllowSkipping;
+
+	bool mbShowPressToContinueText;
+	iFontData* mpContinueTextFont;
+	cVector2f mvContinueTextFontSize;
+	cColor mContinueTextColor;
 };
 
 //----------------------------------------------
@@ -118,7 +121,6 @@ public:
 	void AppGotInputFocus();
 	cGuiSet* GetSet() { return mpGuiSet; }
 	eLuxPreMenuState GetState() { return mCurrentState; }
-	bool IsContinueButtonVisible() { return mpBContinue->IsVisible(); }
 
 private:
 	void UpdateActions(float afTimeStep);
@@ -126,22 +128,13 @@ private:
 
 	void LoadPreMenuSections();
 
-	void SetGammaValueToInput(float afGamma, bool abGenCallback=false);
+	bool InputReg_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(InputReg_Pressed);
+	bool InputReg_UIPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(InputReg_UIPressed);
 
-	bool Gamma_ChangeValue(iWidget* apWidget, const cGuiMessageData& aData);
-	kGuiCallbackDeclarationEnd(Gamma_ChangeValue);
-	
-	bool Continue_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
-	kGuiCallbackDeclarationEnd(Continue_Pressed);
+	void BuildContinuePromptText();
 
-	bool Continue_UIPressed(iWidget* apWidget, const cGuiMessageData& aData);
-	kGuiCallbackDeclarationEnd(Continue_UIPressed);
-
-	bool Gamma_UIArrowPressed(iWidget* apWidget, const cGuiMessageData& aData);
-	kGuiCallbackDeclarationEnd(Gamma_UIArrowPressed);
-	///////////////////////
-	// Settings
-	
 	///////////////////////
 	// Variables
 	cGraphics *mpGraphics;
@@ -165,22 +158,19 @@ private:
 	bool mbExitPreMenu;
 	
 	cGuiGfxElement* mpBlackFade;
+	cWidgetDummy* mpWidgetInputReg;
+
+	tWString msContinueText;
+	cLinearOscillation mContinueTextOscill;
+
+	cTextInlineGfx mContinueTextGfx;
+	bool mbContinueTextHasGfx;
 
 	std::vector<cLuxPreMenuSection*> mvSections;
 
 	cLuxPreMenuSection* mpCurrentSection;
 	cGuiGfxElement* mpCurrentBackground;
 	std::vector<cWidgetLabel*> mvCurrentLabels;
-	
-	cWidgetButton* mpBContinue;
-
-	cWidgetDummy* mpGGamma;
-	cWidgetImage* mpIGammaPreview;
-	cWidgetLabel* mpLGamma;
-	cWidgetSlider* mpSGamma;
-	float mfGammaMinValue;
-	float mfGammaMaxValue;
-	float mfGammaStep;
 };
 
 //----------------------------------------------

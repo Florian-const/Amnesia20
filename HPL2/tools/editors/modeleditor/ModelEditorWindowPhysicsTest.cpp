@@ -21,6 +21,7 @@
 
 #include "ModelEditor.h"
 #include "ModelEditorWorld.h"
+#include "../common/EditorHelper.h"
 
 #include <algorithm>
 
@@ -89,18 +90,52 @@ void cPhysicsTestRenderCallback::OnPostSolidDraw(cRendererCallbackFunctions* apF
 	apFunctions->SetTextureRange(NULL, 0);
 	apFunctions->SetMatrix(NULL);
 
+	const float fUIScale = mpWindow->GetEditor()->GetUserInterfaceScale();
+	
 	if(mbDrawDebug)
 	{
-		mpWindow->mpTestPhysicsWorld->RenderDebugGeometry(apFunctions->GetLowLevelGfx(), cColor(1,1,1,1));
+		/////////////////////////
+		// Render Body Shape Debug
+		
+		cColor colBodySh = cColor(0.75f, 0.8f, 0.7f, 1);
+		apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+		apFunctions->SetBlendMode(eMaterialBlendMode_None);
+		mpWindow->mpTestPhysicsWorld->RenderDebugGeometry(apFunctions->GetLowLevelGfx(), colBodySh, 2.0f * fUIScale);
+		
+		apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+		apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
+		colBodySh.a = 0.1f;
+		mpWindow->mpTestPhysicsWorld->RenderDebugGeometry(apFunctions->GetLowLevelGfx(), colBodySh, 1.0f * fUIScale);
+		
+		//
+
+		apFunctions->SetDepthTestFunc(eDepthTestFunc_Less);
+		apFunctions->SetBlendMode(eMaterialBlendMode_None);
+
+		/////////////////////////
+		// Render Joint Debug
+
 		std::vector<iPhysicsJoint*>& vJoints = mpWindow->mvJoints;
+
+		cColor colJoint = cColor(1.0f, 0.75f, 0.0f, 1);
 
 		for(size_t i=0;i<vJoints.size(); ++i)
 		{
 			iPhysicsJoint *pJoint = vJoints[i];
             
 			cVector3f vPivot = pJoint->GetPivotPoint();
-			apFunctions->GetLowLevelGfx()->DrawSphere(vPivot,0.2f,cColor(1,0,0,1));
-			apFunctions->GetLowLevelGfx()->DrawLine(vPivot,vPivot + pJoint->GetPinDir()*0.25 ,cColor(0,1,0,1));
+
+			colJoint.a = 1.0f;
+			apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+			apFunctions->SetBlendMode(eMaterialBlendMode_None);
+			apFunctions->GetLowLevelGfx()->DrawCircleBillboard(vPivot, 0.01f, apFunctions->GetFrustum()->GetForward(), colJoint, 16, 3.0f * fUIScale);
+			apFunctions->GetLowLevelGfx()->DrawLine(vPivot,vPivot + pJoint->GetPinDir()*0.25f , colJoint, 2.0f * fUIScale);
+
+			apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+			apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
+			colJoint.a = 0.5f;
+			apFunctions->GetLowLevelGfx()->DrawCircleBillboard(vPivot, 0.01f, apFunctions->GetFrustum()->GetForward(), colJoint, 16, 2.0f * fUIScale);
+			apFunctions->GetLowLevelGfx()->DrawLine(vPivot, vPivot + pJoint->GetPinDir() * 0.5f, colJoint, 1.0f * fUIScale);
 		}
 	}
 
@@ -121,26 +156,45 @@ void cPhysicsTestRenderCallback::OnPostSolidDraw(cRendererCallbackFunctions* apF
 
 	if(mpBodyPicker->mpPickedBody==NULL) return;
 
-	apFunctions->GetLowLevelGfx()->DrawSphere(mpBodyPicker->mvPos,0.1f, cColor(1,0,0,1));
-	apFunctions->GetLowLevelGfx()->DrawSphere(mvDragPos,0.1f, cColor(1,0,0,1));
+	cColor dragCol = cColor(0.89f,0,0.05f,1);
 
-	apFunctions->GetLowLevelGfx()->DrawLine(mpBodyPicker->mvPos, mvDragPos, cColor(1,1,1,1));
+	apFunctions->GetLowLevelGfx()->DrawCircleBillboard(mpBodyPicker->mvPos, 0.075f, apFunctions->GetFrustum()->GetForward(), dragCol, 32, 2.0f * fUIScale);
+	
+	apFunctions->SetDepthTest(false);
+	apFunctions->GetLowLevelGfx()->DrawCircleBillboard(mvDragPos, 0.1f, apFunctions->GetFrustum()->GetForward(), dragCol, 16, 2.0f * fUIScale);
+	apFunctions->SetDepthTest(true);
+
+	apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+	apFunctions->SetBlendMode(eMaterialBlendMode_None);
+	apFunctions->GetLowLevelGfx()->DrawLine(mpBodyPicker->mvPos, mvDragPos, dragCol, 2.0f * fUIScale);
+	
+	apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+	apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
+	dragCol.a = 0.2f;
+	apFunctions->GetLowLevelGfx()->DrawLine(mpBodyPicker->mvPos, mvDragPos, dragCol, 2.0f * fUIScale);
+
+	apFunctions->SetDepthTestFunc(eDepthTestFunc_Less);
+	apFunctions->SetBlendMode(eMaterialBlendMode_None);
+
 }
 
 //------------------------------------------------------------------------------------
 
 void cPhysicsTestRenderCallback::DrawSkeletonRec(cRendererCallbackFunctions* apFunctions, cNode3D* apBoneState)
 {
+	const float fUIScale = mpWindow->GetEditor()->GetUserInterfaceScale();
+
 	cVector3f vCameraSpacePos = cMath::MatrixMul(apFunctions->GetFrustum()->GetViewMatrix(), apBoneState->GetWorldPosition());		
 	float fSize = cMath::Min(-0.01f * vCameraSpacePos.z, 0.03f);
-	apFunctions->GetLowLevelGfx()->DrawSphere(apBoneState->GetWorldPosition(),fSize,cColor(1,0,0,1));
 	
+	cColor colSkel = cColor(0.5f, 0.25f, 0.25f, 1);
+	apFunctions->GetLowLevelGfx()->DrawCircleBillboard(apBoneState->GetWorldPosition(), fSize, apFunctions->GetFrustum()->GetForward(), colSkel, 16, 3*fUIScale);
 	
 	cNode3DIterator it = apBoneState->GetChildIterator();
 	while(it.HasNext())
 	{
 		cNode3D *pChild = static_cast<cNode3D*>(it.Next());
-		apFunctions->GetLowLevelGfx()->DrawLine(apBoneState->GetWorldPosition(), pChild->GetWorldPosition(), cColor(1,1));
+		apFunctions->GetLowLevelGfx()->DrawLine(apBoneState->GetWorldPosition(), pChild->GetWorldPosition(), colSkel, 2*fUIScale);
 		DrawSkeletonRec(apFunctions, pChild);
 	}
 }
@@ -161,8 +215,8 @@ cModelEditorWindowPhysicsTest::cModelEditorWindowPhysicsTest(iEditorBase* apEdit
 {
 	mpTestWorld = mpEngineViewport->GetWorld();
 	mpTestEntity = NULL;
-	mpMainLight = NULL;
-	mpBackLight = NULL;
+	mvMainLights.clear();
+	mvBackLights.clear();
 
 	mpPrevAttention = NULL;
 
@@ -240,10 +294,16 @@ bool cModelEditorWindowPhysicsTest::WindowSpecificInputCallback(iEditorInput* ap
 		mRenderCallback.mbDrawDebug = mpInpShowDebug->GetValue();
 	else if(apInput==mpInpShowSkeleton)
 		mRenderCallback.mbDrawSkeleton = mpInpShowSkeleton->GetValue();
-	else if(apInput==mpInpMainLight)
-		mpMainLight->SetVisible(mpInpMainLight->GetValue());
-	else if(apInput==mpInpBackLight)
-		mpBackLight->SetVisible(mpInpBackLight->GetValue());
+	else if (apInput == mpInpMainLight)
+	{
+		for(iLight* pLight : mvMainLights)
+		pLight->SetVisible(mpInpMainLight->GetValue());
+	}
+	else if (apInput == mpInpBackLight)
+	{
+		for (iLight* pLight : mvBackLights)
+			pLight->SetVisible(mpInpBackLight->GetValue());
+	}
 	else if(apInput==mpInpBuoyancyActive)
 	{
 		mbBuoyancyActive = mpInpBuoyancyActive->GetValue();
@@ -270,8 +330,11 @@ bool cModelEditorWindowPhysicsTest::WindowSpecificInputCallback(iEditorInput* ap
 		bBuoyancyUpdated = true;
 	}
 
-	if(bBuoyancyUpdated)
+	if (bBuoyancyUpdated)
+	{
 		UpdateBuoyancy();
+	
+	}
 		
 
 	return true;
@@ -286,18 +349,65 @@ void cModelEditorWindowPhysicsTest::SetUpRender()
 	cScene* pScene = mpEngine->GetScene();
 	cPhysics* pPhysics = mpEngine->GetPhysics();
 	
-	mpMainLight = mpTestWorld->CreateLightPoint("", "", false);
-	mpMainLight->SetPosition(cVector3f(0,2, 3));
-	mpMainLight->SetRadius(20);
-	mpMainLight->SetDiffuseColor(cColor(1));
-	mpMainLight->SetVisible(true);
+	const int lLightNum			= 4;
+	const float fLightRange		= 7.5f;
+	const float fLightRadius	= fLightRange * (2.0f/3.0f);
+	const float fLightHeight	= fLightRange / 4;
+	const cVector3f vCenter		= cVector3f(0, 0, 0);
+	cColor lightCol				= cColor(1.0f, 1.0f);
 
-	mpBackLight = mpTestWorld->CreateLightPoint("", "", false);
-	mpBackLight->SetPosition(cVector3f(0,1, -3));
-	mpBackLight->SetRadius(20);
-	mpBackLight->SetDiffuseColor(cColor(1));
-	mpBackLight->SetVisible(true);
+	mvMainLights.clear();
+	mvBackLights.clear();
 
+	///////////////////
+	// Main lights (front half)
+	for (int i = 0; i < lLightNum; ++i)
+	{
+		float fT = ((float)i + 0.5f) / (float)lLightNum;
+		float fAngle = cMath::ToRad(-90.0f + (180.0f * fT));
+
+		cVector3f vPos;
+		vPos.x = vCenter.x + sin(fAngle) * fLightRadius;
+		vPos.y = fLightHeight + ((fLightRange*0.1f)*i);
+		vPos.z = vCenter.z + cos(fAngle) * fLightRadius;
+
+		iLight* pLight = mpTestWorld->CreateLightPoint("", "", false);
+		pLight->SetPosition(vPos);
+		pLight->SetRadius(fLightRange);
+		
+		cColor col = lightCol;
+		col.g -= i * 0.02f;
+		col.b -= i * 0.01f;
+		pLight->SetDiffuseColor(col);
+		pLight->SetVisible(true);
+
+		mvMainLights.push_back(pLight);
+	}
+
+	///////////////////
+	// Back lights (back half)
+	for (int i = 0; i < lLightNum; ++i)
+	{
+		float fT = ((float)i + 0.5f) / (float)lLightNum;
+		float fAngle = cMath::ToRad(90.0f + (180.0f * fT));
+
+		cVector3f vPos;
+		vPos.x = vCenter.x + sin(fAngle) * fLightRadius;
+		vPos.y = fLightHeight + ((fLightRange * 0.1f) * i);
+		vPos.z = vCenter.z + cos(fAngle) * fLightRadius;
+
+		iLight* pLight = mpTestWorld->CreateLightPoint("", "", false);
+		pLight->SetPosition(vPos);
+		pLight->SetRadius(fLightRange);
+
+		cColor col = lightCol;
+		col.g -= i * 0.02f;
+		col.r -= i * 0.01f;
+		pLight->SetDiffuseColor(col);
+		pLight->SetVisible(true);
+
+		mvBackLights.push_back(pLight);
+	}
 
 	mCamera.SetCameraType(eEditorCameraType_Orbit);
 	mCamera.SetCameraPosition(cVector3f(0,2,3));
@@ -318,6 +428,7 @@ void cModelEditorWindowPhysicsTest::SetUpRender()
 	cMeshManager* pMgr = mpEngine->GetResources()->GetMeshManager();
 	cMesh* pMesh = pMgr->CreateMesh("editor_rect.dae");
 	mpFloor = mpTestWorld->CreateMeshEntity("Floor",pMesh,true);
+	mpFloor->GetMesh()->GetSubMesh(0)->GetMaterial()->GetTexture(eMaterialTexture_Diffuse)->SetFilter(eTextureFilter_Nearest);
 	mpFloor->SetMatrix(cMath::MatrixScale(6));
 	mpFloor->SetVisible(true);
 
@@ -353,21 +464,43 @@ void cModelEditorWindowPhysicsTest::SetUpModel()
 																"",sFullPath, 
 																true, true, true, true, true);
 	mvJoints = pLoader->GetJoints();
-	if(mpTestEntity==NULL)
-		mpTestEntity->SetSourceFile("");
+
+	if (mpTestEntity == NULL)
+	{
+		pRes->DestroyXmlDocument(pDoc);
+		return;
+	}
+
+	mpTestEntity->SetSourceFile("");
 	mpTestEntity->SetVisible(true);
 
 	// Populate animations list
-	for(int i=0;i<mpTestEntity->GetAnimationStateNum();++i)
+	cMesh* pMesh = mpTestEntity->GetMesh();
+	tString sExt = pMesh ? cString::ToLowerCase(cString::GetFileExt(cString::To8Char(pMesh->GetFullPath()))) : "";
+	bool bIsGLTF = (sExt == "gltf" || sExt == "glb");
+	
+	for (int i = 0; i < mpTestEntity->GetAnimationStateNum(); ++i)
 	{
 		cAnimationState* pAnimState = mpTestEntity->GetAnimationState(i);
-		
-		mpInpAnimations->AddValue(cString::To16Char(pAnimState->GetName()));
+		tString sName = pAnimState->GetName();
+
+		if (bIsGLTF)
+		{
+			cAnimation* pClip = pAnimState->GetAnimation();
+			
+			if (pClip && sName == pClip->GetName() && pClip->GetAnimationName()!="")
+			{
+				sName = pClip->GetAnimationName();
+			}
+		}
+
+		mpInpAnimations->AddValue(cString::GetFileNameW(cString::To16Char(sName)));
 
 		pAnimState->SetSpeed(pAnimState->GetBaseSpeed());
 		pAnimState->SetActive(false);
 		pAnimState->SetLoop(true);
 	}
+
 	mpFloor->SetPosition(cVector3f(0,mpTestEntity->GetBoundingVolume()->GetMin().y -0.2f,0));
 
 	cMatrixf mtxOffset = cMath::MatrixTranslate(cVector3f(0,-0.05f,0));
@@ -410,6 +543,11 @@ void cModelEditorWindowPhysicsTest::UpdateBuoyancy()
 
 	mpWater->SetPosition(cVector3f(0,-mBuoyancySurface.d,0));
 	mpWater->SetVisible(mbBuoyancyActive);
+
+	mpInpBuoyancyDensity->SetEnabled(mbBuoyancyActive);
+	mpInpBuoyancySurfaceHeight->SetEnabled(mbBuoyancyActive);
+	mpInpBuoyancyAngularViscosity->SetEnabled(mbBuoyancyActive);
+	mpInpBuoyancyLinearViscosity->SetEnabled(mbBuoyancyActive);
 }
 
 //------------------------------------------------------------------------------------
@@ -424,13 +562,19 @@ void cModelEditorWindowPhysicsTest::OnSetActive(bool abX)
 
  		pScene->SetCurrentListener(mpEngineViewport);
 		mpInpAnimations->SetValue(((cModelEditor*)mpEditor)->GetLastSelectedAnimation());
+
+		mpInpAnimations->SetEnabled(mpTestEntity && (mpTestEntity->GetAnimationStateNum()>0));
+		mpInpShowSkeleton->SetEnabled(mpTestEntity && mpTestEntity->GetMesh()->GetSkeleton());
+		mpInpBuoyancyDensity->SetEnabled(mbBuoyancyActive);
+		mpInpBuoyancySurfaceHeight->SetEnabled(mbBuoyancyActive);
+		mpInpBuoyancyAngularViscosity->SetEnabled(mbBuoyancyActive);
+		mpInpBuoyancyLinearViscosity->SetEnabled(mbBuoyancyActive);
 	}
 	else
 	{
 		pScene->SetCurrentListener(mpEditor->GetEngineViewport());
 		((cModelEditor*)mpEditor)->SetLastSelectedAnimation(mpInpAnimations->GetValue());
 	}
-		
 
 	SetViewportActive(abX);
 
@@ -446,64 +590,98 @@ void cModelEditorWindowPhysicsTest::OnInitLayout()
 	mpBGFrame->SetClipActive(false);
 	mpBGFrame->SetDrawFrame(true);
 
-	float fUpperBorder = 5;
-	cVector3f vPos = cVector3f(10,fUpperBorder,0.1f);
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fScale = mpEditor->GetUserInterfaceScale();
+	const float fInputWidth = 150.0f * fScale;
 
-	mpInpShowDebug = CreateInputBool(vPos, _W("Show Physics Debug info"), "", mpBGFrame);
-	vPos.y += mpInpShowDebug->GetSize().y + 3;
-	mpInpShowSkeleton = CreateInputBool(vPos, _W("Show Skeleton"), "", mpBGFrame);
+	cVector3f vPos = cVector3f(fPadding,fPadding,0.1f);
 
-	vPos.y = fUpperBorder;
-	vPos.x += cMath::Max(mpInpShowDebug->GetSize().x, mpInpShowSkeleton->GetSize().x) + 10;
+	mpInpShowDebug = CreateInputBool(vPos, _W("Render Physics"), "", mpBGFrame);
+	vPos.y += mpInpShowDebug->GetSize().y + fPadding;
+	
+	mpInpShowSkeleton = CreateInputBool(vPos, _W("Render Skeleton"), "", mpBGFrame);
+	vPos.y = fPadding;
+	vPos.x += mpInpShowSkeleton->GetSize().x + fPadding;
 
-	mpInpAnimations = CreateInputEnum(vPos-cVector3f(0,2,0),_W("Animation"),"", tWStringList(), mpBGFrame);
+	mpInpAnimations = CreateInputEnum(vPos,_W("Animation"),"", tWStringList(), mpBGFrame, fInputWidth);
 	mpInpAnimations->SetLayoutStyle(eEditorInputLayoutStyle_RowLabelOnLeft);
 	mpInpAnimations->UpdateLayout();
 	mpInpAnimations->AddValue(_W("None"));
+	vPos.x += mpInpAnimations->GetSize().x + fPadding;
 
-	vPos = mpInpAnimations->GetPosition() + cVector3f(mpInpAnimations->GetSize().x + 20,0,0);
 	mpInpMainLight = CreateInputBool(vPos, _W("Main Light"), "", mpBGFrame);
-	vPos.y += mpInpMainLight->GetSize().y + 3;
-	mpInpBackLight = CreateInputBool(vPos, _W("Back Light"), "", mpBGFrame);
-
 	mpInpMainLight->SetValue(true, false);
+	vPos.y += mpInpMainLight->GetSize().y + fPadding;
+	
+	mpInpBackLight = CreateInputBool(vPos, _W("Back Light"), "", mpBGFrame);
 	mpInpBackLight->SetValue(true, false);
+	vPos.y = fPadding;
+	vPos.x += mpInpBackLight->GetSize().x + fPadding * 2;
 
-	vPos.y = fUpperBorder;
-	vPos.x = mpInpMainLight->GetPosition().x + mpInpMainLight->GetSize().x + 20;
+	{
+		cVector2f vLiqGroupSize = cVector2f(-1, (mpInpShowDebug->GetSize().y * 2) + fPadding);
+		cWidgetGroup* pLiquidGroup = mpSet->CreateWidgetGroup(vPos, vLiqGroupSize, _W("Buoyancy"), mpBGFrame);
 
-	mpInpBuoyancyActive = CreateInputBool(vPos, _W("Buoyancy"), "", mpBGFrame);
+		vPos.x = fPadding;
+		vPos.y = (vLiqGroupSize.y / 2) - (mpInpShowDebug->GetSize().y * 0.5f);
 
-	vPos.x += mpInpBuoyancyActive->GetSize().x+10;
+		mpInpBuoyancyActive = CreateInputBool(vPos, _W("Liquid"), "", pLiquidGroup);
+		mpInpBuoyancyActive->SetValue(mbBuoyancyActive, false);
+		
+		const float fInpH = cMath::Max(0.0f, (vLiqGroupSize.y - (mpInpAnimations->GetSize().y * 2)) * 0.5f);
 
-	mpInpBuoyancyDensity = CreateInputNumber(vPos, _W("B.Density"), "", mpBGFrame,50,1);
-	mpInpBuoyancyDensity->SetLayoutStyle(eEditorInputLayoutStyle_RowLabelOnLeft);
-	mpInpBuoyancyDensity->SetTabWidth(55);
-	mpInpBuoyancyDensity->UpdateLayout();
-	mpInpBuoyancySurfaceHeight = CreateInputNumber(vPos + cVector3f(0, mpInpBuoyancyDensity->GetSize().y+5,0), _W("S.Height"), "", mpBGFrame,50,0.1f);
-	mpInpBuoyancySurfaceHeight->SetLayoutStyle(eEditorInputLayoutStyle_RowLabelOnLeft);
-	mpInpBuoyancySurfaceHeight->SetTabWidth(55);
-	mpInpBuoyancySurfaceHeight->UpdateLayout();
+		vPos.y = fInpH;
+		vPos.x += mpInpBuoyancyActive->GetSize().x + fPadding;
+		
+		mpInpBuoyancyDensity = CreateInputNumber(vPos, _W("Density"), "", pLiquidGroup,fInputWidth,1);
+		float fLabelW = mpInpBuoyancyDensity->GetLabelWidget()->GetSize().x;
+		float fAddX = vPos.x + fLabelW + fPadding;
+		mpInpBuoyancyDensity->SetLayoutStyle(eEditorInputLayoutStyle_RowLabelOnLeft);
+		mpInpBuoyancyDensity->UpdateLayout();
+		cEditorHelper::TabInputToPos(mpInpBuoyancyDensity, fAddX);
+		mpInpBuoyancyDensity->SetValue(mfBuoyancyDensity, false);
+		vPos.y += mpInpBuoyancyDensity->GetSize().y;
 
-	vPos.x = mpInpBuoyancyDensity->GetPosition().x + cMath::Max(mpInpBuoyancyDensity->GetSize().x, mpInpBuoyancySurfaceHeight->GetSize().x) + 10;
+		mpInpBuoyancySurfaceHeight = CreateInputNumber(vPos, _W("Height"), "", pLiquidGroup, fInputWidth, 0.1f);
+		mpInpBuoyancySurfaceHeight->SetLayoutStyle(eEditorInputLayoutStyle_RowLabelOnLeft);
+		mpInpBuoyancySurfaceHeight->UpdateLayout();
+		cEditorHelper::TabInputToPos(mpInpBuoyancySurfaceHeight, fAddX);
+		mpInpBuoyancySurfaceHeight->SetValue(-mBuoyancySurface.d, false);
+		vPos.y = fInpH;
+		vPos.x = fAddX + mpInpBuoyancySurfaceHeight->GetSize().x;
 
-	mpInpBuoyancyAngularViscosity = CreateInputNumber(vPos, _W("B.A.viscosity"), "", mpBGFrame,50,0.1f);
-	mpInpBuoyancyAngularViscosity->SetLayoutStyle(eEditorInputLayoutStyle_RowLabelOnLeft);
-	mpInpBuoyancyAngularViscosity->UpdateLayout();
-	mpInpBuoyancyLinearViscosity = CreateInputNumber(vPos + cVector3f(0, mpInpBuoyancyAngularViscosity->GetSize().y+5,0), _W("B.L.viscosity"), "", mpBGFrame,50,0.1f);
-	mpInpBuoyancyLinearViscosity->SetLayoutStyle(eEditorInputLayoutStyle_RowLabelOnLeft);
-	mpInpBuoyancyLinearViscosity->UpdateLayout();
+		fAddX = vPos.x + (80.0f * fScale);
 
-	mpInpBuoyancyActive->SetValue(mbBuoyancyActive, false);
-	mpInpBuoyancyDensity->SetValue(mfBuoyancyDensity, false);
-	mpInpBuoyancySurfaceHeight->SetValue(-mBuoyancySurface.d, false);
-	mpInpBuoyancyAngularViscosity->SetValue(mfBuoyancyAngularViscosity, false);
-	mpInpBuoyancyLinearViscosity->SetValue(mfBuoyancyLinearViscosity, false);
+		mpInpBuoyancyAngularViscosity = CreateInputNumber(vPos, _W("Angular Viscosity"), "", pLiquidGroup, fInputWidth, 0.1f);
+		mpInpBuoyancyAngularViscosity->SetLayoutStyle(eEditorInputLayoutStyle_RowLabelOnLeft);
+		mpInpBuoyancyAngularViscosity->UpdateLayout();
+		
+		fLabelW = mpInpBuoyancyAngularViscosity->GetLabelWidget()->GetSize().x;
+		fAddX = vPos.x + fLabelW + fPadding;
+
+		cEditorHelper::TabInputToPos(mpInpBuoyancyAngularViscosity, fAddX);
+		mpInpBuoyancyAngularViscosity->SetValue(mfBuoyancyAngularViscosity, false);
+		vPos.y += mpInpBuoyancyAngularViscosity->GetSize().y;
+
+		mpInpBuoyancyLinearViscosity = CreateInputNumber(vPos, _W("Linear Viscosity"), "", pLiquidGroup, fInputWidth, 0.1f);
+		mpInpBuoyancyLinearViscosity->SetLayoutStyle(eEditorInputLayoutStyle_RowLabelOnLeft);
+		mpInpBuoyancyLinearViscosity->UpdateLayout();
+		cEditorHelper::TabInputToPos(mpInpBuoyancyLinearViscosity, fAddX);
+		mpInpBuoyancyLinearViscosity->SetValue(mfBuoyancyLinearViscosity, false);
+
+		vLiqGroupSize.x =
+			mpInpBuoyancyLinearViscosity->GetPosition().x +
+			fInputWidth +
+			mpInpBuoyancyLinearViscosity->GetLabelWidget()->GetSize().x+
+			fPadding + (20.0f * fScale);
+
+		pLiquidGroup->SetSize(vLiqGroupSize);
+	}
 
 	SetEngineViewportPositionAndSize(0,mpFB->GetSize());
 	CreateGuiViewport(mpBGFrame);
-	SetGuiViewportPos(cVector3f(2,55,0.1f));
-	SetGuiViewportSize(cVector2f(mpBGFrame->GetSize() - cVector2f(4,58)));
+	SetGuiViewportPos(cVector3f(0, mpInpShowSkeleton->GetPosition().y + mpInpShowSkeleton->GetSize().y + fPadding,0.1f));
+	SetGuiViewportSize(cVector2f(mpBGFrame->GetSize() - cVector2f(0, mpInpShowSkeleton->GetPosition().y + mpInpShowSkeleton->GetSize().y + fPadding)));
 	UpdateViewport();
 	SetViewportActive(true);
 	mCamera.LockToGrid(false);

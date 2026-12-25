@@ -79,7 +79,7 @@ void cLuxMoveState_ClimbLedge::OnEnterState(eLuxMoveState aPrevState)
 
 	////////////////////////////
 	// Play sound
-	gpBase->mpHelpFuncs->PlayGuiSoundData("player_climb", eSoundEntryType_World);
+	gpBase->mpHelpFuncs->PlayGuiSoundData("player_climb", eSoundEntryType_World, true);
 }
 
 void cLuxMoveState_ClimbLedge::OnLeaveState(eLuxMoveState aNewState)

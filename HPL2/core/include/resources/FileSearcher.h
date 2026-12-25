@@ -63,6 +63,7 @@ namespace hpl {
 		 * Clears all directories
 		 */
 		void ClearDirectories();
+		void ClearDirectories(const tString& asFolder);
 
         /**
          * Gets a file pointer and searches through all added resources.

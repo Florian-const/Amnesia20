@@ -87,6 +87,12 @@ void cLevelEditorWorld::LoadWorldObjects(cXmlElement* apWorldObjectsElement)
 	SetFogColor(pMapData->GetAttributeColor("FogColor", cColor(1)));
 
 	//////////////////////////////////////////////////////
+	// Load color balance params
+	tString sTex = pMapData->GetAttributeString("ColorBalanceTexture", "");
+	float fStrength = pMapData->GetAttributeFloat("ColorBalanceStrength", 0.0f);
+	SetColorBalance(sTex, fStrength);
+
+	//////////////////////////////////////////////////////
 	// Load global Max triangles per decal
 	cEntityWrapperTypeDecal::SetGlobalMaxTriangles(pMapData->GetAttributeInt("GlobalDecalMaxTris", cEntityWrapperTypeDecal::GetGlobalMaxTriangles()));
 
@@ -150,6 +156,11 @@ void cLevelEditorWorld::SaveWorldObjects(cXmlElement* apWorldObjectsElement, tEn
 	pMapData->SetAttributeFloat("FogEnd", GetFogEnd());
 	pMapData->SetAttributeFloat("FogFalloffExp", GetFogFalloffExp());
 	pMapData->SetAttributeColor("FogColor", GetFogColor());
+
+	//////////////////////////////////////////////////////
+	// Save color balance params
+	pMapData->SetAttributeString("ColorBalanceTexture", cString::To8Char(mpEditor->GetPathRelToWD(GetColorBalanceTexture())));
+	pMapData->SetAttributeFloat("ColorBalanceStrength", GetColorBalanceStrength());
 
 	//////////////////////////////////////////////////////
 	// Save global Decal params

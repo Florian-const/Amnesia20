@@ -30,6 +30,7 @@ namespace hpl {
 
 	typedef std::list<iSoundData*> tSoundDataList;
 	typedef tSoundDataList::iterator tSoundDataListIt;
+	typedef std::map<tString, std::list<iSoundData*> > tPreloadedStreamMap;
 
 	class cSoundManager : public iResourceManager
 	{
@@ -38,6 +39,10 @@ namespace hpl {
 		~cSoundManager();
 
 		iSoundData* CreateSoundData(const tString& asName, bool abStream, bool abLoopStream=false);
+
+		void PreloadStream(const tString& asName);
+		iSoundData* GetPreloadedStream(const tString& asName);
+		void ClearPreloadedStreams();
 
 		void Destroy(iResourceBase* apResource);
 		void Unload(iResourceBase* apResource);
@@ -51,6 +56,8 @@ namespace hpl {
 		tStringList mlstFileFormats;
 
 		tSoundDataList mlstStreamData;
+
+		tPreloadedStreamMap m_mapPreloadedStreams;
 
 		iSoundData *FindSampleData(const tString &asName, tWString &asFilePath);
 		void FindStreamPath(const tString &asName, tWString &asFilePath);

@@ -24,11 +24,11 @@
 #include "LuxProp.h"
 #include "LuxMoveState.h"
 #include "LuxEffectRenderer.h"
-#include "LuxPlayerHands.h"
+#include "LuxInputHandler.h"
 
+//-----------------------------------------------------------------------
 
-
-//////////////////////////////////////////////////////////////////////////
+/////////////////////////////////////////////////////////////////////////
 // CONSTRUCTORS
 //////////////////////////////////////////////////////////////////////////
 
@@ -42,13 +42,27 @@ iLuxPlayerState_DefaultBase::iLuxPlayerState_DefaultBase(cLuxPlayer *apPlayer, e
 	//Load crosshair gfx
 	cGui *pGui = gpBase->mpEngine->GetGui();
 
+	//Default
 	mvFocusCrosshairGfx.resize(eLuxFocusCrosshair_LastEnum, NULL);
-	mvFocusCrosshairGfx[eLuxFocusCrosshair_Grab] = pGui->CreateGfxImage("hud_crosshair_over_grab.tga",eGuiMaterial_Alpha);
-	mvFocusCrosshairGfx[eLuxFocusCrosshair_Push] = pGui->CreateGfxImage("hud_crosshair_over_push.tga",eGuiMaterial_Alpha);
-	mvFocusCrosshairGfx[eLuxFocusCrosshair_Ignite] = pGui->CreateGfxImage("hud_crosshair_over_ignite.tga",eGuiMaterial_Alpha);
-	mvFocusCrosshairGfx[eLuxFocusCrosshair_Pick] = pGui->CreateGfxImage("hud_crosshair_over_pick.tga",eGuiMaterial_Alpha);
-	mvFocusCrosshairGfx[eLuxFocusCrosshair_LevelDoor] = pGui->CreateGfxImage("hud_crosshair_over_leveldoor.tga",eGuiMaterial_Alpha);
-	mvFocusCrosshairGfx[eLuxFocusCrosshair_Ladder] = pGui->CreateGfxImage("hud_crosshair_over_ladder.tga",eGuiMaterial_Alpha);
+	mvFocusCrosshairGfx[eLuxFocusCrosshair_Grab]		= pGui->CreateGfxImage("hud"+gpBase->GetHudFolder()+"hud_crosshair_over_grab.tga",			eGuiMaterial_Alpha);
+	mvFocusCrosshairGfx[eLuxFocusCrosshair_Push]		= pGui->CreateGfxImage("hud"+gpBase->GetHudFolder()+"hud_crosshair_over_push.tga",			eGuiMaterial_Alpha);
+	mvFocusCrosshairGfx[eLuxFocusCrosshair_PushTwoHand]	= pGui->CreateGfxImage("hud"+gpBase->GetHudFolder()+"hud_crosshair_over_pushtwohand.tga",	eGuiMaterial_Alpha);
+	mvFocusCrosshairGfx[eLuxFocusCrosshair_Ignite]		= pGui->CreateGfxImage("hud"+gpBase->GetHudFolder()+"hud_crosshair_over_ignite.tga",		eGuiMaterial_Alpha);
+	mvFocusCrosshairGfx[eLuxFocusCrosshair_Pick]		= pGui->CreateGfxImage("hud"+gpBase->GetHudFolder()+"hud_crosshair_over_pick.tga",			eGuiMaterial_Alpha);
+	mvFocusCrosshairGfx[eLuxFocusCrosshair_LevelDoor]	= pGui->CreateGfxImage("hud"+gpBase->GetHudFolder()+"hud_crosshair_over_leveldoor.tga",		eGuiMaterial_Alpha);
+	mvFocusCrosshairGfx[eLuxFocusCrosshair_Ladder]		= pGui->CreateGfxImage("hud"+gpBase->GetHudFolder()+"hud_crosshair_over_ladder.tga",		eGuiMaterial_Alpha);
+	mvFocusCrosshairGfx[eLuxFocusCrosshair_Item]		= NULL;
+
+	//Offsets for Modern Crosshair Style
+	mvModernFocusCrosshairOffset.resize(eLuxFocusCrosshair_LastEnum, cVector2f(0));
+	mvModernFocusCrosshairOffset[eLuxFocusCrosshair_Grab]			= gpBase->mpGameCfg->GetVector2f("Player_Interaction", "GrabModernCrosshairOffset",			cVector2f(7,15));
+	mvModernFocusCrosshairOffset[eLuxFocusCrosshair_Push]			= gpBase->mpGameCfg->GetVector2f("Player_Interaction", "PushModernCrosshairOffset",			cVector2f(19,0));
+	mvModernFocusCrosshairOffset[eLuxFocusCrosshair_PushTwoHand]	= gpBase->mpGameCfg->GetVector2f("Player_Interaction", "PushTwoHandModernCrosshairOffset",	cVector2f(0));
+	mvModernFocusCrosshairOffset[eLuxFocusCrosshair_Ignite]			= gpBase->mpGameCfg->GetVector2f("Player_Interaction", "IgniteModernCrosshairOffset",		cVector2f(0,13));
+	mvModernFocusCrosshairOffset[eLuxFocusCrosshair_Pick]			= gpBase->mpGameCfg->GetVector2f("Player_Interaction", "PickModernCrosshairOffset",			cVector2f(23,2));
+	mvModernFocusCrosshairOffset[eLuxFocusCrosshair_LevelDoor]		= gpBase->mpGameCfg->GetVector2f("Player_Interaction", "LevelDoorModernCrosshairOffset",	cVector2f(0,27));
+	mvModernFocusCrosshairOffset[eLuxFocusCrosshair_Ladder]			= gpBase->mpGameCfg->GetVector2f("Player_Interaction", "LadderModernCrosshairOffset",		cVector2f(0,25));
+	mvModernFocusCrosshairOffset[eLuxFocusCrosshair_Item]			= gpBase->mpGameCfg->GetVector2f("Player_Interaction", "ItemModernCrosshairOffset",			cVector2f(0,27));
 }
 
 //-----------------------------------------------------------------------
@@ -77,8 +91,6 @@ void iLuxPlayerState_DefaultBase::OnEnterState(eLuxPlayerState aPrevState)
 
 void iLuxPlayerState_DefaultBase::OnLeaveState(eLuxPlayerState aNewState)
 {
-	gpBase->mpEffectRenderer->ClearOutlineObjects();
-
 	ImplementedOnLeaveState(aNewState);
 }
 
@@ -103,20 +115,22 @@ void iLuxPlayerState_DefaultBase::Update(float afTimeStep)
 {
 	/////////////////////////////////////////
 	// Get the entity currently in focus
-	cCamera *pCam = mpPlayer->GetCamera();
+	cCamera* pCam = mpPlayer->GetCamera();
 
-	gpBase->mpMapHelper->GetClosestEntity(	pCam->GetPosition(), pCam->GetForward(), 20.0f, 
-											&mfFocusDistance,&mpBodyInFocus,&mpEntityInFocus);
-	mvFocusPos = pCam->GetPosition() + pCam->GetForward()*mfFocusDistance;
+	gpBase->mpMapHelper->GetClosestEntity(	pCam->GetPosition(), pCam->GetForward(), 20.0f,
+											&mfFocusDistance, &mpBodyInFocus, &mpEntityInFocus);
+	mvFocusPos = pCam->GetPosition() + pCam->GetForward() * mfFocusDistance;
 
-	AddOutlineObjects(mpBodyInFocus,mpEntityInFocus, mvFocusPos);
+	/////////////////////////////////////////
+	// Gamepad item look-at assistance
+	UpdateItemLookAtTarget(pCam);
 
 	//For other classes to use focused
 	mpPlayer->SetEntityInFocus(mpEntityInFocus);
 	mpPlayer->SetBodyInFocus(mpBodyInFocus);
 	mpPlayer->SetCurrentFocusDistance(mfFocusDistance);
 
-	if(mpEntityInFocus && CanInteractWithEntity())
+	if (mpEntityInFocus && CanInteractWithEntity())
 		mpPlayer->SetFocusText(mpEntityInFocus->GetFocusText());
 	else
 		mpPlayer->SetFocusText(_W(""));
@@ -175,40 +189,49 @@ bool iLuxPlayerState_DefaultBase::OnDoAction(eLuxPlayerAction aAction,bool abPre
 
 //-----------------------------------------------------------------------
 
-cGuiGfxElement* iLuxPlayerState_DefaultBase::GetCrosshair()
-{ 
-	if(mpEntityInFocus && mfFocusDistance < mpEntityInFocus->GetMaxFocusDistance())
+eLuxFocusCrosshair iLuxPlayerState_DefaultBase::GetFocusCrosshairType()
+{
+	if (mpEntityInFocus && mfFocusDistance < mpEntityInFocus->GetMaxFocusDistance())
 	{
 		eLuxFocusCrosshair crossHair = mpEntityInFocus->GetFocusCrosshair(mpBodyInFocus, mvFocusPos);
-		if(mpEntityInFocus->GetInteractionDisabled()) crossHair = eLuxFocusCrosshair_Default;
 
-		if(	crossHair == eLuxFocusCrosshair_LastEnum ||
+		if (mpEntityInFocus->GetInteractionDisabled())
+			return eLuxFocusCrosshair_Default;
+
+		if (crossHair == eLuxFocusCrosshair_LastEnum ||
 			crossHair == eLuxFocusCrosshair_Default)
-		{
-			return mpDefaultCrosshairGfx;
-		}
-		else
-		{
-			if(mpPlayer->GetFocusIconStyle()==eLuxFocusIconStyle_Default)
-				return mvFocusCrosshairGfx[crossHair];
-			else
-				return mpSimpleInteractCrosshairGfx;
-		}
+			return eLuxFocusCrosshair_Default;
+
+		return crossHair;
 	}
-	else
-	{
-		return mpDefaultCrosshairGfx;
-	}
+
+	return eLuxFocusCrosshair_Default;
 }
 
 //-----------------------------------------------------------------------
 
-float iLuxPlayerState_DefaultBase::DrawDebug(cGuiSet *apSet,iFontData *apFont, float afStartY)
+cGuiGfxElement* iLuxPlayerState_DefaultBase::GetCrosshair()
+{
+	eLuxFocusCrosshair crossHair = GetFocusCrosshairType();
+
+	if (crossHair == eLuxFocusCrosshair_Default)
+		return mpDefaultCrosshairGfx;
+
+	if (mpPlayer->GetFocusIconStyle() == eLuxFocusIconStyle_Simple)
+		return mpSimpleInteractCrosshairGfx;
+
+	return mvFocusCrosshairGfx[crossHair];
+}
+
+//-----------------------------------------------------------------------
+
+float iLuxPlayerState_DefaultBase::DrawDebug(cGuiSet* apSet, iFontData* apFont, cVector2f& avFontSize, cColor& aFontColor, float afStartY)
 {
 	tWString sBodyName = mpBodyInFocus ? cString::To16Char(mpBodyInFocus->GetName()) : _W("None");
-	apSet->DrawFont(apFont, cVector3f(5, afStartY,10),14,cColor(1,1),_W("Focus Body: %ls Dist: %f"), sBodyName.c_str(),mfFocusDistance);
+	apSet->DrawFont(apFont, cVector3f(5*apSet->GetSkin()->GetScale(), afStartY,10), avFontSize, aFontColor,
+		_W("Focus Body: %ls Dist: %f"), sBodyName.c_str(),mfFocusDistance);
 
-	afStartY += 15;
+	afStartY += avFontSize.y*1.05f;
 
 	return afStartY;
 }
@@ -222,13 +245,24 @@ float iLuxPlayerState_DefaultBase::DrawDebug(cGuiSet *apSet,iFontData *apFont, f
 
 //-----------------------------------------------------------------------
 
-bool iLuxPlayerState_DefaultBase::ShowOutlineOnEntity(iLuxEntity *apEntity, iPhysicsBody *apBody, const cVector3f &avFocusPos)
+void iLuxPlayerState_DefaultBase::UpdateItemLookAtTarget(cCamera* apCam)
 {
-	if(apEntity->GetEntityType() != eLuxEntityType_Prop) return false;
+	if (!gpBase->mpInputHandler->IsGamepadPresent() || gpBase->mpInputHandler->GetLastUserInputType() != eUserInputType_Gamepad || mpPlayer->GetCurrentState() != eLuxPlayerState_Normal)
+	{
+		mpPlayer->ClearAimAssistTarget();
+		return;
+	}
 
-	iLuxProp *pProp = static_cast<iLuxProp*>(apEntity);
+	cBoundingVolume searchBV;
+	searchBV.SetSize(3.0f);
+	searchBV.SetPosition(mpPlayer->GetCharacterBody()->GetCurrentBody()->GetBoundingVolume()->GetWorldCenter());
 
-	return pProp->GetPropType()==eLuxPropType_Item && apEntity->CanInteract(apBody) && apEntity->GetInteractionDisabled()==false;
+	cVector3f vTarget;
+
+	if (gpBase->mpMapHelper->GetClosestPropAtCameraCenter(apCam, &searchBV, eLuxPropType_Item, 0.05f, 20.0f, &vTarget))
+		mpPlayer->SetAimAssistTarget(vTarget);
+	else
+		mpPlayer->ClearAimAssistTarget();
 }
 
 //-----------------------------------------------------------------------
@@ -243,86 +277,6 @@ bool iLuxPlayerState_DefaultBase::CanInteractWithEntity()
 
 	return false;
 }
-
-//-----------------------------------------------------------------------
-
-static bool BodyIsAdded(iPhysicsBody *apBody, tPhysicsBodyList &alstBodies)
-{
-	for(tPhysicsBodyListIt it = alstBodies.begin(); it != alstBodies.end(); ++it)
-	{
-		if(apBody == *it) return true;
-	}
-	return false;
-}
-
-void iLuxPlayerState_DefaultBase::AddOutlineObjects(iPhysicsBody *apBody, iLuxEntity *apEntity, const cVector3f &avFocusPos)
-{
-	gpBase->mpEffectRenderer->ClearOutlineObjects();
-	if(	apEntity==NULL || 
-		apEntity->GetEntityType()!= eLuxEntityType_Prop || 
-		mfFocusDistance > apEntity->GetMaxFocusDistance() || 
-		ShowOutlineOnEntity(apEntity, apBody, avFocusPos)==false)
-	{
-		mbCurrentEntityHasOutline = false;
-		return;
-	}
-
-	mbCurrentEntityHasOutline = true;
-
-	iLuxProp *pProp = static_cast<iLuxProp*>(apEntity);
-	
-	/////////////////////////////
-	//Show all connected bodies
-	if(pProp->ShowOutlinesOnConnectedBodies())
-	{
-		tPhysicsBodyList lstAttachedBodies;
-		GetAttachedBodies(apBody, lstAttachedBodies);
-		
-		cMeshEntity *pMeshEntity = pProp->GetEffectMeshEntity();
-		if(pMeshEntity==NULL) return;
-		for(int i=0; i<pMeshEntity->GetSubMeshEntityNum(); ++i)
-		{
-			cSubMeshEntity *pSubEnt = pMeshEntity->GetSubMeshEntity(i);
-	        
-			if(BodyIsAdded(static_cast<iPhysicsBody*>(pSubEnt->GetEntityParent()), lstAttachedBodies))
-			{
-				gpBase->mpEffectRenderer->AddOutlineObject(pSubEnt);
-			}
-		}
-	}
-	/////////////////////////////
-	//Show only focused body.
-	else
-	{
-		cMeshEntity *pMeshEntity = pProp->GetEffectMeshEntity();
-		for(int i=0; i<pMeshEntity->GetSubMeshEntityNum(); ++i)
-		{
-			cSubMeshEntity *pSubEnt = pMeshEntity->GetSubMeshEntity(i);
-
-			if(static_cast<iPhysicsBody*>(pSubEnt->GetEntityParent()) == apBody)
-			{
-				gpBase->mpEffectRenderer->AddOutlineObject(pSubEnt);
-			}
-		}
-	}
-}
-
-//-----------------------------------------------------------------------
-
-void iLuxPlayerState_DefaultBase::GetAttachedBodies(iPhysicsBody *apBody, tPhysicsBodyList &alstBodies)
-{
-	alstBodies.push_back(apBody);
-
-	for(int i=0; i<apBody->GetJointNum();++i)
-	{
-		iPhysicsJoint *pJoint = apBody->GetJoint(i);
-		iPhysicsBody *pChild = pJoint->GetChildBody();
-		iPhysicsBody *pParent = pJoint->GetParentBody();
-		if(pChild && BodyIsAdded(pChild, alstBodies)==false)  GetAttachedBodies(pChild,alstBodies);
-		if(pParent && BodyIsAdded(pParent, alstBodies)==false)  GetAttachedBodies(pParent,alstBodies);
-	}
-}
-
 
 //-----------------------------------------------------------------------
 

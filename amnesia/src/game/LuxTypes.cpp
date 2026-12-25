@@ -23,6 +23,7 @@
 #include "LuxArea.h"
 #include "LuxProp.h"
 #include "LuxMap.h"
+#include "LuxPlayTimeTracker.h"
 
 //////////////////////////////////////////////////////////////////////////
 // TYPE CONVERSIONS
@@ -212,7 +213,11 @@ void iLuxCollideCallbackContainer::CheckCollisionCallback(const tString& asName,
 	{
 		cLuxCollideCallback *pCallback = *it;
 		
-		pCallback->mpCollideEntity->RemoveCollideCallbackParent(this);
+		if (pCallback == NULL)
+			continue;
+
+		if (pCallback->mpCollideEntity != NULL)
+			pCallback->mpCollideEntity->RemoveCollideCallbackParent(this);
 		
 		STLFindAndDelete(mlstCollideCallbacks, pCallback);
 	}
@@ -235,7 +240,7 @@ bool iLuxCollideCallbackContainer::CheckEntityCollision(iLuxEntity*apEntity, cLu
 		for(int j=0; j<apEntity->GetBodyNum(); ++j)
 		{
 			iPhysicsBody *pBodyA = GetBody(i);
-			iPhysicsBody *pBodyB = apEntity->GetBody(i);
+			iPhysicsBody *pBodyB = apEntity->GetBody(j);
 
 			if(cMath::CheckBVIntersection(*pBodyA->GetBoundingVolume(), *pBodyB->GetBoundingVolume()))
 			{
@@ -287,7 +292,26 @@ void iLuxCollideCallbackContainer::RemoveCollideCallback(cLuxCollideCallback *ap
 {
 	if(mbUpdatingCollideCallbacks)
 	{
-		mlstDeleteCallbacks.push_back(apCallback);	
+		if (apCallback == NULL)
+			return;
+
+		if (mbUpdatingCollideCallbacks)
+		{
+			for (tLuxCollideCallbackListIt it = mlstDeleteCallbacks.begin(); it != mlstDeleteCallbacks.end(); ++it)
+			{
+				if (*it == apCallback) 
+					return;
+			}
+
+			mlstDeleteCallbacks.push_back(apCallback);
+		}
+		else
+		{
+			if (apCallback->mpCollideEntity)
+				apCallback->mpCollideEntity->RemoveCollideCallbackParent(this);
+
+			STLFindAndDelete(mlstCollideCallbacks, apCallback);
+		}
 	}
 	else
 	{
@@ -487,6 +511,7 @@ kEndSerialize()
 //////////////////////////////////////////////////////////////////////////
 
 //-----------------------------------------------------------------------
+
 kBeginSerializeBase(cLuxVoiceData)
 
 kSerializeVar(msText, eSerializeType_WString)
@@ -546,6 +571,30 @@ kSerializeVar(msCallbackFunc, eSerializeType_String)
 kSerializeVar(mbDeleteWhenColliding, eSerializeType_Bool)
 kSerializeVar(mlStates, eSerializeType_Int32)
 kSerializeVar(mbColliding, eSerializeType_Bool)
+kEndSerialize()
+
+//-----------------------------------------------------------------------
+
+//////////////////////////////////////////////////////////////////////////
+// PLAYTIME
+//////////////////////////////////////////////////////////////////////////
+
+//-----------------------------------------------------------------------
+
+void cLuxPlayTime_SaveData::FromPlayTimeTracker(cLuxPlayTimeTracker* apTracker)
+{
+	if (apTracker == NULL) return;
+	mfPlayTime = apTracker->GetPlayTime();
+}
+
+void cLuxPlayTime_SaveData::ToPlayTimeTracker(cLuxPlayTimeTracker* apTracker)
+{
+	if (apTracker == NULL) return;
+	apTracker->LoadFromSaveData(*this);
+}
+
+kBeginSerializeBase(cLuxPlayTime_SaveData)
+kSerializeVar(mfPlayTime, eSerializeType_Float32)
 kEndSerialize()
 
 //-----------------------------------------------------------------------

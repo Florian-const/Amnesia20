@@ -55,6 +55,7 @@ class cLuxInteractData_Push
 {
 public:
 	bool mbPushAtPoint;
+	bool mbUsePlayerMoveSpeedMul;
 	float mfPushForceMul;
 	float mfPushImpulse;
 };
@@ -206,6 +207,12 @@ public:
 	tString msName;
 	tString msDataName;
 	cMatrixf m_mtxLocalTransform;
+	cColor mcColor;
+	bool mbFadeAtDistance;
+	float mfFadeMinStart;
+	float mfFadeMinEnd;
+	float mfFadeMaxStart;
+	float mfFadeMaxEnd;
 };
 
 class cLuxProp_BodyData
@@ -240,7 +247,7 @@ public:
 
 	void OnUpdate(float afTimeStep);
 
-	virtual float OnInteractDebugDraw(cGuiSet *apSet,iFontData *apFont, float afStartY){return afStartY;}
+	virtual float OnInteractDebugDraw(cGuiSet* apSet, iFontData* apFont, cVector2f& avFontSize, cColor& aFontColor, float afStartY){return afStartY;}
 
 	void BeforeEntityDestruction();
 
@@ -295,7 +302,7 @@ public:
 	
 	const cMatrixf& GetOnLoadTransform(){ return m_mtxOnLoadTransform; }
 
-	bool GetStaticPhysics(bool abX){ return mbStaticPhysics;}
+	bool GetStaticPhysics(){ return mbStaticPhysics;}
 	void SetStaticPhysics(bool abX);
 
 	//////////////////////
@@ -326,12 +333,12 @@ public:
 	cMeshEntity * GetMeshEntity(){ return mpMeshEntity;}
 	virtual cMeshEntity* GetEffectMeshEntity(){ return mpMeshEntity;}
 
-	int GetBodyNum(){ return (int)mvBodies.size();}
-	iPhysicsBody* GetBody(int alIdx){ return mvBodies[alIdx];}
+	int GetBodyNum(){ return (int)mvBodies.size(); }
+	iPhysicsBody* GetBody(int alIdx);
 	iPhysicsBody* GetBodyFromID(int alID);
 	int GetBodyIndexFromName(const tString& asName);
 
-	iPhysicsBody* GetMainBody(){ return mpMainBody ? mpMainBody : mvBodies[0];}
+	iPhysicsBody* GetMainBody() override { return mpMainBody ? mpMainBody : mvBodies[0];}
 		
 	//////////////////////
 	//Save data stuff

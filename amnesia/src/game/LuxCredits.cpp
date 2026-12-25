@@ -45,10 +45,9 @@ cLuxCredits::cLuxCredits() : iLuxUpdateable("LuxCredits")
 	// Load settings
 	mvScreenSize = gpBase->mpEngine->GetGraphics()->GetLowLevel()->GetScreenSizeFloat();
 
-	mvGuiSetCenterSize = cVector2f(800, 600);
-
+	mvGuiSetCenterSize = gpBase->mvHudVirtualCenterSize;
 	LuxCalcGuiSetScreenOffset(mvGuiSetCenterSize, mvGuiSetSize, mvGuiSetOffset);
-	mvGuiSetStartPos = cVector3f(-mvGuiSetOffset.x,-mvGuiSetOffset.y,0);
+	mvGuiSetStartPos = cVector3f(-mvGuiSetOffset.x, -mvGuiSetOffset.y, 0);
 
 	mpGuiSet->SetVirtualSize(mvGuiSetSize, -1000,1000, mvGuiSetOffset);
 
@@ -67,13 +66,33 @@ cLuxCredits::cLuxCredits() : iLuxUpdateable("LuxCredits")
 
 	///////////////////////////////
 	//Load Data
-	mvNormalFontSize = gpBase->mpMenuCfg->GetVector2f("Credits","NormalFontSize",0);
-	mvHeaderFontSize = gpBase->mpMenuCfg->GetVector2f("Credits","HeaderFontSize",0);
-	mvTheEndFontSize = gpBase->mpMenuCfg->GetVector2f("Credits","TheEndFontSize",0);
+	mvNormalFontSize		= gpBase->mpMenuCfg->GetVector2f("Credits","NormalFontSize",cVector2f(17));
+	mvHeaderFontSize		= gpBase->mpMenuCfg->GetVector2f("Credits","HeaderFontSize", cVector2f(25));
+	mvTheEndFontSize		= gpBase->mpMenuCfg->GetVector2f("Credits","TheEndFontSize", cVector2f(35));
+	mvSecretTextFontSize	= gpBase->mpMenuCfg->GetVector2f("Credits","SecretTextFontSize", cVector2f(15));
+																			 
+	mNormalFontColor		= gpBase->mpMenuCfg->GetColor("Credits", "NormalFontColor", cColor(1,1));
+	mHeaderFontColor		= gpBase->mpMenuCfg->GetColor("Credits", "HeaderFontColor", cColor(0.8f, 1));
+	mTheEndFontColor		= gpBase->mpMenuCfg->GetColor("Credits", "TheEndFontColor", cColor(1,1));
+	mSecretTextFontColor	= gpBase->mpMenuCfg->GetColor("Credits", "SecretTextFontColor", cColor(0.65f, 1));
+
+	mfNormalFontPosX		= gpBase->mpMenuCfg->GetFloat("Credits","NormalFontPosX", 400);
+	mfHeaderFontPosX		= gpBase->mpMenuCfg->GetFloat("Credits","HeaderFontPosX", 400);
+	mvTheEndTextPos			= gpBase->mpMenuCfg->GetVector2f("Credits","TheEndTextPos", cVector2f(400, 290));
+	mvSecretCodeTextPos		= gpBase->mpMenuCfg->GetVector2f("Credits","SecretCodeTextPos", cVector2f(400, 560));
+
+	mfMaxTextWidth			= gpBase->mpMenuCfg->GetFloat("Credits", "MaxTextWidth", 700);
+	mfMusicFadeY			= gpBase->mpMenuCfg->GetFloat("Credits", "MusicFadeY", 120);
+	mfFadeOutY				= gpBase->mpMenuCfg->GetFloat("Credits", "FadeOutY", 280);
+	mfTextAlphaFadeY		= gpBase->mpMenuCfg->GetFloat("Credits", "TextAlphaFadeY", 300);
+
+	mfMusicFadeVolumeSpeed	= gpBase->mpMenuCfg->GetFloat("Credits", "MusicFadeVolumeSpeed", 0.1f);
+	mfMusicVolume			= gpBase->mpMenuCfg->GetFloat("Credits", "MusicVolume", 1);
+	mfMinSkipTime			= gpBase->mpMenuCfg->GetFloat("Credits", "MinSkipTime", 3);
 
 	mpBlackGfx = mpGui->CreateGfxFilledRect(cColor(0,1), eGuiMaterial_Alpha);
 
-	mfScrollSpeed = gpBase->mpMenuCfg->GetFloat("Credits","ScrollSpeed",0);
+	mfScrollSpeed = gpBase->mpMenuCfg->GetFloat("Credits","ScrollSpeed",30);
 	mfFadeSpeed = gpBase->mpMenuCfg->GetFloat("Credits","FadeSpeed",0);
 
 	///////////////////////////////
@@ -97,10 +116,16 @@ cLuxCredits::~cLuxCredits()
 
 void cLuxCredits::LoadFonts()
 {
-	tString sFontNormal = gpBase->mpMenuCfg->GetString("Credits","NormalFont","");
-	tString sFontHeader = gpBase->mpMenuCfg->GetString("Credits","HeaderFont","");
+	tString sFontNormal = gpBase->mpMenuCfg->GetString("Credits", "NormalFont", "game_default.fnt");
+	tString sFontHeader = gpBase->mpMenuCfg->GetString("Credits", "HeaderFont", "menu.fnt");
+
 	mpFontNormal = LoadFont(sFontNormal);
+	if (mpFontNormal == NULL)
+		mpFontNormal = LoadFont("game_default.fnt");
+
 	mpFontHeader = LoadFont(sFontHeader);
+	if (mpFontHeader == NULL)
+		mpFontHeader = LoadFont("menu.fnt");
 }
 
 //-----------------------------------------------------------------------
@@ -113,12 +138,12 @@ void cLuxCredits::Reset()
 
 	mbActive = false;
 
-	mfYPos =600;
+	mfYPos = gpBase->mpMenuCfg->GetFloat("Credits", "YPos", 600);
 	mlState =0;
 	mfTime =0;
 	mfFadeAlpha =0;
 
-	mKeyBuffer.Clear();
+	msEndKey.clear();
 }
 
 //-----------------------------------------------------------------------
@@ -140,7 +165,7 @@ void cLuxCredits::OnEnterContainer(const tString& asOldContainer)
 	if(msMusic != "")
 	{
 		cMusicHandler* pMusHandler = gpBase->mpEngine->GetSound()->GetMusicHandler();
-		pMusHandler->Play(msMusic, 1.0f, 1.0f, mbLoopMusic, false);
+		pMusHandler->Play(msMusic, mfMusicVolume, mfMusicFadeVolumeSpeed, mbLoopMusic, false);
 	}
 }
 
@@ -169,7 +194,7 @@ void cLuxCredits::Update(float afTimeStep)
 		
 		////////////////////////////////
 		//Check if the credits are over.
-		float fSize[2] = {17,19};
+		float fSize[2] = {mvNormalFontSize.y,mvNormalFontSize.y*1.1f};
 		float fY = mfYPos;
 
 		//Calculate Y
@@ -181,14 +206,14 @@ void cLuxCredits::Update(float afTimeStep)
 			fY += fSize[lSize];
 		}
 		//Almost done, fade out song.
-		if(fY < -120)
+		if(fY < -mfMusicFadeY)
 		{
 			cMusicHandler *pMusicHandler = gpBase->mpEngine->GetSound()->GetMusicHandler();
-			pMusicHandler->Stop(0.1f);
+			pMusicHandler->Stop(mfMusicFadeVolumeSpeed);
 		}
 
 		//Finished, fade out!
-		if(fY < -280 && mlState==0)
+		if(fY < -mfFadeOutY && mlState==0)
 		{
 			mfTime =0;
 			mlState++;
@@ -204,15 +229,15 @@ void cLuxCredits::Update(float afTimeStep)
 		{
 			mfFadeAlpha = 1;
 
-			//Last fae out, end game
+			//Last fade out, end game
 			if(mlState==4)
 			{
 				gpBase->mpEngine->GetUpdater()->BroadcastMessageToAll(eUpdateableMessage_Reset);
 
 				gpBase->mpLoadScreenHandler->DrawMenuScreen();
-				gpBase->mpEngine->GetUpdater()->SetContainer("MainMenu");
+				gpBase->SetContainer("MainMenu");
 			}
-			//NExt state
+			//Next state
 			else
 			{
 				mlState++;
@@ -232,15 +257,19 @@ void cLuxCredits::Update(float afTimeStep)
 		}
 		return;
 	}
-
-	
 }
 
 //-----------------------------------------------------------------------
 
 void cLuxCredits::AddKeyPart(int alKey)
 {
-	mKeyBuffer.AddInt32(alKey);
+	if (alKey < 0) return;
+	msEndKey += cString::IntToBase36(alKey);
+}
+
+tWString cLuxCredits::GetKeyString() const
+{
+	return msEndKey;
 }
 
 //-----------------------------------------------------------------------
@@ -253,7 +282,7 @@ void cLuxCredits::Setup(const tString& asMusic, bool abLoopMusic, const tString&
 
 
 	tWString sText = kTranslate(asTextCat, asTextEntry);
-	mpFontNormal->GetWordWrapRows(750, 19,17,sText,&mvTextRows);	
+	mpFontNormal->GetWordWrapRows(mfMaxTextWidth, mvNormalFontSize.y,mvNormalFontSize,sText,&mvTextRows);
 }
 
 //-----------------------------------------------------------------------
@@ -264,7 +293,7 @@ void cLuxCredits::ExitPressed()
 	if(mlState!=0 && mlState!=3) return; 
 	
 	//Always show for at least 3 sec
-	if(mfTime <3) return;
+	if(mfTime < mfMinSkipTime) return;
 	
 	mlState++;
 	mfTime =0;
@@ -273,7 +302,7 @@ void cLuxCredits::ExitPressed()
 	if(mlState==1)
 	{
 		cMusicHandler *pMusicHandler = gpBase->mpEngine->GetSound()->GetMusicHandler();
-		pMusicHandler->Stop(0.1f);
+		pMusicHandler->Stop(mfMusicFadeVolumeSpeed);
 	}
 
 }
@@ -320,17 +349,19 @@ void cLuxCredits::OnDraw(float afFrameTime)
 				//Draw Font
 				if(fY >= -fRowAdd[lSize])
 				{
-					if(fY > 600) continue;
+					if(fY > mvGuiSetSize.y) continue;
 
-					float fAlpha = fY/300;
+					float fAlpha = fY/mfTextAlphaFadeY;
 					if(fAlpha > 1) fAlpha = (2 - fAlpha);
 
 					//Normal
 					if(lSize==0)
-						mpGuiSet->DrawFont(mvTextRows[i], mpFontNormal, cVector3f(400,fY,10), mvNormalFontSize, cColor(1,fAlpha),eFontAlign_Center);
+						mpGuiSet->DrawFont(mvTextRows[i], mpFontNormal, cVector3f(mfNormalFontPosX,fY,10), mvNormalFontSize, 
+							cColor(mNormalFontColor.r, mNormalFontColor.g, mNormalFontColor.b, mNormalFontColor.a * fAlpha),eFontAlign_Center);
 					//Header
 					else
-						mpGuiSet->DrawFont(cString::SubW(mvTextRows[i],1), mpFontHeader, cVector3f(400,fY,10), mvHeaderFontSize, cColor(0.8f,fAlpha),eFontAlign_Center);
+						mpGuiSet->DrawFont(cString::SubW(mvTextRows[i],1), mpFontHeader, cVector3f(mfHeaderFontPosX,fY,10), mvHeaderFontSize, 
+							cColor(mHeaderFontColor.r, mHeaderFontColor.g, mHeaderFontColor.b, mHeaderFontColor.a*fAlpha),eFontAlign_Center);
 				}
 			}
 
@@ -342,17 +373,13 @@ void cLuxCredits::OnDraw(float afFrameTime)
 	// STATE 1 - SECRET CODE
 	else if(mlState >=2)
 	{	
-		mpGuiSet->DrawFont(kTranslate("General", "TheEnd"), mpFontHeader, cVector3f(400,290,10),mvTheEndFontSize,cColor(1,1),eFontAlign_Center);
+		mpGuiSet->DrawFont(kTranslate("General", "TheEnd"), mpFontHeader, cVector3f(mvTheEndTextPos.x,mvTheEndTextPos.y,10),mvTheEndFontSize,
+			mTheEndFontColor,eFontAlign_Center);
 
 		//Secret code
-		if(mlEndNum >=0 && mlEndNum<=2 && gpBase->mbPTestActivated==false)
+		if(!msEndKey.empty())
 		{
-			tWString sCode = _W("");
-			if(mlEndNum==0)	sCode = _W("tyr299");
-			if(mlEndNum==1)	sCode = _W("odn314");
-			if(mlEndNum==2)	sCode = _W("lke271");
-
-			mpGuiSet->DrawFont(sCode, mpFontNormal, cVector3f(400,560,10),15,cColor(0.65f,1),eFontAlign_Center);
+			mpGuiSet->DrawFont(GetKeyString(), mpFontNormal, cVector3f(mvSecretCodeTextPos.x, mvSecretCodeTextPos.y,10),mvSecretTextFontSize,mSecretTextFontColor,eFontAlign_Center);
 		}
 	}
 }

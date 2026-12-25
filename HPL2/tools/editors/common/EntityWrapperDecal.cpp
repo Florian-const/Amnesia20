@@ -42,6 +42,16 @@ float cEntityWrapperTypeDecal::mfDecalOffsetMax = 0.01f;
 //	Global max triangles per decal.
 int cEntityWrapperTypeDecal::mlGlobalMaxTriangles = 300;
 bool cEntityWrapperTypeDecal::mbForcingUpdate = false;
+//------------------------------------------------------------------------------------------
+
+static int CalcDecalMaterialIndex(iEditorWorld* apWorld, const tString& asMaterial)
+{
+	if (asMaterial.empty()) return -1;
+
+	cFileSearcher* pFileSearcher = apWorld->GetEditor()->GetEngine()->GetResources()->GetFileSearcher();
+	tWString sMatPath = pFileSearcher->GetFilePath(asMaterial);
+	return apWorld->AddFilenameToIndex("Decals", cString::To8Char(sMatPath));
+}
 
 //------------------------------------------------------------------------------------------
 
@@ -103,19 +113,25 @@ bool cEntityWrapperDataDecal::Load(cXmlElement* apElement)
 	////////////////////////////////////////////
 	// Load File index
 	int lFileIndex = GetInt(eDecalInt_FileIndex);
-	if(lFileIndex==-1)
+	tString sMaterial = pWorld->GetFilenameFromIndex("Decals", lFileIndex);
+	
+	if (lFileIndex < 0 || sMaterial == "")
 	{
-		tString sMat = cString::To8Char(pWorld->GetEditor()->GetEngine()->GetResources()->GetFileSearcher()->GetFilePath(GetString(eDecalStr_Material)));
-		lFileIndex = pWorld->AddFilenameToIndex("Decals", sMat);
+		lFileIndex = CalcDecalMaterialIndex(pWorld, GetString(eDecalStr_Material));
 		SetInt(eDecalInt_FileIndex, lFileIndex);
+
+		sMaterial = pWorld->GetFilenameFromIndex("Decals", lFileIndex);
 	}
 
 	////////////////////////////////////////////
 	// Link to file by index
-	tString sMaterial = pWorld->GetFilenameFromIndex("Decals", lFileIndex);
-	if(sMaterial=="" && lFileIndex==-1)
+	if (lFileIndex < 0 || sMaterial == "")
 	{
+		if(lFileIndex < 0)
 		pWorld->SetLoadErrorMessage(_W("File index out of bounds!"));
+		if (sMaterial == "")
+		pWorld->SetLoadErrorMessage(_W("Missing material reference!"));
+		
 		return false;
 	}
 
@@ -521,30 +537,44 @@ void cEntityWrapperDecal::OnPostDeployAll(bool abX)
 
 //-----------------------------------------------------------------------------------------
 
-void cEntityWrapperDecal::Draw(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions,iEditorEditMode* apEditMode,
+void cEntityWrapperDecal::DrawImpl(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions,iEditorEditMode* apEditMode,
 						bool abIsSelected, const cColor& aHighlightCol, const cColor& aDisabledCol)
 {
-	iEntityWrapper::Draw(apViewport, apFunctions, apEditMode, abIsSelected);
+	cColor cDrawColor = mColor;
+	float fMaxValue = cMath::Max(mColor.r, cMath::Max(mColor.g, mColor.b));
+	if (fMaxValue > 0.0f && fMaxValue < 1.0f)
+	cDrawColor = mColor * (1.0f / fMaxValue);
+	cDrawColor.a = 1.0f;
+	bool bLimitRender = apViewport->GetOverMaxDepthTestRenders();
+	const float fLineScale = apViewport->GetEditor()->GetUserInterfaceScale();
+
+	iEntityWrapper::DrawImpl(apViewport, apFunctions, apEditMode, abIsSelected, cDrawColor, aDisabledCol);
 	if(mbSelected)
 	{
-		//cDecalCreator* pCreator = GetEditorWorld()->GetEditor()->GetEngine()->GetGraphics()->GetDecalCreator();
-		//pCreator->DrawDebug(apFunctions, true, true);
-		//cMatrixf mtxOrientation = mmtxRotate.GetTranspose();
-		//apFunctions->SetTextureRange(NULL,0);
-		//apFunctions->SetDepthTest(true);
-		//apFunctions->SetMatrix(&mmtxTranslate);
-		//apFunctions->GetLowLevelGfx()->DrawLine(0, mtxOrientation.GetRight()*mvScale.x*0.5f, cColor(1,0,0,1));
-		//apFunctions->GetLowLevelGfx()->DrawLine(0, mtxOrientation.GetUp()*mvScale.y*0.5f, cColor(0,1,0,1));
-		//apFunctions->GetLowLevelGfx()->DrawLine(0, mtxOrientation.GetForward()*mvScale.z*0.5f, cColor(0,0,1,1));
-
-		/*apFunctions->SetTextureRange(NULL,0);
+		apFunctions->SetTextureRange(NULL,0);
 		apFunctions->SetDepthTest(true);
 		apFunctions->SetMatrix(&mmtxTransform);
-		apFunctions->GetLowLevelGfx()->DrawLine(0, cVector3f(1,0,0), cColor(1,0,0,1));
-		apFunctions->GetLowLevelGfx()->DrawLine(0, cVector3f(0,1,0), cColor(0,1,0,1));
-		apFunctions->GetLowLevelGfx()->DrawLine(0, cVector3f(0,0,1), cColor(0,0,1,1));
+		apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
 		
-		apFunctions->GetLowLevelGfx()->DrawBoxMinMax(-0.5f, 0.5f, cColor(1));*/
+		//////////////////
+		//In front
+		apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+		cDrawColor.a = 0.25f;
+		apFunctions->GetLowLevelGfx()->DrawBoxMinMax(-0.5f, 0.5f, cDrawColor, 3 * fLineScale);
+
+		//////////////////
+		//Behind
+		if (!bLimitRender)
+		{
+			apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+			cDrawColor.a = 0.1f;
+			apFunctions->GetLowLevelGfx()->DrawBoxMinMax(-0.5f, 0.5f, cDrawColor, 1 * fLineScale);
+		}
+
+		//reset
+		apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+		apFunctions->SetBlendMode(eMaterialBlendMode_None);
+		apFunctions->SetMatrix(NULL);
 	}
 }
 
@@ -605,8 +635,10 @@ void cEntityWrapperDecal::SetMaterial(const tString& asX)
 {
 	if(msMaterial==asX)
 		return;
-	msMaterial = asX;
 
+	msMaterial = asX;
+	SetFileIndex(CalcDecalMaterialIndex(GetEditorWorld(), msMaterial));
+	
 	mbDecalUpdated = true;
 	mbMaterialUpdated = true;
 	mbEntityUpdated = true;
@@ -681,7 +713,7 @@ void cEntityWrapperDecal::UpdateDecal()
 		return;
 	mbDecalUpdated = false;
 
-	if(cEntityWrapperTypeDecal::IsForcingUpdate() || mbGeometryUpdated)
+	if(cEntityWrapperTypeDecal::IsForcingUpdate() || mbGeometryUpdated || mbMaterialUpdated)
 	{
 		cEngineEntityGeneratedMesh* pMeshEnt = (cEngineEntityGeneratedMesh*)mpEngineEntity;
 		if(pMeshEnt->ReCreate(CreateDecalMesh())==false)

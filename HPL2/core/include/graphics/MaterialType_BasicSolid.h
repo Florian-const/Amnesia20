@@ -84,6 +84,11 @@ namespace hpl {
 		float mfFrenselBias;
 		float mfFrenselPow;
 		bool mbAlphaDissolveFilter;
+		bool mbIllumAffectedByLightLevel;
+		float mfEmissionStrength;
+		float mfEnvMapStrength;
+		bool mbEnvMapAffectedByLights;
+		cColor mEnvMapColorMul;
 	};
 
 	//---------------------------------------------------
@@ -115,6 +120,8 @@ namespace hpl {
 		void CompileSolidSpecifics(cMaterial *apMaterial);
 
 		void LoadSpecificData();
+
+		int mlIndividualLights;
 	};
 
 	//---------------------------------------------------

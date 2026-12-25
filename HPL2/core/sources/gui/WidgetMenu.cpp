@@ -49,6 +49,7 @@ namespace hpl
 		mpPrevAttention = NULL;
 
 		mbMustHide = false;
+		mbAutoHide = true;
 	}
 
 	//-----------------------------------------------------------------------

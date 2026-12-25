@@ -163,7 +163,7 @@ void cLuxInstanityEvent_Bugs::OnStart()
 	{
 		cSoundHandler *pSoundHandler = gpBase->mpEngine->GetSound()->GetSoundHandler();
 
-		mpSoundEntry = pSoundHandler->PlayGuiStream(msLoopSound, true, mfSoundVolume);
+		mpSoundEntry = pSoundHandler->PlayGuiStream(msLoopSound, true, true, mfSoundVolume);
 		if(mpSoundEntry)
 		{
 			mlSoundEntryID = mpSoundEntry->GetId();
@@ -347,7 +347,7 @@ void cLuxInstanityEvent_Particles::OnStart()
 	{
 		cSoundHandler *pSoundHandler = gpBase->mpEngine->GetSound()->GetSoundHandler();
 
-		mpSoundEntry = pSoundHandler->PlayGuiStream(msSoundFile, mbLoopSound, mfSoundVolume);
+		mpSoundEntry = pSoundHandler->PlayGuiStream(msSoundFile, true, mbLoopSound, mfSoundVolume);
         if(mpSoundEntry)
 		{
 			mlSoundEntryID = mpSoundEntry->GetId();
@@ -477,7 +477,19 @@ void cLuxInstanityEvent_SoundStream::OnLoadData(cXmlElement * apVarElem)
 void cLuxInstanityEvent_SoundStream::OnStart()
 {
 	cSoundHandler *pSoundHandler = gpBase->mpEngine->GetSound()->GetSoundHandler();
+	
+	//compatibility
+	mvFontSize = gpBase->mpGameCfg->GetVector2f("Effects", "VoiceTextFontSize", 18);
+	//new
+	mvFontSize = gpBase->mpMenuCfg->GetVector2f("Subtitles", "DefaultFontSize", mvFontSize);
+	mfRowWidth = gpBase->mpMenuCfg->GetFloat("Subtitles", "TextRowWidth", 580);
 
+	mfTextY = gpBase->mpMenuCfg->GetFloat("Subtitles", "TextY", 580);
+	mfTextPadY = gpBase->mpMenuCfg->GetFloat("Subtitles", "TextPadY", 2);
+	mSubtitleColor = gpBase->mpMenuCfg->GetColor("Subtitles", "TextColor", cColor(1, 1));
+
+	mpFont = gpBase->mpSubtitleFont;
+	
 	mpFadeImage = NULL;
 	mpSoundEntry = NULL;
 	mfSoundCount = mfSoundDelayTime;
@@ -485,9 +497,15 @@ void cLuxInstanityEvent_SoundStream::OnStart()
 	mfFadeAlphaSpeed = mfFadeInSpeed;
 	if(mbDisablePlayer) gpBase->mpPlayer->SetActive(false);
 
+	mfTextDisplayTime = 0.0f;
+	mfCharDisplaySpeed = gpBase->mpMenuCfg->GetFloat("Subtitles", "TextDisplaySpeed", 0.05f);
+	mlCharsToDisplay = 0;
+	mfFixedTimeStep = 1.0f / 60.0f;
+	mfAccumulatedFrameTime = 0.0f;
+
 	if(msSubtitleCat != "" && msSubtitleEntry !="")
 	{
-		gpBase->mpDefaultFont->GetWordWrapRows(600,20,18, kTranslate(msSubtitleCat,msSubtitleEntry), &mvCurrentTextRows);
+		mpFont->GetWordWrapRows(mfRowWidth, mvFontSize.y, mvFontSize, kTranslate(msSubtitleCat,msSubtitleEntry), &mvCurrentTextRows);
 	}
 	
 	if(msFadeImageFile != "")
@@ -520,9 +538,17 @@ void cLuxInstanityEvent_SoundStream::Update(float afTimeStep)
 		mfSoundCount-= afTimeStep;
 		if(mfSoundCount <=0)
 		{
-			mpSoundEntry = pSoundHandler->PlayGuiStream(msFile, false, mfVolume);
-			if(mpSoundEntry)
+			bool bVoice = (msSubtitleCat != "" && msSubtitleEntry != "");
+
+			mpSoundEntry = pSoundHandler->PlayGuiStream(msFile, !bVoice, false, mfVolume);
+			
+			if (mpSoundEntry)
+			{
+				if (bVoice)
+					mpSoundEntry->SetVoice(true);
+
 				mlSoundEntryID = mpSoundEntry->GetId();
+			}
 		}
 	}
 
@@ -559,16 +585,61 @@ void cLuxInstanityEvent_SoundStream::Update(float afTimeStep)
 
 void cLuxInstanityEvent_SoundStream::OnDraw(float afFrameTime)
 {
-	if(	gpBase->mpMessageHandler->ShowEffectSubtitles() &&
-		mvCurrentTextRows.empty()==false && 
-		gpBase->mpEffectHandler->GetPlayVoice()->IsActive()==false)
+	if (gpBase->mpMessageHandler->ShowEffectSubtitles() &&
+		mvCurrentTextRows.empty() == false &&
+		gpBase->mpEffectHandler->GetPlayVoice()->IsActive() == false)
 	{
-		cVector3f vStartPos(400-300/2, 580 - (mvCurrentTextRows.size()*(18.0f+2.0f)), 4);
 
-		for(size_t i=0; i<mvCurrentTextRows.size(); ++i)
+		cVector3f vStartPos(
+			(gpBase->mvHudVirtualCenterSize.x * 0.5f) - (mfRowWidth * 0.5f),
+			(mfTextY)-(mvCurrentTextRows.size() * (mvFontSize.y + mfTextPadY)),
+			4);
+
+		mfAccumulatedFrameTime += afFrameTime;
+
+		///////////////////
+		//Animated
+		if(gpBase->mpMessageHandler->AnimateSubtitles())
 		{
-			gpBase->mpGameHudSet->DrawFont(mvCurrentTextRows[i],gpBase->mpDefaultFont, vStartPos, 18,cColor(1,1));
-			vStartPos.y+= 18+2;
+			// Only update text display time in fixed time steps
+			while (mfAccumulatedFrameTime >= mfFixedTimeStep)
+			{
+				mfTextDisplayTime += mfFixedTimeStep;
+				mfAccumulatedFrameTime -= mfFixedTimeStep;
+			}
+
+			mlCharsToDisplay = (size_t)(mfTextDisplayTime / mfCharDisplaySpeed);
+
+			size_t lTotalDisplayedChars = 0;
+
+			for (size_t i = 0; i < mvCurrentTextRows.size(); ++i)
+			{
+				const tWString& sRowText = mvCurrentTextRows[i];
+
+				size_t lCharsToShowInRow = std::min(sRowText.size(), mlCharsToDisplay - lTotalDisplayedChars);
+
+				if (lCharsToShowInRow > 0)
+				{
+					gpBase->mpGameHudSet->DrawFont(sRowText.substr(0, lCharsToShowInRow), mpFont, vStartPos, mvFontSize, mSubtitleColor);
+					lTotalDisplayedChars += lCharsToShowInRow;
+				}
+
+				vStartPos.y += mvFontSize.y + mfTextPadY;
+
+				// All displayed
+				if (lTotalDisplayedChars >= mlCharsToDisplay)
+					break;
+			}
+		}
+		///////////////////
+		//Instant
+		else
+		{
+			for (size_t i = 0; i < mvCurrentTextRows.size(); ++i)
+			{
+				gpBase->mpGameHudSet->DrawFont(mvCurrentTextRows[i], mpFont, vStartPos, mvFontSize, mSubtitleColor);
+				vStartPos.y += mvFontSize.y + mfTextPadY;
+			}
 		}
 	}
 

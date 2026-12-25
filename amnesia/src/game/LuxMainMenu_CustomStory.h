@@ -57,7 +57,11 @@ private:
 	bool PressBack(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(PressBack);
 
-	void RepositionButtons();
+	bool UIPressBack(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(UIPressBack);
+
+	bool PressAchievements(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PressAchievements);
 
 	cVector2f mvWindowSize;
 
@@ -87,9 +91,6 @@ private:
 	void OnSetActive(bool abX);
 
 	void PopulateStoryList();
-#ifdef USERDIR_RESOURCES
-	void PopulateUserDirStoryList();
-#endif
 	void ClearStoryList();
 
 	////////////////////////
@@ -101,6 +102,8 @@ private:
 	////////////////////////
 	// Layout
 	cWidgetListBox* mpLBStories;
+	cWidgetLabel* mpTBStories;
+	cWidgetButton* mpBOK;
 
 	////////////////////////
 	// Callbacks
@@ -117,6 +120,15 @@ private:
 
 	bool PressCancel(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(PressCancel);
+
+	bool UIPressCancel(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(UIPressCancel);
+
+	bool LockList(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(LockList);
+
+	bool StorySelectionClickChange(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(StorySelectionClickChange);
 
 	bool LoadStoryCallback(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(LoadStoryCallback);

@@ -85,6 +85,69 @@ void cEntityWrapperTypeBone::ClearBones(bool abRemoveFromWorld)
 	mvBones.clear();
 }
 
+//----------------------------------------------------------------------
+
+void cEntityWrapperTypeBone::PurgeStaleUnreferencedBones(cMeshEntity* apMesh)
+{
+	if (apMesh == NULL || apMesh->GetMesh() == NULL)
+		return;
+
+	cSkeleton* pSkeleton = apMesh->GetMesh()->GetSkeleton();
+
+	/*if (pSkeleton)
+	{
+		Log("Current skeleton has %d bones:\n", pSkeleton->GetBoneNum());
+
+		for (int i = 0; i < pSkeleton->GetBoneNum(); ++i)
+		{
+			cBone* pBone = pSkeleton->GetBoneByIndex(i);
+			Log("  [%d] '%s'\n", i, pBone->GetName().c_str());
+		}
+	}*/
+
+	for (int i = 0; i < (int)mvBones.size(); ++i)
+	{
+		cEntityWrapperBone* pBone = mvBones[i];
+
+	/*	Log("Bone '%s' ID %d, parent=%s\n", pBone->GetName().c_str(), pBone->GetID(), pBone->GetParent() ?
+											pBone->GetParent()->GetName().c_str() : "<none>");*/
+	}
+
+	tBoneWrapperVec vToPurge;
+
+	for (int i = 0; i < (int)mvBones.size(); ++i)
+	{
+		cEntityWrapperBone* pBone = mvBones[i];
+
+		if (pSkeleton != NULL && pSkeleton->GetBoneByName(pBone->GetName()) != NULL)
+		{
+			continue;
+		}
+
+		if (pBone->GetParent() != NULL)
+			continue;
+
+		vToPurge.push_back(pBone);
+	}
+
+	for (int i = 0; i < (int)vToPurge.size(); ++i)
+	{
+		cEntityWrapperBone* pBone = vToPurge[i];
+
+		tBoneWrapperVec vChildren = pBone->GetChildBones();
+
+		for (int j = 0; j < (int)vChildren.size(); ++j)
+			vChildren[j]->SetParentBone(NULL);
+
+		pBone->SetParentBone(NULL);
+
+		Log("Purging stale bone '%s' (ID %d)\n", pBone->GetName().c_str(), pBone->GetID());
+
+		mpWorld->DestroyEntityWrapper(pBone, true);
+	}
+}
+
+//----------------------------------------------------------------------
 
 iEntityWrapperData* cEntityWrapperTypeBone::CreateSpecificData()
 {
@@ -228,18 +291,25 @@ cEditorWindowEntityEditBox* cEntityWrapperBone::CreateEditBox(cEditorEditModeSel
 
 void cEntityWrapperBone::SetParentBone(cEntityWrapperBone* apBone)
 {
-	if(mpParentBone!=NULL && mpParentBone==apBone)
+	if (mpParentBone == apBone)
 		return;
 
-	if(mpParentBone)
+	if (mpParentBone)
 		mpParentBone->RemoveChildBone(this);
 
 	mpParentBone = apBone;
 
-	if(mpParentBone)
+	if (mpParentBone)
 		mpParentBone->AddChildBone(this);
 
-	CreateLinkToParent();
+	if (mpVBBone)
+	{
+		hplDelete(mpVBBone);
+		mpVBBone = NULL;
+	}
+
+	if (mpParentBone)
+		CreateLinkToParent();
 }
 
 //----------------------------------------------------------------------
@@ -272,19 +342,23 @@ void cEntityWrapperBone::RemoveChildBone(cEntityWrapperBone* apBone)
 
 //----------------------------------------------------------------------
 
-void cEntityWrapperBone::Draw(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, 
-							  iEditorEditMode* apEditMode, bool abIsSelected, const cColor& aHighlightCol, const cColor& aDisabledCol)
+void cEntityWrapperBone::DrawImpl(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode, bool abIsSelected, const cColor& aHighlightCol, const cColor& aDisabledCol)
 {
-	iEntityWrapper::Draw(apViewport, apFunctions, apEditMode, abIsSelected);
-	cColor colJoint = abIsSelected?cColor(0,1,0,1):cColor(1,0,0,1);
+	if (!mbVisible) return;
 
+	iEntityWrapper::DrawImpl(apViewport, apFunctions, apEditMode, abIsSelected, aHighlightCol, aDisabledCol);
+
+	DrawBone(apViewport, apFunctions, apEditMode, abIsSelected);
+	for (int i = 0; i < (int)mvChildBones.size(); ++i)
+		mvChildBones[i]->DrawBone(apViewport, apFunctions, apEditMode, abIsSelected);
+
+	cColor colJoint = !abIsSelected ? cColor(0.5f, 0.25f, 0.25f, 1) : cColor(1, 0.75f, 0.75f, 1);
 	apFunctions->SetDepthTest(false);
 	apFunctions->SetDepthWrite(false);
-	apFunctions->GetLowLevelGfx()->DrawSphere(mvPosition, 0.01f, colJoint);
-	DrawBone(apViewport, apFunctions, apEditMode, abIsSelected);
-	for(int i=0;i<(int)mvChildBones.size();++i)
-		mvChildBones[i]->DrawBone(apViewport, apFunctions, apEditMode, abIsSelected);
+	apFunctions->GetLowLevelGfx()->DrawCircle(mvPosition, 0.01f, apFunctions->GetFrustum()->GetForward(), colJoint, 32, 1*apViewport->GetEditor()->GetUserInterfaceScale());
 }
+
+//----------------------------------------------------------------------
 
 void cEntityWrapperBone::DrawBone(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode, bool abIsSelected)
 {
@@ -301,7 +375,6 @@ void cEntityWrapperBone::DrawBone(cEditorWindowViewport* apViewport, cRendererCa
 	}
 }
 
-//----------------------------------------------------------------------
 
 //----------------------------------------------------------------------
 
@@ -312,7 +385,7 @@ void cEntityWrapperBone::OnSetSelected(bool abX)
 	for(int i=0;i<(int)this->mvChildBones.size();++i)
 	{
 		cEntityWrapperBone* pChildBone = mvChildBones[i];
-        pChildBone->SetBoneVBColor(abX?cColor(1,1):cColor(0.3f,1));
+        pChildBone->SetBoneVBColor(abX ? cColor(1,0.75f,0.75f,1):cColor(0.55f, 0.3f, 0.3f,1));
 	}
 }
 
@@ -338,6 +411,28 @@ void cEntityWrapperBone::SetBoneVBColor(const cColor& aCol)
 	mpVBBone->UpdateData(eVertexElementFlag_Color0, false);
 }
 
+//----------------------------------------------------------------------
+
+void cEntityWrapperBone::DetachFromBoneHierarchy()
+{
+	if (mpParentBone)
+	{
+		mpParentBone->RemoveChildBone(this);
+		mpParentBone = NULL;
+	}
+
+	tBoneWrapperVec vChildren = mvChildBones;
+
+	for (int i = 0; i < (int)vChildren.size(); ++i)
+	{
+		cEntityWrapperBone* pChild = vChildren[i];
+
+		if (pChild->GetParentBone() == this)
+			pChild->SetParentBone(NULL);
+	}
+
+	mvChildBones.clear();
+}
 
 //----------------------------------------------------------------------
 //----------------------------------------------------------------------
@@ -375,7 +470,7 @@ void cEntityWrapperBone::CreateLinkToParent()
 	cMatrixf mtxRotation = cMath::MatrixInverse(cMath::MatrixUnitVectors(vRight, vUp, vFwd,0)).GetTranspose();
 	mpVBBone->Transform(cMath::MatrixMul(cMath::MatrixTranslate(mvPosition),cMath::MatrixMul(mtxRotation, cMath::MatrixTranslate(cVector3f(0,-fLength*0.5f,0)))));
 
-	SetBoneVBColor(cColor(0.3f,1));
+	SetBoneVBColor(cColor(0.55f, 0.3f, 0.3f, 1));
 }
 
 //----------------------------------------------------------------------

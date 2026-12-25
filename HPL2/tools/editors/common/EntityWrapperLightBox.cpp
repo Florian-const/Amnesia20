@@ -45,6 +45,7 @@ cEntityWrapperTypeLightBox::cEntityWrapperTypeLightBox() : iEntityWrapperTypeLig
 {
 	AddInt(eLightBoxInt_BlendFunc, "BlendFunc", eLightBoxBlendFunc_Replace);
 	AddVec3f(eLightBoxVec3f_Size, "Size", 1);
+	AddFloat(eLightBoxFloat_FadeDistance, "FadeDistance", 0.0f);
 }
 
 iEntityWrapperData* cEntityWrapperTypeLightBox::CreateSpecificData()
@@ -126,6 +127,20 @@ bool cEntityWrapperLightBox::SetProperty(int alPropID, const cVector3f& avX)
 	return true;
 }
 
+bool cEntityWrapperLightBox::SetProperty(int alPropID, const float& afX)
+{
+	switch (alPropID)
+	{
+	case eLightBoxFloat_FadeDistance:
+		SetFadeDistance(afX);
+		break;
+	default:
+		return iEntityWrapperLight::SetProperty(alPropID, afX);
+	}
+
+	return true;
+}
+
 bool cEntityWrapperLightBox::GetProperty(int alPropID, int& alX)
 {
 	switch(alPropID)
@@ -154,6 +169,20 @@ bool cEntityWrapperLightBox::GetProperty(int alPropID, cVector3f& avX)
 	return true;
 }
 
+bool cEntityWrapperLightBox::GetProperty(int alPropID, float& afX)
+{
+	switch (alPropID)
+	{
+	case eLightBoxFloat_FadeDistance:
+		afX = GetFadeDistance();
+		break;
+	default:
+		return iEntityWrapperLight::GetProperty(alPropID, afX);
+	}
+
+	return true;
+}
+
 //---------------------------------------------------------------------------
 
 void cEntityWrapperLightBox::DrawLightTypeSpecific(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, 
@@ -161,7 +190,26 @@ void cEntityWrapperLightBox::DrawLightTypeSpecific(cEditorWindowViewport* apView
 {
 	if(abIsSelected==false) return;
 
-	apFunctions->GetLowLevelGfx()->DrawBoxMinMax(mvPosition-(mvSize*0.5f), mvPosition+(mvSize*0.5f),mcolDiffuseColor);
+	apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
+	bool bLimitRender = apViewport->GetOverMaxDepthTestRenders();
+	cVector3f vMin(mvPosition - (mvSize * 0.5f));
+	cVector3f vMax(mvPosition + (mvSize * 0.5f));
+	const float fLineScale = apViewport->GetEditor()->GetUserInterfaceScale();
+
+	cColor cCol = mcolDiffuseColor;
+	cCol.a = 1.0f;
+	apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+	apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vMin, vMax, cCol, 3* fLineScale);
+
+	if (!bLimitRender)
+	{
+		cCol.a *= 0.25f;
+		apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+		apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vMin, vMax, cCol, 1 * fLineScale);
+	}
+
+	apFunctions->SetBlendMode(eMaterialBlendMode_None);
+	apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
 }
 
 
@@ -181,6 +229,15 @@ void cEntityWrapperLightBox::SetBlendFunc(eLightBoxBlendFunc aFunc)
 	mBlendFunc = aFunc;
 
 	((cLightBox*)mpEngineEntity->GetEntity())->SetBlendFunc(aFunc);
+}
+
+//---------------------------------------------------------------------------
+
+void cEntityWrapperLightBox::SetFadeDistance(const float& afX)
+{
+	mfFadeDistance = afX;
+
+	((cLightBox*)mpEngineEntity->GetEntity())->SetFadeDistance(afX);
 }
 
 //---------------------------------------------------------------------------

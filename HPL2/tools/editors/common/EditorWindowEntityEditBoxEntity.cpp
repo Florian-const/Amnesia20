@@ -22,6 +22,7 @@
 #include "EntityWrapperEntity.h"
 
 #include "EditorEditModeSelect.h"
+#include "EditorHelper.h"
 
 //----------------------------------------------------------------------------
 
@@ -52,6 +53,9 @@ cEditorWindowEntityEditBoxEntity::~cEditorWindowEntityEditBoxEntity()
 
 void cEditorWindowEntityEditBoxEntity::Create()
 {
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fTextInputWidthReserve = (fPadding * 2) + mpSkin->GetAttribute(eGuiSkinAttribute_SliderButtonSize).x;
+
 	mpTabGeneral = mpTabs->AddTab(_W("General"));
 	mpTabEntity = mpTabs->AddTab(_W("Entity"));
 
@@ -63,24 +67,24 @@ void cEditorWindowEntityEditBoxEntity::Create()
 	AddPropertyRotation(mpTabGeneral);
 	AddPropertyScale(mpTabGeneral);
 
-	cVector3f vPos = cVector3f(10,10,0.1f);
+	cVector3f vPos = cVector3f(fPadding,fPadding,0.1f);
 	mpInpName->SetPosition(vPos);
-	vPos.y += mpInpName->GetSize().y+5;
+	vPos.y += mpInpName->GetSize().y+fPadding;
 	mpInpActive->SetPosition(vPos);
-	vPos.y += mpInpActive->GetSize().y+5;
+	vPos.y += mpInpActive->GetSize().y+fPadding;
 	mpInpPosition->SetPosition(vPos);
-	vPos.y += mpInpPosition->GetSize().y+5;
+	vPos.y += mpInpPosition->GetSize().y+fPadding;
 	mpInpRotation->SetPosition(vPos);
-	vPos.y += mpInpRotation->GetSize().y+5;
+	vPos.y += mpInpRotation->GetSize().y+fPadding;
 	mpInpScale->SetPosition(vPos);
-	vPos.y += mpInpScale->GetSize().y+5;
-
-	mpInpFile = CreateInputFile(vPos, _W("Entity File"), "", mpTabGeneral, 100);
+	vPos.y += mpInpScale->GetSize().y+fPadding*2;
+	
+	mpInpFile = CreateInputFile(vPos, _W("Entity File"), "", mpTabGeneral, mpTabs->GetSize().x - fTextInputWidthReserve);
 	mpInpFile->SetBrowserType(eEditorResourceType_EntityFile);
 
     ////////////////////////////////////////
 	// Properties in Tab 'Specific'
-	AddInputs(mpTabEntity, cVector3f(10, 10, 0.1f));
+	AddInputs(mpTabEntity);
 }
 
 //----------------------------------------------------------------------------

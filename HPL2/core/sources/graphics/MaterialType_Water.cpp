@@ -29,6 +29,8 @@
 
 #include "scene/World.h"
 
+#include "scene/FogArea.h"
+
 #include "graphics/Graphics.h"
 #include "graphics/Material.h"
 #include "graphics/GPUShader.h"
@@ -37,8 +39,6 @@
 #include "graphics/ProgramComboManager.h"
 #include "graphics/Renderable.h"
 #include "graphics/Renderer.h"
-
-
 
 namespace hpl {
 
@@ -60,6 +60,20 @@ namespace hpl {
 	#define kVar_avFogStartAndLength				8
 	#define kVar_avFogColor							9
 	#define kVar_afFalloffExp						10
+	#define kVar_afFarPlane							11
+
+	#define kVar_afContactDecreaseReflWidth			12
+	#define kVar_afContactDecreaseReflBoost			13
+
+	#define kVar_afContactWidth						14
+	#define kVar_afContactEdgeFadePow				15
+	#define kVar_afFoamWaveStrength					16
+	#define kVar_afFoamStrength						17
+
+	#define kVar_afEdgeFadeWidth					18
+	#define kVar_afEdgeFadePow						19
+
+	#define kVar_avRenderTargetSize					20
 
 	//------------------------------
 	//Diffuse Features and data
@@ -88,24 +102,38 @@ namespace hpl {
 	cMaterialType_Water::cMaterialType_Water(cGraphics *apGraphics, cResources *apResources) : iMaterialType(apGraphics, apResources)
 	{
 		mbIsTranslucent = true;
+		mbIsWater = true;
 
 		AddUsedTexture(eMaterialTexture_Diffuse);
 		AddUsedTexture(eMaterialTexture_NMap);
 		AddUsedTexture(eMaterialTexture_CubeMap);
 
 		
-		AddVarFloat("RefractionScale", 0.1f, "The amount reflection and refraction is offset by ripples in water.");
-		AddVarFloat("FrenselBias", 0.2f, "Bias for Fresnel term. values: 0-1. Higher means that more of reflection is seen when looking straight at water.");
-		AddVarFloat("FrenselPow", 8.0f, "The higher the 'sharper' the reflection is, meaning that it is only clearly seen at sharp angles.");
-		AddVarFloat("WaveSpeed", 1.0f, "The speed of the waves.");
-		AddVarFloat("WaveAmplitude", 1.0f, "The size of the waves.");
-		AddVarFloat("WaveFreq", 1.0f, "The frequency of the waves.");
-		AddVarFloat("ReflectionFadeStart",0,"Where the reflection starts fading.");
-		AddVarFloat("ReflectionFadeEnd",0,"Where the reflection stops fading. 0 or less means no fading.");
+		AddVarFloat("RefractionScale", 0.1f, "How much should water ripples affect reflections and refraction (background distortion).");
+		AddVarFloat("FrenselBias", 0.2f, "0.0: reflection visible at sharp angles only. 1.0: reflection visible at all angles.");
+		AddVarFloat("FrenselPow", 8.0f, "Defines how extreme the viewing angles have to be for reflections to be visible.");
+		AddVarFloat("WaveSpeed", 1.0f, "Water waves animation speed.");
+		AddVarFloat("WaveAmplitude", 1.0f, "Sinuous motion strength.");
+		AddVarFloat("WaveFreq", 1.0f, "Water waves tiling size.");
+		AddVarFloat("ReflectionFadeStart",0.0f,"What distance (m) from the player's camera do water reflections start fading to black.");
+		AddVarFloat("ReflectionFadeEnd",0.0f,"What distance (m) from the player's camera do water reflections stop rendering.");
 
-		AddVarBool("HasReflection", true, "If a reflection should be shown or not.");
+		AddVarFloat("ContactDecreaseReflWidth", 0.0f, "Width of reflection fade at contact point.");
+		AddVarFloat("ContactDecreaseReflBoost", 0.0f, "Higher: sharper reflection fade decrease. Lower: smoother reflection fade decrease.");
+		
+		AddVarFloat("ContactWidth", 0.0f, "Width of foam at contact point.");
+		AddVarFloat("ContactEdgeFadePow", 0.0f, "Lower: Tighter foam fade. Higher: smoother foam fade.");
+		AddVarFloat("FoamWaveStrength", 0.0f, "How much foam is affected by water waves.");
+		AddVarFloat("FoamStrength", 0.0f, "How visible is foam.");
+		
+		AddVarFloat("EdgeFadeWidth", 0.0f, "Water visibility mask width at contact point.");
+		AddVarFloat("EdgeFadePow", 0.0f, "Higher: sharper fade of visibility. Lower: smoother fade of visibility.");
+
+		AddVarBool("HasReflection", true, "Enables Reflections. No CubeMap texture = World Reflections.");
 		AddVarBool("OcclusionCullWorldReflection", true, "If occlusion culling should be used on reflection.");
-		AddVarBool("LargeSurface", true, "If the water will cover a large surface and will need special sorting when rendering other transperant objects.");
+		AddVarBool("LargeSurface", true, iRenderer::GetUseSimpleWaterSort() ? 
+			"Forces other transparent materials to always render above the water." : 
+			"Sorts other transparent materials as either below or above the water plane based on their approximate size.");
 		
 		mbHasTypeSpecifics[eMaterialRenderMode_Diffuse] = true;
 		mbHasTypeSpecifics[eMaterialRenderMode_DiffuseFog] = true;
@@ -136,7 +164,7 @@ namespace hpl {
 		defaultVars.Add("UseNormals");
 		defaultVars.Add("UseNormalMapping");
 		if(iRenderer::GetRefractionEnabled())	defaultVars.Add("UseRefraction");
-        				
+        
 		mpProgramManager->SetupGenerateProgramData(	eMaterialRenderMode_Diffuse,"Diffuse","deferred_base_vtx.glsl", "water_surface_frag.glsl", 
 											vDiffuseFeatureVec,kDiffuseFeatureNum, defaultVars);
 		
@@ -152,9 +180,24 @@ namespace hpl {
 		mpProgramManager->AddGenerateProgramVariableId("afWaveAmplitude", kVar_afWaveAmplitude, eMaterialRenderMode_Diffuse);
 		mpProgramManager->AddGenerateProgramVariableId("afWaveFreq", kVar_afWaveFreq, eMaterialRenderMode_Diffuse);
 
+		mpProgramManager->AddGenerateProgramVariableId("afFarPlane", kVar_afFarPlane, eMaterialRenderMode_Diffuse);
+
 		mpProgramManager->AddGenerateProgramVariableId("avFogStartAndLength",kVar_avFogStartAndLength, eMaterialRenderMode_Diffuse);
 		mpProgramManager->AddGenerateProgramVariableId("avFogColor",kVar_avFogColor, eMaterialRenderMode_Diffuse);
 		mpProgramManager->AddGenerateProgramVariableId("afFalloffExp",kVar_afFalloffExp	, eMaterialRenderMode_Diffuse);
+
+		mpProgramManager->AddGenerateProgramVariableId("afContactDecreaseReflWidth", kVar_afContactDecreaseReflWidth, eMaterialRenderMode_Diffuse);
+		mpProgramManager->AddGenerateProgramVariableId("afContactDecreaseReflBoost", kVar_afContactDecreaseReflBoost, eMaterialRenderMode_Diffuse);
+
+		mpProgramManager->AddGenerateProgramVariableId("afContactWidth", kVar_afContactWidth, eMaterialRenderMode_Diffuse);
+		mpProgramManager->AddGenerateProgramVariableId("afContactEdgeFadePow", kVar_afContactEdgeFadePow, eMaterialRenderMode_Diffuse);
+		mpProgramManager->AddGenerateProgramVariableId("afFoamWaveStrength", kVar_afFoamWaveStrength, eMaterialRenderMode_Diffuse);
+		mpProgramManager->AddGenerateProgramVariableId("afFoamStrength", kVar_afFoamStrength, eMaterialRenderMode_Diffuse);
+
+		mpProgramManager->AddGenerateProgramVariableId("afEdgeFadeWidth", kVar_afEdgeFadeWidth, eMaterialRenderMode_Diffuse);
+		mpProgramManager->AddGenerateProgramVariableId("afEdgeFadePow", kVar_afEdgeFadePow, eMaterialRenderMode_Diffuse);
+
+		mpProgramManager->AddGenerateProgramVariableId("avRenderTargetSize", kVar_avRenderTargetSize, eMaterialRenderMode_Diffuse);
 
 	}
 	void cMaterialType_Water::DestroyData()
@@ -202,7 +245,11 @@ namespace hpl {
 					{
 						return NULL;
 					}
+			case 4:
+					return mpGraphics->GetRenderer(eRenderer_Main)->GetLinearDepthTexture();
+
 			}
+
 		}
 
 		return NULL;
@@ -277,13 +324,43 @@ namespace hpl {
 			apProgram->SetFloat(kVar_afWaveAmplitude, pVars->mfWaveAmplitude * 0.04f);
 			apProgram->SetFloat(kVar_afWaveFreq	, pVars->mfWaveFreq * 10.0f);
 
+			apProgram->SetFloat(kVar_afContactDecreaseReflWidth, pVars->mfContactDecreaseReflWidth);
+			apProgram->SetFloat(kVar_afContactDecreaseReflBoost, pVars->mfContactDecreaseReflBoost);
+			apProgram->SetFloat(kVar_afContactWidth, pVars->mfContactWidth);
+			apProgram->SetFloat(kVar_afContactEdgeFadePow, pVars->mfContactEdgeFadePow);
+			apProgram->SetFloat(kVar_afFoamWaveStrength, pVars->mfFoamWaveStrength);
+			apProgram->SetFloat(kVar_afFoamStrength, pVars->mfFoamStrength);
+			apProgram->SetFloat(kVar_afEdgeFadeWidth, pVars->mfEdgeFadeWidth);
+			apProgram->SetFloat(kVar_afEdgeFadePow, pVars->mfEdgeFadePow);
+
+			apProgram->SetVec2f(kVar_avRenderTargetSize, cVector2f((float)apRenderer->GetRenderTargetSize().x, (float)apRenderer->GetRenderTargetSize().y));
+
+			////////////////////////////
+			// Depth
+			apProgram->SetFloat(kVar_afFarPlane, iRenderer::GetWaterUseSceneDepth() ? apRenderer->GetCurrentFrustum()->GetFarPlane() : 0.0f);
+
 			////////////////////////////
 			// Fog
 			cWorld *pWorld = apRenderer->GetCurrentWorld();
+			cFogArea* pFogArea = apRenderer->GetTempFogArea();
 
-			apProgram->SetVec2f(kVar_avFogStartAndLength, cVector2f(pWorld->GetFogStart(), pWorld->GetFogEnd() - pWorld->GetFogStart()));
-			apProgram->SetColor4f(kVar_avFogColor, pWorld->GetFogColor());
-			apProgram->SetFloat(kVar_afFalloffExp, pWorld->GetFogFalloffExp());
+			cVector2f vFogStartAndLength = pFogArea ?
+				cVector2f(pFogArea->GetStart(), pFogArea->GetEnd() - pFogArea->GetStart()):
+				cVector2f(pWorld->GetFogStart(), pWorld->GetFogEnd() - pWorld->GetFogStart());
+
+			apProgram->SetVec2f(kVar_avFogStartAndLength, vFogStartAndLength);
+
+			cColor cFogColor = pFogArea ?
+				cColor(pFogArea->GetColor()):
+				cColor(pWorld->GetFogColor());
+
+			apProgram->SetColor4f(kVar_avFogColor, cFogColor);
+
+			float fFogFalloffExp = pFogArea ?
+				pFogArea->GetFalloffExp():
+				pWorld->GetFogFalloffExp();
+
+			apProgram->SetFloat(kVar_afFalloffExp, fFogFalloffExp);
 
 			//////////////////////////////
 			//Reflection
@@ -348,15 +425,26 @@ namespace hpl {
 			apMaterial->SetVars(pVars);
 		}
 				
-		pVars->mbHasReflection = apVars->GetVarBool("HasReflection", true);
-		pVars->mfRefractionScale = apVars->GetVarFloat("RefractionScale", 0.1f);
-		pVars->mfFrenselBias = apVars->GetVarFloat("FrenselBias", 0.2f);
-		pVars->mfFrenselPow = apVars->GetVarFloat("FrenselPow", 8.0f);
-		pVars->mfReflectionFadeStart = apVars->GetVarFloat("ReflectionFadeStart", 0);
-		pVars->mfReflectionFadeEnd = apVars->GetVarFloat("ReflectionFadeEnd", 0);
-		pVars->mfWaveSpeed = apVars->GetVarFloat("WaveSpeed", 1.0f);
-		pVars->mfWaveAmplitude = apVars->GetVarFloat("WaveAmplitude", 1.0f);
-		pVars->mfWaveFreq = apVars->GetVarFloat("WaveFreq", 1.0f);
+		pVars->mbHasReflection		= apVars->GetVarBool("HasReflection", true);
+		pVars->mfRefractionScale	= apVars->GetVarFloat("RefractionScale", 0.1f);
+		pVars->mfFrenselBias		= apVars->GetVarFloat("FrenselBias", 0.2f);
+		pVars->mfFrenselPow			= apVars->GetVarFloat("FrenselPow", 8.0f);
+		pVars->mfReflectionFadeStart= apVars->GetVarFloat("ReflectionFadeStart", 0);
+		pVars->mfReflectionFadeEnd	= apVars->GetVarFloat("ReflectionFadeEnd", 0);
+		pVars->mfWaveSpeed			= apVars->GetVarFloat("WaveSpeed", 1.0f);
+		pVars->mfWaveAmplitude		= apVars->GetVarFloat("WaveAmplitude", 1.0f);
+		pVars->mfWaveFreq			= apVars->GetVarFloat("WaveFreq", 1.0f);
+
+		pVars->mfContactDecreaseReflWidth = apVars->GetVarFloat("ContactDecreaseReflWidth", 0.0f);
+		pVars->mfContactDecreaseReflBoost = apVars->GetVarFloat("ContactDecreaseReflBoost", 0.0f);
+
+		pVars->mfContactWidth		= apVars->GetVarFloat("ContactWidth", 0.0f);
+		pVars->mfContactEdgeFadePow = apVars->GetVarFloat("ContactEdgeFadePow", 0.0f);
+		pVars->mfFoamWaveStrength	= apVars->GetVarFloat("FoamWaveStrength", 0.0f);
+		pVars->mfFoamStrength		= apVars->GetVarFloat("FoamStrength", 0.0f);
+
+		pVars->mfEdgeFadeWidth	= apVars->GetVarFloat("EdgeFadeWidth", 0.0f);
+		pVars->mfEdgeFadePow	= apVars->GetVarFloat("EdgeFadePow", 0.0f);
 
 		apMaterial->SetWorldReflectionOcclusionTest( apVars->GetVarBool("OcclusionCullWorldReflection", true));
 		apMaterial->SetMaxReflectionDistance( apVars->GetVarFloat("ReflectionFadeEnd", 0.0f));
@@ -379,6 +467,15 @@ namespace hpl {
 		apVars->AddVarFloat("WaveAmplitude",pVars->mfWaveAmplitude);
 		apVars->AddVarFloat("WaveFreq",pVars->mfWaveFreq);
 
+		apVars->AddVarFloat("ContactDecreaseReflWidth", pVars->mfContactDecreaseReflWidth);
+		apVars->AddVarFloat("ContactDecreaseReflBoost", pVars->mfContactDecreaseReflBoost);
+		apVars->AddVarFloat("ContactWidth", pVars->mfContactWidth);
+		apVars->AddVarFloat("ContactEdgeFadePow", pVars->mfContactEdgeFadePow);
+		apVars->AddVarFloat("FoamWaveStrength", pVars->mfFoamWaveStrength);
+		apVars->AddVarFloat("FoamStrength", pVars->mfFoamStrength);
+		apVars->AddVarFloat("EdgeFadeWidth", pVars->mfEdgeFadeWidth);
+		apVars->AddVarFloat("EdgeFadePow", pVars->mfEdgeFadePow);
+		
 		apVars->AddVarBool("OcclusionCullWorldReflection", apMaterial->GetWorldReflectionOcclusionTest());
 		apVars->AddVarBool("LargeSurface", apMaterial->GetLargeTransperantSurface());
 	}
@@ -397,10 +494,14 @@ namespace hpl {
 		
 		/////////////////////////////////////
 		//Set up the blend mode
-		if(iRenderer::GetRefractionEnabled())
+		if (iRenderer::GetRefractionEnabled())
+		{
 			apMaterial->SetBlendMode(eMaterialBlendMode_None);
+		}
 		else
+		{
 			apMaterial->SetBlendMode(eMaterialBlendMode_Mul);
+		}
 
 		/////////////////////////////////////
 		//Set up the refraction

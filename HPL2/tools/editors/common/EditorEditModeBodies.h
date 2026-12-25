@@ -43,7 +43,7 @@ public:
 	cEditorEditModeBodies(iEditorBase* apEditor,
 						  iEditorWorld* apEditorWorld);
 
-	void DrawObjectPreview(cEditorWindowViewport* apViewport, cRendererCallbackFunctions *apFunctions, const cVector3f& avPos, bool abPreCreationActive);
+	void DrawObjectPreview(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, const cMatrixf& amtxTransform, bool abPreCreationActive);
 protected:
 	iEditorWindow* CreateSpecificWindow();
 

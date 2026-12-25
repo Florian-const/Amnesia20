@@ -315,7 +315,7 @@ class cEngineLight_SaveData : public iSerializable
 	kSerializableClassInit(cEngineLight_SaveData)
 public:
 	void FromLight(iLight *apLight);
-	void ToLight(iLight *apLight);
+	void ToLight(iLight *apLight, cLuxMap* apMap);
 
 	tString msName;
 	int mlID;
@@ -342,6 +342,10 @@ public:
 	float mfFlickerOnFadeMaxLength;
 	float mfFlickerOffFadeMinLength;
 	float mfFlickerOffFadeMaxLength;
+
+	tString msFlickerSyncLightName;
+	bool mbFlickerSyncUseOnColor;
+	bool mbFlickerSyncUseOnRadius;
 };
 
 //---------------------------------------------------------------

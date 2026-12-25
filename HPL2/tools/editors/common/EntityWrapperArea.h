@@ -64,6 +64,7 @@ protected:
 	bool mbShowOrientation;
 	bool mbDrawAsSphere;
 	cVector3f mvDefaultSize;
+	
 	tString msIcon;
 };
 
@@ -103,7 +104,7 @@ public:
 	const tString& GetMeshFile() { return msMeshFile; }
 	void SetMeshFile(const tString& asX);
 
-	void Draw(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode, bool abIsSelected, const cColor& aHighlightCol=cColor(1,1), const cColor& aDisabledCol=cColor(1,0,0,1));
+	void DrawImpl(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode, bool abIsSelected, const cColor& aHighlightCol=cColor(1,1), const cColor& aDisabledCol=cColor(1,0,0,1));
 
 	cEditorWindowEntityEditBox* CreateEditBox(cEditorEditModeSelect* apEditMode);
 protected:
@@ -122,3 +123,4 @@ protected:
 //---------------------------------------------------------------------
 
 #endif // HPLEDITOR_ENTITY_WRAPPER_AREA_H
+

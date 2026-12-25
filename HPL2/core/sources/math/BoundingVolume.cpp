@@ -272,6 +272,17 @@ namespace hpl {
 
 		return mfRadius;
 	}
+
+	//-----------------------------------------------------------------------
+
+	float cBoundingVolume::AABBDist(const cBoundingVolume* pBBV)
+	{
+		float dx = std::max(0.0f, std::max(pBBV->mvWorldMin.x - mvWorldMax.x, mvWorldMin.x - pBBV->mvWorldMax.x));
+		float dy = std::max(0.0f, std::max(pBBV->mvWorldMin.y - mvWorldMax.y, mvWorldMin.y - pBBV->mvWorldMax.y));
+		float dz = std::max(0.0f, std::max(pBBV->mvWorldMin.z - mvWorldMax.z, mvWorldMin.z - pBBV->mvWorldMax.z));
+
+		return std::sqrt(dx * dx + dy * dy + dz * dz);
+	}
 	
 	//-----------------------------------------------------------------------
 
@@ -416,7 +427,7 @@ namespace hpl {
 	}
 
 	//-----------------------------------------------------------------------
-	
+
 	void cBoundingVolume::AddArrayPoints(const float *apArray, int alNumOfVectors)
 	{
 		cBVTempArray temp;

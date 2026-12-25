@@ -23,11 +23,7 @@
 
 #include "system/LowLevelSystem.h"
 
-#if USE_SDL2
 #include "SDL2/SDL_stdinc.h"
-#else
-#include "SDL/SDL_stdinc.h"
-#endif
 
 #if defined _WIN32
 #define SIZEOF_WCHAR 2
@@ -39,11 +35,40 @@ SDL_COMPILE_TIME_ASSERT(wchar_t, sizeof(wchar_t) == SIZEOF_WCHAR);
 
 namespace hpl {
 
+	//-----------------------------------------------------------------------
+
 	//////////////////////////////////////////////////////////////////////////
 	// PUBLIC METHODS
 	//////////////////////////////////////////////////////////////////////////
 	
-	
+	//-----------------------------------------------------------------------
+
+	bool cString::IsAlpha(const tString& asString)
+	{
+		for (unsigned char cChar : asString)
+		{
+			if (!std::isalpha(static_cast<unsigned char>(cChar))) 
+			return false;
+		}
+		return true;
+	}
+
+	bool cString::IsAlNum(char acCharacter, bool abAllowUnderscore)
+	{
+		return std::isalnum(static_cast<unsigned char>(acCharacter)) != 0 || (abAllowUnderscore && acCharacter == '_');
+	}
+
+	bool cString::IsAlNum(const tString& asString, bool abAllowUnderscore)
+	{
+		for (char cChar : asString)
+		{
+			if (!IsAlNum(cChar, abAllowUnderscore))
+			return false;
+		}
+
+		return true;
+	}
+
 	//-----------------------------------------------------------------------
 
 	tWString cString::To16Char(const tString &asString)
@@ -239,6 +264,94 @@ namespace hpl {
 
 		if(alCount<0)	return asString.substr(alStart);
 		else			return asString.substr(alStart, alCount);
+	}
+
+	//-----------------------------------------------------------------------
+
+	tString cString::GetFirstWords(const tString& asString, int alWordCount)
+	{
+		if (asString.empty() || alWordCount <= 0)
+			return "";
+
+		size_t lStart = 0;
+		while (lStart < asString.size() && (asString[lStart] == '_' || asString[lStart] == ' '))
+			++lStart;
+
+		if (lStart >= asString.size())
+			return "";
+
+		int lWordsFound = 1;
+		size_t i = lStart + 1;
+
+		for (; i < asString.size(); ++i)
+		{
+			char c = asString[i];
+
+			bool bIsSeparator = (c == '_' || c == ' ' || c == '-');
+			bool bIsCamelBreak = (c >= 'A' && c <= 'Z');
+
+			if (bIsSeparator || bIsCamelBreak)
+			{
+				if (lWordsFound >= alWordCount)
+					break;
+
+				++lWordsFound;
+
+				if (bIsSeparator)
+				{
+					while (i + 1 < asString.size() &&
+						(asString[i + 1] == '_' || asString[i + 1] == ' ' || asString[i + 1] == '-'))
+					{
+						++i;
+					}
+				}
+			}
+		}
+
+		return cString::Sub(asString, (int)lStart, (int)(i - lStart));
+	}
+
+	tWString cString::GetFirstWordsW(const tWString& asString, int alWordCount)
+	{
+		if (asString.empty() || alWordCount <= 0)
+			return _W("");
+
+		size_t lStart = 0;
+		while (lStart < asString.size() && (asString[lStart] == _W('_') || asString[lStart] == _W(' ')))
+			++lStart;
+
+		if (lStart >= asString.size())
+			return _W("");
+
+		int lWordsFound = 1;
+		size_t i = lStart + 1;
+
+		for (; i < asString.size(); ++i)
+		{
+			wchar_t c = asString[i];
+
+			bool bIsSeparator = (c == _W('_') || c == _W(' ') || c == _W('-'));
+			bool bIsCamelBreak = (c >= _W('A') && c <= _W('Z'));
+
+			if (bIsSeparator || bIsCamelBreak)
+			{
+				if (lWordsFound >= alWordCount)
+					break;
+
+				++lWordsFound;
+
+				if (bIsSeparator)
+				{
+					while (i + 1 < asString.size() &&
+						(asString[i + 1] == _W('_') || asString[i + 1] == _W(' ') || asString[i + 1] == _W('-')))
+					{
+						++i;
+					}
+				}
+			}
+		}
+
+		return cString::SubW(asString, (int)lStart, (int)(i - lStart));
 	}
 
 	//-----------------------------------------------------------------------
@@ -492,7 +605,52 @@ namespace hpl {
 
 		return sRelativePath;
 	}
-		
+	
+	//-----------------------------------------------------------------------
+
+	tString cString::GetPathLevels(const tString& asPath, int alLevels)
+	{
+		if (asPath == "" || alLevels <= 0)
+			return asPath;
+
+		tString sPath = cString::AddSlashAtEnd(asPath);
+
+		int lFoundLevels = 0;
+		for (int i = (int)sPath.size() - 2; i >= 0; --i)
+		{
+			if (sPath[i] == '/' || sPath[i] == '\\')
+			{
+				++lFoundLevels;
+
+				if (lFoundLevels == alLevels)	
+					return cString::Sub(sPath, i + 1, -1);
+			}
+		}
+
+		return sPath;
+	}
+	tWString cString::GetPathLevelsW(const tWString& asPath, int alLevels)
+	{
+		if (asPath == _W("") || alLevels <= 0)
+			return asPath;
+
+		tWString sPath = cString::AddSlashAtEndW(asPath);
+
+		int lFoundLevels = 0;
+		for (int i = (int)sPath.size() - 2; i >= 0; --i)
+		{
+			if (sPath[i] == '/' || sPath[i] == '\\')
+			{
+				++lFoundLevels;
+
+				if (lFoundLevels == alLevels)
+					return cString::SubW(sPath, i + 1, -1);
+			}
+		}
+
+		return sPath;
+	}
+
 	//-----------------------------------------------------------------------
 
 	tString cString::AddSlashAtEnd(const tString& asPath,char alSlash)
@@ -651,13 +809,16 @@ namespace hpl {
 
 	tString cString::ReplaceStringTo(const tString& asString, const tString& asOldString,const tString& asNewString)
 	{
-		tString sNewString = "";
-		
+		if (asOldString.empty()) return asString;
+
+		tString sNewString;
+		sNewString.reserve(asString.size());
+
 		for(size_t i=0;i<asString.size();i++)
 		{
 			bool bFound = true;
 			//Search for old string
-			if(asString.size() >= i + asOldString.size())
+			if(i + asOldString.size() <= asString.size())
 			{
 				for(size_t j=0; j<asOldString.size(); ++j)
 				{
@@ -677,6 +838,46 @@ namespace hpl {
 			{
 				sNewString += asNewString;
 				i += asOldString.size()-1;
+			}
+			//Just add the character
+			else {
+				sNewString += asString[i];
+			}
+		}
+		return sNewString;
+	}
+
+	tWString cString::ReplaceStringToW(const tWString& asString, const tWString& asOldString, const tWString& asNewString)
+	{
+		if (asOldString.empty()) return asString;
+
+		tWString sNewString;
+		sNewString.reserve(asString.size());
+
+		for (size_t i = 0; i < asString.size(); i++)
+		{
+			bool bFound = true;
+			//Search for old string
+			if (i + asOldString.size() <= asString.size())
+			{
+				for (size_t j = 0; j < asOldString.size(); ++j)
+				{
+					if (asString[i + j] != asOldString[j]) {
+						bFound = false;
+						break;
+					}
+				}
+			}
+			else
+			{
+				bFound = false;
+			}
+
+			//Insert new string
+			if (bFound)
+			{
+				sNewString += asNewString;
+				i += asOldString.size() - 1;
 			}
 			//Just add the character
 			else {
@@ -906,6 +1107,15 @@ namespace hpl {
 		return buff;
 	}
 
+	tString cString::ToString(unsigned long long alX, int alPaddingZeros)
+	{
+		char buff[256];
+
+		snprintf(buff, sizeof(buff), "%0*llu", alPaddingZeros, alX);
+
+		return buff;
+	}
+
 	tString cString::ToString(float afX, int alNumDecimals, bool abRemoveTrailingZeros)
 	{
 		char buff[256];
@@ -979,6 +1189,15 @@ namespace hpl {
 #else
 		swprintf(buff, 256, sFormat.c_str(), alPaddingZeros, alX);
 #endif
+
+		return buff;
+	}
+
+	tWString cString::ToStringW(unsigned long long alX, int alPaddingZeros)
+	{
+		wchar_t buff[256];
+
+		std::swprintf(buff, sizeof(buff) / sizeof(buff[0]), L"%0*llu", alPaddingZeros, alX);
 
 		return buff;
 	}
@@ -1614,6 +1833,80 @@ namespace hpl {
 			lCount -= 4;
 		}
 	}
+
+	//-----------------------------------------------------------------------
+
+	tString cString::Trim(const tString& asText)
+	{
+		size_t lBegin = 0;
+
+		while (lBegin < asText.size() && IsSpace(asText[lBegin]))
+		{
+			++lBegin;
+		}
+
+		size_t lEnd = asText.size();
+
+		while (lEnd > lBegin && IsSpace(asText[lEnd - 1]))
+		{
+			--lEnd;
+		}
+
+		return Sub(asText, lBegin, lEnd - lBegin);
+	}
+
+	//-----------------------------------------------------------------------
+
+	tString cString::RemoveWhitespace(const tString& asText)
+	{
+		tString sResult;
+		sResult.reserve(asText.size());
+
+		for (char cCharacter : asText)
+		{
+			if (!IsSpace(cCharacter))
+			{
+				sResult += cCharacter;
+			}
+		}
+
+		return sResult;
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cString::IsSpace(char acCharacter)
+	{
+		return std::isspace(static_cast<unsigned char>(acCharacter)) != 0;
+	}
+
+	//-----------------------------------------------------------------------
+
+	tWString cString::IntToBase36(int alValue)
+	{
+		static const wchar_t* pDigits = _W("0123456789abcdefghijklmnopqrstuvwxyz");
+
+		if (alValue == 0) return _W("0");
+
+		if (alValue < 0) return _W("");
+
+		unsigned int lValue = (unsigned int)alValue;
+		tWString sResult = _W("");
+
+		while (lValue > 0)
+		{
+			sResult.insert(sResult.begin(), pDigits[lValue % 36]);
+			lValue /= 36;
+		}
+
+		return sResult;
+	}
+
+	//-----------------------------------------------------------------------
+
+	//////////////////////////////////////////////////////////////////////////
+	// PRIVATE METHODS
+	//////////////////////////////////////////////////////////////////////////
 
 	//-----------------------------------------------------------------------
 

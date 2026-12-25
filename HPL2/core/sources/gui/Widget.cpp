@@ -90,6 +90,13 @@ namespace hpl {
 
 		mbGlobalKeyPressListener = false;
 		mbGlobalUIInputListener = false;
+	
+		mbForceDefaultFontType = false;
+		mbForceDefaultFontColor=false;
+		mbForceDefaultFontHighlightColor=false;
+		mbForceDefaultFontSize=false;
+
+		mfBuffer = 0;
 	}
 
 	//-----------------------------------------------------------------------
@@ -156,7 +163,8 @@ namespace hpl {
 			mpSet->SetCurrentClipRegion(pChildRegion);
 		}
 
-		OnDrawAfterClip(afTimeStep,apClipRegion);
+		//OnDrawAfterClip(afTimeStep,apClipRegion);
+		OnDrawAfterClip(afTimeStep, pChildRegion);
 
 		/////////////////////////////////
 		//Draw callbacks
@@ -319,7 +327,6 @@ namespace hpl {
 		if(mbEnabled == abX) return;
 
 		mbEnabled = abX;
-
 	}
 
 	bool iWidget::IsEnabled()
@@ -380,6 +387,29 @@ namespace hpl {
 			mpParent->OnChildUpdate(this);
 
 		mbTextChanged = false;
+	}
+
+	//-----------------------------------------------------------------------
+
+	void iWidget::SetDefaultFontType(iFontData* apFont)
+	{ 
+		mpDefaultFontType = apFont; 
+		mbForceDefaultFontType = true;
+	}
+	void iWidget::SetDefaultFontColor(const cColor& aColor) 
+	{ 
+		mDefaultFontColor = aColor; 
+		mbForceDefaultFontColor = true;
+	}
+	void iWidget::SetDefaultFontHighlightColor(const cColor& aColor) 
+	{ 
+		mDefaultFontHighlightColor = aColor; 
+		mbForceDefaultFontHighlightColor = true;
+	}
+	void iWidget::SetDefaultFontSize(const cVector2f& avSize) 
+	{ 
+		mvDefaultFontSize = avSize; 
+		mbForceDefaultFontSize = true;
 	}
 
 	//-----------------------------------------------------------------------
@@ -633,7 +663,8 @@ namespace hpl {
 
 	void iWidget::DrawBordersAndCorners(cGuiGfxElement *apBackground,
 										cGuiGfxElement **apBorderVec,cGuiGfxElement **apCornerVec,
-										const cVector3f &avPosition, const cVector2f &avSize, bool abBordersOutside)
+										const cVector3f &avPosition, const cVector2f &avSize, bool abBordersOutside, bool abFullBackground,
+										eGuiMaterial aMaterial)
 	{
 		mpSet->SetDrawOffset(avPosition);
 
@@ -646,7 +677,13 @@ namespace hpl {
 		// Background
 		if(apBackground)
 		{
-			if(abBordersOutside)
+			if (abFullBackground)
+			{
+				vPos.x = 0;
+				vPos.y = 0;
+				vSize = avSize;
+			}
+			else if(abBordersOutside)
 			{
 				vPos.x = 0;
 				vPos.y = 0;
@@ -661,9 +698,7 @@ namespace hpl {
 				vSize = avSize - apCornerVec[2]->GetActiveSize()-apCornerVec[0]->GetActiveSize();
 			}
 			
-			mpSet->DrawGfx(apBackground,vPos,
-							vSize,
-							cColor(1,1));
+			mpSet->DrawGfx(apBackground, vPos,vSize,cColor(1, 1), aMaterial);
 
 			//mpSet->DrawGfx(apBackground,cVector3f(	apCornerVec[0]->GetActiveSize().x,
 			//									apCornerVec[0]->GetActiveSize().y,0 ),
@@ -678,41 +713,40 @@ namespace hpl {
 			// Borders
 			//Right
 			mpSet->DrawGfx(	apBorderVec[0],
-				cVector3f(	avSize.x,0,0),
+				cVector3f(	avSize.x,0,kEpsilonf),
 				cVector2f(	apBorderVec[0]->GetImageSize().x, 
-				avSize.y));
+				avSize.y), cColor(1,1), aMaterial);
 			//Left
 			mpSet->DrawGfx(	apBorderVec[1],
 				cVector3f(	-apCornerVec[0]->GetActiveSize().x,
-				0,0),
+				0, kEpsilonf),
 				cVector2f(	apBorderVec[1]->GetImageSize().x, 
-				avSize.y));
+					avSize.y), cColor(1, 1), aMaterial);
 
 			//Up
 			mpSet->DrawGfx(	apBorderVec[2],
-				cVector3f(	0,-apCornerVec[0]->GetActiveSize().y,0),
+				cVector3f(	0,-apCornerVec[0]->GetActiveSize().y, kEpsilonf),
 				cVector2f(	avSize.x, 
-				apBorderVec[2]->GetImageSize().y));
+				apBorderVec[2]->GetImageSize().y), cColor(1,1), aMaterial);
 
 			//Down
 			mpSet->DrawGfx(	apBorderVec[3],
-				cVector3f(	0, avSize.y ,0),
+				cVector3f(	0, avSize.y , kEpsilonf),
 				cVector2f(	avSize.x, 
-				apBorderVec[3]->GetImageSize().y));
+				apBorderVec[3]->GetImageSize().y), cColor(1, 1), aMaterial);
 
 
 			///////////////////////
 			// Corners
 			//Left Up
-			mpSet->DrawGfx(apCornerVec[0], cVector3f(-apCornerVec[0]->GetActiveSize().x,-apCornerVec[0]->GetActiveSize().y,0));
+			mpSet->DrawGfx(apCornerVec[0], cVector3f(-apCornerVec[0]->GetActiveSize().x,-apCornerVec[0]->GetActiveSize().y, kEpsilonf), -1, cColor(1,1), aMaterial);
 			//Right Up
-			mpSet->DrawGfx(apCornerVec[1], cVector3f( avSize.x, -apCornerVec[1]->GetActiveSize().y,0));
+			mpSet->DrawGfx(apCornerVec[1], cVector3f( avSize.x, -apCornerVec[1]->GetActiveSize().y, kEpsilonf), -1, cColor(1, 1), aMaterial);
 
 			//Right Down
-			mpSet->DrawGfx(apCornerVec[2], cVector3f(	avSize.x,
-				avSize.y,0));
+			mpSet->DrawGfx(apCornerVec[2], cVector3f(	avSize.x, avSize.y, kEpsilonf), -1, cColor(1, 1), aMaterial);
 			//Left Down
-			mpSet->DrawGfx(apCornerVec[3], cVector3f( -apCornerVec[3]->GetActiveSize().x,avSize.y, 0));
+			mpSet->DrawGfx(apCornerVec[3], cVector3f( -apCornerVec[3]->GetActiveSize().x,avSize.y, kEpsilonf), -1, cColor(1, 1), aMaterial);
 		}
 		else
 		{
@@ -721,45 +755,44 @@ namespace hpl {
 			//Right
 			mpSet->DrawGfx(	apBorderVec[0],
 				cVector3f(	avSize.x - apBorderVec[0]->GetActiveSize().x,
-				apCornerVec[1]->GetActiveSize().y,0),
+				apCornerVec[1]->GetActiveSize().y, kEpsilonf),
 				cVector2f(	apBorderVec[0]->GetImageSize().x, 
 				avSize.y - (apCornerVec[2]->GetActiveSize().y +
-				apCornerVec[1]->GetActiveSize().y)));
+				apCornerVec[1]->GetActiveSize().y)), cColor(1,1), aMaterial);
 			//Left
 			mpSet->DrawGfx(	apBorderVec[1],
-				cVector3f(	0,apCornerVec[0]->GetActiveSize().y,0),
+				cVector3f(	0,apCornerVec[0]->GetActiveSize().y, kEpsilonf),
 				cVector2f(	apBorderVec[1]->GetImageSize().x, 
 				avSize.y - (apCornerVec[3]->GetActiveSize().y + 
-				apCornerVec[0]->GetActiveSize().y)));
+				apCornerVec[0]->GetActiveSize().y)), cColor(1, 1), aMaterial);
 
 			//Up
 			mpSet->DrawGfx(	apBorderVec[2],
-				cVector3f(	apCornerVec[0]->GetActiveSize().x,0,0),
+				cVector3f(	apCornerVec[0]->GetActiveSize().x,0, kEpsilonf),
 				cVector2f(	avSize.x - (apCornerVec[0]->GetActiveSize().x+
 				apCornerVec[1]->GetActiveSize().x), 
-				apBorderVec[2]->GetImageSize().y));
+				apBorderVec[2]->GetImageSize().y), cColor(1, 1), aMaterial);
 
 			//Down
 			mpSet->DrawGfx(	apBorderVec[3],
 				cVector3f(	apCornerVec[3]->GetActiveSize().x, 
-				avSize.y - apBorderVec[3]->GetActiveSize().y,0),
+				avSize.y - apBorderVec[3]->GetActiveSize().y, kEpsilonf),
 				cVector2f(	avSize.x - (apCornerVec[2]->GetActiveSize().x+
 				apCornerVec[3]->GetActiveSize().x), 
-				apBorderVec[3]->GetImageSize().y));
+				apBorderVec[3]->GetImageSize().y), cColor(1, 1), aMaterial);
 
 
 			///////////////////////
 			// Corners
 			//Left Up
-			mpSet->DrawGfx(apCornerVec[0], cVector3f(0,0,0));
+			mpSet->DrawGfx(apCornerVec[0], cVector3f(0,0, kEpsilonf), -1, cColor(1,1), aMaterial);
 			//Right Up
-			mpSet->DrawGfx(apCornerVec[1], cVector3f(	avSize.x - apCornerVec[1]->GetActiveSize().x,0,0));
+			mpSet->DrawGfx(apCornerVec[1], cVector3f(avSize.x - apCornerVec[1]->GetActiveSize().x,0, kEpsilonf), -1, cColor(1, 1), aMaterial);
 
 			//Right Down
-			mpSet->DrawGfx(apCornerVec[2], cVector3f(	avSize.x -  apCornerVec[2]->GetActiveSize().x,
-				avSize.y -  apCornerVec[2]->GetActiveSize().y,0));
+			mpSet->DrawGfx(apCornerVec[2], cVector3f(avSize.x -  apCornerVec[2]->GetActiveSize().x, avSize.y -  apCornerVec[2]->GetActiveSize().y, kEpsilonf), -1, cColor(1, 1), aMaterial);
 			//Left Down
-			mpSet->DrawGfx(apCornerVec[3], cVector3f(	0,avSize.y - apCornerVec[3]->GetActiveSize().y,0));
+			mpSet->DrawGfx(apCornerVec[3], cVector3f(0,avSize.y - apCornerVec[3]->GetActiveSize().y, kEpsilonf), -1, cColor(1, 1), aMaterial);
 		}
 
 
@@ -771,9 +804,19 @@ namespace hpl {
 	void iWidget::DrawSkinText(	const tWString& asText,eGuiSkinFont aFont,
 								const cVector3f& avPosition,eFontAlign aAlign)
 	{
-		cGuiSkinFont *pFont = mpSkin->GetFont(aFont);
-		mpSet->DrawFont(asText,pFont->mpFont,avPosition,pFont->mvSize,pFont->mColor*mColorMul,
-						aAlign);
+		cGuiSkinFont* pFont = mpSkin->GetFont(aFont);
+		if (pFont == NULL) return;
+		
+		cColor fontCol = (mbForceDefaultFontColor && mpDefaultFontType) ? 
+							mDefaultFontColor : pFont->mColor;
+
+		cVector2f vFontSize = (mbForceDefaultFontSize  && mpDefaultFontType) ? 
+								mvDefaultFontSize : pFont->mvSize;
+
+		iFontData* pFontDat = (mbForceDefaultFontType  && mpDefaultFontType) ? 
+								mpDefaultFontType : pFont->mpFont;
+
+		mpSet->DrawFont(asText, pFontDat,avPosition, vFontSize, fontCol * mColorMul, aAlign);
 	}
 
 	//-----------------------------------------------------------------------

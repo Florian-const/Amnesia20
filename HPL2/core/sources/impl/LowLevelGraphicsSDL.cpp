@@ -34,6 +34,8 @@
 #include "system/Platform.h"
 #include "system/Mutex.h"
 
+#include "math/Math.h"
+
 #include "impl/LowLevelGraphicsSDL.h"
 #include "impl/SDLFontData.h"
 #include "impl/SDLTexture.h"
@@ -52,11 +54,7 @@
 #include <OpenGL/OpenGL.h>
 #endif
 
-#if USE_SDL2
 #include "SDL2/SDL_syswm.h"
-#else
-#include "SDL/SDL_syswm.h"
-#endif
 
 #ifdef _WIN32
 #include "impl/TaskKeyHook.h"
@@ -87,20 +85,19 @@ namespace hpl {
 
 	cLowLevelGraphicsSDL::cLowLevelGraphicsSDL()
 	{
-		mlBatchArraySize = 20000;
+		mlBatchArraySize = 100000;
 		mlVertexCount = 0;
 		mlIndexCount =0;
 		mlMultisampling =0;
         mpScreen = 0;
         mbGrab = false;
-
+		mbStandardRGBPipeline = false;
+		mbUseGammaCorrection = false;
 		mbDoubleSidedStencilIsSet = false;
 
-#if defined(_WIN32) && !SDL_VERSION_ATLEAST(2,0,0)
-		mhKeyTrapper = NULL;
-#endif
-
 		mpFrameBuffer = NULL;
+
+		mLineDrawVertBuffer = 0;
 
 		for(int i=0;i<kMaxTextureUnits;i++)
 			mvCurrentTextureTarget[i] = 0;
@@ -117,8 +114,6 @@ namespace hpl {
 			mbTexCoordArrayActive[i] = false;
 			mlTexCoordArrayCount[i]=0;
 		}
-
-		mbInitHasBeenRun = false;
 
 		//Init extra stuff
 #ifdef WITH_CG
@@ -139,13 +134,6 @@ namespace hpl {
 		//	if(mhKeyTrapper) FreeLibrary(mhKeyTrapper);
 		//#endif
 
-		if(mbInitHasBeenRun)
-		{
-#if !SDL_VERSION_ATLEAST(2, 0, 0)
-			SDL_SetGammaRamp(mvStartGammaArray[0],mvStartGammaArray[1],mvStartGammaArray[2]);
-#endif
-		}
-
 		hplFree(mpVertexArray);
 		hplFree(mpIndexArray);
 		for(int i=0;i<kMaxTextureUnits;i++)	hplFree(mpTexCoordArray[i]);
@@ -155,9 +143,7 @@ namespace hpl {
 		ExitCG();
 #endif
 		//TTF_Quit();
-#if SDL_VERSION_ATLEAST(2, 0, 0)
         SDL_DestroyWindow(mpScreen);
-#endif
 	}
 
 	//-----------------------------------------------------------------------
@@ -175,23 +161,32 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	bool cLowLevelGraphicsSDL::Init(int alWidth, int alHeight, int alDisplay, int alBpp, int abFullscreen, 
-		int alMultisampling, eGpuProgramFormat aGpuProgramFormat,const tString& asWindowCaption,
-		const cVector2l &avWindowPos)
+	bool cLowLevelGraphicsSDL::Init(int alWidth, int alHeight, int alDisplay, int alBpp, eDisplayMode aDisplayMode,
+		int alMultisampling, eGpuProgramFormat aGpuProgramFormat, const tString& asWindowCaption,
+		const cVector2l& avWindowPos)
 	{
 		mvScreenSize.x = alWidth;
 		mvScreenSize.y = alHeight;
-        mlDisplay = alDisplay;
+		mlDisplay = alDisplay;
 		mlBpp = alBpp;
-		mbFullscreen = abFullscreen;
+		
+		if ((aDisplayMode < eDisplayMode_Windowed || aDisplayMode >= eDisplayMode_LastEnum) ||
+			(mvScreenSize.x <= 0 || mvScreenSize.y <= 0))
+		{
+			Warning("Invalid display mode %d or resolution, defaulting to borderless\n", (int)aDisplayMode);
+			aDisplayMode = eDisplayMode_Borderless;
+		}
+
+		mDisplayMode = aDisplayMode;
 
 		mlMultisampling = alMultisampling;
-		
+
 		mGpuProgramFormat = aGpuProgramFormat;
-		if(mGpuProgramFormat == eGpuProgramFormat_LastEnum) mGpuProgramFormat = eGpuProgramFormat_GLSL;
+		if (mGpuProgramFormat == eGpuProgramFormat_LastEnum) mGpuProgramFormat = eGpuProgramFormat_GLSL;
 
 		//Set some GL Attributes
-		SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);
+		SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+		SDL_GL_SetAttribute(SDL_GL_FRAMEBUFFER_SRGB_CAPABLE, 1);
 
 		SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
 		SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
@@ -202,125 +197,110 @@ namespace hpl {
 		SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
 
 		// Multisampling
-		if(mlMultisampling > 0)
+		if (mlMultisampling > 0)
 		{
-			if(SDL_GL_SetAttribute( SDL_GL_MULTISAMPLEBUFFERS, 1)==-1)
+			if (SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1) == -1)
 			{
 				Error("Multisample buffers not supported!\n");
 			}
 			else
 			{
-				if(SDL_GL_SetAttribute( SDL_GL_MULTISAMPLESAMPLES, mlMultisampling)==-1)
+				if (SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, mlMultisampling) == -1)
 				{
-					Error("Couldn't set multisampling samples to %d\n",mlMultisampling);
+					Error("Couldn't set multisampling samples to %d\n", mlMultisampling);
 				}
 			}
 		}
+		
+		// Display Mode
+		Uint32 lFlags = SDL_WINDOW_OPENGL;
 
-#if SDL_VERSION_ATLEAST(2, 0, 0)
-        unsigned int mlFlags = SDL_WINDOW_OPENGL;
-        if (alWidth == 0 && alHeight == 0) {
-            mvScreenSize = cVector2l(800,600);
-            mlFlags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
-        } else if (abFullscreen) {
-            mlFlags |= SDL_WINDOW_FULLSCREEN;
-        }
+		int lWindowX = SDL_WINDOWPOS_CENTERED_DISPLAY(mlDisplay);
+		int lWindowY = SDL_WINDOWPOS_CENTERED_DISPLAY(mlDisplay);
 
+		int lWindowW = mvScreenSize.x;
+		int lWindowH = mvScreenSize.y;
 
-        Log(" Setting video mode: %d x %d - %d bpp\n",alWidth, alHeight, alBpp);
-        mpScreen = SDL_CreateWindow(asWindowCaption.c_str(),
-                                    SDL_WINDOWPOS_CENTERED_DISPLAY(mlDisplay), SDL_WINDOWPOS_CENTERED_DISPLAY(mlDisplay),
-                                    mvScreenSize.x, mvScreenSize.y, mlFlags);
-		if(mpScreen==NULL)
-        {
-            // try disabling FSAA
-			Error("Could not set display mode setting a lower one! %s\n", SDL_GetError());
-			mvScreenSize = cVector2l(640,480);
-            SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 0);
-            SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 0);
-            mpScreen = SDL_CreateWindow(asWindowCaption.c_str(),
-                                        SDL_WINDOWPOS_CENTERED_DISPLAY(mlDisplay), SDL_WINDOWPOS_CENTERED_DISPLAY(mlDisplay),
-                                        mvScreenSize.x, mvScreenSize.y, mlFlags);
-            if(mpScreen==NULL)
-            {
-                FatalError("Unable to initialize display! %s\n", SDL_GetError());
-                return false;
-            }
-            else
-            {
-                cPlatform::CreateMessageBox(_W("Warning!"),_W("Could not set displaymode and 640x480 is used instead!\n"));
-            }
-        }
-        {
-            // update with the screen size ACTUALLY obtained
-            int w,h;
-            SDL_GetWindowSize(mpScreen, &w, &h);
-            mvScreenSize = cVector2l(w, h);
-        }
-        mGLContext = SDL_GL_CreateContext(mpScreen);
-#else
-		unsigned int mlFlags = SDL_OPENGL;
+		switch (aDisplayMode)
+		{
+		case eDisplayMode_Windowed:
+			break;
 
-		if(abFullscreen) mlFlags |= SDL_FULLSCREEN;
+		case eDisplayMode_Fullscreen:
+			lFlags |= SDL_WINDOW_FULLSCREEN;
+			break;
 
-		// If caption set before engine creation, no chance for the "SDL_App" to appear for even a msec
-		SetWindowCaption(asWindowCaption);
-
-		Log(" Setting video mode: %d x %d - %d bpp\n",alWidth, alHeight, alBpp);
-		mpScreen = SDL_SetVideoMode( alWidth, alHeight, alBpp, mlFlags);
-		if(mpScreen==NULL){
-			Error("Could not set display mode setting a lower one!\n");
-			mvScreenSize = cVector2l(640,480);
-
-			mpScreen = SDL_SetVideoMode( mvScreenSize.x, mvScreenSize.y, alBpp, mlFlags);
-			if(mpScreen==NULL)
+		case eDisplayMode_Borderless:
 			{
-				FatalError("Unable to initialize display!\n");
+				SDL_Rect displayBounds;
+
+				if (SDL_GetDisplayBounds(mlDisplay, &displayBounds) != 0)
+				{
+					Error("Could not get display bounds: %s\n", SDL_GetError());
+					return false;
+				}
+
+				lFlags |= SDL_WINDOW_BORDERLESS;
+
+				// Offset a pixel so it does not get promoted to fullscreen
+				lWindowX = displayBounds.x;
+				lWindowY = displayBounds.y - 1;
+				lWindowW = displayBounds.w;
+				lWindowH = displayBounds.h + 1;
+
+				break;
+			}
+		}
+
+		Log(" Setting video mode: %d x %d - %d bpp (%s)\n", alWidth, alHeight, alBpp, 
+			(aDisplayMode == eDisplayMode_Fullscreen) ? "fullscreen" : (aDisplayMode == eDisplayMode_Windowed) ? "windowed" : "borderless");
+
+		mpScreen = SDL_CreateWindow(asWindowCaption.c_str(), lWindowX, lWindowY, lWindowW, lWindowH, lFlags);
+
+		if (mpScreen == NULL)
+		{
+			// try disabling FSAA
+			Error("Could not set display mode setting a lower one! %s\n", SDL_GetError());
+
+			SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 0);
+			SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 0);
+
+			mpScreen = SDL_CreateWindow(asWindowCaption.c_str(), lWindowX, lWindowY, lWindowW, lWindowH, lFlags);
+
+			if (mpScreen == NULL)
+			{
+				FatalError("Unable to initialize display! %s\n", SDL_GetError());
 				return false;
 			}
 			else
 			{
-				//SetWindowCaption(asWindowCaption);
-				cPlatform::CreateMessageBox(_W("Warning!"),_W("Could not set displaymode and 640x480 is used instead!\n"));
+				cPlatform::CreateMessageBox(_W("Warning!"), _W("Could not set displaymode and 640x480 is used instead!\n"));
 			}
+		}
+		{
+			int lActualWindowW = 0;
+			int lActualWindowH = 0;
+			SDL_GetWindowSize(mpScreen, &lActualWindowW, &lActualWindowH);
+
+			mvScreenSize = cVector2l(lActualWindowW,lActualWindowH);
+		}
+
+		mGLContext = SDL_GL_CreateContext(mpScreen);
+
+		int lSrgbCapable = 0;
+		if (SDL_GL_GetAttribute(SDL_GL_FRAMEBUFFER_SRGB_CAPABLE, &lSrgbCapable) == 0)
+		{
+			mbFrameBufferStandardRGBCapable = (lSrgbCapable != 0);
 		}
 		else
 		{
-			//SetWindowCaption(asWindowCaption);
+			mbFrameBufferStandardRGBCapable = false;
 		}
-        // update with the screen size ACTUALLY obtained
-        mvScreenSize = cVector2l(mpScreen->w, mpScreen->h);
-#   ifdef _WIN32
-		//////////////////////////////
-		// Set up window position
-		if(abFullscreen==false)
-		{
-			SDL_SysWMinfo pInfo;
-			SDL_VERSION(&pInfo.version);
-			SDL_GetWMInfo(&pInfo);
 
-			RECT r;
-			GetWindowRect(pInfo.window, &r);
-			
-			if(avWindowPos.x >=0 && avWindowPos.y >=0)
-			{
-				SetWindowPos(pInfo.window, HWND_TOP, avWindowPos.x, avWindowPos.y, 0, 0,  SWP_NOSIZE);
-			}
-		}
-#   endif
-#endif
-        if (mbGrab) {
+        if (mbGrab) 
+		{
             SetWindowGrab(true);
         }
-
-		//Trap Alt tab if in fullscreen
-#if defined(_WIN32) && !SDL_VERSION_ATLEAST(2,0,0)
-		if(abFullscreen)
-		{
-			//mhKeyTrapper = LoadLibrary( "keyhook.dll" );
-			//::DisableTaskKeys(true,false);
-		}
-#endif //WIN32
 
 		Log(" Init Glew...");
 		if(glewInit() == GLEW_OK)
@@ -332,12 +312,6 @@ namespace hpl {
 			Error(" Couldn't init glew!\n");
 		}
 
-		///Setup up windows specifc context:
-#if defined(_WIN32) && !SDL_VERSION_ATLEAST(2,0,0)
-		mGLContext = wglGetCurrentContext();
-		mDeviceContext = wglGetCurrentDC();
-#endif
-
 		//Check Multisample properties
 		CheckMultisampleCaps();
 
@@ -345,39 +319,18 @@ namespace hpl {
 		ShowCursor(false);
 
 		//Gamma
-		mfGammaCorrection = 1.0f;
-#if SDL_VERSION_ATLEAST(2, 0, 0)
-        SDL_SetWindowBrightness(mpScreen, mfGammaCorrection);
-#else
-		SDL_GetGammaRamp(mvStartGammaArray[0],mvStartGammaArray[1],mvStartGammaArray[2]);
+		mfBrightness = 1.0f;
 
-		SDL_SetGamma(mfGammaCorrection,mfGammaCorrection,mfGammaCorrection);
-#endif
+		if (mbUseGammaCorrection)
+		{
+			SDL_SetWindowBrightness(mpScreen, mfBrightness);
+		}
 
 		//GL
 		Log(" Setting up OpenGL\n");
 		SetupGL();
 
-#if SDL_VERSION_ATLEAST(2, 0, 0)
         SDL_GL_SwapWindow(mpScreen);
-#else
-		//Set the clear color
-		SDL_GL_SwapBuffers();
-#endif
-
-		mbInitHasBeenRun = true;
-
-
-		/*if(GLEW_ARB_debug_output)
-		{
-			glDebugMessageCallbackARB(&OGLDebugOutputCallback, NULL);
-			glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS_ARB);
-		}
-		else
-		{	
-			Warning("OGL debug output not supported!\n");
-		}*/
-
 
 		return true;
 	}
@@ -393,6 +346,7 @@ namespace hpl {
 
 	void cLowLevelGraphicsSDL::SetupGL()
 	{
+
 		///////////////////////////////
 		// Setup variables
 		mColorWrite.r = true; mColorWrite.g = true;
@@ -476,12 +430,12 @@ namespace hpl {
 		/////  BEGIN BATCH ARRAY STUFF ///////////////
 
 		//Enable all the vertex arrays that are used:
-		glEnableClientState(GL_VERTEX_ARRAY ); //The positions
-		glEnableClientState(GL_COLOR_ARRAY ); //The color
-		glEnableClientState(GL_TEXTURE_COORD_ARRAY); //Tex coords
+		glEnableClientState(GL_VERTEX_ARRAY );			//The positions
+		glEnableClientState(GL_COLOR_ARRAY );			//The color
+		glEnableClientState(GL_TEXTURE_COORD_ARRAY);	//Tex coords
 		glDisableClientState(GL_NORMAL_ARRAY);
 		//Disable the once not used.
-		glDisableClientState(GL_INDEX_ARRAY); //color index
+		glDisableClientState(GL_INDEX_ARRAY);			//color index
 		glDisableClientState(GL_EDGE_FLAG_ARRAY);
 
 		///// END BATCH ARRAY STUFF ///////////////
@@ -510,11 +464,14 @@ namespace hpl {
 
 		Log("  Render to texture: %d\n",GetCaps(eGraphicCaps_RenderToTexture));
 		Log("  Max draw buffers: %d\n",GetCaps(eGraphicCaps_MaxDrawBuffers));
+		Log("  sRGB frame buffer: %d\n",GetCaps(eGraphicCaps_sRGBFrameBuffer));
 		Log("  Max color render targets: %d\n",GetCaps(eGraphicCaps_MaxColorRenderTargets));
 
 		Log("  Packed depth-stencil: %d\n",GetCaps(eGraphicCaps_PackedDepthStencil));
 
 		Log("  Texture float: %d\n",GetCaps(eGraphicCaps_TextureFloat));
+
+		Log("  Instanced arrays: %d\n", GetCaps(eGraphicCaps_InstancedArrays));
 
 		Log("  GLSL Version: %s\n", glGetString(GL_SHADING_LANGUAGE_VERSION));
 		Log("  ShaderModel 2: %d\n",GetCaps(eGraphicCaps_ShaderModel_2));
@@ -591,6 +548,8 @@ namespace hpl {
 		case eGraphicCaps_PackedDepthStencil:	return GLEW_EXT_packed_depth_stencil ? 1: 0;		
 		case eGraphicCaps_TextureFloat:			return GLEW_ARB_texture_float ? 1: 0;
 
+		case eGraphicCaps_InstancedArrays:		return GLEW_EXT_instanced_arrays || GLEW_ARB_instanced_arrays ? 1 : 0;
+
 		case eGraphicCaps_PolygonOffset:		return 1;	//OpenGL always support it!
 
 		case eGraphicCaps_ShaderModel_2:		return (GLEW_ARB_fragment_program || GLEW_ARB_fragment_shader) ? 1 : 0;	//Mac always support this, so not a good test.
@@ -622,7 +581,9 @@ namespace hpl {
 				glGetIntegerv(GL_MAX_COLOR_ATTACHMENTS_EXT, &lMax);
 				return lMax;
 			}
-		}
+		case eGraphicCaps_sRGBFrameBuffer: return (GLEW_EXT_framebuffer_sRGB || GLEW_ARB_framebuffer_sRGB) ? 1 : 0;	
+		case GraphicCaps_FrameBufferSRGBCapable: return mbFrameBufferStandardRGBCapable ? 1 : 0;
+;		}
 		return 0;
 	}
 
@@ -630,69 +591,93 @@ namespace hpl {
 
 	void cLowLevelGraphicsSDL::ShowCursor(bool abX)
 	{
-		;
+		mbCursorShown = abX;
 
 		if(abX)
 			SDL_ShowCursor(SDL_ENABLE);
 		else
 			SDL_ShowCursor(SDL_DISABLE);
 	}
+
+	static SDL_Cursor* gCursor[eSystemCursorType_LastEnum] = { nullptr };
+
+	void cLowLevelGraphicsSDL::SetCursor(eSystemCursorType aType)
+	{
+		if (aType < 0 || aType >= eSystemCursorType_LastEnum)
+		{
+			aType = eSystemCursorType_Normal;
+		}
+
+		if (gCursor[aType] == nullptr)
+		{
+			SDL_SystemCursor id = SDL_SYSTEM_CURSOR_ARROW;
+
+			switch (aType)
+			{
+			case eSystemCursorType_Normal:      id = SDL_SYSTEM_CURSOR_ARROW;     break;
+			case eSystemCursorType_Text:        id = SDL_SYSTEM_CURSOR_IBEAM;     break;
+			case eSystemCursorType_Wait:        id = SDL_SYSTEM_CURSOR_WAIT;      break;
+			case eSystemCursorType_Crosshair:   id = SDL_SYSTEM_CURSOR_CROSSHAIR; break;
+			case eSystemCursorType_WaitArrow:   id = SDL_SYSTEM_CURSOR_WAITARROW; break;
+			case eSystemCursorType_ResizeNWSE:  id = SDL_SYSTEM_CURSOR_SIZENWSE;  break;
+			case eSystemCursorType_ResizeNESW:  id = SDL_SYSTEM_CURSOR_SIZENESW;  break;
+			case eSystemCursorType_ResizeWE:    id = SDL_SYSTEM_CURSOR_SIZEWE;    break;
+			case eSystemCursorType_ResizeNS:    id = SDL_SYSTEM_CURSOR_SIZENS;    break;
+			case eSystemCursorType_Move:        id = SDL_SYSTEM_CURSOR_SIZEALL;   break;
+			case eSystemCursorType_No:          id = SDL_SYSTEM_CURSOR_NO;        break;
+			case eSystemCursorType_HandPointer: id = SDL_SYSTEM_CURSOR_HAND;      break;
+
+			default:
+				id = SDL_SYSTEM_CURSOR_ARROW;
+				break;
+			}
+
+			gCursor[aType] = SDL_CreateSystemCursor(id);
+		}
+
+		if (gCursor[aType] != nullptr)
+		{
+			SDL_SetCursor(gCursor[aType]);
+		}
+	}
+
     
 	//-----------------------------------------------------------------------
 
     void cLowLevelGraphicsSDL::SetWindowGrab(bool abX)
     {
         mbGrab = abX;
-#if SDL_VERSION_ATLEAST(2, 0, 0)
-        if (mpScreen) {
+
+        if (mpScreen) 
+		{
             SDL_SetWindowGrab(mpScreen, abX ? SDL_TRUE : SDL_FALSE);
         }
-#else
-		SDL_WM_GrabInput(abX ? SDL_GRAB_ON : SDL_GRAB_OFF);
-#endif
     }
 
 	void cLowLevelGraphicsSDL::SetRelativeMouse(bool abX)
 	{
-#if SDL_VERSION_ATLEAST(2, 0, 0)
 		SDL_SetRelativeMouseMode(abX ? SDL_TRUE : SDL_FALSE);
-#endif
 	}
 
     void cLowLevelGraphicsSDL::SetWindowCaption(const tString &asName)
     {
-#if SDL_VERSION_ATLEAST(2, 0, 0)
         SDL_SetWindowTitle(mpScreen, asName.c_str());
-#else
-        SDL_WM_SetCaption(asName.c_str(), "");
-#endif
     }
 
     bool cLowLevelGraphicsSDL::GetWindowMouseFocus()
     {
-#if SDL_VERSION_ATLEAST(2, 0, 0)
         return (SDL_GetWindowFlags(mpScreen) & SDL_WINDOW_MOUSE_FOCUS) != 0;
-#else
-        return (SDL_GetAppState() & SDL_APPMOUSEFOCUS) !=0;
-#endif
     }
 
     bool cLowLevelGraphicsSDL::GetWindowInputFocus()
     {
-#if SDL_VERSION_ATLEAST(2, 0, 0)
         return (SDL_GetWindowFlags(mpScreen) & SDL_WINDOW_INPUT_FOCUS) != 0;
-#else
-        return (SDL_GetAppState() & SDL_APPINPUTFOCUS) !=0;
-#endif
+
     }
 
     bool cLowLevelGraphicsSDL::GetWindowIsVisible()
     {
-#if SDL_VERSION_ATLEAST(2, 0, 0)
         return (SDL_GetWindowFlags(mpScreen) & SDL_WINDOW_SHOWN) != 0;
-#else
-        return (SDL_GetAppState() & SDL_APPACTIVE) !=0;
-#endif
     }
 
 	//-----------------------------------------------------------------------
@@ -700,29 +685,8 @@ namespace hpl {
 	void cLowLevelGraphicsSDL::SetVsyncActive(bool abX, bool abAdaptive)
 	{
         ;
-#if SDL_VERSION_ATLEAST(2, 0, 0)
+
         SDL_GL_SetSwapInterval(abX ? (abAdaptive ? -1 : 1) : 0);
-#elif defined(_WIN32)
-		if(WGLEW_EXT_swap_control)
-		{
-			wglSwapIntervalEXT(abX ? (abAdaptive ? -1 : 1) : 0);
-		}
-#elif defined(__linux__)
-		if (GLX_SGI_swap_control)
-		{
-			GLXSWAPINTERVALPROC glXSwapInterval = (GLXSWAPINTERVALPROC)glXGetProcAddress((GLubyte*)"glXSwapIntervalSGI");
-			glXSwapInterval(abX ? (abAdaptive ? -1 : 1) : 0);
-		}
-		else if (GLX_MESA_swap_control)
-		{
-			GLXSWAPINTERVALPROC glXSwapInterval = (GLXSWAPINTERVALPROC)glXGetProcAddress((GLubyte*)"glXSwapIntervalMESA");
-			glXSwapInterval(abX ? (abAdaptive ? -1 : 1) : 0);
-		}
-#elif defined(__APPLE__)
-		CGLContextObj ctx = CGLGetCurrentContext();
-		GLint swap = abX ? 1 : 0;
-		CGLSetParameter(ctx, kCGLCPSwapInterval, &swap);
-#endif
 	}
 
 	//-----------------------------------------------------------------------
@@ -741,23 +705,23 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	void cLowLevelGraphicsSDL::SetGammaCorrection(float afX)
+	void cLowLevelGraphicsSDL::SetBrightness(float afBrightness)
 	{
 		;
 
-		mfGammaCorrection = afX;
-#if SDL_VERSION_ATLEAST(2, 0, 0)
-        SDL_SetWindowBrightness(mpScreen, mfGammaCorrection);
-#else
-		SDL_SetGamma(mfGammaCorrection,mfGammaCorrection,mfGammaCorrection);
-#endif
+		mfBrightness = afBrightness;
+
+		if (!mbUseGammaCorrection) return;
+
+        SDL_SetWindowBrightness(mpScreen, mfBrightness);
+
 	}
 
-	float cLowLevelGraphicsSDL::GetGammaCorrection()
+	float cLowLevelGraphicsSDL::GetBrightness()
 	{
 		;
 
-		return mfGammaCorrection;
+		return mfBrightness;
 	}
 
 	//-----------------------------------------------------------------------
@@ -1010,9 +974,7 @@ namespace hpl {
 			{
 				pPrevFameBuffer->PostBindUpdate();
 			}
-		}
-
-		/////////////////////////////////////
+		}////////////////////////////////////
 		//Get framebuffer size
 		if(mpFrameBuffer)	mvFrameBufferTotalSize = mpFrameBuffer->GetSize();
 		else				mvFrameBufferTotalSize = mvScreenSize;
@@ -1039,6 +1001,10 @@ namespace hpl {
 			{
 				vFrameBufferPos.y = (mvScreenSize.y - vFrameBufferSize.y)-vFrameBufferPos.y;
 			}
+
+			mvViewportPos  = vFrameBufferPos;
+			mvViewportSize = vFrameBufferSize;
+
 			glViewport(vFrameBufferPos.x,vFrameBufferPos.y,vFrameBufferSize.x, vFrameBufferSize.y);
 		}
 	}
@@ -1057,6 +1023,18 @@ namespace hpl {
 		glDrawBuffers(alNumOfTargets, &vAttachmentVec[0]);
 	}
 
+	//-----------------------------------------------------------------------
+
+	void cLowLevelGraphicsSDL::SetFrameBufferStandardRGB(bool abX)
+	{
+		;
+
+		if (!GetCaps(eGraphicCaps_sRGBFrameBuffer)) return;
+
+		if (abX) glEnable(GL_FRAMEBUFFER_SRGB);
+		else    glDisable(GL_FRAMEBUFFER_SRGB);
+	}
+	
 	//-----------------------------------------------------------------------
 
 	void cLowLevelGraphicsSDL::WaitAndFinishRendering()
@@ -1082,11 +1060,8 @@ namespace hpl {
 	void cLowLevelGraphicsSDL::SwapBuffers()
 	{
 		;
-#if SDL_VERSION_ATLEAST(2, 0, 0)
+
         SDL_GL_SwapWindow(mpScreen);
-#else
-		SDL_GL_SwapBuffers();
-#endif
 	}
 
 	//-----------------------------------------------------------------------
@@ -1429,9 +1404,6 @@ namespace hpl {
 		glPolygonOffset(afSlopeScaleBias, afBias);
 	}
 
-	//-----------------------------------------------------------------------
-
-
 	//////////////////////////////////////////////////////////////////////////
 	// MATRIX
 	//////////////////////////////////////////////////////////////////////////
@@ -1509,43 +1481,44 @@ namespace hpl {
 	//-----------------------------------------------------------------------
 
 
-	void cLowLevelGraphicsSDL::SetTexture(unsigned int alUnit,iTexture* apTex)
+	void cLowLevelGraphicsSDL::SetTexture(unsigned int alUnit, iTexture* apTex)
 	{
-		;
+		GLenum NewTarget = 0;
+		if (apTex) NewTarget = GetGLTextureTargetEnum(apTex->GetType());
 
-		GLenum NewTarget=0;
-		if(apTex)	NewTarget = GetGLTextureTargetEnum(apTex->GetType());
-		
-		GLenum LastTarget = mvCurrentTextureTarget[alUnit];
-		
 		//Check if multi texturing is supported.
-		if(GLEW_ARB_multitexture){
+		if (GLEW_ARB_multitexture) {
 			glActiveTextureARB(GL_TEXTURE0_ARB + alUnit);
 		}
-		
+
+		glBindTexture(GL_TEXTURE_2D, 0);
+		if (GLEW_ARB_texture_rectangle) glBindTexture(GL_TEXTURE_RECTANGLE_ARB, 0);
+
 		//Disable this unit if NULL
-		if(apTex == NULL)
+		if (apTex == NULL)
 		{
-			if(LastTarget!=0)
-				glDisable(LastTarget);
-			
-			//glBindTexture(LastTarget,0);
+			GLenum LastTarget = mvCurrentTextureTarget[alUnit];
+			if (LastTarget != 0) glDisable(LastTarget);
+
+			mvCurrentTextureTarget[alUnit] = 0;
+			return;
 		}
+
 		//Enable the unit, set the texture handle and bind the pbuffer
-		else
 		{
-			if(LastTarget!=0 && NewTarget != LastTarget)
+			GLenum LastTarget = mvCurrentTextureTarget[alUnit];
+			if (LastTarget != 0 && NewTarget != LastTarget)
 			{
 				glDisable(LastTarget);
 			}
 
-			cSDLTexture *pSDLTex = static_cast<cSDLTexture*> (apTex);
+			cSDLTexture* pSDLTex = static_cast<cSDLTexture*>(apTex);
 
 			glBindTexture(NewTarget, pSDLTex->GetTextureHandle());
 			glEnable(NewTarget);
 
 			//if it is a render target we need to do some more binding.
-			if(pSDLTex->GetUsage() == eTextureUsage_RenderTarget)
+			if (pSDLTex->GetUsage() == eTextureUsage_RenderTarget)
 			{
 				//TODO: Do something else?
 			}
@@ -1767,7 +1740,6 @@ namespace hpl {
 
 	}
 
-
 	//-----------------------------------------------------------------------
 
 	void cLowLevelGraphicsSDL::DrawQuad(const tVertexVec &avVtx, const cColor aCol)
@@ -1828,23 +1800,25 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	void cLowLevelGraphicsSDL::DrawLine(const cVector3f& avBegin, const cVector3f& avEnd, cColor aCol)
+	void cLowLevelGraphicsSDL::DrawLine(const cVector3f& avBegin, const cVector3f& avEnd, cColor aCol, float afThickness)
 	{
 		;
 
 		glColor4f(aCol.r,aCol.g,aCol.b,aCol.a);
+		glLineWidth(afThickness);
 		glBegin(GL_LINES);
 		{
 			glVertex3f(avBegin.x,avBegin.y,avBegin.z);
 			glVertex3f(avEnd.x,avEnd.y,avEnd.z);
 		}
 		glEnd();
+		glLineWidth(1.0f);
 	}
 
-	void cLowLevelGraphicsSDL::DrawLine(const cVector3f& avBegin, const cColor& aBeginCol, const cVector3f& avEnd, const cColor& aEndCol)
+	void cLowLevelGraphicsSDL::DrawLine(const cVector3f& avBegin, const cColor& aBeginCol, const cVector3f& avEnd, const cColor& aEndCol, float afThickness)
 	{
 		;
-
+		glLineWidth(afThickness);
 		glBegin(GL_LINES);
 		{
 			glColor4f(aBeginCol.r,aBeginCol.g,aBeginCol.b,aBeginCol.a);
@@ -1854,13 +1828,43 @@ namespace hpl {
 			glVertex3f(avEnd.x,avEnd.y,avEnd.z);
 		}
 		glEnd();
+		glLineWidth(1.0f);
 	}
 
-	void cLowLevelGraphicsSDL::DrawBoxMinMax(const cVector3f& avMin, const cVector3f& avMax, cColor aCol)
+	void cLowLevelGraphicsSDL::DrawLines(const float* apfXYZ, int alVertexCount, const cColor& aCol, float afThickness)
+	{
+		;
+
+		if (!apfXYZ || alVertexCount <= 0) return;
+		if ((alVertexCount & 1) != 0) return;
+
+		if (mLineDrawVertBuffer == 0) glGenBuffers(1, &mLineDrawVertBuffer);
+
+		glDisableClientState(GL_COLOR_ARRAY);
+		glColor4f(aCol.r, aCol.g, aCol.b, aCol.a);
+		glLineWidth(afThickness);
+
+		glBindBuffer(GL_ARRAY_BUFFER, mLineDrawVertBuffer);
+		glBufferData(GL_ARRAY_BUFFER,(GLsizeiptr)(alVertexCount * 3 * sizeof(float)), apfXYZ, GL_STREAM_DRAW);
+
+		glEnableClientState(GL_VERTEX_ARRAY);
+		glVertexPointer(3, GL_FLOAT, 0, (void*)0);
+		glDrawArrays(GL_LINES, 0, alVertexCount);
+		glDisableClientState(GL_VERTEX_ARRAY);
+
+		glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+		glLineWidth(1.0);
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cLowLevelGraphicsSDL::DrawBoxMinMax(const cVector3f& avMin, const cVector3f& avMax, cColor aCol, float afThickness)
 	{
 		;
 
 		glColor4f(aCol.r,aCol.g,aCol.b,aCol.a);
+		glLineWidth(afThickness);
 		glBegin(GL_LINES);
 		{
 			//Pos Z Quad
@@ -1903,12 +1907,12 @@ namespace hpl {
 			glVertex3f(avMax.x,avMin.y,avMin.z);
 		}
 		glEnd();
-
+		glLineWidth(1.0f);
 	}
 
 	//-----------------------------------------------------------------------
 
-	void cLowLevelGraphicsSDL::DrawSphere(const cVector3f& avPos, float afRadius, cColor aCol)
+	void cLowLevelGraphicsSDL::DrawSphere(const cVector3f& avPos, float afRadius, cColor aCol, float afThickness)
 	{
 		;
 
@@ -1916,6 +1920,7 @@ namespace hpl {
 		float afAngleStep = k2Pif /(float)alSegments;
 
 		glColor4f(aCol.r,aCol.g,aCol.b,aCol.a);
+		glLineWidth(afThickness);
 		glBegin(GL_LINES);
 		{
 			//X Circle:
@@ -1950,11 +1955,12 @@ namespace hpl {
 
 		}
 		glEnd();
+		glLineWidth(1.0f);
 	}
 
 	//-----------------------------------------------------------------------
 	
-	void cLowLevelGraphicsSDL::DrawSphere(const cVector3f& avPos, float afRadius, cColor aColX, cColor aColY, cColor aColZ)
+	void cLowLevelGraphicsSDL::DrawSphere(const cVector3f& avPos, float afRadius, cColor aColX, cColor aColY, cColor aColZ, float afThickness)
 	{
 		;
 
@@ -1962,7 +1968,8 @@ namespace hpl {
 		float afAngleStep = k2Pif /(float)alSegments;
 
 		SetTexture(0,NULL);
-		SetBlendActive(false);
+		//SetBlendActive(false);
+		glLineWidth(afThickness);
 		glBegin(GL_LINES);
 		{
 			//X Circle:
@@ -2000,6 +2007,7 @@ namespace hpl {
 
 		}
 		glEnd();
+		glLineWidth(1.0f);
 	}
 
 	//-----------------------------------------------------------------------
@@ -2036,7 +2044,36 @@ namespace hpl {
 		glEnd();
 	}
 
+	//-----------------------------------------------------------------------
 
+	void cLowLevelGraphicsSDL::DrawCircle(const cVector3f& avCenter, float afRadius, const cVector3f& avNormal, cColor aCol, int alSegments, float afThickness)
+	{
+		cVector3f vN = cMath::Vector3Normalize(avNormal);
+		cVector3f vRef = (fabs(vN.z) < 0.999f) ? cVector3f(0, 0, 1) : cVector3f(0, 1, 0);
+		cVector3f vT = cMath::Vector3Normalize(cMath::Vector3Cross(vN, vRef));
+		cVector3f vB = cMath::Vector3Cross(vN, vT);
+
+		const float fStep = k2Pif / (float)alSegments;
+
+		SetTexture(0, NULL);
+		SetBlendActive(false);
+		glColor4f(aCol.r, aCol.g, aCol.b, aCol.a);
+		glLineWidth(afThickness);
+		glBegin(GL_LINES);
+		for (int i = 0; i < alSegments; ++i)
+		{
+			float a0 = fStep * i;
+			float a1 = fStep * (i + 1);
+
+			cVector3f p0 = avCenter + (vT * cosf(a0) + vB * sinf(a0)) * afRadius;
+			cVector3f p1 = avCenter + (vT * cosf(a1) + vB * sinf(a1)) * afRadius;
+
+			glVertex3f(p0.x, p0.y, p0.z);
+			glVertex3f(p1.x, p1.y, p1.z);
+		}
+		glEnd();
+		glLineWidth(1.0f);
+	}
 
 	//-----------------------------------------------------------------------
 
@@ -2049,6 +2086,8 @@ namespace hpl {
 	void cLowLevelGraphicsSDL::AddVertexToBatch(const cVertex *apVtx)
 	{
 		;
+
+		if (!ResizeBatchCpacity(1, 0)) return;
 
 		//Coord
 		mpVertexArray[mlVertexCount + 0] =	apVtx->pos.x;
@@ -2069,11 +2108,6 @@ namespace hpl {
 		mpVertexArray[mlVertexCount + 12] =	apVtx->norm.z;
 
 		mlVertexCount = mlVertexCount + mlBatchStride;
-
-		if(mlVertexCount/mlBatchStride >= mlBatchArraySize)
-		{
-			//Make the array larger.
-		}
 	}
 
 	//-----------------------------------------------------------------------
@@ -2081,6 +2115,8 @@ namespace hpl {
 	void cLowLevelGraphicsSDL::AddVertexToBatch(const cVertex *apVtx, const cVector3f* avTransform)
 	{
 		;
+
+		if (!ResizeBatchCpacity(1, 0)) return;
 
 		//Coord
 		mpVertexArray[mlVertexCount + 0] =	apVtx->pos.x+avTransform->x;
@@ -2111,11 +2147,6 @@ namespace hpl {
 		mpVertexArray[mlVertexCount + 12] =	apVtx->norm.z;
 
 		mlVertexCount = mlVertexCount + mlBatchStride;
-
-		if(mlVertexCount/mlBatchStride >= mlBatchArraySize)
-		{
-			//Make the array larger.
-		}
 	}
 
 	//-----------------------------------------------------------------------
@@ -2133,6 +2164,8 @@ namespace hpl {
 	{
 		;
 
+		if (!ResizeBatchCpacity(1, 0)) return;
+
 		//Coord
 		mpVertexArray[mlVertexCount + 0] =	avTransform->x + mfW;
 		mpVertexArray[mlVertexCount + 1] =	avTransform->y + mfH;
@@ -2149,13 +2182,11 @@ namespace hpl {
 		mpVertexArray[mlVertexCount + 8] =	apVtx->tex.y;
 		mpVertexArray[mlVertexCount + 9] =	apVtx->tex.z;
 
+		mpVertexArray[mlVertexCount + 10] = 0.0f;
+		mpVertexArray[mlVertexCount + 11] = 0.0f;
+		mpVertexArray[mlVertexCount + 12] = 0.0f;
 
 		mlVertexCount = mlVertexCount + mlBatchStride;
-
-		if(mlVertexCount/mlBatchStride >= mlBatchArraySize)
-		{
-			//Make the array larger.
-		}
 	}
 
 	//-----------------------------------------------------------------------
@@ -2165,26 +2196,27 @@ namespace hpl {
 	{
 		;
 
-		//Coord
-		mpVertexArray[mlVertexCount + 0] =	avPos.x;
-		mpVertexArray[mlVertexCount + 1] =	avPos.y;
-		mpVertexArray[mlVertexCount + 2] =	avPos.z;
+		if (!ResizeBatchCpacity(1, 0)) return;
 
-		//Color
-		mpVertexArray[mlVertexCount + 3] =	aColor.r;
-		mpVertexArray[mlVertexCount + 4] =	aColor.g;
-		mpVertexArray[mlVertexCount + 5] =	aColor.b;
-		mpVertexArray[mlVertexCount + 6] =	aColor.a;
+		mpVertexArray[mlVertexCount + 0] = avPos.x;
+		mpVertexArray[mlVertexCount + 1] = avPos.y;
+		mpVertexArray[mlVertexCount + 2] = avPos.z;
 
-		//Texture coord
-		mpVertexArray[mlVertexCount + 7] =	avTex.x;
-		mpVertexArray[mlVertexCount + 8] =	avTex.y;
-		mpVertexArray[mlVertexCount + 9] =	avTex.z;
+		mpVertexArray[mlVertexCount + 3] = aColor.r;
+		mpVertexArray[mlVertexCount + 4] = aColor.g;
+		mpVertexArray[mlVertexCount + 5] = aColor.b;
+		mpVertexArray[mlVertexCount + 6] = aColor.a;
 
+		mpVertexArray[mlVertexCount + 7] = avTex.x;
+		mpVertexArray[mlVertexCount + 8] = avTex.y;
+		mpVertexArray[mlVertexCount + 9] = avTex.z;
 
-		mlVertexCount = mlVertexCount + mlBatchStride;
+		mpVertexArray[mlVertexCount + 10] = 0.0f;
+		mpVertexArray[mlVertexCount + 11] = 0.0f;
+		mpVertexArray[mlVertexCount + 12] = 0.0f;
+
+		mlVertexCount += mlBatchStride;
 	}
-
 
 	//-----------------------------------------------------------------------
 
@@ -2192,13 +2224,8 @@ namespace hpl {
 	{
 		;
 
-		mpIndexArray[mlIndexCount] = alIndex;
-		mlIndexCount++;
-
-		if(mlIndexCount>=mlBatchArraySize)
-		{
-			//Make the array larger.
-		}
+		if (!ResizeBatchCpacity(0, 1)) return;
+		mpIndexArray[mlIndexCount++] = alIndex;
 	}
 
 	//-----------------------------------------------------------------------
@@ -2206,6 +2233,9 @@ namespace hpl {
 	void cLowLevelGraphicsSDL::AddTexCoordToBatch(unsigned int alUnit,const cVector3f *apCoord)
 	{
 		;
+
+		if (!apCoord || alUnit >= kMaxTextureUnits) return;
+		if (!ResizeBatchCpacity(0, 0, static_cast<int>(alUnit), 1)) return;
 
 		unsigned int lCount = mlTexCoordArrayCount[alUnit];
 
@@ -2276,6 +2306,27 @@ namespace hpl {
 	{
 		mlIndexCount = 0;
 		mlVertexCount = 0;
+
+		for (int i = 0; i < kMaxTextureUnits; ++i) 
+		{
+			mlTexCoordArrayCount[i] = 0;
+		}
+	}
+
+	//-----------------------------------------------------------------------
+
+	//////////////////////////////////////////////////////////////////////////
+	// VIEWPORT
+	//////////////////////////////////////////////////////////////////////////
+
+	//-----------------------------------------------------------------------
+
+	void cLowLevelGraphicsSDL::GetViewport(cVector2l& avPosition, cVector2l& avSize)
+	{
+		;
+
+		avPosition = mvViewportPos;
+		avSize     = mvViewportSize;
 	}
 
 	//-----------------------------------------------------------------------
@@ -2473,6 +2524,24 @@ namespace hpl {
 
 		return 0;
 	}
+	
+	//-------------------------------------------------
+
+	GLenum PixelFormatToGLInternalFormatStandardRGB(ePixelFormat aFormat)
+	{
+		switch (aFormat)
+		{
+		case ePixelFormat_RGB:
+		case ePixelFormat_BGR:
+			return GL_SRGB8;            // or GL_SRGB8_EXT?
+
+		case ePixelFormat_RGBA:
+		case ePixelFormat_BGRA:
+			return GL_SRGB8_ALPHA8;     // or GL_SRGB8_ALPHA8_EXT?
+		}
+
+		return PixelFormatToGLInternalFormat(aFormat);
+	}
 
 	//-------------------------------------------------
 
@@ -2491,8 +2560,78 @@ namespace hpl {
 
 	//-------------------------------------------------
 
+	GLenum GetGLCompressionFormatFromPixelFormatStandardRGB(ePixelFormat aFormat)
+	{
+		;
+
+		switch (aFormat)
+		{
+		case ePixelFormat_DXT1:				return GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT1_EXT;
+		case ePixelFormat_DXT3:				return GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT3_EXT;
+		case ePixelFormat_DXT5:				return GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5_EXT;
+		}
+
+		return GetGLCompressionFormatFromPixelFormat(aFormat);
+	}
+
+	//-------------------------------------------------
+
+	bool GetIsSRGBInternalFormat(GLenum aFormat)
+	{
+		switch (aFormat)
+		{
+		case GL_SRGB8:
+		case GL_SRGB8_ALPHA8:
+#if defined(GL_SRGB_ALPHA)
+		case GL_SRGB_ALPHA:
+#endif
+#if defined(GL_SLUMINANCE8)
+		case GL_SLUMINANCE8: 
+#endif
+#if defined(GL_SLUMINANCE8_ALPHA8)
+		case GL_SLUMINANCE8_ALPHA8:
+#endif
+
+#if defined(GL_COMPRESSED_SRGB)
+		case GL_COMPRESSED_SRGB:
+#endif
+#if defined(GL_COMPRESSED_SRGB_ALPHA)
+		case GL_COMPRESSED_SRGB_ALPHA:
+#endif
+#if defined(GL_COMPRESSED_SRGB_S3TC_DXT1_EXT)
+		case GL_COMPRESSED_SRGB_S3TC_DXT1_EXT:
+#endif
+#if defined(GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT1_EXT)
+		case GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT1_EXT:
+#endif
+#if defined(GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT3_EXT)
+		case GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT3_EXT:
+#endif
+#if defined(GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5_EXT)
+		case GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5_EXT:
+#endif
+#if defined(GL_COMPRESSED_SRGB8_ETC2)
+		case GL_COMPRESSED_SRGB8_ETC2:
+#endif
+#if defined(GL_COMPRESSED_SRGB8_ALPHA8_ETC2_EAC)
+		case GL_COMPRESSED_SRGB8_ALPHA8_ETC2_EAC:
+#endif
+#if defined(GL_COMPRESSED_SRGB8_PUNCHTHROUGH_ALPHA1_ETC2)
+		case GL_COMPRESSED_SRGB8_PUNCHTHROUGH_ALPHA1_ETC2:
+#endif
+
+		return true;
+
+		default: return false;
+		}
+	}
+
+	//-------------------------------------------------
+
 	GLenum TextureTypeToGLTarget(eTextureType aType)
 	{
+		;
+
 		switch(aType)
 		{
 		case eTextureType_1D:		return GL_TEXTURE_1D;	
@@ -2731,6 +2870,166 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	//////////////////////////////////////////////////////////////////////////
+	// PRIVATE FUNCTIONS
+	//////////////////////////////////////////////////////////////////////////
+
+	//-----------------------------------------------------------------------
+
+
+	bool cLowLevelGraphicsSDL::ResizeBatchCpacity(int alAddVerts, int alAddIndices, int alTexCoordUnit, int alAddTexCoords)
+	{
+		if (mlBatchStride <= 0 || mlBatchArraySize <= 0 || mlVertexCount < 0 ||
+			mlIndexCount < 0 || alAddVerts < 0 || alAddIndices < 0 || alAddTexCoords < 0)
+		{
+			FatalError("Invalid batch: Vertex Count: %d, Index Count: %d, Stride: %d, Capacity: %d\n",
+				mlVertexCount,
+				mlIndexCount,
+				mlBatchStride,
+				mlBatchArraySize);
+
+			return false;
+		}
+
+		if (alTexCoordUnit < -1 || alTexCoordUnit >= kMaxTextureUnits)
+		{
+			FatalError("Invalid tex-coord unit: %d\n", alTexCoordUnit);
+
+			return false;
+		}
+
+		if ((mlVertexCount % mlBatchStride) != 0)
+		{
+			FatalError("Misaligned batch vtx count: count: %d, stride: %d\n", mlVertexCount, mlBatchStride);
+
+			return false;
+		}
+
+		const int lUsedVerts = mlVertexCount / mlBatchStride;
+
+		if (lUsedVerts > mlBatchArraySize || mlIndexCount > mlBatchArraySize)
+		{
+			FatalError("Batch counters exceed allocation: vertices: %d, indices: %d, capacity: %d\n",
+				lUsedVerts,
+				mlIndexCount,
+				mlBatchArraySize);
+
+			return false;
+		}
+
+		int lWantedCapactiy = cMath::Max(lUsedVerts + alAddVerts, mlIndexCount + alAddIndices);
+
+		for (int i = 0; i < kMaxTextureUnits; ++i)
+		{
+			int lRequiredTexCoords = (mlTexCoordArrayCount[i] + 2) / 3;
+
+			if (i == alTexCoordUnit)
+			{
+				lRequiredTexCoords += alAddTexCoords;
+			}
+
+			lWantedCapactiy = cMath::Max(lWantedCapactiy, lRequiredTexCoords);
+		}
+
+		if (lWantedCapactiy <= mlBatchArraySize)
+		{
+			return true;
+		}
+
+		int lNewCapacity = cMath::Max(mlBatchArraySize, 1);
+
+		while (lNewCapacity < lWantedCapactiy)
+		{
+			lNewCapacity *= 2;
+		}
+
+		float* pNewVertexArray = static_cast<float*>(hplMalloc(
+													sizeof(float) *
+													static_cast<size_t>(mlBatchStride) *
+													static_cast<size_t>(lNewCapacity)));
+
+		unsigned int* pNewIndexArray = static_cast<unsigned int*>(hplMalloc(
+													sizeof(unsigned int) *
+													static_cast<size_t>(lNewCapacity)));
+
+		float* pNewTexCoordArrays[kMaxTextureUnits] = {};
+
+		for (int i = 0; i < kMaxTextureUnits; ++i)
+		{
+			pNewTexCoordArrays[i] = static_cast<float*>(hplMalloc(
+				sizeof(float) * 3u * static_cast<size_t>(lNewCapacity)));
+		}
+
+		bool bAllocationFailed = (pNewVertexArray == NULL || pNewIndexArray == NULL);
+
+		for (int i = 0; i < kMaxTextureUnits; ++i)
+		{
+			if (pNewTexCoordArrays[i] == NULL)
+			{
+				bAllocationFailed = true;
+			}
+		}
+
+		if (bAllocationFailed)
+		{
+			if (pNewVertexArray)
+			{
+				hplFree(pNewVertexArray);
+			}
+
+			if (pNewIndexArray)
+			{
+				hplFree(pNewIndexArray);
+			}
+
+			for (int i = 0; i < kMaxTextureUnits; ++i)
+			{
+				if (pNewTexCoordArrays[i])
+				{
+					hplFree(pNewTexCoordArrays[i]);
+				}
+			}
+
+			FatalError("Could not resize batch from %d to %d entries\n", mlBatchArraySize, lNewCapacity);
+
+			return false;
+		}
+
+		if (mlVertexCount > 0)
+		{
+			memcpy(pNewVertexArray, mpVertexArray, sizeof(float) * static_cast<size_t>(mlVertexCount));
+		}
+
+		if (mlIndexCount > 0)
+		{
+			memcpy(pNewIndexArray, mpIndexArray, sizeof(unsigned int) * static_cast<size_t>(mlIndexCount));
+		}
+
+		for (int i = 0; i < kMaxTextureUnits; ++i)
+		{
+			if (mlTexCoordArrayCount[i] > 0)
+			{
+				memcpy(pNewTexCoordArrays[i], mpTexCoordArray[i], sizeof(float) * static_cast<size_t>(mlTexCoordArrayCount[i]));
+			}
+		}
+
+		hplFree(mpVertexArray);
+		hplFree(mpIndexArray);
+
+		mpVertexArray = pNewVertexArray;
+		mpIndexArray = pNewIndexArray;
+
+		for (int i = 0; i < kMaxTextureUnits; ++i)
+		{
+			hplFree(mpTexCoordArray[i]);
+			mpTexCoordArray[i] = pNewTexCoordArrays[i];
+		}
+
+		Log("Resizerd batch from %d to %d entries\n", mlBatchArraySize, lNewCapacity);
+
+		mlBatchArraySize = lNewCapacity;
+		return true;
+	}
 
 
 }

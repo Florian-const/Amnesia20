@@ -1,18 +1,18 @@
 /*
  * Copyright © 2009-2020 Frictional Games
- * 
+ *
  * This file is part of Amnesia: The Dark Descent.
- * 
+ *
  * Amnesia: The Dark Descent is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version. 
+ * (at your option) any later version.
 
  * Amnesia: The Dark Descent is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with Amnesia: The Dark Descent.  If not, see <https://www.gnu.org/licenses/>.
  */
@@ -60,7 +60,7 @@ namespace hpl {
 
 #define GetAdress(sStr) if(sStr[0]=='#') sStr = cString::Sub(sStr,1);
 
-	bool cMeshLoaderCollada::mbConvertUnit = true; 
+	bool cMeshLoaderCollada::mbConvertUnit = true;
 
 	//////////////////////////////////////////////////////////////////////////
 	// CONSTRUCTORS
@@ -68,7 +68,7 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	cMeshLoaderCollada::cMeshLoaderCollada(iLowLevelGraphics *apLowLevelGraphics, cMeshLoaderMSH *apMeshLoaderMSH, bool abLoadAndSaveMSHFormat) 
+	cMeshLoaderCollada::cMeshLoaderCollada(iLowLevelGraphics* apLowLevelGraphics, cMeshLoaderMSH* apMeshLoaderMSH, bool abLoadAndSaveMSHFormat)
 		: iMeshLoader(apLowLevelGraphics)
 	{
 		mpMeshLoaderMSH = apMeshLoaderMSH;
@@ -77,13 +77,13 @@ namespace hpl {
 		AddSupportedExtension("dae");
 		AddSupportedExtension("dae_anim");
 
-		mFlags =0;
+		mFlags = 0;
 		mfUnitScale = 1;
 
 		m_mtxZToY = cMatrixf(-1.0f, 0.0f, 0.0f, 0.0f,
-							  0.0f, 0.0f, 1.0f, 0.0f,
-							  0.0f, 1.0f, 0.0f, 0.0f,
-							  0.0f, 0.0f, 0.0f, 1.0f);
+			0.0f, 0.0f, 1.0f, 0.0f,
+			0.0f, 1.0f, 0.0f, 0.0f,
+			0.0f, 0.0f, 0.0f, 1.0f);
 	}
 
 	//-----------------------------------------------------------------------
@@ -101,36 +101,36 @@ namespace hpl {
 	//-----------------------------------------------------------------------
 
 	static cColladaNode* GetNodeFromController(const tString& asGeomId,
-												tColladaControllerVec &avColladaControllers,
-												cColladaScene &aColladaScene)
+		tColladaControllerVec& avColladaControllers,
+		cColladaScene& aColladaScene)
 	{
-		tString sControlId="";
-		bool bGuess=false;
-		for(int ctrl=0; ctrl < (int)avColladaControllers.size(); ctrl++)
+		tString sControlId = "";
+		bool bGuess = false;
+		for (int ctrl = 0; ctrl < (int)avColladaControllers.size(); ctrl++)
 		{
-			cColladaController &Control = avColladaControllers[ctrl];
-			if(Control.msTarget == asGeomId){
+			cColladaController& Control = avColladaControllers[ctrl];
+			if (Control.msTarget == asGeomId) {
 				sControlId = Control.msId;
-				bGuess=false;
+				bGuess = false;
 			}
 			//Guessing, if no controller found try the one with source "".
-			else if(sControlId=="" && Control.msTarget=="") {
+			else if (sControlId == "" && Control.msTarget == "") {
 				sControlId = Control.msId;
 				bGuess = true;
 			}
 		}
 
-		if(bGuess) Warning("No controller for for geometry %s, guessing on %s target = ''\n",
-							asGeomId.c_str(), sControlId.c_str());
+		if (bGuess) Warning("No controller for for geometry %s, guessing on %s target = ''\n",
+			asGeomId.c_str(), sControlId.c_str());
 
-		if(sControlId==""){
+		if (sControlId == "") {
 			Warning("No controller refered to the geometry!\n");
 			return NULL;
 		}
 
 		cColladaNode* pNode = aColladaScene.GetNodeFromSource(sControlId);
-		if(pNode==NULL){
-			Warning("No node for controller '%s'\n",sControlId.c_str());
+		if (pNode == NULL) {
+			Warning("No node for controller '%s'\n", sControlId.c_str());
 		}
 
 		return pNode;
@@ -138,69 +138,69 @@ namespace hpl {
 
 	//-------------------------------------------------
 
-	static void FixLocalTransform(cMatrixf *apMatrix, cColladaNode *apNode,
-								tColladaAnimationVec &avColladaAnimations, cSkeleton *apSkeleton, bool abHasSeveralBodies)
+	static void FixLocalTransform(cMatrixf* apMatrix, cColladaNode* apNode,
+		tColladaAnimationVec& avColladaAnimations, cSkeleton* apSkeleton, bool abHasSeveralBodies)
 	{
-		cColladaNode *pParentNode = apNode->pParent;
-		if(pParentNode && apSkeleton==NULL)
+		cColladaNode* pParentNode = apNode->pParent;
+		if (pParentNode && apSkeleton == NULL)
 		{
-			if(avColladaAnimations.empty() == false || abHasSeveralBodies)
+			if (avColladaAnimations.empty() == false || abHasSeveralBodies)
 			{
-				*apMatrix = cMath::MatrixMul(cMath::MatrixScale(pParentNode->mvScale),*apMatrix);
+				*apMatrix = cMath::MatrixMul(cMath::MatrixScale(pParentNode->mvScale), *apMatrix);
 			}
 			else
 			{
-				*apMatrix = cMath::MatrixMul(pParentNode->m_mtxTransform,*apMatrix);
+				*apMatrix = cMath::MatrixMul(pParentNode->m_mtxTransform, *apMatrix);
 			}
 		}
 	}
 
 	//-------------------------------------------------
 
-	static void FixLocalPosition(cVector3f *apPos, cColladaNode *apNode,
-		tColladaAnimationVec &avColladaAnimations, cSkeleton *apSkeleton, bool abHasSeveralBodies)
+	static void FixLocalPosition(cVector3f* apPos, cColladaNode* apNode,
+		tColladaAnimationVec& avColladaAnimations, cSkeleton* apSkeleton, bool abHasSeveralBodies)
 	{
-		cColladaNode *pParentNode = apNode->pParent;
-		if(pParentNode && apSkeleton==NULL)
+		cColladaNode* pParentNode = apNode->pParent;
+		if (pParentNode && apSkeleton == NULL)
 		{
-			if(avColladaAnimations.empty() == false || abHasSeveralBodies)
+			if (avColladaAnimations.empty() == false || abHasSeveralBodies)
 			{
-				*apPos = cMath::MatrixMul(cMath::MatrixScale(pParentNode->mvScale),*apPos);
+				*apPos = cMath::MatrixMul(cMath::MatrixScale(pParentNode->mvScale), *apPos);
 			}
 			else
 			{
-				*apPos = cMath::MatrixMul(pParentNode->m_mtxTransform,*apPos);
+				*apPos = cMath::MatrixMul(pParentNode->m_mtxTransform, *apPos);
 			}
 		}
 	}
 
 	//-------------------------------------------------
 
-	cMesh* cMeshLoaderCollada::LoadMesh(const tWString& asFile,tMeshLoadFlag aFlags)
+	cMesh* cMeshLoaderCollada::LoadMesh(const tWString& asFile, tMeshLoadFlag aFlags)
 	{
 		/////////////////////////////////////////////////
 		// TRY USING MSH LOADER
-		if(mbLoadAndSaveMSHFormat)
+		if (mbLoadAndSaveMSHFormat)
 		{
 			tWString sMSHFile = cString::SetFileExtW(asFile, _W("msh"));
 			cDate currentDate = cPlatform::FileModifiedDate(asFile);
 			cDate mshDate = cPlatform::FileModifiedDate(sMSHFile);
-			
-			if(cResources::GetForceCacheLoadingAndSkipSaving() || mshDate > currentDate || cPlatform::FileExists(asFile)==false)
+
+			if (cResources::GetForceCacheLoadingAndSkipSaving() || mshDate > currentDate || cPlatform::FileExists(asFile) == false)
 			{
-				cMesh *pMesh = mpMeshLoaderMSH->LoadMesh(sMSHFile, aFlags);
-				if(pMesh)
+				cMesh* pMesh = mpMeshLoaderMSH->LoadMesh(sMSHFile, aFlags);
+				if (pMesh)
 				{
 					pMesh->SetFullPath(asFile);//Use dae as full path! (otherwise file will be loaded several times!)
 					return pMesh;
 				}
 			}
 		}
-		
+
 		/////////////////////////////////////////////////
 		// SETUP TEMP DATA STRUCTURES
 		//Images
-        tColladaImageVec vColladaImages;
+		tColladaImageVec vColladaImages;
 		//Textures
 		tColladaTextureVec vColladaTextures;
 		//Materials
@@ -219,29 +219,29 @@ namespace hpl {
 		mFlags = aFlags;
 
 		//Fill the structures with collada file data
-		tColladaGeometryVec *pGeomVec = (aFlags & eMeshLoadFlag_NoGeometry) ? NULL : &vColladaGeometries;
+		tColladaGeometryVec* pGeomVec = (aFlags & eMeshLoadFlag_NoGeometry) ? NULL : &vColladaGeometries;
 
 		bool bRet = FillStructures(asFile, &vColladaImages, &vColladaTextures,
-									&vColladaMaterials,&vColladaLights,
-									pGeomVec, &vColladaControllers,
-									&vColladaAnimations,
-									&ColladaScene,true);
+			&vColladaMaterials, &vColladaLights,
+			pGeomVec, &vColladaControllers,
+			&vColladaAnimations,
+			&ColladaScene, true);
 
-		if(bRet==false) return NULL;
+		if (bRet == false) return NULL;
 
 		////////////////////////
 		//Check so the mesh is okay
 		bool bMeshIsOKToCache = true;
-		for(size_t geom=0; geom<vColladaGeometries.size(); ++geom)
+		for (size_t geom = 0; geom < vColladaGeometries.size(); ++geom)
 		{
-			cColladaGeometry *pGeometry = &vColladaGeometries[geom];
-			for(size_t i=0; i<pGeometry->mvVertexVec.size(); ++i)
+			cColladaGeometry* pGeometry = &vColladaGeometries[geom];
+			for (size_t i = 0; i < pGeometry->mvVertexVec.size(); ++i)
 			{
 				cVector3f vNrm = pGeometry->mvVertexVec[i].norm;
-				
+
 				//Normalize the normal!
 				pGeometry->mvVertexVec[i].norm.Normalize();
-				
+
 				//Skip this test as some editors (Modo...) do not export proper normals!
 				/*float fSqrLength = vNrm.SqrLength();
 				if(fSqrLength < 0.97f || fSqrLength > 1.03)
@@ -254,18 +254,18 @@ namespace hpl {
 
 		////////////////////////
 		//Create Skeleton
-		cSkeleton * pSkeleton = NULL;
-		if(vColladaControllers.empty() == false)
+		cSkeleton* pSkeleton = NULL;
+		if (vColladaControllers.empty() == false)
 		{
-			pSkeleton = hplNew( cSkeleton, () );
+			pSkeleton = hplNew(cSkeleton, ());
 
 			///////////////////////////////////////////
 			//Create the bones according to nodes in the scene.
 			// This will give each bone a local matrix.
 			tColladaNodeListIt it = ColladaScene.mRoot.mlstChildren.begin();
-			for(; it != ColladaScene.mRoot.mlstChildren.end(); it++)
+			for (; it != ColladaScene.mRoot.mlstChildren.end(); it++)
 			{
-				cColladaNode *pNode = *it;
+				cColladaNode* pNode = *it;
 
 				CreateSkeletonBone(pNode, pSkeleton->GetRootBone());
 			}
@@ -273,22 +273,22 @@ namespace hpl {
 			////////////////////////////////////
 			//Set the bind position of the bones
 			//(This will set the local matrix as the global bind)
-			for(size_t i=0; i< vColladaControllers.size();i++)
+			for (size_t i = 0; i < vColladaControllers.size(); i++)
 			{
-				cColladaController &Ctrl = vColladaControllers[i];
+				cColladaController& Ctrl = vColladaControllers[i];
 
-				for(size_t j=0; j<Ctrl.mvJoints.size(); j++)
+				for (size_t j = 0; j < Ctrl.mvJoints.size(); j++)
 				{
-					cBone *pBone = pSkeleton->GetBoneBySid(Ctrl.mvJoints[j]);
+					cBone* pBone = pSkeleton->GetBoneBySid(Ctrl.mvJoints[j]);
 
-					if(pBone)
+					if (pBone)
 					{
 						pBone->SetTransform(cMath::MatrixInverse(Ctrl.mvMatrices[j]));
 						pBone->SetValue(1);
 					}
 					else
 					{
-						Log("Bone '%s' does not exist\n",Ctrl.mvJoints[j].c_str());
+						Log("Bone '%s' does not exist\n", Ctrl.mvJoints[j].c_str());
 					}
 				}
 			}
@@ -297,33 +297,33 @@ namespace hpl {
 			//Do another pass and calculate the local matrix
 			//Need to do this because the matrices stored in Controllers are in world space!
 			cBoneIterator BoneIt = pSkeleton->GetRootBone()->GetChildIterator();
-			while(BoneIt.HasNext())
+			while (BoneIt.HasNext())
 			{
 				cMatrixf mtxRoot = cMatrixf::Identity;
-				CalcLocalMatrixAfterControllerBindMatrixRec(BoneIt.Next(), mtxRoot,0);
+				CalcLocalMatrixAfterControllerBindMatrixRec(BoneIt.Next(), mtxRoot, 0);
 			}
 		}
 
 		////////////////////////////////////
 		//Create Mesh
-		cMesh *pMesh = hplNew( cMesh, (cString::To8Char(asFile), asFile, mpMaterialManager,mpAnimationManager) );
+		cMesh* pMesh = hplNew(cMesh, (cString::To8Char(asFile), asFile, mpMaterialManager, mpAnimationManager));
 
 		//Set the skeleton to the mesh
-		if(pSkeleton) pMesh->SetSkeleton(pSkeleton);
+		if (pSkeleton) pMesh->SetSkeleton(pSkeleton);
 
 		///////////////////////////
 		//Create Sub meshes
 		std::vector<cMeshCollider> vMeshColliders;
-		for(size_t i=0;i<vColladaGeometries.size(); i++)
+		for (size_t i = 0; i < vColladaGeometries.size(); i++)
 		{
-			cColladaGeometry &Geom = vColladaGeometries[i];
-			
-			cColladaNode *pGeomNode = ColladaScene.GetNodeFromSource(Geom.msId);
-			if(pGeomNode==NULL)
+			cColladaGeometry& Geom = vColladaGeometries[i];
+
+			cColladaNode* pGeomNode = ColladaScene.GetNodeFromSource(Geom.msId);
+			if (pGeomNode == NULL)
 			{
-				pGeomNode = GetNodeFromController(Geom.msId,vColladaControllers,ColladaScene);
-				if(pGeomNode==NULL){
-					Error("No node with geometry id '%s'\n",Geom.msId.c_str());
+				pGeomNode = GetNodeFromController(Geom.msId, vColladaControllers, ColladaScene);
+				if (pGeomNode == NULL) {
+					Error("No node with geometry id '%s'\n", Geom.msId.c_str());
 					continue;
 				}
 			}
@@ -332,116 +332,123 @@ namespace hpl {
 
 			/////////////////////////////////////////////////////
 			//If the name starts with '_' it is a special object.
-			if(sNodeName.length()>0 && sNodeName[0] == '_')
+			if (sNodeName.length() > 0 && sNodeName[0] == '_')
 			{
 				tStringVec vStrings;
 				tString sSepp = "_";
-				cString::GetStringVec(sNodeName,vStrings,&sSepp);
+				cString::GetStringVec(sNodeName, vStrings, &sSepp);
 
 				tString sSpecialName = cString::ToLowerCase(vStrings[0]);
-				tString sTypeName = vStrings.size()<=1 ? "" : vStrings[1];
-				
+				tString sTypeName = vStrings.size() <= 1 ? "" : vStrings[1];
+
 				bool bCreateMesh = true;
-				
-				bCollideMeshShape = true; //If mesh is created (is type name is "mesh"), then set it as a CollideSHape
-				
+
 				/////////////////////////////////////
 				//COLLIDER
-				if(	(sSpecialName == "collider" || sSpecialName == "charcollider") && vStrings.size()>1 && sTypeName != "mesh")
+				if ((sSpecialName == "collider" || sSpecialName == "charcollider") && vStrings.size() > 1)
 				{
-					bCreateMesh = false;
+					sTypeName = cString::ToLowerCase(sTypeName);
 
-					tFloatVec vVertexVec;
-					tVertexVec &vArray = Geom.mvVertexVec;
-					vVertexVec.resize(vArray.size() *3);
-
-					for(size_t vtx=0; vtx < vArray.size(); ++vtx)
+					if (sTypeName.length() >= 4 && cString::Sub(sTypeName, 0, 4) == "mesh")
 					{
-						vVertexVec[vtx*3 + 0] = vArray[vtx].pos.x;
-						vVertexVec[vtx*3 + 1] = vArray[vtx].pos.y;
-						vVertexVec[vtx*3 + 2] = vArray[vtx].pos.z;
-					}
-
-					cBoundingVolume TempBV;
-					TempBV.AddArrayPoints(&vVertexVec[0],(int)vArray.size());
-					TempBV.CreateFromPoints(3);
-                
-					tString sShapeType = cString::ToLowerCase(vStrings[1]);
-					eCollideShapeType ShapeType = eCollideShapeType_Box;
-					cVector3f vShapeSize = TempBV.GetSize();
-
-					if(sShapeType == "box"){
-						ShapeType = eCollideShapeType_Box;
-					}
-					else if(sShapeType == "sphere"){
-						ShapeType = eCollideShapeType_Sphere;
-						vShapeSize *= cVector3f(0.5f);
-					}
-					else if(sShapeType == "capsule"){
-						ShapeType = eCollideShapeType_Capsule;
-						vShapeSize.x *= 0.5;
-					}
-					else if(sShapeType == "cylinder"){
-						ShapeType = eCollideShapeType_Cylinder;
-						vShapeSize.x *= 0.5;
-					}
-
-					cMeshCollider meshCollider;
-					meshCollider.mType = ShapeType;
-					meshCollider.mvSize = vShapeSize;
-					meshCollider.mbCharCollider = sSpecialName == "charcollider";
-
-					cColladaNode *pNode = ColladaScene.GetNodeFromSource(Geom.msId);
-					if(pNode==NULL){Warning("No node for geometry '%s' when creating collider!\n",Geom.msId.c_str()); continue;}
-
-					//Set the name of the group it is in.
-					if(pNode->pParent)
-					{
-						meshCollider.msGroup = pNode->pParent->msName;
+						bCollideMeshShape = true;
 					}
 					else
 					{
-						meshCollider.msGroup = "";
-					}
+						bCreateMesh = false;
 
-					//Set offset, some primitives are created with the centre at the bottom,
-					//fix this.
-					//Check if the centre is not in the middle
-					TempBV.SetPosition(pNode->m_mtxWorldTransform.GetTranslation());
-					if(TempBV.GetWorldCenter() != pNode->m_mtxWorldTransform.GetTranslation())
-					{
-						cVector3f vOffset = TempBV.GetWorldCenter() -
-											pNode->m_mtxWorldTransform.GetTranslation();
-						vOffset = vOffset * pNode->mvScale;
-					
-						//World postion add
-						meshCollider.m_mtxOffset = pNode->m_mtxWorldTransform;
-						cVector3f vRotOffset = cMath::MatrixMul(meshCollider.m_mtxOffset.GetRotation(),
-																vOffset);
-						meshCollider.m_mtxOffset.SetTranslation(meshCollider.m_mtxOffset.GetTranslation() +
-																vRotOffset);
-					}
-					else
-					{
-						meshCollider.m_mtxOffset = pNode->m_mtxWorldTransform;
-					}
-		
-					
-					//Add scale
-					meshCollider.mvSize = meshCollider.mvSize * pNode->mvScale;
+						tFloatVec vVertexVec;
+						tVertexVec& vArray = Geom.mvVertexVec;
+						vVertexVec.resize(vArray.size() * 3);
 
-					//This is to orient the cylinder along y axis instead of x.
-					if(ShapeType == eCollideShapeType_Cylinder || ShapeType == eCollideShapeType_Capsule)
-					{
-						meshCollider.m_mtxOffset = cMath::MatrixMul(meshCollider.m_mtxOffset,
-																cMath::MatrixRotateZ(cMath::ToRad(90))
-																);
-					}
+						for (size_t vtx = 0; vtx < vArray.size(); ++vtx)
+						{
+							vVertexVec[vtx * 3 + 0] = vArray[vtx].pos.x;
+							vVertexVec[vtx * 3 + 1] = vArray[vtx].pos.y;
+							vVertexVec[vtx * 3 + 2] = vArray[vtx].pos.z;
+						}
 
-					vMeshColliders.push_back(meshCollider);
+						cBoundingVolume TempBV;
+						TempBV.AddArrayPoints(&vVertexVec[0], (int)vArray.size());
+						TempBV.CreateFromPoints(3);
+
+						tString sShapeType = cString::ToLowerCase(vStrings[1]);
+						eCollideShapeType ShapeType = eCollideShapeType_Box;
+						cVector3f vShapeSize = TempBV.GetSize();
+
+						if (sShapeType == "box") {
+							ShapeType = eCollideShapeType_Box;
+						}
+						else if (sShapeType == "sphere") {
+							ShapeType = eCollideShapeType_Sphere;
+							vShapeSize *= cVector3f(0.5f);
+						}
+						else if (sShapeType == "capsule") {
+							ShapeType = eCollideShapeType_Capsule;
+							vShapeSize.x *= 0.5;
+						}
+						else if (sShapeType == "cylinder") {
+							ShapeType = eCollideShapeType_Cylinder;
+							vShapeSize.x *= 0.5;
+						}
+
+						cMeshCollider meshCollider;
+						meshCollider.mType = ShapeType;
+						meshCollider.mvSize = vShapeSize;
+						meshCollider.mbCharCollider = sSpecialName == "charcollider";
+
+						cColladaNode* pNode = ColladaScene.GetNodeFromSource(Geom.msId);
+						if (pNode == NULL) { Warning("No node for geometry '%s' when creating collider!\n", Geom.msId.c_str()); continue; }
+
+						//Set the name of the group it is in.
+						if (pNode->pParent)
+						{
+							meshCollider.msGroup = pNode->pParent->msName;
+						}
+						else
+						{
+							meshCollider.msGroup = "";
+						}
+
+						//Set offset, some primitives are created with the centre at the bottom,
+						//fix this.
+						//Check if the centre is not in the middle
+						TempBV.SetPosition(pNode->m_mtxWorldTransform.GetTranslation());
+						if (TempBV.GetWorldCenter() != pNode->m_mtxWorldTransform.GetTranslation())
+						{
+							cVector3f vOffset = TempBV.GetWorldCenter() -
+								pNode->m_mtxWorldTransform.GetTranslation();
+							vOffset = vOffset * pNode->mvScale;
+
+							//World postion add
+							meshCollider.m_mtxOffset = pNode->m_mtxWorldTransform;
+							cVector3f vRotOffset = cMath::MatrixMul(meshCollider.m_mtxOffset.GetRotation(),
+								vOffset);
+							meshCollider.m_mtxOffset.SetTranslation(meshCollider.m_mtxOffset.GetTranslation() +
+								vRotOffset);
+						}
+						else
+						{
+							meshCollider.m_mtxOffset = pNode->m_mtxWorldTransform;
+						}
+
+
+						//Add scale
+						meshCollider.mvSize = meshCollider.mvSize * pNode->mvScale;
+
+						//This is to orient the cylinder along y axis instead of x.
+						if (ShapeType == eCollideShapeType_Cylinder || ShapeType == eCollideShapeType_Capsule)
+						{
+							meshCollider.m_mtxOffset = cMath::MatrixMul(meshCollider.m_mtxOffset,
+								cMath::MatrixRotateZ(cMath::ToRad(90))
+							);
+						}
+
+						vMeshColliders.push_back(meshCollider);
+					}
 				}
 
-				if(bCreateMesh==false)
+				if (bCreateMesh == false)
 					continue;
 			}
 			////////////////////////////////////////////
@@ -461,23 +468,23 @@ namespace hpl {
 			// Sub mesh name and node name are the same.
 			//tString sSubMeshName = pNode->msName;
 			cSubMesh* pSubMesh = pMesh->CreateSubMesh(sNodeName);
-			
+
 			pSubMesh->SetLocalTransform(pGeomNode->m_mtxTransform);
 
 			pSubMesh->SetIsCollideShape(bCollideMeshShape);
-			
+
 			//Set the scale
 			pSubMesh->SetModelScale(pGeomNode->mvScale);
 
 			//Log("Creating submesh: '%s'\n",Geom.msName.c_str());
 
 			//To be filled by extra vertex positions (not used, use the one in Geometry)
-			tColladaExtraVtxListVec &vExtraVtxVec = Geom.mvExtraVtxVec;
+			tColladaExtraVtxListVec& vExtraVtxVec = Geom.mvExtraVtxVec;
 
 			//////////////////////////////
 			// Create Vertex buffer
 			eVertexBufferUsageType UsageType = eVertexBufferUsageType_Static;
-			iVertexBuffer *pVtxBuffer = CreateVertexBuffer(Geom, UsageType);//, vExtraVtxVec);
+			iVertexBuffer* pVtxBuffer = CreateVertexBuffer(Geom, UsageType);//, vExtraVtxVec);
 			pSubMesh->SetVertexBuffer(pVtxBuffer);
 
 			//Create an extra set of vertices for shadow rendering
@@ -487,38 +494,38 @@ namespace hpl {
 			/////////////////////////////
 			//Add material
 			tString sNodeMaterial = pGeomNode->msInstanceMaterial != "" ? pGeomNode->msInstanceMaterial : Geom.msMaterial;
-            tString sMatName = GetMaterialTextureFile(sNodeMaterial,vColladaMaterials,vColladaTextures,	vColladaImages);
-			
+			tString sMatName = GetMaterialTextureFile(sNodeMaterial, vColladaMaterials, vColladaTextures, vColladaImages);
+
 			//Log("Material name: '%s'\n",sMatName.c_str());
-			if(sMatName != "")
+			if (sMatName != "")
 			{
 				//Set the path to material according to where the model is!
 				tWString sRelativePath = cString::GetRelativePathW(cString::GetFilePathW(asFile), cPlatform::GetWorkingDir());
 				sMatName = cString::SetFilePath(sMatName, cString::To8Char(sRelativePath));
 
 				//Save the full path to material name!
-				pSubMesh->SetMaterialName(cString::SetFileExt(sMatName,"mat"));
+				pSubMesh->SetMaterialName(cString::SetFileExt(sMatName, "mat"));
 
 				//Use Fastload material if set
-				if(	mpMeshManager->GetUseFastloadMaterial())
+				if (mpMeshManager->GetUseFastloadMaterial())
 				{
 					sMatName = mpMeshManager->GetFastloadMaterial();
 				}
 
 				////////////////////////////
 				// Create a fake material (needed so mat name is saved!)
-				if(aFlags & eMeshLoadFlag_NoMaterial || sMatName == "")
+				if (aFlags & eMeshLoadFlag_NoMaterial || sMatName == "")
 				{
-                   //Do nothing!
+					//Do nothing!
 				}
 				////////////////////////////
 				// Load the material
 				else
 				{
-					cMaterial *pMaterial = mpMaterialManager->CreateMaterial(sMatName);
-					if(pMaterial==NULL)
+					cMaterial* pMaterial = mpMaterialManager->CreateMaterial(sMatName);
+					if (pMaterial == NULL)
 					{
-						Error("Couldn't create material '%s' for object '%s'\n",sMatName.c_str(), Geom.msName.c_str());
+						Error("Couldn't create material '%s' for object '%s'\n", sMatName.c_str(), Geom.msName.c_str());
 						//NOTE: Even if the material is null we still want to load the model!
 					}
 					pSubMesh->SetMaterial(pMaterial);
@@ -532,17 +539,17 @@ namespace hpl {
 			/////////////////////////////
 			//If there is a controller for the mesh, get vertex-bone pairs.
 			//First find the controller.
-			cColladaController *pCtrl =NULL;
-			for(size_t j=0; j<vColladaControllers.size(); j++){
-				if(vColladaControllers[j].msTarget == Geom.msId){
+			cColladaController* pCtrl = NULL;
+			for (size_t j = 0; j < vColladaControllers.size(); j++) {
+				if (vColladaControllers[j].msTarget == Geom.msId) {
 					pCtrl = &vColladaControllers[j];
 					break;
 				}
 			}
 			//If no controller can be found, guess the one with target=""
-			if(pCtrl==NULL){
-				for(size_t j=0; j<vColladaControllers.size(); j++){
-					if(vColladaControllers[j].msTarget == ""){
+			if (pCtrl == NULL) {
+				for (size_t j = 0; j < vColladaControllers.size(); j++) {
+					if (vColladaControllers[j].msTarget == "") {
 						pCtrl = &vColladaControllers[j];
 						Warning("Guessing controller as target=''!\n");
 						break;
@@ -551,27 +558,27 @@ namespace hpl {
 			}
 
 			//Add the pairs
-			if(pCtrl && pSkeleton)
+			if (pCtrl && pSkeleton)
 			{
 				//Log("Adding vertex-bone pairs!\n");
 				//Iterate the pairs
-				for(size_t j=0; j<pCtrl->mvPairs.size(); j++)
+				for (size_t j = 0; j < pCtrl->mvPairs.size(); j++)
 				{
 					//Get all vertices for this vertex pos
 					tColladaExtraVtxListIt ExtraIt = vExtraVtxVec[j].begin();
-					for(; ExtraIt != vExtraVtxVec[j].end(); ++ExtraIt)
+					for (; ExtraIt != vExtraVtxVec[j].end(); ++ExtraIt)
 					{
-						cColladaExtraVtx &Extra = *ExtraIt;
+						cColladaExtraVtx& Extra = *ExtraIt;
 
 						//Iterate all the influences for this vertex.
 						tColladaJointPairListIt PairIt = pCtrl->mvPairs[j].begin();
-						for(; PairIt != pCtrl->mvPairs[j].end(); ++PairIt)
+						for (; PairIt != pCtrl->mvPairs[j].end(); ++PairIt)
 						{
-							cColladaJointPair &SrcPair = *PairIt;
+							cColladaJointPair& SrcPair = *PairIt;
 							cVertexBonePair DestPair;
 
 							int lBoneIdx = pSkeleton->GetBoneIndexBySid(pCtrl->mvJoints[SrcPair.mlJoint]);
-                            DestPair.boneIdx = lBoneIdx;
+							DestPair.boneIdx = lBoneIdx;
 							DestPair.weight = pCtrl->mvWeights[SrcPair.mlWeight];
 							DestPair.vtxIdx = Extra.mlNewVtx;
 
@@ -609,17 +616,17 @@ namespace hpl {
 
 		///////////////////////////////////////////////
 		// Set colliders to sub meshes
-		if(vMeshColliders.empty()==false && pMesh->GetSubMeshNum()>0)
+		if (vMeshColliders.empty() == false && pMesh->GetSubMeshNum() > 0)
 		{
-			for(size_t i=0; i<vMeshColliders.size(); ++i)
+			for (size_t i = 0; i < vMeshColliders.size(); ++i)
 			{
 				cMeshCollider& meshCollider = vMeshColliders[i];
-				cSubMesh *pSubMesh = NULL;
-				if(meshCollider.msGroup!="")
+				cSubMesh* pSubMesh = NULL;
+				if (meshCollider.msGroup != "")
 				{
 					pSubMesh = pMesh->GetSubMeshName(meshCollider.msGroup);
-					if(pSubMesh==NULL){
-						Log("Sub mesh '%s' for collider was not found!\n",meshCollider.msGroup.c_str());
+					if (pSubMesh == NULL) {
+						Log("Sub mesh '%s' for collider was not found!\n", meshCollider.msGroup.c_str());
 						continue;
 					}
 				}
@@ -627,8 +634,8 @@ namespace hpl {
 				{
 					pSubMesh = pMesh->GetSubMesh(0);
 				}
-			
-                cMeshCollider *pCollider = pSubMesh->CreateCollider(meshCollider.mType);				
+
+				cMeshCollider* pCollider = pSubMesh->CreateCollider(meshCollider.mType);
 				*pCollider = meshCollider;
 			}
 		}
@@ -636,46 +643,46 @@ namespace hpl {
 		///////////////////////////////////////////////
 		// Add Node Hierarchy
 		// only add if there is no skeleton.
-		if(pSkeleton == NULL)
+		if (pSkeleton == NULL)
 		{
 			cNode3D* pRootNode = pMesh->GetRootNode();
 
 			tColladaNodeListIt it = ColladaScene.mRoot.mlstChildren.begin();
-			for(; it != ColladaScene.mRoot.mlstChildren.end(); ++it)
+			for (; it != ColladaScene.mRoot.mlstChildren.end(); ++it)
 			{
-				CreateHierarchyNodes(pMesh, pRootNode,*it,vColladaGeometries);
+				CreateHierarchyNodes(pMesh, pRootNode, *it, vColladaGeometries);
 			}
 
 			//Clear scale on all joint nodes.
-			for(int i=0; i<pMesh->GetNodeNum(); i++)
+			for (int i = 0; i < pMesh->GetNodeNum(); i++)
 			{
 				cNode3D* pMeshNode = pMesh->GetNode(i);
 				cMatrixf mtxNode = pMeshNode->GetLocalMatrix();
 
-				cSubMesh *pSubMesh = pMesh->GetSubMeshName(pMeshNode->GetName());
+				cSubMesh* pSubMesh = pMesh->GetSubMeshName(pMeshNode->GetName());
 
-				if(pSubMesh)
+				if (pSubMesh)
 				{
 					//Clear the scale
 					cMatrixf mtxScale = cMath::MatrixScale(pSubMesh->GetModelScale());
 					mtxNode = cMath::MatrixMul(mtxNode, cMath::MatrixInverse(mtxScale));
 				}
-				else if(pMeshNode->GetName() != "" && pMeshNode->GetName()[0] != '_' &&
-						pMeshNode->GetCustomFlags() != 0)
+				else if (pMeshNode->GetName() != "" && pMeshNode->GetName()[0] != '_' &&
+					pMeshNode->GetCustomFlags() != 0)
 				{
-					Error("Cannot find submesh '%s' in node!\n",pMeshNode->GetName().c_str());
+					Error("Cannot find submesh '%s' in node!\n", pMeshNode->GetName().c_str());
 				}
 
 				pMeshNode->SetMatrix(mtxNode);
 			}
 		}
-		
+
 		///////////////////////////////////////////////
 		// Create Animations
-		cAnimation *pAnimation = NULL;
-		if(vColladaAnimations.empty() == false)
+		cAnimation* pAnimation = NULL;
+		if (vColladaAnimations.empty() == false)
 		{
-			pAnimation = hplNew( cAnimation, (pMesh->GetName(), asFile, cString::GetFileName(cString::To8Char(asFile))) );
+			pAnimation = hplNew(cAnimation, (pMesh->GetName(), asFile, cString::GetFileName(cString::To8Char(asFile))));
 
 			pAnimation->SetAnimationName("Default");
 			pAnimation->ReserveTrackNum((int)vColladaAnimations.size());
@@ -686,24 +693,24 @@ namespace hpl {
 			// Go through all tracks and add them to the animation
 			float fStart = 9999999.0f;
 			float fEnd = 0;
-			for(size_t i=0; i < vColladaAnimations.size(); i++)
+			for (size_t i = 0; i < vColladaAnimations.size(); i++)
 			{
-				cAnimationTrack *pTrack = CreateAnimTrack(pAnimation, pSkeleton,
-														vColladaAnimations[i],&ColladaScene);
-				if(pTrack==NULL) continue;
-				
-				//Update the state and end times if needed
-				if(pTrack->GetKeyFrameNum() >0)
-				{
-					cKeyFrame *pFirst = pTrack->GetKeyFrame(0);
-					cKeyFrame *pLast = pTrack->GetKeyFrame(pTrack->GetKeyFrameNum()-1);
+				cAnimationTrack* pTrack = CreateAnimTrack(pAnimation, pSkeleton,
+					vColladaAnimations[i], &ColladaScene);
+				if (pTrack == NULL) continue;
 
-					if(fStart > pFirst->time)	fStart = pFirst->time;
-					if(fEnd < pLast->time)		fEnd = pLast->time;
+				//Update the state and end times if needed
+				if (pTrack->GetKeyFrameNum() > 0)
+				{
+					cKeyFrame* pFirst = pTrack->GetKeyFrame(0);
+					cKeyFrame* pLast = pTrack->GetKeyFrame(pTrack->GetKeyFrameNum() - 1);
+
+					if (fStart > pFirst->time)	fStart = pFirst->time;
+					if (fEnd < pLast->time)		fEnd = pLast->time;
 				}
 			}
-			
-			if(ColladaScene.mfDeltaTime >= 0)
+
+			if (ColladaScene.mfDeltaTime >= 0)
 			{
 				pAnimation->SetLength(ColladaScene.mfDeltaTime);
 			}
@@ -711,37 +718,37 @@ namespace hpl {
 			{
 				pAnimation->SetLength(fEnd - fStart);
 			}
-			
-			CleanUpNonAnimatedNodes(pAnimation,pSkeleton, &ColladaScene);
+
+			CleanUpNonAnimatedNodes(pAnimation, pSkeleton, &ColladaScene);
 		}
 
 		///////////////
 		// Rotate/Scale skeleton if needed
-		if(pSkeleton && (mbZToY || mfUnitScale != 1.0))
+		if (pSkeleton && (mbZToY || mfUnitScale != 1.0))
 		{
 			cMatrixf mtxScale = cMath::MatrixScale(mfUnitScale);
 			//pSkeleton->GetRootBone()->SetTransform(cMath::MatrixMul(mtxScale, pSkeleton->GetRootBone()->GetLocalTransform()));
 
-			if(mbZToY) mtxScale = cMath::MatrixMul(mtxScale, m_mtxZToY);
-			
+			if (mbZToY) mtxScale = cMath::MatrixMul(mtxScale, m_mtxZToY);
+
 			cBoneIterator BoneIt = pSkeleton->GetRootBone()->GetChildIterator();
-			while(BoneIt.HasNext())
+			while (BoneIt.HasNext())
 			{
-				cBone *pRoot = BoneIt.Next();
+				cBone* pRoot = BoneIt.Next();
 				pRoot->SetTransform(cMath::MatrixMul(mtxScale, pRoot->GetLocalTransform()));
 
-				if(pMesh)
+				if (pMesh)
 				{
 					int lBoneIdx = pSkeleton->GetBoneIndexBySid(pRoot->GetSid());
 					////////
 					// Apply scale to the translation of root bones animation
-					for(int i = 0; i < pMesh->GetAnimationNum(); ++i)
+					for (int i = 0; i < pMesh->GetAnimationNum(); ++i)
 					{
-						cAnimation *pAnimation = pMesh->GetAnimation(i);
+						cAnimation* pAnimation = pMesh->GetAnimation(i);
 
-						cAnimationTrack *pTrack = pAnimation->GetTrack(lBoneIdx);
+						cAnimationTrack* pTrack = pAnimation->GetTrack(lBoneIdx);
 
-						for(int j = 0; j < pTrack->GetKeyFrameNum(); ++j)
+						for (int j = 0; j < pTrack->GetKeyFrameNum(); ++j)
 						{
 							pTrack->GetKeyFrame(j)->trans = pTrack->GetKeyFrame(j)->trans * mfUnitScale;
 						}
@@ -752,11 +759,11 @@ namespace hpl {
 
 		/////////////////////////////////////////////////
 		// SAVE MSH FORMAT
-		if(	cResources::GetForceCacheLoadingAndSkipSaving()==false && 
+		if (cResources::GetForceCacheLoadingAndSkipSaving() == false &&
 			mbLoadAndSaveMSHFormat && bMeshIsOKToCache)
 		{
 			tWString sMSHFile = cString::SetFileExtW(asFile, _W("msh"));
-			
+
 			mpMeshLoaderMSH->SaveMesh(pMesh, sMSHFile);
 		}
 
@@ -807,17 +814,17 @@ namespace hpl {
 
 		/////////////////////////////////////////////////
 		// TRY USING MSH LOADER
-		if(mbLoadAndSaveMSHFormat)
+		if (mbLoadAndSaveMSHFormat)
 		{
 			tWString sMSHFile = cString::SetFileExtW(asFile, _W("anm"));
 			cDate currentDate = cPlatform::FileModifiedDate(asFile);
 			cDate mshDate = cPlatform::FileModifiedDate(sMSHFile);
 
-			if(	cResources::GetForceCacheLoadingAndSkipSaving() ||
-				mshDate > currentDate || cPlatform::FileExists(asFile)==false)
+			if (cResources::GetForceCacheLoadingAndSkipSaving() ||
+				mshDate > currentDate || cPlatform::FileExists(asFile) == false)
 			{
-				cAnimation *pAnim = mpMeshLoaderMSH->LoadAnimation(sMSHFile);
-				if(pAnim)
+				cAnimation* pAnim = mpMeshLoaderMSH->LoadAnimation(sMSHFile);
+				if (pAnim)
 				{
 					pAnim->SetFullPath(asFile);//Use dae as full path! (otherwise file will be loaded several times!)
 					return pAnim;
@@ -842,25 +849,25 @@ namespace hpl {
 		//Scene
 		cColladaScene ColladaScene;
 
-		bool bRet = FillStructures(asFile, NULL,NULL,
-			NULL,NULL,
+		bool bRet = FillStructures(asFile, NULL, NULL,
+			NULL, NULL,
 			&vColladaGeometries, &vColladaControllers,
 			&vColladaAnimations,
-			&ColladaScene,true);
+			&ColladaScene, true);
 
-		if(bRet==false) return NULL;
+		if (bRet == false) return NULL;
 
 		////////////////////////
 		//Create Skeleton
-		cSkeleton * pSkeleton = NULL;
-		if(vColladaControllers.empty() == false)
+		cSkeleton* pSkeleton = NULL;
+		if (vColladaControllers.empty() == false)
 		{
-			pSkeleton = hplNew( cSkeleton, () );
+			pSkeleton = hplNew(cSkeleton, ());
 
 			tColladaNodeListIt it = ColladaScene.mRoot.mlstChildren.begin();
-			for(; it != ColladaScene.mRoot.mlstChildren.end(); it++)
+			for (; it != ColladaScene.mRoot.mlstChildren.end(); it++)
 			{
-				cColladaNode *pNode = *it;
+				cColladaNode* pNode = *it;
 
 				CreateSkeletonBone(pNode, pSkeleton->GetRootBone());
 			}
@@ -868,22 +875,22 @@ namespace hpl {
 			////////////////////////////////////
 			//Set the bind transform of the bones
 			//(This will set the local matrix as the global bind)
-			for(size_t i=0; i< vColladaControllers.size();i++)
+			for (size_t i = 0; i < vColladaControllers.size(); i++)
 			{
-				cColladaController &Ctrl = vColladaControllers[i];
+				cColladaController& Ctrl = vColladaControllers[i];
 
-				for(size_t j=0; j<Ctrl.mvJoints.size(); j++)
+				for (size_t j = 0; j < Ctrl.mvJoints.size(); j++)
 				{
-					cBone *pBone = pSkeleton->GetBoneBySid(Ctrl.mvJoints[j]);
+					cBone* pBone = pSkeleton->GetBoneBySid(Ctrl.mvJoints[j]);
 
-					if(pBone)
+					if (pBone)
 					{
 						pBone->SetTransform(cMath::MatrixInverse(Ctrl.mvMatrices[j]));
 						pBone->SetValue(1);
 					}
 					else
 					{
-						Log("Bone '%s' does not exist.\n",Ctrl.mvJoints[j].c_str());
+						Log("Bone '%s' does not exist.\n", Ctrl.mvJoints[j].c_str());
 					}
 				}
 			}
@@ -891,44 +898,44 @@ namespace hpl {
 			////////////////////////////////////////////////
 			//Do another pass and calculate the local matrix
 			cBoneIterator BoneIt = pSkeleton->GetRootBone()->GetChildIterator();
-			while(BoneIt.HasNext())
+			while (BoneIt.HasNext())
 			{
 				cMatrixf mtxRoot = cMatrixf::Identity;
-				CalcLocalMatrixAfterControllerBindMatrixRec(BoneIt.Next(), mtxRoot,0);
+				CalcLocalMatrixAfterControllerBindMatrixRec(BoneIt.Next(), mtxRoot, 0);
 			}
 		}
 
-		
+
 		///////////////////////////////////////////////
 		// Create Animations
-		cAnimation *pAnimation = NULL;
-		if(vColladaAnimations.empty() == false)
+		cAnimation* pAnimation = NULL;
+		if (vColladaAnimations.empty() == false)
 		{
 			tString sFileName = cString::GetFileName(cString::To8Char(asFile));
-			pAnimation = hplNew( cAnimation, (cString::To8Char(asFile),asFile, sFileName) );
+			pAnimation = hplNew(cAnimation, (cString::To8Char(asFile), asFile, sFileName));
 
 			pAnimation->ReserveTrackNum((int)vColladaAnimations.size());
 
-			
+
 			float fStart = 9999999.0f;
 			float fEnd = 0;
-			for(size_t i=0; i < vColladaAnimations.size(); i++)
+			for (size_t i = 0; i < vColladaAnimations.size(); i++)
 			{
-				cAnimationTrack *pTrack = CreateAnimTrack(pAnimation, pSkeleton, vColladaAnimations[i],&ColladaScene);
-				if(pTrack==NULL) continue;
-								
-				//Update the state and end times if needed
-				if(pTrack->GetKeyFrameNum() >0)
-				{
-					cKeyFrame *pFirst = pTrack->GetKeyFrame(0);
-					cKeyFrame *pLast = pTrack->GetKeyFrame(pTrack->GetKeyFrameNum()-1);
+				cAnimationTrack* pTrack = CreateAnimTrack(pAnimation, pSkeleton, vColladaAnimations[i], &ColladaScene);
+				if (pTrack == NULL) continue;
 
-					if(fStart > pFirst->time)	fStart = pFirst->time;
-					if(fEnd < pLast->time)		fEnd = pLast->time;
+				//Update the state and end times if needed
+				if (pTrack->GetKeyFrameNum() > 0)
+				{
+					cKeyFrame* pFirst = pTrack->GetKeyFrame(0);
+					cKeyFrame* pLast = pTrack->GetKeyFrame(pTrack->GetKeyFrameNum() - 1);
+
+					if (fStart > pFirst->time)	fStart = pFirst->time;
+					if (fEnd < pLast->time)		fEnd = pLast->time;
 				}
 			}
 
-			if(ColladaScene.mfDeltaTime >= 0)
+			if (ColladaScene.mfDeltaTime >= 0)
 			{
 				pAnimation->SetLength(ColladaScene.mfDeltaTime);
 			}
@@ -937,32 +944,32 @@ namespace hpl {
 				pAnimation->SetLength(fEnd - fStart);
 			}
 
-			CleanUpNonAnimatedNodes(pAnimation,pSkeleton, &ColladaScene);
+			CleanUpNonAnimatedNodes(pAnimation, pSkeleton, &ColladaScene);
 		}
 
 		///////////////
 		// Rotate/Scale skeleton if needed
-		if(pSkeleton && (mbZToY || mfUnitScale != 1.0))
+		if (pSkeleton && (mbZToY || mfUnitScale != 1.0))
 		{
 			cMatrixf mtxScale = cMath::MatrixScale(mfUnitScale);
 			//pSkeleton->GetRootBone()->SetTransform(cMath::MatrixMul(mtxScale, pSkeleton->GetRootBone()->GetLocalTransform()));
 
-			if(mbZToY) mtxScale = cMath::MatrixMul(mtxScale, m_mtxZToY);
-			
+			if (mbZToY) mtxScale = cMath::MatrixMul(mtxScale, m_mtxZToY);
+
 			cBoneIterator BoneIt = pSkeleton->GetRootBone()->GetChildIterator();
-			while(BoneIt.HasNext())
+			while (BoneIt.HasNext())
 			{
-				cBone *pRoot = BoneIt.Next();
+				cBone* pRoot = BoneIt.Next();
 				pRoot->SetTransform(cMath::MatrixMul(mtxScale, pRoot->GetLocalTransform()));
 
-				if(pAnimation)
+				if (pAnimation)
 				{
 					int lBoneIdx = pSkeleton->GetBoneIndexBySid(pRoot->GetSid());
 					////////
 					// Apply scale to the translation of root bones animation
-					cAnimationTrack *pTrack = pAnimation->GetTrack(lBoneIdx);
+					cAnimationTrack* pTrack = pAnimation->GetTrack(lBoneIdx);
 
-					for(int j = 0; j < pTrack->GetKeyFrameNum(); ++j)
+					for (int j = 0; j < pTrack->GetKeyFrameNum(); ++j)
 					{
 						pTrack->GetKeyFrame(j)->trans = pTrack->GetKeyFrame(j)->trans * mfUnitScale;
 					}
@@ -971,11 +978,11 @@ namespace hpl {
 		}
 
 
-		if(pSkeleton) hplDelete(pSkeleton);
+		if (pSkeleton) hplDelete(pSkeleton);
 
 		/////////////////////////////////////////////////
 		// SAVE MSH FORMAT
-		if(cResources::GetForceCacheLoadingAndSkipSaving()==false && mbLoadAndSaveMSHFormat)
+		if (cResources::GetForceCacheLoadingAndSkipSaving() == false && mbLoadAndSaveMSHFormat)
 		{
 			tWString sMSHFile = cString::SetFileExtW(asFile, _W("anm"));
 
@@ -997,21 +1004,21 @@ namespace hpl {
 	 * Go through all bones and check if they have an animation
 	 * If not create single frame with the node pose.
 	 */
-	void cMeshLoaderCollada::CleanUpNonAnimatedNodes(cAnimation *apAnimation, cSkeleton *apSkeleton, cColladaScene* apColladaScene )
+	void cMeshLoaderCollada::CleanUpNonAnimatedNodes(cAnimation* apAnimation, cSkeleton* apSkeleton, cColladaScene* apColladaScene)
 	{
 		///////////////////////////
 		//Skeleton
-		if(apSkeleton)
+		if (apSkeleton)
 		{
-			for(int i=0; i< apSkeleton->GetBoneNum(); ++i)
+			for (int i = 0; i < apSkeleton->GetBoneNum(); ++i)
 			{
-				cBone *pBone = apSkeleton->GetBoneByIndex(i);
+				cBone* pBone = apSkeleton->GetBoneByIndex(i);
 
 				//Check if there is no animation for this node.
-				if(apAnimation->GetTrackByName(pBone->GetName())==NULL)
+				if (apAnimation->GetTrackByName(pBone->GetName()) == NULL)
 				{
-					cColladaNode *pNode = apColladaScene->GetNode(pBone->GetName());
-					if(pNode)
+					cColladaNode* pNode = apColladaScene->GetNode(pBone->GetName());
+					if (pNode)
 					{
 						cMatrixf mtxLocal = pNode->m_mtxTransform;
 						cMatrixf mtxBone = pBone->GetLocalTransform();
@@ -1019,20 +1026,20 @@ namespace hpl {
 
 						cMatrixf mtxRotChange = cMath::MatrixMul(mtxLocal.GetRotation(), mtxInvBone.GetRotation());
 						cVector3f vTransChange = mtxLocal.GetTranslation() - mtxBone.GetTranslation();
-						
-						cAnimationTrack * pTrack = apAnimation->CreateTrack(pBone->GetName(),eAnimTransformFlag_Rotate | eAnimTransformFlag_Translate);
-						cKeyFrame *pFrame = pTrack->CreateKeyFrame(0);
+
+						cAnimationTrack* pTrack = apAnimation->CreateTrack(pBone->GetName(), eAnimTransformFlag_Rotate | eAnimTransformFlag_Translate);
+						cKeyFrame* pFrame = pTrack->CreateKeyFrame(0);
 
 						//Translation
 						pFrame->trans = vTransChange;
-						
+
 						//Quaternion
 						pFrame->rotation = cQuaternion::Identity;
 						pFrame->rotation.FromRotationMatrix(mtxRotChange);
 					}
 					else
 					{
-						Warning("Couldn't find node for bone '%s'\n",pBone->GetName().c_str());
+						Warning("Couldn't find node for bone '%s'\n", pBone->GetName().c_str());
 					}
 				}
 			}
@@ -1042,34 +1049,34 @@ namespace hpl {
 		else
 		{
 			tColladaNodeListIt it = apColladaScene->mlstNodes.begin();
-			for(; it != apColladaScene->mlstNodes.end();++it)
-			{	
-				cColladaNode *pNode = *it;
-				
+			for (; it != apColladaScene->mlstNodes.end(); ++it)
+			{
+				cColladaNode* pNode = *it;
+
 				//Check if there is no animation for this node.
-				if(apAnimation->GetTrackByName(pNode->msName)==NULL)
+				if (apAnimation->GetTrackByName(pNode->msName) == NULL)
 				{
-					cAnimationTrack * pTrack = apAnimation->CreateTrack(pNode->msId, eAnimTransformFlag_Rotate | eAnimTransformFlag_Translate);
+					cAnimationTrack* pTrack = apAnimation->CreateTrack(pNode->msId, eAnimTransformFlag_Rotate | eAnimTransformFlag_Translate);
 					pTrack->SetNodeIndex(-1);
-					cKeyFrame *pFrame = pTrack->CreateKeyFrame(0);
+					cKeyFrame* pFrame = pTrack->CreateKeyFrame(0);
 
 					cMatrixf mtxFrameTransform = pNode->m_mtxTransform;
-					
+
 					//translation
 					pFrame->trans = mtxFrameTransform.GetTranslation();
-					
+
 					//Quaternion
 					mtxFrameTransform.SetTranslation(0);
 					pFrame->rotation = cQuaternion::Identity;
 					pFrame->rotation.FromRotationMatrix(mtxFrameTransform);
 				}
-				else if(mbZToY || mfUnitScale != 1.0f)
+				else if (mbZToY || mfUnitScale != 1.0f)
 				{
-					cAnimationTrack *pTrack = apAnimation->GetTrackByName(pNode->msName);
+					cAnimationTrack* pTrack = apAnimation->GetTrackByName(pNode->msName);
 
-					for(int i = 0; i < pTrack->GetKeyFrameNum(); ++i)
+					for (int i = 0; i < pTrack->GetKeyFrameNum(); ++i)
 					{
-						if(mbZToY)
+						if (mbZToY)
 						{
 							cMatrixf mtxRot;
 							pTrack->GetKeyFrame(i)->rotation.ToRotationMatrix(mtxRot);
@@ -1088,17 +1095,17 @@ namespace hpl {
 	//-----------------------------------------------------------------------
 
 
-	tString cMeshLoaderCollada::GetParentName(cColladaNode *apNode, tColladaGeometryVec *apColladaGeometries)
+	tString cMeshLoaderCollada::GetParentName(cColladaNode* apNode, tColladaGeometryVec* apColladaGeometries)
 	{
 		tString sParent = "";
-		if(apNode->pParent)
+		if (apNode->pParent)
 		{
 			sParent = apNode->pParent->msName;
 			//If the parent is a geometry the geometry name must be used.
-			if(apNode->pParent->msSource != "")
+			if (apNode->pParent->msSource != "")
 			{
-				cColladaGeometry *pGeom = GetGeometry(apNode->pParent->msSource,*apColladaGeometries);
-				if(pGeom)
+				cColladaGeometry* pGeom = GetGeometry(apNode->pParent->msSource, *apColladaGeometries);
+				if (pGeom)
 				{
 					sParent = pGeom->msName;
 				}
@@ -1110,31 +1117,31 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	static bool HasParam(const tStringVec & avVec, const tString &asParam)
+	static bool HasParam(const tStringVec& avVec, const tString& asParam)
 	{
-		for(int i=0; i< (int)avVec.size(); i++)
+		for (int i = 0; i < (int)avVec.size(); i++)
 		{
-			if(cString::ToLowerCase(avVec[i]) == asParam){
+			if (cString::ToLowerCase(avVec[i]) == asParam) {
 				return true;
 			}
 		}
 
 		return false;
 	}
-	
+
 	//-----------------------------------------------------------------------
 
-	void cMeshLoaderCollada::CreateHierarchyNodes(cMesh *apMesh, cNode3D* mpParentNode,
-													cColladaNode* apColladaNode,
-													tColladaGeometryVec &avColladaGeom)
+	void cMeshLoaderCollada::CreateHierarchyNodes(cMesh* apMesh, cNode3D* mpParentNode,
+		cColladaNode* apColladaNode,
+		tColladaGeometryVec& avColladaGeom)
 	{
 		cNode3D* pNode = mpParentNode->CreateChild(apColladaNode->msName);
 		apMesh->AddNode(pNode);
-		
+
 		pNode->SetMatrix(apColladaNode->m_mtxTransform);
 
 		//Set if this node has any geometry source
-		if(apColladaNode->msSource!="")		pNode->SetCustomFlags(1);
+		if (apColladaNode->msSource != "")		pNode->SetCustomFlags(1);
 		else								pNode->SetCustomFlags(0);
 
 		//Log("Node: %s\n",apColladaNode->msName.c_str());
@@ -1143,17 +1150,17 @@ namespace hpl {
 		//Log(" world transform: %s\n",apColladaNode->m_mtxWorldTransform.GetTranslation().ToString().c_str());
 
 		pNode->SetPosition(pNode->GetLocalPosition() * mfUnitScale);
-		
+
 		//Iterate children
 		tColladaNodeListIt it = apColladaNode->mlstChildren.begin();
-		for(; it != apColladaNode->mlstChildren.end(); ++it)
+		for (; it != apColladaNode->mlstChildren.end(); ++it)
 		{
-			if(mbZToY)
+			if (mbZToY)
 			{
 				//(*it)->m_mtxTransform = cMath::MatrixMul(m_mtxZToY, (*it)->m_mtxTransform);
 			}
 
-			CreateHierarchyNodes(apMesh, pNode,*it,avColladaGeom);
+			CreateHierarchyNodes(apMesh, pNode, *it, avColladaGeom);
 		}
 	}
 
@@ -1161,11 +1168,11 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	cColladaGeometry* cMeshLoaderCollada::GetGeometry(const tString& asId, tColladaGeometryVec &avGeomVec)
+	cColladaGeometry* cMeshLoaderCollada::GetGeometry(const tString& asId, tColladaGeometryVec& avGeomVec)
 	{
-		for(size_t i=0; i<avGeomVec.size(); i++)
+		for (size_t i = 0; i < avGeomVec.size(); i++)
 		{
-			if(avGeomVec[i].msId == asId)
+			if (avGeomVec[i].msId == asId)
 			{
 				return &avGeomVec[i];
 			}
@@ -1176,11 +1183,11 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	cColladaLight* cMeshLoaderCollada::GetLight(const tString& asId, tColladaLightVec &avLightVec)
+	cColladaLight* cMeshLoaderCollada::GetLight(const tString& asId, tColladaLightVec& avLightVec)
 	{
-		for(size_t i=0; i<avLightVec.size(); i++)
+		for (size_t i = 0; i < avLightVec.size(); i++)
 		{
-			if(avLightVec[i].msId == asId)
+			if (avLightVec[i].msId == asId)
 			{
 				return &avLightVec[i];
 			}
@@ -1190,5 +1197,5 @@ namespace hpl {
 	}
 
 	//-----------------------------------------------------------------------
-	
+
 }

@@ -43,23 +43,40 @@ void cSphereCreator::OnViewportMouseUp(int alButtons)
 
 void cSphereCreator::Draw(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions)
 {
+	if (mvPoints.empty() || !mbDragging) return;
+
 	apFunctions->SetProgram(NULL);
-	apFunctions->SetTextureRange(NULL,0);
+	apFunctions->SetTextureRange(NULL, 0);
 	apFunctions->SetMatrix(NULL);
 
-	/*apFunctions->GetLowLevelGfx()->DrawSphere(vDebugPos, 0.1f, cColor(0,0,1,1));
-	apFunctions->GetLowLevelGfx()->DrawLine(vDebugPos, vDebugPos-cVector3f(vDebugPos.x,0,0), cColor(1,0,0,1));
-	apFunctions->GetLowLevelGfx()->DrawLine(vDebugPos, vDebugPos-cVector3f(0,vDebugPos.y,0), cColor(0,1,0,1));
-	apFunctions->GetLowLevelGfx()->DrawLine(vDebugPos, vDebugPos-cVector3f(0,0,vDebugPos.z), cColor(0,0,1,1));
-	*/
-	if(mvPoints.empty()==false && mbDragging==true)
-	{
-		apFunctions->GetLowLevelGfx()->DrawLine(mvPoints[0]-cVector3f(0.05f,0,0), mvPoints[0]+cVector3f(0.05f,0,0), cColor(1,1));
-		apFunctions->GetLowLevelGfx()->DrawLine(mvPoints[0]-cVector3f(0,0.05f,0), mvPoints[0]+cVector3f(0,0.05f,0), cColor(1,1));
-		apFunctions->GetLowLevelGfx()->DrawLine(mvPoints[0]-cVector3f(0,0,0.05f), mvPoints[0]+cVector3f(0,0,0.05f), cColor(1,1));
-		apFunctions->GetLowLevelGfx()->DrawLine(mvPoints[0], mvTempPoint, cColor(1,1));
-		apFunctions->GetLowLevelGfx()->DrawSphere(mvPoints[0], mfRadius, cColor(1,1));
-	}
+	const cVector3f C = mvPoints[0];
+	const cVector3f R = cVector3f(0.05f, 0, 0);
+	const cVector3f U = cVector3f(0, 0.05f, 0);
+	const cVector3f F = cVector3f(0, 0, 0.05f);
+
+	/////////////////////////
+	// Behind
+	apFunctions->SetDepthTest(false);
+	apFunctions->SetDepthWrite(false);
+	apFunctions->GetLowLevelGfx()->DrawLine(C - R, C + R, cColor(0.4f, 0.4f, 0.4f));
+	apFunctions->GetLowLevelGfx()->DrawLine(C - U, C + U, cColor(0.4f, 0.4f, 0.4f));
+	apFunctions->GetLowLevelGfx()->DrawLine(C - F, C + F, cColor(0.4f, 0.4f, 0.4f));
+	apFunctions->GetLowLevelGfx()->DrawLine(C, mvTempPoint, cColor(0.4f, 0.4f, 0.4f));
+	apFunctions->GetLowLevelGfx()->DrawSphere(C, mfRadius, cColor(0.4f, 0.4f, 0.4f));
+
+	/////////////////////////
+	// In front
+	apFunctions->SetDepthTest(true);
+	apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+	apFunctions->SetDepthWrite(false);
+	apFunctions->GetLowLevelGfx()->DrawLine(C - R, C + R, cColor(1, 1), 2);
+	apFunctions->GetLowLevelGfx()->DrawLine(C - U, C + U, cColor(1, 1), 2);
+	apFunctions->GetLowLevelGfx()->DrawLine(C - F, C + F, cColor(1, 1), 2);
+	apFunctions->GetLowLevelGfx()->DrawLine(C, mvTempPoint, cColor(1, 1), 2);
+	apFunctions->GetLowLevelGfx()->DrawSphere(C, mfRadius, cColor(1, 1), 2);
+
+	apFunctions->SetDepthWrite(true);
+	apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
 }
 
 void cSphereCreator::OnEditorUpdate()

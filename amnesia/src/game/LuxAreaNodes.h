@@ -75,5 +75,14 @@ public:
 
 //----------------------------------------------
 
+class cLuxAreaNodeLoader_ItemNode : public iAreaLoader
+{
+public:
+	cLuxAreaNodeLoader_ItemNode(const tString& asName);
+
+	void Load(const tString& asName, int alID, bool abActive, const cVector3f& avSize, const cMatrixf& a_mtxTransform, cWorld* apWorld);
+};
+
+//----------------------------------------------
 
 #endif// LUX_AREA_NODES_H

@@ -18,14 +18,8 @@
 #include "OpenAL/OAL_Helper.h"
 #include "OpenAL/OAL_SourceManager.h"
 
-#ifdef USE_SDL2
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_thread.h>
-#else
-#include <SDL/SDL.h>
-#include <SDL/SDL_thread.h>
-#endif
-
 
 #include "system/String.h"
 #include "system/LowLevelSystem.h"
@@ -39,29 +33,38 @@ using namespace std;
 
 //--------------------------------------------------------------------------------
 
-cOAL_Source::cOAL_Source(cOAL_SourceManager *apSourceManager, int alId, int alSends): iOAL_LowLevelObject("Source"),
-																					  mlId(alId), 
-																					  mlPriority(255), 
-																					  mlRefCount(0), 
-																					  mpSourceMutex(NULL), 
-																					  mpSourceManager(NULL), 
-																					  mpAudioData(NULL),
-																					  mbPlaying(false), 
-																					  mbPaused(false), 
-																					  mbNeedsReset(true),
-																					  mpFilter(NULL),
-																					  mpDirectFilter(NULL)
+cOAL_Source::cOAL_Source(cOAL_SourceManager* apSourceManager, int alId, int alSends) : iOAL_LowLevelObject("Source"),
+mlId(alId),
+mlPriority(255),
+mlRefCount(0),
+mpSourceMutex(NULL),
+mpSourceManager(NULL),
+mpAudioData(NULL),
+mbPlaying(false),
+mbPaused(false),
+mbNeedsReset(true),
+mpFilter(NULL),
+mpDirectFilter(NULL),
+mbFilterEnabled(false),
+mlFilterFlags(0)
 {
-	LogMsg("",eOAL_LogVerbose_High, eOAL_LogMsg_Info, "", "cOAL_Source constructor called...\n" );
-	if(apSourceManager)
+
+	LogMsg("", eOAL_LogVerbose_High, eOAL_LogMsg_Info, "", "cOAL_Source constructor called...\n");
+	if (apSourceManager)
 	{
 		mpSourceManager = apSourceManager;
-		
-		if(mpSourceManager->IsThreadAlive())
+
+		if (mpSourceManager->IsThreadAlive())
 			mpSourceMutex = SDL_CreateMutex();
 	}
 
-	if(alSends && gpDevice->IsEFXActive())
+	if (gpDevice->IsEFXActive() && mpFilter == NULL)
+	{
+		mpFilter = hplNew(cOAL_Filter, ());
+		mpFilter->SetType(eOALFilterType_LowPass);
+	}
+
+	if (alSends)
 	{
 		LogMsg("",eOAL_LogVerbose_High, eOAL_LogMsg_Info, "", "Activating EFX Source stuff\n" );
 		for (int i=0; i<alSends; ++i)
@@ -330,9 +333,11 @@ bool cOAL_Source::LowLevelSet(eOAL_SourceParam aParam)
 	switch (aParam)
 	{
 	case eOAL_SourceParam_Gain:
+		if (mfGain != mfGain) break;
 		RUN_AL_FUNC(alSourcef( mlObjectId, AL_GAIN, mfGain ));
 		break;
 	case eOAL_SourceParam_Pitch:
+		if (mfPitch != mfPitch) break;
 		RUN_AL_FUNC(alSourcef( mlObjectId, AL_PITCH, mfPitch ));
 		break;
 	case eOAL_SourceParam_Position:
@@ -373,6 +378,20 @@ void cOAL_Source::LowLevelSetMuted( bool abX )
 }
 
 //--------------------------------------------------------------------------------
+
+void cOAL_Source::LowLevelRewind()
+{
+	DEF_FUNC_NAME(cOAL_Source::LowLevelRewind);
+	FUNC_USES_AL;
+
+	if (!IsValidObject())
+		return;
+
+	RUN_AL_FUNC(alSourceRewind(mlObjectId));
+}
+
+//--------------------------------------------------------------------------------
+
 void cOAL_Source::IncRefCount()
 {
 	if(++mlRefCount>=0x80000)
@@ -572,7 +591,9 @@ void cOAL_Source::Update()
 	{
 		//hpl::Log("Source %d playing %ls is having a buffer underrun at %f/%f\n", mlId, mpAudioData->GetFilename().c_str(), GetElapsedTime(), GetTotalTime());
 		//OAL_Source_Log(mlObjectId, 1,"Buffer underrun occured");
-		LowLevelPlay();
+		LowLevelPlay
+		
+		();
 	}
 }
 
@@ -659,6 +680,16 @@ void cOAL_Source::SetLoop(const bool abLoop)
 		RUN_AL_FUNC(alSourcei(mlObjectId, AL_LOOPING, (ALint)abLoop));
 		break;
 	}
+}
+
+//--------------------------------------------------------------------------------
+
+void cOAL_Source::SetSpatialize(bool abSpatialize)
+{
+	DEF_FUNC_NAME("cOAL_Source::SetSpatialize()");
+	FUNC_USES_AL;
+
+	RUN_AL_FUNC(alSourcei(mlObjectId, AL_SOURCE_SPATIALIZE_SOFT, abSpatialize ? AL_AUTO_SOFT : AL_FALSE));
 }
 
 //--------------------------------------------------------------------------------
@@ -780,7 +811,7 @@ void cOAL_Source::SetAuxSendSlot( int alSendId, cOAL_EffectSlot* apSlot )
 	cOAL_SourceSend* pSend = mvSends[alSendId];
 
 	pSend->SetSlot(apSlot);
-		
+
 	RUN_AL_FUNC(alSource3i(mlObjectId, AL_AUXILIARY_SEND_FILTER, pSend->GetSlot(), alSendId, pSend->GetFilter()));
 }
 
@@ -870,30 +901,30 @@ void cOAL_Source::SetFilterGainLF(float afGainLF)
 
 void cOAL_Source::SetFilterEnabled(bool abEnabled, int alFlags)
 {
-	if(!gpDevice->IsEFXActive())
-		return;
+	if (!gpDevice->IsEFXActive()) return;
 
-	if(alFlags & 0x00000001)
-	{
-		if(abEnabled)
-			SetDirectFilter(mpFilter);
-		else
-			SetDirectFilter(NULL);
-	}
-	if(alFlags & 0x00000002)
-	{
-		if(abEnabled)
-			SetAuxSendFilter(0,mpFilter);
-		else
-			SetAuxSendFilter(0,NULL);
-	}
+	mbFilterEnabled = abEnabled;
+	mlFilterFlags = alFlags;
+
+	if (alFlags & 0x1) SetDirectFilter(abEnabled ? mpFilter : NULL);
+	if (alFlags & 0x2) SetAuxSendFilter(0, abEnabled ? mpFilter : NULL);
 }
 
 //--------------------------------------------------------------------------------
 
 void cOAL_Source::UpdateFiltering()
 {
-	SetFilterEnabled(true, 0x3);
+	SetFilterEnabled(mbFilterEnabled, mlFilterFlags);
+}
+
+//--------------------------------------------------------------------------------
+
+void cOAL_Source::SetDirectChannels(bool abX)
+{
+	DEF_FUNC_NAME("cOAL_Source::SetDirectChannels()");
+	FUNC_USES_AL;
+
+	RUN_AL_FUNC(alSourcei(mlObjectId, AL_DIRECT_CHANNELS_SOFT, abX ? AL_TRUE : AL_FALSE));
 }
 
 //--------------------------------------------------------------------------------

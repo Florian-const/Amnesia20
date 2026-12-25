@@ -46,10 +46,17 @@
 #include "graphics/MaterialType_Water.h"
 #include "graphics/MaterialType_Decal.h"
 
-#include "graphics/PostEffect_Bloom.h"
 #include "graphics/PostEffect_ColorConvTex.h"
 #include "graphics/PostEffect_ImageTrail.h"
 #include "graphics/PostEffect_RadialBlur.h"
+#include "graphics/PostEffect_sRGBEncode.h"
+#include "graphics/PostEffect_Tonemap.h"
+#include "graphics/PostEffect_Bloom.h"
+#include "graphics/PostEffect_LensDistortion.h"
+#include "graphics/PostEffect_ColorGrade.h"
+#include "graphics/PostEffect_GaussianBlur.h"
+#include "graphics/PostEffect_FXAA.h"
+#include "graphics/PostEffect_Sharpen.h"
 
 #include "graphics/RendererDeferred.h"
 #include "graphics/RendererWireFrame.h"
@@ -123,7 +130,7 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 	
-	bool cGraphics::Init(	int alWidth, int alHeight, int alDisplay, int alBpp, int abFullscreen, 
+	bool cGraphics::Init(	int alWidth, int alHeight, int alDisplay, int alBpp, eDisplayMode aDisplayMode, 
 							int alMultisampling,eGpuProgramFormat aGpuProgramFormat,
 							const tString &asWindowCaption, const cVector2l &avWindowPos,
 							cResources* apResources,
@@ -144,8 +151,8 @@ namespace hpl {
 		// LowLevel Init
 		if(alHplSetupFlags & eHplSetup_Screen)
 		{
-			Log("Init lowlevel graphics: %dx%d disp:%d bpp:%d fs:%d ms:%d gpufmt:%d cap:'%s' pos:(%dx%d)\n",alWidth,alHeight,alDisplay,alBpp,abFullscreen,alMultisampling,aGpuProgramFormat, asWindowCaption.c_str(), avWindowPos.x,avWindowPos.y);
-			mpLowLevelGraphics->Init(alWidth,alHeight,alDisplay,alBpp,abFullscreen,alMultisampling,aGpuProgramFormat,asWindowCaption,
+			Log("Init lowlevel graphics: %dx%d disp:%d bpp:%d dp:%d ms:%d gpufmt:%d cap:'%s' pos:(%dx%d)\n",alWidth,alHeight,alDisplay,alBpp,(int)aDisplayMode,alMultisampling,aGpuProgramFormat, asWindowCaption.c_str(), avWindowPos.x,avWindowPos.y);
+			mpLowLevelGraphics->Init(alWidth,alHeight,alDisplay,alBpp,aDisplayMode,alMultisampling,aGpuProgramFormat,asWindowCaption,
 									avWindowPos);
 			mbScreenIsSetup = true;
 		}
@@ -208,10 +215,17 @@ namespace hpl {
 			////////////////////////////////////////////////
 			//Add all the post effects
 			Log(" Adding engine post effects\n");
-			AddPostEffectType(hplNew( cPostEffectType_Bloom, (this, apResources)) );
-			AddPostEffectType(hplNew( cPostEffectType_ColorConvTex, (this, apResources)) );
-			AddPostEffectType(hplNew( cPostEffectType_ImageTrail, (this, apResources)) );
-			AddPostEffectType(hplNew( cPostEffectType_RadialBlur, (this, apResources)) );
+			AddPostEffectType(hplNew( cPostEffectType_ColorConvTex,		(this, apResources)) );
+			AddPostEffectType(hplNew( cPostEffectType_ImageTrail,		(this, apResources)) );
+			AddPostEffectType(hplNew( cPostEffectType_RadialBlur,		(this, apResources)) );
+			AddPostEffectType(hplNew( cPostEffectType_sRGBEncode,		(this, apResources)) );
+			AddPostEffectType(hplNew( cPostEffectType_ColorGrade,		(this, apResources)) );
+			AddPostEffectType(hplNew( cPostEffectType_HDRBloom,			(this, apResources)) );
+			AddPostEffectType(hplNew( cPostEffectType_LensDistortion,	(this, apResources)) );
+			AddPostEffectType(hplNew( cPostEffectType_Tonemap,			(this, apResources)) );
+			AddPostEffectType(hplNew( cPostEffectType_GaussianBlur,		(this, apResources)) );
+			AddPostEffectType(hplNew( cPostEffectType_FXAA,				(this, apResources)) );
+			AddPostEffectType(hplNew( cPostEffectType_Sharpen,			(this, apResources)) );
 		}
 		
 		Log("--------------------------------------------------------\n\n");
@@ -437,6 +451,18 @@ namespace hpl {
 		return pPostEffect;
 	}
 	
+	//-----------------------------------------------------------------------
+
+
+	iPostEffect* cGraphics::GetPostEffectByTypeName(const tString& asName) {
+		for (iPostEffect* pEffect : mlstPostEffects) {
+			if (pEffect->GetTypeName() == asName) {
+				return pEffect;
+			}
+		}
+		return nullptr;  // Return nullptr if not found
+	}
+
 	//-----------------------------------------------------------------------
 
 	void cGraphics::DestroyPostEffect(iPostEffect* apPostEffect)

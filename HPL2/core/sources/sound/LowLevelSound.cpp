@@ -41,6 +41,7 @@ namespace hpl {
 		mbListenerAttenuation=true;
 		mbHardwareAcc = false;
 		mbEnvAudioEnabled = false;
+		mlMaxChannels = -1;
 	}
 
 	//-----------------------------------------------------------------------

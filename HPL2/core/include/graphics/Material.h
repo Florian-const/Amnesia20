@@ -92,7 +92,9 @@ namespace hpl {
 		bool UseRefractionEdgeCheck(){ return mbUseRefractionEdgeCheck;}
 		void SetHasRefraction(bool abX){ mbHasRefraction = abX; }
 		void SetUseRefractionEdgeCheck(bool abX){ mbUseRefractionEdgeCheck = abX;}
-		
+		void SetRefractionColorShiftAmount(float afX)	{ mfRefractionColorShiftAmount = afX; }
+		void SetRefractionColorShiftMax(float afX)		{ mfRefractionMaxColorShiftAmount = afX; }
+
 		bool HasWorldReflection(){ return mbHasWorldReflection; }
 		void SetHasWorldReflection(bool abX){ mbHasWorldReflection = abX; }
 		void  SetWorldReflectionOcclusionTest(bool abX){ mbWorldReflectionOcclusionTest=abX;}
@@ -100,8 +102,16 @@ namespace hpl {
 		bool  GetWorldReflectionOcclusionTest(){ return mbWorldReflectionOcclusionTest;}
 		float GetMaxReflectionDistance(){ return mfMaxReflectionDistance;}
 
+		bool IsTranslucentShadowCaster();
+		
+		void SetIsAffectedByLightLevel(bool abX) { mbAffectedByLightLevel = abX; }
+		bool GetAffectedByLightLevel();
+
 		void SetHasTranslucentIllumination(bool abX){ mbHasTranslucentIllumination = abX;}
 		bool HasTranslucentIllumination(){ return mbHasTranslucentIllumination;}
+
+		void SetHasIlluminationAffectedByLightLevel(bool abX) { mbHasIlluminationAffectedByLightLevel = abX; }
+		bool HasIlluminationAffectedByLightLevel() { return mbHasIlluminationAffectedByLightLevel; }
 
 		void SetLargeTransperantSurface(bool abX){ mbLargeTransperantSurface = abX;}
 		bool GetLargeTransperantSurface(){ return mbLargeTransperantSurface;}
@@ -174,6 +184,8 @@ namespace hpl {
 		bool mbHasRefraction;
 		int mlRefractionTextureUnit;
 		bool mbUseRefractionEdgeCheck;
+		float mfRefractionColorShiftAmount;
+		float mfRefractionMaxColorShiftAmount;
 
 		bool mbHasWorldReflection;
 		int mlWorldReflectionTextureUnit;
@@ -182,7 +194,11 @@ namespace hpl {
 
 		bool mbHasTranslucentIllumination;
 
+		bool mbHasIlluminationAffectedByLightLevel;
+
 		bool mbLargeTransperantSurface;
+
+		bool mbAffectedByLightLevel;
 
 		bool mbAffectedByFog;
 

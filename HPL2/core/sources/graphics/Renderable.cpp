@@ -40,7 +40,13 @@ namespace hpl {
 		mlRenderFlags =eRenderableFlag_VisibleInReflection | eRenderableFlag_VisibleInNonReflection;
 		
 		mfIlluminationAmount = 1.0f;
+		mfEnvMapStrength = 1.0f;
 		mfCoverageAmount = 1.0f;
+
+		mfLightLevelUpdateTimer = 1.0f;
+		mLightLevelColor = 0;
+		mLightLevelTargetColor = 0;
+		mLightLevelStartColor = 0;
 
 		mlRenderFrameCount = -1;
 		
@@ -138,6 +144,13 @@ namespace hpl {
 		}
 
 		return mvCalcScale;
+	}
+
+	//-----------------------------------------------------------------------
+
+	void iRenderable::OnSetUniqueID()
+	{
+		mfLightLevelUpdateTimer = (float(GetUniqueID() % 16) / 16.0f) * kTranslucentLightUpdateInterval;
 	}
 	
 	//-----------------------------------------------------------------------

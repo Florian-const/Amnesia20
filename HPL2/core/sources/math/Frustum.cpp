@@ -150,6 +150,75 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	bool cFrustum::CollideBoundingVolumeXZ(cBoundingVolume* apBV)
+	{
+		const cVector3f& vMin = apBV->GetMin();
+		const cVector3f& vMax = apBV->GetMax();
+
+		cVector3f vCenter = (vMin + vMax) * 0.5f;
+
+		float fHalfX = (vMax.x - vMin.x) * 0.5f;
+		float fHalfZ = (vMax.z - vMin.z) * 0.5f;
+
+		// Get camera dir w/o pitch
+		cVector3f vForward3D = m_mtxView.GetForward() * -1;
+
+		cVector3f vForward(vForward3D.x, 0, vForward3D.z);
+
+		float fForwardLen = sqrtf(vForward.x * vForward.x + vForward.z * vForward.z);
+		
+		if (fForwardLen < kEpsilonf)
+			return true;
+
+		vForward.x /= fForwardLen;
+		vForward.z /= fForwardLen;
+
+		// Horizontal right vector
+		cVector3f vRight(vForward.z, 0, -vForward.x);
+
+		// Vector from cam to BV center in XZ.
+		const cVector3f& vOrigin = GetOrigin();
+
+		cVector3f vToCenter(vCenter.x - vOrigin.x, 0, vCenter.z - vOrigin.z);
+
+		float fHalfFOV = atan(tan(mfFOV * 0.5f) * mfAspect);
+
+		float fSin = sinf(fHalfFOV);
+		float fCos = cosf(fHalfFOV);
+
+		// Near/far test ignoring Y
+		float fForwardDist = vToCenter.x * vForward.x + vToCenter.z * vForward.z;
+		float fForwardRadius = fabsf(vForward.x) * fHalfX + fabsf(vForward.z) * fHalfZ;
+
+		if (fForwardDist + fForwardRadius < mfNearPlane)
+			return false;
+
+		if (fForwardDist - fForwardRadius > mfFarPlane)
+			return false;
+
+		// Right side
+		cVector3f vPlaneNormal = vRight * fCos - vForward * fSin;
+
+		float fDist = vToCenter.x * vPlaneNormal.x + vToCenter.z * vPlaneNormal.z;
+
+		float fRadius = fabsf(vPlaneNormal.x) * fHalfX + fabsf(vPlaneNormal.z) * fHalfZ;
+
+		if (fDist > fRadius)
+			return false;
+
+		// Left side
+		vPlaneNormal = vRight * -fCos - vForward * fSin;
+		fDist = vToCenter.x * vPlaneNormal.x + vToCenter.z * vPlaneNormal.z;
+		fRadius = fabsf(vPlaneNormal.x) * fHalfX + fabsf(vPlaneNormal.z) * fHalfZ;
+
+		if (fDist > fRadius)
+			return false;
+
+		return true;
+	}
+
+	//-----------------------------------------------------------------------
+
 	eCollision cFrustum::CollideNode(iRenderableContainerNode* apNode)
 	{
 		//Check if the BV is in the Frustum sphere.
@@ -679,14 +748,8 @@ namespace hpl {
 	}
 
 	//-----------------------------------------------------------------------
-
-	cVector3f cFrustum::GetForward()
-	{
-		return m_mtxView.GetForward();
-	}
-	//-----------------------------------------------------------------------
 	
-	void cFrustum::Draw(iLowLevelGraphics *apLowLevelGraphics, const cColor &aColor)
+	void cFrustum::Draw(iLowLevelGraphics *apLowLevelGraphics, const cColor &aColor, float afLineThickness)
 	{
 		if(mbObliqueNearPlane)
 		{
@@ -698,13 +761,13 @@ namespace hpl {
 		}
 
 		for(int i=0; i<4; ++i)
-			apLowLevelGraphics->DrawLine(mvVertices[i==0?3:i-1], mvVertices[i],aColor);
+			apLowLevelGraphics->DrawLine(mvVertices[i==0?3:i-1], mvVertices[i],aColor, afLineThickness);
 		
 		for(int i=4; i<8; ++i)
-			apLowLevelGraphics->DrawLine(mvVertices[i==4?7:i-1], mvVertices[i],aColor);
+			apLowLevelGraphics->DrawLine(mvVertices[i==4?7:i-1], mvVertices[i],aColor, afLineThickness);
 		
 		for(int i=0; i<4; ++i)
-			apLowLevelGraphics->DrawLine(mvVertices[i], mvVertices[i+4],aColor);
+			apLowLevelGraphics->DrawLine(mvVertices[i], mvVertices[i+4],aColor, afLineThickness);
 		
 		if(mbInvertsCullMode==false) return;
 

@@ -165,17 +165,38 @@ cMeshEntity* cEditorEntityLoader::LoadEntityFromElement(int alID, const tString&
 
 //-----------------------------------------------------------------------
 
-iEditorBase::iEditorBase(const tWString& asFileCategoryName, const tWString& asFileCategoryString) : iUpdateable("EditorUpdate")
+iEditorBase::iEditorBase(const tWString& asFileCategoryName, const tWString& asFileCategoryString, eEditor aEditor, const tString& asName) : iUpdateable("EditorUpdate")
 {
-	mpCurrentEditMode = NULL;
-	mpFocusedViewport = NULL;
-	msCaption = "";
+	mEditorType = aEditor;
+	msCurrentEditorName = asName;
+
+	mpCurrentEditMode  = NULL;
+	mpPreviousEditMode = NULL;
+	mpFocusedViewport  = NULL;
+	msCaption	= "";
 
 	mpMainMenu = NULL;
 
 	mpDirHandler = hplNew(cDirectoryHandler,(this));
 	mpActionHandler = hplNew(cEditorActionHandler, (this));
 	mpSelection = hplNew(cEditorSelection, (this));
+
+	mbCopyCfgToAll = false;
+	
+	mbEditModeEntityPreCreationCastsShadows = true;
+	mbEditModeEntityPreCreationCollides = true;
+	mbEditModeEntityPreCreationStaticPhysics = false;
+
+	SetLastAutoSaveTime();
+	mlAutoSaveIntervalMinutes = 20;
+	mlMaxAutosaves = 30;
+	mbAutoSaveDirSet = false;
+	msAutoSaveDirectory = _W("");
+
+	msAdditionalResourcesRootIdentifier = _W("");
+	msActiveAdditionalResourcesRoot = _W("");
+
+	msEditorGuiFolder = _W("");
 
 	mfTimer = 0;
 	mlFlags = 0;
@@ -331,17 +352,53 @@ void iEditorBase::Command_Exit()
 	// Check if scene has been modified and show a save message popup if so.
 	if(mpEditorWorld && mpEditorWorld->IsModified())
 	{
-		ShowMessageBox(_W("Warning"),
-					   _W("There are unsaved changes. Do you want to save them?"),
-					   _W("Yes"), _W("No"), 
-					   this, kGuiCallback(MessageBox_Exit_UnsavedChanges_Callback));
+		ShowMessageBox(	_W("Warning"),
+						_W("There are unsaved changes. Do you want to save them?"),
+						_W("Yes"), _W("No"),
+						this, kGuiCallback(MessageBox_Exit_UnsavedChanges_Callback));
 	}
 	else
 	{
-		ShowMessageBox(_W("Exiting"),_W("Sure you want to exit?"),
-				        _W("Yes"), _W("No"),
+		ShowMessageBox(	_W("Exiting"), _W("Sure you want to exit?"),
+						_W("Yes"), _W("No"),
 						this, kGuiCallback(QuitCallback));
 	}
+}
+
+//-----------------------------------------------------------------------
+
+void iEditorBase::Command_OpenProjectDir()
+{
+	tWString sDirectory = GetProjectFileName();
+	if (sDirectory.empty())
+		return;
+
+	for (wchar_t& ch : sDirectory)
+	{
+		if (ch == L'/')
+			ch = L'\\';
+	}
+
+	while (sDirectory.length() > 3 && sDirectory.back() == L'\\')
+		sDirectory.pop_back();
+
+	int lSlashPos = cString::GetLastStringPosW(sDirectory, _W("\\"));
+	if (lSlashPos < 0)
+		return;
+
+    if(lSlashPos == 2 && sDirectory[1] == L':')
+		sDirectory = cString::SubW(sDirectory, 0, 3);
+	else
+		sDirectory = cString::SubW(sDirectory, 0, lSlashPos);
+
+	cEditorHelper::OpenDirInExplorer(sDirectory);
+}
+
+//-----------------------------------------------------------------------
+
+void iEditorBase::Command_Backups()
+{
+	cEditorHelper::OpenDirInExplorer(GetAutoSaveDir());
 }
 
 //-----------------------------------------------------------------------
@@ -373,7 +430,7 @@ void iEditorBase::AddRecentFile(const tWString& asFilename)
 	mlstRecentFiles.push_back(asFilename);
 
 	// And cut if needed
-	if(mlstRecentFiles.size()>10)
+	if (mlstRecentFiles.size() > kMaxRecentFiles)
 		mlstRecentFiles.pop_front();
 }
 
@@ -418,6 +475,35 @@ void iEditorBase::Load()
 	cXmlElement* pSession = NULL;
 	LoadEditorSession(pDoc, &pSession);
 	
+	//////////////////////////////////////
+	// Additional resources (if the project should live outside base working dir)
+	tWString sNewRoot = GetAdditionalResourcesRoot(msSaveFilename);
+
+	if (sNewRoot != msActiveAdditionalResourcesRoot)
+	{
+		cResources* pResources = GetEngine()->GetResources();
+
+		ClearAdditionalResources();
+
+		if (!sNewRoot.empty())
+		{
+			if (!pResources->LoadResourceDirsFile("resources.cfg", sNewRoot, false))
+			{
+				Error("Failed to load additional resource directories.\n");
+
+				GetEngine()->GetResources()->DestroyXmlDocument(pDoc);
+				return;
+			}
+
+			msActiveAdditionalResourcesRoot = sNewRoot;
+
+			Log("Additional resource root: %s\n",
+				cString::To8Char(msActiveAdditionalResourcesRoot).c_str());
+		}
+	}
+
+	OnBeforeWorldLoad(msSaveFilename);
+
 	//////////////////////////////////
 	// Load Scene data
 	mpEditorWorld->Load(pDoc);
@@ -432,16 +518,31 @@ void iEditorBase::Load()
 
 //-----------------------------------------------------------------------
 
+void iEditorBase::LoadFromFile(const tWString& asFileName)
+{
+	mvLoadFilenames.clear();
+	mvLoadFilenames.push_back(asFileName);
+	Load();
+}
+
+//-----------------------------------------------------------------------
+
 void iEditorBase::Save()
 {
+	SaveToFile(msSaveFilename, true);
+}
+
+bool iEditorBase::SaveToFile(const tWString& asFileName, bool abSetAsCurrentFile)
+{
+	if (asFileName.empty())
+	{
+		Error("Could not save: filename is empty.\n");
+		return false;
+	}
 
 	SetLayoutNeedsUpdate(true);
 
 	iXmlDocument* pDoc = GetEngine()->GetResources()->GetLowLevel()->CreateXmlDocument();
-	
-	AddRecentFile(msSaveFilename);
-	msLastLoadPath = cString::GetFilePathW(msSaveFilename);
-	msLastSavePath = msLastLoadPath;
 
 	//////////////////////////////////////
 	// Editor session data
@@ -451,11 +552,119 @@ void iEditorBase::Save()
 	///////////////////////////////////
 	// Save Scene data
 	mpEditorWorld->Save(pDoc);
-	mpEditorWorld->UpdateSavedModifications();
 
-	pDoc->SaveToFile(msSaveFilename);
+	bool bResult = pDoc->SaveToFile(asFileName);
 
 	GetEngine()->GetResources()->DestroyXmlDocument(pDoc);
+
+	if (bResult == false)
+	{
+		Error("Could not save file '%s'\n", cString::To8Char(asFileName).c_str());
+		return false;
+	}
+
+	if (abSetAsCurrentFile)
+	{
+		msSaveFilename = asFileName;
+
+		AddRecentFile(msSaveFilename);
+		msLastLoadPath = cString::GetFilePathW(msSaveFilename);
+		msLastSavePath = msLastLoadPath;
+
+		mpEditorWorld->UpdateSavedModifications();
+
+		OnSave();
+	}
+
+	return true;
+}
+
+//-----------------------------------------------------------------------
+
+static void DeleteOldestFiles(const tWString& asFolder, const tWString& asPattern, int alMax)
+{
+	const tWString sFolder = cString::AddSlashAtEndW(asFolder);
+
+	tWStringList lstFiles;
+	cPlatform::FindFilesInDir(lstFiles, sFolder, asPattern);
+
+	size_t lLastSize = 0;
+	while ((int)lstFiles.size() > alMax && lLastSize != lstFiles.size())
+	{
+		cDate oldestDate;
+		tWStringListIt oldestIt = lstFiles.end();
+		tWString sOldestPath;
+		bool bFirst = true;
+
+		for (tWStringListIt it = lstFiles.begin(); it != lstFiles.end(); ++it)
+		{
+			const tWString& sFile = *it;
+			const tWString sPath = sFolder + sFile;
+			const cDate fileDate = cPlatform::FileCreationDate(sPath);
+
+			if (bFirst || fileDate < oldestDate)
+			{
+				bFirst = false;
+				oldestDate = fileDate;
+				sOldestPath = sPath;
+				oldestIt = it;
+			}
+		}
+
+		lLastSize = lstFiles.size();
+		if (oldestIt != lstFiles.end())
+		{
+			cPlatform::RemoveFile(sOldestPath);
+			lstFiles.erase(oldestIt);
+		}
+	}
+}
+
+void iEditorBase::AutoSave()
+{
+	const int lMaxSaves = GetMaxAutoSaves();
+	
+	if (GetAutoSaveIntervalMinutes() < 1) return;
+	if (lMaxSaves <= 0) return;
+	if (msSaveFilename.empty()) return;
+	if (!mbAutoSaveDirSet) return;
+
+	SetLastAutoSaveTime();
+
+	cDate Date = cPlatform::GetDate();
+	const int lPadZeros = 2;
+
+	const tWString sEditor = cString::To16Char(GetCurrentEditorName());
+	const tWString sProjectName = cString::GetFileNameW(msSaveFilename);
+	const tWString sExt = cString::GetFileExtW(sProjectName);
+	const tWString sProjectNoExt = cString::SetFileExtW(sProjectName, _W(""));
+
+	const tWString sTimestamp =
+		cString::ToStringW(Date.hours, lPadZeros) + _W("_") +
+		cString::ToStringW(Date.minutes, lPadZeros) + _W("_") +
+		cString::ToStringW(Date.seconds, lPadZeros);
+
+	// EditorName + ProjectName + "hplbackup" + HH_MM_SS + .ext
+	const tWString sStem = sEditor + _W("_") + sProjectNoExt + _W("_hplbackup_") + sTimestamp;
+	const tWString sAutoSavePath = cString::SetFileExtW(GetAutoSaveDir() + sStem, sExt);
+
+	iXmlDocument* pDoc = GetEngine()->GetResources()->GetLowLevel()->CreateXmlDocument();
+
+	if (pDoc == NULL) return;
+
+	cXmlElement* pSession = NULL;
+	SaveEditorSession(pDoc, &pSession);
+	mpEditorWorld->Save(pDoc);
+
+	const bool bSaved = pDoc->SaveToFile(sAutoSavePath);
+	GetEngine()->GetResources()->DestroyXmlDocument(pDoc);
+
+	if (!bSaved) return;
+	
+	DeleteOldestFiles(
+		GetAutoSaveDir(), 
+		cString::SetFileExtW(sEditor + _W("_") + sProjectNoExt + _W("_hplbackup_*"), sExt), 
+		lMaxSaves);
 }
 
 //-----------------------------------------------------------------------
@@ -475,7 +684,9 @@ void iEditorBase::LoadEditorSession(iXmlDocument* apDoc, cXmlElement **apElement
 	cXmlElement* pPerfOptions = pSession->GetFirstElement("Performance");
 	if(pPerfOptions)
 	{
+		mpEditorWorld->SetShowInvisibleMeshes(pPerfOptions->GetAttributeBool("RenderInvisibleMeshes", true));
 		mpEditorWorld->SetTypeActive(eEditorEntityType_Light,(pPerfOptions->GetAttributeBool("LightsActive", true)));
+		mpEditorWorld->SetTypeActive(eEditorEntityType_Billboard,(pPerfOptions->GetAttributeBool("RenderBillboards", true)));
 		mpEditorWorld->SetTypeActive(eEditorEntityType_ParticleSystem,(pPerfOptions->GetAttributeBool("PSActive", true)));
 		SetWorldReflectionActive(pPerfOptions->GetAttributeBool("WorldReflection", true));
 		cEditorWindowViewport::SetCamPlanes(pPerfOptions->GetAttributeVector2f("CamClipPlanes", cVector2f(0.05f, 1000)));
@@ -494,8 +705,10 @@ void iEditorBase::LoadEditorSession(iXmlDocument* apDoc, cXmlElement **apElement
 	}
 	SetFocusedViewport(mvViewports[pVPData->GetAttributeInt("SelectedViewport",0)]);
 	SetFlags(eEditorFlag_ViewportEnlarged, pVPData->GetAttributeBool("UsingEnlargedViewport",false));
-	mpEditorWorld->SetGlobalAmbientLightEnabled(pVPData->GetAttributeBool("GAmbientLight", true));
-	mpEditorWorld->SetGlobalPointLightEnabled(pVPData->GetAttributeBool("GPointLight", true));
+	SetFlags(eEditorFlag_AmbientLightLit, pVPData->GetAttributeBool("GAmbientLight", true));
+	SetFlags(eEditorFlag_PointLightLit, pVPData->GetAttributeBool("GPointLight", true));
+	/*mpEditorWorld->SetGlobalAmbientLightEnabled(pVPData->GetAttributeBool("GAmbientLight", true));
+	mpEditorWorld->SetGlobalPointLightEnabled(pVPData->GetAttributeBool("GPointLight", true));*/
 }
 
 //-----------------------------------------------------------------------
@@ -508,7 +721,9 @@ void iEditorBase::SaveEditorSession(iXmlDocument* apDoc, cXmlElement** apElement
 
 	// Save performance options
 	cXmlElement* pPerfOptions = (*apElement)->CreateChildElement("Performance");
+	pPerfOptions->SetAttributeBool("RenderInvisibleMeshes", mpEditorWorld->GetShowInvisibleMeshes());
 	pPerfOptions->SetAttributeBool("LightsActive", mpEditorWorld->GetTypeActive(eEditorEntityType_Light));
+	pPerfOptions->SetAttributeBool("RenderBillboards", mpEditorWorld->GetTypeActive(eEditorEntityType_Billboard));
 	pPerfOptions->SetAttributeBool("PSActive", mpEditorWorld->GetTypeActive(eEditorEntityType_ParticleSystem));
 	pPerfOptions->SetAttributeBool("WorldReflection", GetWorldReflectionActive());
 	pPerfOptions->SetAttributeVector2f("CamClipPlanes", cEditorWindowViewport::GetCamPlanes());
@@ -522,7 +737,7 @@ void iEditorBase::SaveEditorSession(iXmlDocument* apDoc, cXmlElement** apElement
 	pVPData->SetAttributeBool("UsingEnlargedViewport", mpFocusedViewport->IsEnlarged());
 	pVPData->SetAttributeBool("GAmbientLight", mpEditorWorld->GetGlobalAmbientLightEnabled());
 	pVPData->SetAttributeBool("GPointLight", mpEditorWorld->GetGlobalPointLightEnabled());
-	pVPData->SetAttributeColor("BGColor", mpEditorWorld->GetBGDefaultColor());
+	//pVPData->SetAttributeColor("BGColor", mpEditorWorld->GetBGDefaultColor());
 	for(int i=0;i<(int)mvViewports.size();++i)
 	{
 		cXmlElement* pVP = pVPData->CreateChildElement("Viewport");
@@ -567,6 +782,22 @@ void iEditorBase::OnSelectionChange()
 void iEditorBase::Exit()
 {
 	mpEngine->Exit();
+}
+
+void iEditorBase::OnQuit()
+{
+	Command_Exit();
+}
+
+//-----------------------------------------------------------------------
+
+void iEditorBase::OnPostWorldLoad()
+{
+	for (tEditorWindowListIt it = mlstWindows.begin(); it != mlstWindows.end(); ++it)
+	{
+		iEditorWindow* pWindow = *it;
+		if (pWindow) pWindow->OnMapLoad();
+	}
 }
 
 //-----------------------------------------------------------------------
@@ -638,6 +869,31 @@ iEditorEditMode* iEditorBase::GetEditMode(const tString& asName)
 	return NULL;
 }
 
+//--------------------------------------------------------
+
+void iEditorBase::SetEditModePreCreationVar(ePreCreationVariable aType, bool abX)
+{
+	switch (aType)
+	{
+	case ePreCreationVariable_CastsShadows:  mbEditModeEntityPreCreationCastsShadows	= abX; break;
+	case ePreCreationVariable_StaticPhysics: mbEditModeEntityPreCreationStaticPhysics	= abX; break;
+	case ePreCreationVariable_Collides:      mbEditModeEntityPreCreationCollides		= abX; break;
+	default: break;
+	}
+}
+
+bool iEditorBase::GetEditModePreCreationVar(ePreCreationVariable aType)
+{
+	switch (aType)
+	{
+	case ePreCreationVariable_CastsShadows:  return mbEditModeEntityPreCreationCastsShadows;
+	case ePreCreationVariable_StaticPhysics: return mbEditModeEntityPreCreationStaticPhysics;
+	case ePreCreationVariable_Collides:      return mbEditModeEntityPreCreationCollides;
+	default:                                 return false;
+	}
+}
+
+
 //-----------------------------------------------------------------------
 
 void iEditorBase::SetFlags(int alFlags, bool abX)
@@ -694,6 +950,31 @@ bool iEditorBase::OnChangeFlags(int alFlags)
 	{
 		SetFlags(eEditorFlag_ViewLocked, GetFlags(eEditorFlag_Editing));
 	}
+	if (alFlags & eEditorFlag_AmbientLightLit && mpEditorWorld)
+	{
+		bool bLit = GetFlags(eEditorFlag_AmbientLightLit);
+		mpEditorWorld->SetGlobalAmbientLightEnabled(bLit);
+		bUpdateLayout = true;
+	}
+	if (alFlags & eEditorFlag_PointLightLit && mpEditorWorld)
+	{
+		bool bLit = GetFlags(eEditorFlag_PointLightLit);
+		mpEditorWorld->SetGlobalPointLightEnabled(bLit);
+		bUpdateLayout = true;
+	}
+	if (alFlags & eEditorFlag_LockedToGrid && mpEditorWorld)
+	{
+		bool bLocked = GetFlags(eEditorFlag_LockedToGrid);
+		mpEditorWorld->GetEditor()->GetFocusedViewport()->GetVCamera()->LockToGrid(bLocked);
+		bUpdateLayout = true;
+	}
+	if (alFlags & eEditorFlag_SnapToGrid && mpEditorWorld)
+	{
+		bool bLocked = GetFlags(eEditorFlag_SnapToGrid);
+		mpEditorWorld->GetEditor()->GetFocusedViewport()->GetGrid()->SetSnapToGrid(bLocked);
+		bUpdateLayout = true;
+	}
+
 
 	return bUpdateLayout;
 }
@@ -722,17 +1003,24 @@ cEngine* iEditorBase::Init(cEngine* apEngine, const char* asName, const char* as
 	else
 	{
 		cEngineInitVars vars;
-		vars.mGraphics.mvScreenSize.x = cString::ToInt(GetSetting("ScreenWidth").c_str(),1024);
-		vars.mGraphics.mvScreenSize.y = cString::ToInt(GetSetting("ScreenHeight").c_str(), 768);
-		vars.mGraphics.mbFullscreen = cString::ToBool(GetSetting("FullScreen").c_str(), false);
-		vars.mGraphics.msWindowCaption = msCaption;
+		vars.mGraphics.mvScreenSize.x	= cString::ToInt(GetSetting("ScreenWidth").c_str(),1024);
+		vars.mGraphics.mvScreenSize.y	= cString::ToInt(GetSetting("ScreenHeight").c_str(), 768);
+		vars.mGraphics.mDisplayMode		= (cString::ToBool(GetSetting("Fullscreen").c_str(), false)) ? eDisplayMode_Fullscreen : eDisplayMode_Windowed;
+		vars.mGraphics.msWindowCaption  = msCaption;
+
+		iRenderer::SetParallaxQuality(eParallaxQuality_High);
+		iRenderer::SetParallaxEnabled(true);
+		iRenderer::SetWaterUseSceneDepth(false);
+		iRenderer::SetTranslucentUseSceneDepth(false);
+
+		cRendererDeferred::SetGBufferType(eDeferredGBuffer_64Bit);
+		cRendererDeferred::SetNumOfGBufferTextures(kMaxDrawColorBuffers);
 
 		iRenderer::SetShadowMapQuality(eShadowMapQuality_Medium);		
 
 		mpEngine = CreateHPLEngine(eHplAPI_OpenGL, eHplSetup_All, &vars);
 		mpEngine->GetInput()->GetLowLevel()->LockInput(false);
 		mpEngine->GetInput()->GetLowLevel()->RelativeMouse(false);
-
 		mpEngine->GetResources()->GetMaterialManager()->SetTextureSizeDownScaleLevel(cString::ToInt(GetSetting("TexQuality").c_str(), 0));
 
 #ifdef USERDIR_RESOURCES
@@ -748,21 +1036,33 @@ cEngine* iEditorBase::Init(cEngine* apEngine, const char* asName, const char* as
 	/////////////////////////
 	//Set up engine
 	
-	mpEngine->SetLimitFPS(false);
 	mpEngine->SetWaitIfAppOutOfFocus(true);
 
+	//////////////////////////
+	//Viewport
 	mpViewport = mpEngine->GetScene()->CreateViewport(NULL,NULL);
-	
+
 	//Add all used resource dirs
 	SetUpDirectories();
 
 	mpEngine->GetUpdater()->AddUpdate("Default", this);
 
-	/////////////////////////
-	//Create and set up GUI
-	mpSkin = mpEngine->GetGui()->CreateSkin("gui_default.skin");
-	mpSet = mpEngine->GetGui()->CreateSet("MainSet",mpSkin);
+	//////////////////////////////
+	// User Interface Layout
+	mfUIScale = cString::ToFloat(GetSetting("UIScale").c_str(), 100.0f);
+	mfUIScale = cMath::Clamp(mfUIScale, 50.0f, 200.0f);
+	mfUIScale *= 0.01f;
+	mfUIPadding = 10.0f * mfUIScale;
 
+	/////////////////////////
+	// Skin
+	tString sSkin = GetSetting("Skin");
+	mpSkin = mpEngine->GetGui()->CreateSkin(sSkin, mfUIScale);
+	Log("Loading Skin '%s' | %f UI Scaling\n", sSkin.c_str(), mfUIScale);
+
+	/////////////////////////
+	// Set
+	mpSet = mpEngine->GetGui()->CreateSet("MainSet",mpSkin);
 	mpSet->SetDrawMouse(true);
 	mpSet->SetMouseZ(1000);
 
@@ -798,11 +1098,20 @@ cEngine* iEditorBase::Init(cEngine* apEngine, const char* asName, const char* as
 	////////////////////////////////////
 	// Create world
 	mpEditorWorld = CreateSpecificWorld();
+	
+	//Bg
+	if(mEditorType != eEditor_Material)
+	{
+		cColor worldBGColor = GetBGColor();
+		mpEditorWorld->SetBGDefaultColor(worldBGColor);
+	}
 
     // Add in Thumbnail dir to resource path
     GetEngine()->GetResources()->AddResourceDir(GetThumbnailDir(), false);
 
+	LoadAdditionalResourcesSettings();
 	OnInit();
+
 	for(int i=0;i<(int)mvEditModes.size();++i)
 		mvEditModes[i]->PostEditModesCreation();
 
@@ -988,6 +1297,20 @@ void iEditorBase::SetViewportBGColor(const cColor& aX)
 
 //-----------------------------------------------------------------------
 
+void iEditorBase::UpdateViewportsGridProperties()
+{
+	for(cEditorWindowViewport* pViewport : mvViewports)
+	{
+		if (!pViewport) continue;
+
+		pViewport->GetGrid()->SetColor(cString::ToColor(GetSetting("GridColor").c_str(), cColor(0.6f, 0.3f)));
+		pViewport->GetGrid()->SetSize(cString::ToFloat(GetSetting("GridSize").c_str(), 40.0f));
+		pViewport->GetGrid()->SetThickness(cString::ToFloat(GetSetting("GridThickness").c_str(), 1.0f));
+	}
+}
+
+//-----------------------------------------------------------------------
+
 iEditorAction* iEditorBase::CreateFocusOnSelectionAction()
 {
 	if(mpSelection->IsEmpty())
@@ -1050,10 +1373,10 @@ void iEditorBase::SetUpDirectories()
 	// Redist (global lookup dirs)
 	const tWString& sWorkingDir = GetWorkingDir();
 
-	mpDirHandler->AddLookUpDir(eDir_Lights, sWorkingDir + mpMainConfig->GetStringW("Directories", "LightsDir", _W("lights")), true);
-	mpDirHandler->AddLookUpDir(eDir_Billboards, sWorkingDir + mpMainConfig->GetStringW("Directories", "BillboardsDir", _W("billboards")), true);
-	mpDirHandler->AddLookUpDir(eDir_Particles, sWorkingDir + mpMainConfig->GetStringW("Directories", "ParticlesDir", _W("particles")), true);
-	mpDirHandler->AddLookUpDir(eDir_Sounds, sWorkingDir + mpMainConfig->GetStringW("Directories", "SoundsDir", _W("sounds")), true);
+	mpDirHandler->AddLookUpDir(eDir_Lights,		sWorkingDir + mpMainConfig->GetStringW("Directories", "LightsDir",		_W("lights")), true);
+	mpDirHandler->AddLookUpDir(eDir_Billboards, sWorkingDir + mpMainConfig->GetStringW("Directories", "BillboardsDir",	_W("billboards")), true);
+	mpDirHandler->AddLookUpDir(eDir_Particles,  sWorkingDir + mpMainConfig->GetStringW("Directories", "ParticlesDir",	_W("particles")), true);
+	mpDirHandler->AddLookUpDir(eDir_Sounds,		sWorkingDir + mpMainConfig->GetStringW("Directories", "SoundsDir",		_W("sounds")), true);
 
 	// Let derived app add its own
 	OnSetUpDirectories();
@@ -1111,6 +1434,40 @@ tWStringVec iEditorBase::GetLookUpDirs(int alCategory)
 tWString iEditorBase::GetPathRelToWD(const tString& asPath)
 {
 	return GetPathRelToWD(cString::To16Char(asPath));
+}
+
+//-----------------------------------------------------------------------
+
+void iEditorBase::LoadAdditionalResourcesSettings()
+{
+	msAdditionalResourcesRootIdentifier.clear();
+
+	cConfigFile resourcesCfg(_W("resources.cfg"));
+
+	if (!resourcesCfg.Load())
+		return;
+
+	msAdditionalResourcesRootIdentifier = resourcesCfg.GetStringW("Resources", "AdditionalResourcesRootIdentifier", _W(""));
+}
+
+void iEditorBase::ClearAdditionalResources()
+{
+	if (msActiveAdditionalResourcesRoot.empty())
+		return;
+
+	GetEngine()->GetResources()->ClearResourceDirs(cString::To8Char(msActiveAdditionalResourcesRoot));
+
+	msActiveAdditionalResourcesRoot.clear();
+
+	Log("Cleared additional resources.\n");
+}
+
+tWString iEditorBase::GetAdditionalResourcesRoot(const tWString& asFilename)
+{
+	if (msAdditionalResourcesRootIdentifier.empty())
+		return _W("");
+
+	return cPlatform::FindParentDirectoryContainingFile(asFilename, msAdditionalResourcesRootIdentifier);
 }
 
 //-----------------------------------------------------------------------
@@ -1201,7 +1558,6 @@ void iEditorBase::UpdateLayout()
 
 void iEditorBase::Update(float afTimeStep)
 {
-
 	/////////////////////////////////////////////////////////////////////////////////////////
 	// Update Input
 	cInput* pInput = mpEngine->GetInput();
@@ -1209,12 +1565,11 @@ void iEditorBase::Update(float afTimeStep)
 
 	iKeyboard* pKB = pInput->GetKeyboard();
 	int lKeyModifier = pKB->GetModifier();
-
 	
 	///////////////////////////////
 	// Update Mouse
 	cVector2l vMouseAbsPos = pInput->GetMouse()->GetAbsPosition();
-	cVector2l vMouseRelPos = pInput->GetMouse()->GetRelPosition();
+	cVector2f vMouseRelPos = pInput->GetMouse()->GetRelPosition();
 
 	SetFlags(eEditorFlag_MouseMoved,  (vMouseRelPos!=0));
 
@@ -1271,6 +1626,18 @@ void iEditorBase::Update(float afTimeStep)
 	}
 
 	////////////////////////////////////////////////////////////////////
+	// Global Lights
+	cEditorWindowViewport* pViewport = GetFocusedViewport();
+
+	if (pViewport && mpEditorWorld)
+	{
+		cCamera* pCamera = pViewport->GetCamera();
+
+		if (pCamera && pViewport->GetRenderMode() != eRenderer_WireFrame)
+			mpEditorWorld->SetGlobalLightPosition(pCamera->GetPosition());
+	}
+
+	////////////////////////////////////////////////////////////////////
 	// Keep track of the time
 	mfTimer += afTimeStep;
 
@@ -1283,7 +1650,6 @@ void iEditorBase::Update(float afTimeStep)
 	// Run world update routines, if any
 	if(mpEditorWorld)
 		mpEditorWorld->OnEditorUpdate();
-
 
 	////////////////////////////////////////////////////////////////////
 	// Destroy pop ups in list
@@ -1314,8 +1680,26 @@ void iEditorBase::Update(float afTimeStep)
 	}
 
 	////////////////////////////////////////////////////////////////////
+	// Check for autosave
+	TimeAutosave();
+
+	if(!mbAutoSaveDirSet && GetTempDir() != _W(""))
+	{
+		msAutoSaveDirectory = cString::AddSlashAtEndW(GetTempDir()) + _W("_hplbackup/");
+		cPlatform::CreateDirectories(msAutoSaveDirectory);
+		mbAutoSaveDirSet = true;
+	}
+
+	////////////////////////////////////////////////////////////////////
 	// Call app specific update routines
 	OnUpdate(afTimeStep);
+
+	////////////////////////////////////////////////////////////////////
+	// Update Grid
+	if (mpFocusedViewport)
+	{
+		GetGrid()->OnUpdate(afTimeStep);
+	}
 }
 
 //----------------------------------------------------------------------------
@@ -1333,6 +1717,14 @@ void iEditorBase::ShowLoadingWindow(const tWString& asCaption, const tWString& a
 
 //----------------------------------------------------------------------------
 
+void iEditorBase::HideLoadingWindow()
+{
+	if (mpLoaderStatusWindow)
+		mpLoaderStatusWindow->Hide();
+}
+
+//----------------------------------------------------------------------------
+
 cEditorWindowTextureBrowser* iEditorBase::ShowTextureBrowser(eEditorTextureResourceType aType, 
 															 const tWString& asStartDir,
 															 tWString& asDestFilename,
@@ -1346,23 +1738,6 @@ cEditorWindowTextureBrowser* iEditorBase::ShowTextureBrowser(eEditorTextureResou
 	AddWindow(pWindow);
 
 	return pWindow;
-}
-
-//----------------------------------------------------------------------------
-
-cEditorWindowMaterialEditor* iEditorBase::ShowMaterialEditor(cEditorInputFile* apInput, const tWString& asFile)
-{
-	tWString sMatFile = asFile;
-	if(apInput)
-		sMatFile=apInput->GetValue();
-
-	mpMaterialEditor = hplNew( cEditorWindowMaterialEditor,(this, NULL, sMatFile, apInput));
-	mpMaterialEditor->Init();
-	mpMaterialEditor->SetActive(true);
-
-	AddWindow(mpMaterialEditor);
-
-	return mpMaterialEditor;
 }
 
 //----------------------------------------------------------------------------
@@ -1424,6 +1799,14 @@ iEditorWindowEditModeSidebar* iEditorBase::CreateSpecificEditModeSidebar()
 
 //----------------------------------------------------------------------------
 
+void iEditorBase::TimeAutosave()
+{
+	if (GetSecondsUntilAutoSave() <= 0)
+	AutoSave();
+}
+
+//----------------------------------------------------------------------------
+
 void iEditorBase::InitInput()
 {
 	//////////////////
@@ -1464,10 +1847,10 @@ void iEditorBase::InitLayout()
 	mpBGFrame->AddCallback(eGuiMessage_KeyPress, this, kGuiCallback(EscapeKeyHandlerCallback));
 
 	mpMainMenu = CreateMainMenu();
-	mpEditModeSidebar = CreateEditModeSidebar();
 
 	SetUpWindowAreas();
-
+	
+	mpEditModeSidebar = CreateEditModeSidebar();
 	mpLowerToolbar = CreateLowerToolbar();
 
 	const cVector3f& vViewportAreaPos = GetLayoutVec3f(eLayoutVec3_ViewportAreaPos);
@@ -1477,6 +1860,8 @@ void iEditorBase::InitLayout()
 	CreateViewports();
 	if(mvViewports.empty()==false)
 		SetFocusedViewport(mvViewports[0]);
+
+	UpdateViewportsGridProperties();
 
 	////////////////////////////////////////////////////////
 	// Set up EditMode Windows
@@ -1528,8 +1913,15 @@ void iEditorBase::InitRenderTarget(const cVector2f& avSize)
 void iEditorBase::SetUpWindowAreas()
 {
 	cVector2f vMenuSize = mpMainMenu->GetSize();
-	SetLayoutVec2f(eLayoutVec2_ViewportAreaSize, cVector2f(0.77f * mvScreenSize.x, mvScreenSize.y-50 - vMenuSize.y-4));
-	SetLayoutVec3f(eLayoutVec3_ViewportAreaPos, cVector3f(33, vMenuSize.y+2, 1));
+	const float fPadding = mpEditorWorld->GetEditor()->GetUserInterfacePadding();
+	const float fFontSize = mpEngine->GetGui()->GetFocusedSet()->GetSkin()->GetFont(eGuiSkinFont_Default)->mvSize.y;
+
+	const float fRightSideBarSize	= 350 * GetUserInterfaceScale();
+	const float fLeftSideBarSize	= (28 * GetUserInterfaceScale()) + (fPadding * 2);
+	const float fLowerToolBarSize = (42 * GetUserInterfaceScale()) + (fPadding * 2);
+
+	SetLayoutVec2f(eLayoutVec2_ViewportAreaSize, cVector2f(mvScreenSize.x - fRightSideBarSize - fPadding, mvScreenSize.y - fLowerToolBarSize - vMenuSize.y - 4));
+	SetLayoutVec3f(eLayoutVec3_ViewportAreaPos, cVector3f(fLeftSideBarSize, vMenuSize.y+2, 1));
 }
 
 //----------------------------------------------------------------------------
@@ -1546,6 +1938,67 @@ void iEditorBase::SetUpViewports()
 		AddWindow(pViewport);
 
 		mvViewports.push_back(pViewport);
+	}
+}
+
+//----------------------------------------------------------------------------
+
+//TODO: differentiate between separate editor settings
+//TODO: handle the actual caller config?
+
+void iEditorBase::CopyCfgToAll()
+{
+	const tWString sCurrentConfig = GetHomeDir() + cString::To16Char(GetCurrentEditorName()) + _W(".cfg");
+
+	std::vector<tWString> vConfigFiles = {
+		GetHomeDir() + _W("LevelEditor.cfg"),
+		GetHomeDir() + _W("ParticleEditor.cfg"),
+		GetHomeDir() + _W("MaterialEditor.cfg"),
+		GetHomeDir() + _W("EntityEditor.cfg"),
+		GetHomeDir() + _W("MapView.cfg"),
+		GetHomeDir() + _W("ModelView.cfg")
+	};
+
+	for (const tWString& sConfigFile : vConfigFiles)
+	{
+		if (sConfigFile == sCurrentConfig) continue;
+		
+		cConfigFile* pCfgFile = hplNew(cConfigFile, (sConfigFile)); 
+		if (!pCfgFile) continue;
+
+		pCfgFile->Load();
+
+		pCfgFile->SetString("Screen", "Width", GetSetting("ScreenWidth"));
+		pCfgFile->SetString("Screen", "Height", GetSetting("ScreenHeight"));
+		pCfgFile->SetString("Screen", "Fullscreen", GetSetting("Fullscreen"));
+
+		pCfgFile->SetString("Screen", "UIScale", GetSetting("UIScale"));
+
+		pCfgFile->SetString("Screen", "TexQuality", GetSetting("TexQuality"));
+
+		pCfgFile->SetString("Input", "TumbleFactor", GetSetting("TumbleFactor"));
+		pCfgFile->SetString("Input", "TrackFactor", GetSetting("TrackFactor"));
+		pCfgFile->SetString("Input", "ZoomFactor", GetSetting("ZoomFactor"));
+		pCfgFile->SetString("Input", "MouseWheelZoom", GetSetting("MouseWheelZoom"));
+
+		pCfgFile->SetFloat("Options", "RotateSnap", cEditorSelection::GetRotateSnap());
+		pCfgFile->SetFloat("Options", "ScaleSnap", cEditorSelection::GetScaleSnap());
+
+		pCfgFile->SetInt("Options", "UndoStackSize", mpActionHandler->GetMaxUndoSize());
+
+		pCfgFile->SetInt("Options", "MaxAutoSaves", GetMaxAutoSaves());
+		pCfgFile->SetInt("Options", "AutoSaveIntervalMinutes", GetAutoSaveIntervalMinutes());
+
+		pCfgFile->SetString("Personalization", "Skin", GetSetting("Skin"));
+		pCfgFile->SetColor("Personalization", "BGColor", cString::ToColor(GetSetting("BGColor").c_str(), cColor(-1)));
+
+		pCfgFile->SetColor("Personalization", "GridColor", cString::ToColor(GetSetting("GridColor").c_str(), cColor(0.6f, 0.3f)));
+		pCfgFile->SetFloat("Personalization", "GridSize", cString::ToFloat(GetSetting("GridSize").c_str(), 40.0f));
+		pCfgFile->SetFloat("Personalization", "GridThickness", cString::ToFloat(GetSetting("GridThickness").c_str(), 1.0f));
+
+		pCfgFile->Save();
+
+		hplDelete(pCfgFile);
 	}
 }
 
@@ -1606,6 +2059,7 @@ void iEditorBase::AppGotInputFocus()
 
 //----------------------------------------------------------------------------
 
+
 bool iEditorBase::EscapeKeyHandlerCallback(iWidget* apWidget, const cGuiMessageData& aData)
 {
 	if(aData.mKeyPress.mKey==eKey_Escape && aData.mKeyPress.mlModifier==0)
@@ -1636,7 +2090,9 @@ bool iEditorBase::MessageBox_New_Callback(iWidget* apWidget, const cGuiMessageDa
 	if(aData.mlVal==0)
 	{
 		Reset();
+		ClearAdditionalResources();
 		OnNew();
+		OnPostWorldLoad();
 	}
 
 	return true;
@@ -1691,9 +2147,9 @@ bool iEditorBase::MessageBox_Exit_UnsavedChanges_Callback(iWidget* apWidget, con
 	}
 	else
 	{
-		ShowMessageBox(_W("Exiting"),_W("Sure you want to exit?"),
-					   _W("Yes"), _W("No"),
-					   this, kGuiCallback(QuitCallback));
+		ShowMessageBox(	_W("Exiting"), _W("Sure you want to exit?"),
+						_W("Yes"), _W("No"),
+						this, kGuiCallback(QuitCallback));
 	}
 	return true;
 }
@@ -1753,9 +2209,9 @@ bool iEditorBase::SaveFileAndQuitCallback(iWidget* apWidget, const cGuiMessageDa
 	}
 	else
 	{
-		ShowMessageBox(_W("Exiting"),_W("Sure you want to exit?"),
-					   _W("Yes"), _W("No"),
-					   this, kGuiCallback(QuitCallback));
+		ShowMessageBox(	_W("Exiting"), _W("Sure you want to exit?"),
+						_W("Yes"), _W("No"),
+						this, kGuiCallback(QuitCallback));
 	}
 	return true;
 }
@@ -1837,6 +2293,7 @@ bool iEditorBase::PopUpCloseCallback(iWidget* apWidget, const cGuiMessageData& a
 
 	return true;
 }
+
 kGuiCallbackDeclaredFuncEnd(iEditorBase, PopUpCloseCallback);
 
 //----------------------------------------------------------------------------
@@ -1881,5 +2338,17 @@ void iEditorBase::ClearTempEntities()
 
 //----------------------------------------------------------------------------
 
+cColor iEditorBase::GetBGColor()
+{
+	cColor bgColor = cString::ToColor(GetSetting("BGColor").c_str(), cColor(0));
+
+	if (bgColor.r < 0)
+	{
+		cVector3f vSkinCol = mpSkin->GetAttribute(eGuiSkinAttribute_GeneralBackgroundColor);
+		bgColor = cColor(vSkinCol.x, vSkinCol.y, vSkinCol.z, 1.0f);
+	}
+
+	return bgColor;
+}
 
 //----------------------------------------------------------------------------

@@ -41,6 +41,16 @@ class cEntityWrapperStaticObject;
 class cEntityWrapperBodyShape;
 
 
+enum eEditor
+{
+	eEditor_Entity,
+	eEditor_Level,
+	eEditor_Material,
+	eEditor_Particle,
+
+	eEditor_LastEnum
+};
+
 enum eEditorInputType
 {
 	eEditorInputType_Bool,
@@ -50,6 +60,7 @@ enum eEditorInputType
 	eEditorInputType_Vec2,
 	eEditorInputType_Vec3,
 	eEditorInputType_Enum,
+	eEditorInputType_Color,
 
 	eEditorInputType_LastEnum,
 };
@@ -171,6 +182,7 @@ enum eEditorResourceType
 	eEditorResourceType_EntityFile,
 	eEditorResourceType_Model,
 	eEditorResourceType_ModelAnim,
+	eEditorResourceType_Skin,
 
 	eEditorResourceType_LastEnum,
 };
@@ -183,6 +195,92 @@ enum eEditorEntityLightType
 
 	eEditorEntityLightType_LastEnum,
 };
+
+//-------------------------------------------------------------
+
+enum eEditorWindowViewportWrapperBitMask : uint16_t
+{
+	eEditorWindowViewportWrapperBitMask_Light			= 1 << 0,
+	eEditorWindowViewportWrapperBitMask_Billboard		= 1 << 1,
+	eEditorWindowViewportWrapperBitMask_Sound			= 1 << 2,
+	eEditorWindowViewportWrapperBitMask_ParticleSystem	= 1 << 3,
+	eEditorWindowViewportWrapperBitMask_Area			= 1 << 4,
+	eEditorWindowViewportWrapperBitMask_FogArea			= 1 << 5,
+	eEditorWindowViewportWrapperBitMask_Joint			= 1 << 6,
+	eEditorWindowViewportWrapperBitMask_Bone			= 1 << 7,
+};
+
+enum eEditorWindowViewportWrapperTypes
+{
+	eEditorWindowViewportWrapperTypes_Light,
+	eEditorWindowViewportWrapperTypes_Billboard,
+	eEditorWindowViewportWrapperTypes_Sound,
+	eEditorWindowViewportWrapperTypes_ParticleSystem,
+	eEditorWindowViewportWrapperTypes_Area,
+	eEditorWindowViewportWrapperTypes_FogArea,
+	eEditorWindowViewportWrapperTypes_Joint,
+	eEditorWindowViewportWrapperTypes_Bone,
+
+	eEditorWindowViewportWrapperTypes_LastEnum,
+};
+
+static const eEditorWindowViewportWrapperBitMask TypeToMask[eEditorWindowViewportWrapperTypes_LastEnum] =
+{
+	eEditorWindowViewportWrapperBitMask_Light,
+	eEditorWindowViewportWrapperBitMask_Billboard,
+	eEditorWindowViewportWrapperBitMask_Sound,
+	eEditorWindowViewportWrapperBitMask_ParticleSystem,
+	eEditorWindowViewportWrapperBitMask_Area,
+	eEditorWindowViewportWrapperBitMask_FogArea,
+	eEditorWindowViewportWrapperBitMask_Joint,
+	eEditorWindowViewportWrapperBitMask_Bone
+};
+
+static const tWString WrapperWidgetTypeToString(eEditorWindowViewportWrapperTypes aWrapperType)
+{
+	switch (aWrapperType)
+	{
+	case eEditorWindowViewportWrapperTypes_Light:			return _W("Lights");
+	case eEditorWindowViewportWrapperTypes_Billboard:		return _W("Billboards");
+	case eEditorWindowViewportWrapperTypes_Sound:			return _W("Sounds");
+	case eEditorWindowViewportWrapperTypes_ParticleSystem:	return _W("Particle Systems");
+	case eEditorWindowViewportWrapperTypes_Area:			return _W("Areas");
+	case eEditorWindowViewportWrapperTypes_FogArea:			return _W("Fog Areas");
+	case eEditorWindowViewportWrapperTypes_Joint:			return _W("Joints");
+	case eEditorWindowViewportWrapperTypes_Bone:			return _W("Bones");
+	}
+
+	return _W("");
+}
+
+static const eEditorWindowViewportWrapperTypes StringToWrapperWidgetType(tWString asType)
+{
+	if (asType == _W("Lights")) return eEditorWindowViewportWrapperTypes_Light;
+	if (asType == _W("Billboards")) return eEditorWindowViewportWrapperTypes_Billboard;
+	if (asType == _W("Sounds")) return eEditorWindowViewportWrapperTypes_Sound;
+	if (asType == _W("Particle Systems")) return eEditorWindowViewportWrapperTypes_ParticleSystem;
+	if (asType == _W("Areas")) return eEditorWindowViewportWrapperTypes_Area;
+	if (asType == _W("Fog Areas")) return eEditorWindowViewportWrapperTypes_FogArea;
+	if (asType == _W("Joints")) return eEditorWindowViewportWrapperTypes_Joint;
+	if (asType == _W("Bones")) return eEditorWindowViewportWrapperTypes_Bone;
+	return eEditorWindowViewportWrapperTypes_LastEnum;
+}
+
+static uint16_t EntityTypeToWrapperMask(eEditorEntityType aType)
+{
+	switch (aType)
+	{
+	case eEditorEntityType_Light:          return (uint16_t)eEditorWindowViewportWrapperBitMask_Light;
+	case eEditorEntityType_Billboard:      return (uint16_t)eEditorWindowViewportWrapperBitMask_Billboard;
+	case eEditorEntityType_Sound:          return (uint16_t)eEditorWindowViewportWrapperBitMask_Sound;
+	case eEditorEntityType_ParticleSystem: return (uint16_t)eEditorWindowViewportWrapperBitMask_ParticleSystem;
+	case eEditorEntityType_Area:           return (uint16_t)eEditorWindowViewportWrapperBitMask_Area;
+	case eEditorEntityType_FogArea:        return (uint16_t)eEditorWindowViewportWrapperBitMask_FogArea;
+	case eEditorEntityType_Joint:          return (uint16_t)eEditorWindowViewportWrapperBitMask_Joint;
+	case eEditorEntityType_Bone:		   return (uint16_t)eEditorWindowViewportWrapperBitMask_Bone;
+	}
+	return 0;
+}
 
 //-------------------------------------------------------------
 

@@ -58,11 +58,12 @@ namespace hpl {
 
 		void PostBindUpdate();
 		
+		eFrameBufferColorEncoding GetColorEncoding(int alColorIndex) const;
+
 		//GL Specific
 		inline unsigned int GetHandle(){ return mlHandle;}
 		inline bool GetIsUpdated(){ return mbIsUpdated;}
 		inline void SetIsUpdated(bool abX){ mbIsUpdated = abX;}
-		
 
 	private:
 		void PostBindUpdateAttachment(iFrameBufferAttachment *apAttachment);
@@ -74,5 +75,6 @@ namespace hpl {
 
 		bool mbIsUpdated;
 	};
+
 };
 #endif // HPL_TEXTURE_H

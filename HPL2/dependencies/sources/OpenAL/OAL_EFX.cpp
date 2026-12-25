@@ -279,7 +279,7 @@ void OAL_Source_SetAuxSendSlot ( int alSourceHandle, int alAuxSend, int alSlotHa
 	if (pSource)
 	{
 		pSource->Lock();
-		pSource->SetAuxSendSlot(alAuxSend,pSlot);
+		pSource->SetAuxSendSlot(alAuxSend, pSlot);
 		pSource->Unlock();
 	}
 
@@ -362,6 +362,20 @@ void OAL_Source_SetFilterGainHF( int alSourceHandle, float afGainHF)
 	}
 }
 
+///////////////////////////////////////////////////////////////
+
+void OAL_Source_SetDirectChannels(int alSourceHandle, bool abX)
+{
+	if (gpDevice == NULL || !gpDevice->IsExtensionAvailable(OAL_AL_SOFT_DIRECT_CHANNELS)) 
+		return;
+	
+	if (cOAL_Source* pSource = gpDevice->GetSource(alSourceHandle))
+	{
+		pSource->Lock();
+		pSource->SetDirectChannels(abX);
+		pSource->Unlock();
+	}
+}
 
 ///////////////////////////////////////////////////////////////
 /*
@@ -385,33 +399,48 @@ cOAL_Filter* OAL_Filter_Create ()
 
 ///////////////////////////////////////////////////////////////
 
-cOAL_Effect_Reverb* OAL_Effect_Reverb_Create ()
+cOAL_Effect* OAL_Effect_Create (eOALEffectType aType, const string& asName)
 {
 	if ((gpDevice == NULL) || !gpDevice->IsEFXActive())
 		return NULL;
 
-	return gpDevice->GetEFXManager()->CreateReverbEffect();
+	return gpDevice->GetEFXManager()->CreateEffect(aType, asName);
 }
 
 ///////////////////////////////////////////////////////////////
 
-bool OAL_EffectSlot_AttachEffect ( int alSlotId, cOAL_Effect* apEffect )
+int OAL_EffectSlot_AttachEffect ( int alSlotId, cOAL_Effect* apEffect )
 {
 	if ((gpDevice == NULL) || !gpDevice->IsEFXActive() || (apEffect == NULL) )
-		return false;
+		return -1;
 
 	cOAL_EFXManager* pEFXManager = gpDevice->GetEFXManager();
+	if (!pEFXManager) 
+		return -1;
+
+	int lSlot = alSlotId;
 	cOAL_EffectSlot* pSlot = NULL;
 
-	if (pEFXManager)
+	if (lSlot < 0)
+	{
+		for (int i = 0; i < pEFXManager->GetNumSlots(); i++)
+		{
+			cOAL_EffectSlot* pTry = pEFXManager->GetEffectSlot(i);
+			if (!pTry) continue;
+			if (!pTry->IsFree()) continue;
+
+			lSlot = i;
+			pSlot = pTry;
+			break;
+		}
+	}
+	else
 	{
 		pSlot = pEFXManager->GetEffectSlot(alSlotId);
-		if (pSlot) 
-			return pSlot->AttachEffect(apEffect);
-		else
-			return false;
 	}
-	return false;
+
+	if (!pSlot) return -1;
+	return pSlot->AttachEffect(apEffect) ? lSlot : -1;
 }
 
 void OAL_EffectSlot_SetGain ( int alSlotId, float afGain )
@@ -426,7 +455,7 @@ void OAL_EffectSlot_SetGain ( int alSlotId, float afGain )
 
 void OAL_EffectSlot_SetAutoAdjust ( int alSlotId, bool abAutoAdjust )
 {
-	if ((gpDevice == NULL) || !gpDevice->IsEFXActive() || (alSlotId != -1) )
+	if ((gpDevice == NULL) || !gpDevice->IsEFXActive() || (alSlotId == -1) )
 		return;
 
 	cOAL_EffectSlot* pSlot = gpDevice->GetEFXManager()->GetEffectSlot(alSlotId);

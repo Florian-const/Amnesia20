@@ -286,12 +286,16 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	const tWString& cLanguageFile::Translate(const tString& asCat, const tString& asName)
+	const tWString& cLanguageFile::Translate(const tString& asCat, const tString& asName, bool abSilent, bool* apFound)
 	{
+		if (apFound) *apFound = false;
+
 		tLanguageCategoryMapIt CatIt = m_mapCategories.find(asCat);
 		if(CatIt == m_mapCategories.end())
 		{
-			Warning("Could not find language file category '%s'\n",asCat.c_str());
+			if(!abSilent)
+				Warning("Could not find language file category '%s'\n",asCat.c_str());
+
 			return mwsEmpty;
 		}
 		
@@ -299,13 +303,15 @@ namespace hpl {
 		tLanguageEntryMapIt EntryIt = pCategory->m_mapEntries.find(asName);
 		if(EntryIt == pCategory->m_mapEntries.end())
 		{
-			Warning("Could not find language file entry '%s'\n",asName.c_str());
+			if (!abSilent)
+				Warning("Could not find language file entry '%s'\n",asName.c_str());
+			
 			return mwsEmpty;
 		}
 
-		cLanguageEntry *pEntry = EntryIt->second;
+		if (apFound) *apFound = true;
 
-		return pEntry->mwsText;
+		return EntryIt->second->mwsText;
 	}
 	
 	//-----------------------------------------------------------------------

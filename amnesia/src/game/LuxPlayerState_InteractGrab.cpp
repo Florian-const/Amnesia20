@@ -47,7 +47,7 @@ cLuxPlayerState_InteractGrab::cLuxPlayerState_InteractGrab(cLuxPlayer *apPlayer)
 	mfMaxSlowPlayerMass = gpBase->mpGameCfg->GetFloat("Player_Interaction","GrabMaxSlowPlayerMass",0);
 	mfMinSlowPlayerMul = gpBase->mpGameCfg->GetFloat("Player_Interaction","GrabMinSlowPlayerMul",0);
 
-	mForcePid.SetErrorNum(20);;
+	mForcePid.SetErrorNum(20);
 	mSpeedTorquePid.SetErrorNum(20);
 
 	mForcePid.p = 400;
@@ -267,6 +267,8 @@ void cLuxPlayerState_InteractGrab::OnLeaveState(eLuxPlayerState aNewState)
 		mpPlayer->SetInteractionMoveSpeedMul(1.0f);
 	}
 
+	mpPlayer->SetLastInteractionData(mpCurrentBody->GetWorldPosition());
+
 	ResetInteractVars();
 }
 
@@ -290,12 +292,14 @@ void cLuxPlayerState_InteractGrab::PostUpdate(float afTimeStep)
 	/////////////////////////////////////
 	// Check if still in distance
 	float fDistance = cMath::Vector3Dist(pCam->GetPosition(), mpCurrentBody->GetLocalPosition());
-	if(fDistance > mfMaxDistance)
+	if(fDistance > mfMaxDistance || !CheckFrustumIntersection())
 	{
-		mpPlayer->ChangeState(mPreviousState);	
+		ApplyReleaseSpeed();
+		mpPlayer->ChangeState(mPreviousState);
 		return;
 	}
-	
+
+
 	/////////////////////////////////////
 	// Get the final body transform
 
@@ -392,18 +396,7 @@ bool cLuxPlayerState_InteractGrab::OnDoAction(eLuxPlayerAction aAction,bool abPr
 		{
 			///////////////////////
 			//Limit the body speed
-			for(size_t i=0; i<mvBodyProperties.size(); ++i)
-			{
-				iPhysicsBody *pBody = mvBodyProperties[i].mpBody;
-
-				float fLinearSpeed = pBody->GetLinearVelocity().Length();
-				if(fLinearSpeed > mfMaxLeaveLinearSpeed)
-					pBody->SetLinearVelocity( (pBody->GetLinearVelocity()/fLinearSpeed)*mfMaxLeaveLinearSpeed );
-
-				float fAngularSpeed = pBody->GetAngularVelocity().Length();
-				if(fAngularSpeed > mfMaxLeaveAngularSpeed)
-					pBody->SetAngularVelocity( (pBody->GetAngularVelocity()/fAngularSpeed)*mfMaxLeaveAngularSpeed );
-			}
+			ApplyReleaseSpeed();
 
 			///////////////////////
 			//Change state
@@ -438,6 +431,7 @@ bool cLuxPlayerState_InteractGrab::OnDoAction(eLuxPlayerAction aAction,bool abPr
 			mpCurrentBody->SetAngularVelocity(0);
 			mpCurrentBody->AddImpulse(pCam->GetForward() * mpGrabData->mfGrabThrowImpulse);
 
+			mpPlayer->AddActionRoll(mfThrowActionRollAmount * cMath::Min(( mpCurrentBody->GetMass()/ mpGrabData->mfGrabMassMul) / 15.0f, 2.0f), mfThrowActionRollSpeed);
 			mpPlayer->ChangeState(mPreviousState);
 
 			return false;
@@ -461,7 +455,7 @@ void cLuxPlayerState_InteractGrab::OnScroll(float afAmount)
 bool cLuxPlayerState_InteractGrab::OnAddYaw(float afAmount)
 {
 	cInput* pInput = gpBase->mpEngine->GetInput();
-	if(pInput->IsTriggerd(eLuxAction_Rotate) && mpGrabData->mbUseRotation)
+	if((pInput->IsTriggerd(eLuxAction_Rotate) || gpBase->mpInputHandler->GetIsGamepadDpadObjectRotateActive()) && mpGrabData->mbUseRotation)
 	{
 		m_mtxBodyRotation = cMath::MatrixMul(cMath::MatrixRotateY(afAmount * -3.2f),m_mtxBodyRotation);
 		return false;
@@ -473,31 +467,10 @@ bool cLuxPlayerState_InteractGrab::OnAddYaw(float afAmount)
 bool cLuxPlayerState_InteractGrab::OnAddPitch(float afAmount)
 {
 	cInput* pInput = gpBase->mpEngine->GetInput();
-	if(pInput->IsTriggerd(eLuxAction_Rotate) && mpGrabData->mbUseRotation)
+
+	if ((pInput->IsTriggerd(eLuxAction_Rotate) || gpBase->mpInputHandler->GetIsGamepadDpadObjectRotateActive()) && mpGrabData->mbUseRotation)
 	{
-#ifdef USE_GAMEPAD
-		////////////////
-		// We have both gamepad and mouse connected?
-		if(gpBase->mpInputHandler->IsGamepadPresent())
-		{
-			/////////////
-			// Check which one of them was used for the input this frame
-#if USE_SDL2
-			if(cMath::Abs(gpBase->mpInputHandler->GetGamepad()->GetAxisValue(eGamepadAxis_RightY)) > 0.0f)
-#else
-			if(cMath::Abs(gpBase->mpInputHandler->GetGamepad()->GetAxisValue(eGamepadAxis_3)) > 0.0f)
-#endif
-			{
-				//Gamepad was used
-				if(gpBase->mpInputHandler->GetInvertGamepadLook()) afAmount = -afAmount;
-			}
-			else if(gpBase->mpInputHandler->GetInvertMouse()) afAmount = -afAmount;
-		}
-		else if(gpBase->mpInputHandler->GetInvertMouse()) afAmount = -afAmount;
-#else
-		if(gpBase->mpInputHandler->GetInvertMouse()) afAmount = -afAmount;
-#endif
-		m_mtxBodyRotation = cMath::MatrixMul(cMath::MatrixRotateX(afAmount * -3.2f),m_mtxBodyRotation);
+		m_mtxBodyRotation = cMath::MatrixMul(cMath::MatrixRotateX(afAmount * -3.2f), m_mtxBodyRotation);
 		return false;
 	}
 
@@ -539,7 +512,7 @@ bool cLuxPlayerState_InteractGrab::AllowBuoyancy(iPhysicsBody *apBody)
 
 //-----------------------------------------------------------------------
 
-float cLuxPlayerState_InteractGrab::DrawDebug(cGuiSet *apSet,iFontData *apFont, float afStartY)
+float cLuxPlayerState_InteractGrab::DrawDebug(cGuiSet* apSet, iFontData* apFont, cVector2f& avFontSize, cColor& aFontColor, float afStartY)
 {
 	cVector3f vCurrentRot = cMath::MatrixToEulerAngles(mpCurrentBody->GetLocalMatrix().GetRotation(), eEulerRotationOrder_XYZ);
 	cVector3f vWantedRot = cMath::MatrixToEulerAngles(m_mtxBodyRotation, eEulerRotationOrder_XYZ);
@@ -638,6 +611,29 @@ bool cLuxPlayerState_InteractGrab::BodyIsAdded(iPhysicsBody *apBody)
 	return false;
 }
 
+//-----------------------------------------------------------------------
+
+void cLuxPlayerState_InteractGrab::ApplyReleaseSpeed()
+{
+	for (size_t i = 0; i < mvBodyProperties.size(); ++i)
+	{
+		iPhysicsBody* pBody = mvBodyProperties[i].mpBody;
+
+		float fLinearSpeed = pBody->GetLinearVelocity().Length();
+
+		if (fLinearSpeed > mfMaxLeaveLinearSpeed)
+		{
+			pBody->SetLinearVelocity(pBody->GetLinearVelocity() / fLinearSpeed * mfMaxLeaveLinearSpeed);
+		}
+
+		float fAngularSpeed = pBody->GetAngularVelocity().Length();
+
+		if (fAngularSpeed > mfMaxLeaveAngularSpeed)
+		{
+			pBody->SetAngularVelocity(pBody->GetAngularVelocity() / fAngularSpeed * mfMaxLeaveAngularSpeed);
+		}
+	}
+}
 
 //-----------------------------------------------------------------------
 

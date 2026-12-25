@@ -118,7 +118,6 @@ cEditorWindowEntities::~cEditorWindowEntities()
 void cEditorWindowEntities::Reset()
 {
 	mpObjectList->SetSelectedItem(-1);
-	UpdateObjectInfo();
 	ResetInputs();
 }
 
@@ -146,29 +145,60 @@ kGuiCallbackDeclaredFuncEnd(cEditorWindowEntities, Input_OnTextBoxEnter);
 
 void cEditorWindowEntities::OnInitLayout()
 {
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+
 	cEditorWindowObjectBrowser::OnInitLayout();
-	mpBGFrame->SetSize(mpBGFrame->GetSize()+cVector2f(0,200));
-	//////////////////////
-	// Set up layout
 	mpSelectionGroup->SetText(_W("Entities"));
+	
+	/////////////////////
+	// Frame
+	cVector2f vFrameSize = mpBGFrame->GetSize();
 
-	cVector3f vPos = cVector3f(5,515,0.1f);
-	cVector2f vSize;
+	/////////////////////
+	// Group
+	cVector2f vGroupSize;
+	vGroupSize.x = vFrameSize.x - (fPadding * 2);
+	vGroupSize.y = vFrameSize.y - (fPadding * 2);
+	mpBGGroup = mpSet->CreateWidgetGroup(cVector3f(fPadding, vFrameSize.y, 0.1f), vGroupSize, _W("Pre-creation Properties"), mpBGFrame);
 
-	///////////////////////////////////////////////
-	// Scale and Rotation inputs
+	/////////////////////
+	// Inputs
+	cVector3f vPos = cVector3f(fPadding, fPadding,0.1f);
+	
+	/////////////////////
+	// Create on surface
 	AddCreateOnSurfaceControls();
 	mpGSurface->SetPosition(vPos);
-	vPos.y+= mpGSurface->GetSize().y +10;
+	vPos.y+= mpGSurface->GetSize().y + fPadding;
 
+	/////////////////////
+	// Cast Shadows, Static Physics
+	const bool bStaticPhy = true;
+	const bool bCollision = false;
+
+	AddMiscVariableSettings(bStaticPhy, bCollision);
+	mpGCastsShadows->SetPosition(vPos);
+	vPos.y += mpGCastsShadows->GetSize().y + fPadding;
+
+	mpGHasStaticPhysics->SetPosition(vPos);
+	vPos.y += mpGHasStaticPhysics->GetSize().y + fPadding * 2;
+
+	/////////////////////
+	// Scale
 	AddScaleControls();
 	mpGScale->SetPosition(vPos);
-	vPos.y+= mpGScale->GetSize().y +10;
+	vPos.y+= mpGScale->GetSize().y + fPadding * 2;
+
+	/////////////////////
+	// Rotate
 	AddRotateControls();
 	mpGRotate->SetPosition(vPos);
+	vPos.y += mpGRotate->GetSize().y + fPadding;
 
-	//AddRotateControls();
-	//AddScaleControls();
+	/////////////////////
+	// Expand bg
+	mpBGGroup->SetSize(cVector2f(mpBGGroup->GetSize().x, vPos.y));
+	mpBGFrame->SetSize(cVector2f(mpBGFrame->GetSize().x, mpBGGroup->GetSize().y + mpBGGroup->GetLocalPosition().y + fPadding));
 
 	BuildObjectSetList();
 }

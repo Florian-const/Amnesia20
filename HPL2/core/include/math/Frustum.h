@@ -52,6 +52,7 @@ namespace hpl {
 
 		bool CollidePoint(const cVector3f& avPoint);
 		eCollision CollideBoundingVolume(cBoundingVolume* apBV);
+		bool CollideBoundingVolumeXZ(cBoundingVolume* apBV);
 		eCollision CollideNode(iRenderableContainerNode* apNode);
 		eCollision CollideFrustum(cFrustum *apFrustum);
 		
@@ -85,9 +86,11 @@ namespace hpl {
 		const cVector3f& GetOrigin();
 		cBoundingVolume* GetOriginBV();
 
-		cVector3f GetForward();
+		cVector3f GetForward()	{ return m_mtxView.GetForward(); }
+		cVector3f GetUp()		{ return m_mtxView.GetUp(); }
+		cVector3f GetRight() { return m_mtxView.GetRight(); }
 
-		void Draw(iLowLevelGraphics *apLowLevelGraphics, const cColor &aColor);
+		void Draw(iLowLevelGraphics *apLowLevelGraphics, const cColor &aColor, float afLineThickness=1.0f);
 
 	private:
 		eCollision CollideFustrumSphere(const cVector3f& avCenter, float afRadius);

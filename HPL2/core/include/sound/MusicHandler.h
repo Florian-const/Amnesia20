@@ -108,6 +108,8 @@ namespace hpl {
 		void Pause();
 		void Resume();
 
+		void SetGlobalVolumeMul(float afMul);
+
 		void FadeVolumeMul(float afDest, float afSpeed);
 		void SetVolumeMul(float afMul);
 		float GetVolumeMul(){ return mfVolumeMul;}
@@ -140,6 +142,9 @@ namespace hpl {
 		cMusicLock* mpLock;
 		bool mbIsPaused;
 
+		float mfGlobalVolumeMul;
+
+		// Fading & temporary ducking
 		float mfVolumeMul;
 		float mfVolumeMulFadeGoal;
 		float mfVolumeMulFadeSpeed;

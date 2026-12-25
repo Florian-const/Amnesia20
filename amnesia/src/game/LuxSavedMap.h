@@ -63,6 +63,9 @@ public:
 	float mfFogFalloffExp;
 	cColor mFogColor;
 
+	tString msColorBalanceTexture;
+	float mfColorBalanceStrength;
+
 	tString msCheckPointName;
 	tString msCheckPointStartPos;
 	tString msCheckPointCallback;

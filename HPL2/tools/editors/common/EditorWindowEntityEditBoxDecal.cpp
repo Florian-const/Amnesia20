@@ -55,34 +55,32 @@ cEditorWindowEntityEditBoxDecal::~cEditorWindowEntityEditBoxDecal()
 
 void cEditorWindowEntityEditBoxDecal::Create()
 {
-	mpTabGeneral = mpTabs->AddTab(_W("General"));
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	const float fTabLabelWidth = (mpTabs->GetSize().x - (fPadding * 2)) / 2;
+
 	////////////////////////////////////////
 	// Properties in Tab 'General'
+	mpTabGeneral = mpTabs->AddTab(_W("General"));
+	mpTabGeneral->GetTabLabel()->SetSize(cVector2f(fTabLabelWidth, mpTabGeneral->GetTabLabel()->GetSize().y));
 	AddPropertyName(mpTabGeneral);
 	AddPropertyPosition(mpTabGeneral);
 	AddPropertyRotation(mpTabGeneral);
 	AddPropertyScale(mpTabGeneral);
 
-	cVector3f vPos = cVector3f(10,10,0.1f);
+	cVector3f vPos = cVector3f(fPadding,fPadding,0.1f);
 	mpInpName->SetPosition(vPos);
-	vPos.y += mpInpName->GetSize().y+5;
+	vPos.y += mpInpName->GetSize().y+fPadding;
 	mpInpPosition->SetPosition(vPos);
-	vPos.y += mpInpPosition->GetSize().y+5;
+	vPos.y += mpInpPosition->GetSize().y+fPadding;
 	mpInpRotation->SetPosition(vPos);
-	vPos.y += mpInpRotation->GetSize().y+5;
+	vPos.y += mpInpRotation->GetSize().y+fPadding;
 	mpInpScale->SetPosition(vPos);
-	vPos.y += mpInpScale->GetSize().y+5;
+	vPos.y += mpInpScale->GetSize().y+fPadding;
 
-	/*
-    mpGroupName->SetPosition(cVector3f(15,30,0.1f));
-	mpGroupPosition->SetPosition(cVector3f(15,60,0.1f));
-	mpGroupScale->SetPosition(cVector3f(15,160,0.1f));
-	mpGroupRotation->SetPosition(cVector3f(15,260,0.1f));
-	*/
-
-	mpTabDecal = mpTabs->AddTab(_W("Decal"));
     ////////////////////////////////////////
 	// Properties in Tab 'Specific'
+	mpTabDecal = mpTabs->AddTab(_W("Decal"));
+	mpTabDecal->GetTabLabel()->SetSize(cVector2f(fTabLabelWidth, mpTabDecal->GetTabLabel()->GetSize().y));
 	AddDecalPropertySet(mpTabDecal);
 }
 
@@ -96,51 +94,66 @@ void cEditorWindowEntityEditBoxDecal::Create()
 
 void cEditorWindowEntityEditBoxDecal::AddDecalPropertySet(cWidgetTab* apParentTab)
 {
-	cVector3f vPos = cVector3f(10,30,0.1f);
+	const float fPadding = mpEditor->GetUserInterfacePadding();
+	cVector3f vPos = cVector3f(fPadding, fPadding,0.1f);
 
-	tWString vButtonText[] = { _W("St"), _W("Pr"), _W("En") };
+	const float fButtonPad = fPadding;
+	cVector2f vButtonSize = apParentTab->GetDefaultFontSize() * 1.5f;
+	vButtonSize.x = (apParentTab->GetSize().x - ((fPadding *2) + (fButtonPad *2))) / 3;
+
+	tWString vStrings[] = { _W("Static Objects"), _W("Primitives"), _W("Entities") };
 	for(int i=0;i<eSurfaceType_LastEnum;++i)
 	{
-		cWidgetButton* pButton = mpSet->CreateWidgetButton(vPos + cVector3f(25,0,0)*(float)i, cVector2f(20), vButtonText[i], apParentTab);
-
+		cWidgetButton* pButton = mpSet->CreateWidgetButton(vPos, vButtonSize, _W(""), apParentTab);
 		pButton->SetToggleable(true);
 		pButton->SetUserValue(i);
+		pButton->SetText(cString::SubW(vStrings[i], 0, 2));
+		pButton->SetToolTip(vStrings[i]);
 		pButton->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
+
+		vPos.x += pButton->GetSize().x + fButtonPad;
 
 		mvBSurfaceTypes.push_back(pButton);		
 	}
 
-	vPos.y += 25;
+	const float fTextInputWidthReserve = (mpEditor->GetUserInterfacePadding() * 2) + mpSkin->GetAttribute(eGuiSkinAttribute_SliderButtonSize).x;
+	const float fInputWidth = mpTabGeneral->GetSize().x - fTextInputWidthReserve;
+
+	vPos.x = fPadding;
+	vPos.y += vButtonSize.y + fPadding;
 
 	mpInpMaterial = CreateInputFile(vPos, _W("Material"), "", apParentTab);
+	mpInpMaterial->SetTextBoxWidth(fInputWidth);
 	mpInpMaterial->SetBrowserType(eEditorResourceType_Material);
-	vPos.y += mpInpMaterial->GetSize().y+10;
+	vPos.y += mpInpMaterial->GetSize().y+fPadding;
 
 	mpInpColor = CreateInputColorFrame(vPos, _W("Color"), "", apParentTab);
 
-	vPos.y += mpInpColor->GetSize().y+10;
+	vPos.y += mpInpColor->GetSize().y+fPadding * 2;
 
-	mpInpSubDivisions = CreateInputEnum(vPos, _W("UV SubDivisions"), "", tWStringList(), apParentTab,50);
+	mpInpSubDivisions = CreateInputEnum(vPos, _W("Subdivision Amount"), "", tWStringList(), apParentTab, (fInputWidth-fPadding*0.25f)/2);
 	mpInpSubDivisions->AddValue(_W("1x1"));
 	mpInpSubDivisions->AddValue(_W("2x2"));
 	mpInpSubDivisions->AddValue(_W("3x3"));
 	mpInpSubDivisions->AddValue(_W("4x4"));
-	vPos.x += mpInpSubDivisions->GetSize().x + 10;
+	vPos.x += mpInpSubDivisions->GetSize().x + fPadding * 0.5f;
 
-	mpInpCurrentSubDiv = CreateInputEnum(vPos, _W("Current SubDiv"), "", tWStringList(), apParentTab, 80);
-	mpInpCurrentSubDiv->SetMaxShownItems(4);
+	mpInpCurrentSubDiv = CreateInputEnum(vPos, _W("Decal Subdivision"), "", tWStringList(), apParentTab, (fInputWidth-fPadding*0.25f)/2);
+	mpInpCurrentSubDiv->SetMaxShownItems(4*4);
 
-	vPos.x = 10;
-	vPos.y += mpInpSubDivisions->GetSize().y + 10;
+	vPos.x = fPadding;
+	vPos.y += mpInpSubDivisions->GetSize().y + fPadding *2;
 
-	mpInpOffset = CreateInputNumber(vPos, _W("Decal offset"), "", apParentTab, 80, 0.000001f);
+	mpInpOffset = CreateInputNumber(vPos, _W("Custom Depth"), "", apParentTab, fInputWidth, 0.1f);
+	mpInpOffset->GetInputWidget()->SetToolTip(_W("Offset between the surface and the decal."));
 	mpInpOffset->SetLowerBound(true, cEntityWrapperTypeDecal::GetDecalOffsetMin());
 	mpInpOffset->SetUpperBound(true, cEntityWrapperTypeDecal::GetDecalOffsetMax());
-	mpInpOffset->SetDecimals(6);
+	mpInpOffset->SetDecimals(3);
 
-	vPos.y += mpInpOffset->GetSize().y + 10;
+	vPos.y += mpInpOffset->GetSize().y + fPadding;
 
-	mpInpMaxTris = CreateInputNumber(vPos ,_W("Max triangles"), "", apParentTab, 70, 10);
+	mpInpMaxTris = CreateInputNumber(vPos ,_W("Max Triangles"), "", apParentTab, fInputWidth, 10);
+	mpInpMaxTris->GetInputWidget()->SetToolTip(_W("Defines the maximum complexity of the decal mesh. Lower values save memory."));
 	mpInpMaxTris->SetLowerBound(true, 1);
 	mpInpMaxTris->SetDecimals(0);
 }
@@ -208,7 +221,7 @@ bool cEditorWindowEntityEditBoxDecal::WindowSpecificInputCallback(iEditorInput* 
 	{
 		if(mpInpMaterial->GetValue()==_W("") || 
 			cEditorHelper::LoadResourceFile(eEditorResourceType_Material, cString::To8Char(mpInpMaterial->GetValue()), NULL))
-			pAction = mpEntity->CreateSetPropertyActionString(5, cString::To8Char(mpInpMaterial->GetValue()));
+			pAction = mpEntity->CreateSetPropertyActionString(eDecalStr_Material, cString::To8Char(mpInpMaterial->GetValue()));
 	}
 	else if(apInput==mpInpColor)
 	{

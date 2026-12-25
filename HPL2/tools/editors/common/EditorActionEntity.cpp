@@ -70,9 +70,10 @@ cEditorActionObjectCreate::~cEditorActionObjectCreate()
 void cEditorActionObjectCreate::DoModify()
 {
 	iEntityWrapper* pEnt = mpEditorWorld->CreateEntityWrapperFromData(mpNewObjectData);
-	if(pEnt) pEnt->OnPostDeployAll(false);
-}
+	if (!pEnt) return;
 
+	pEnt->OnPostDeployAll(false);
+}
 //---------------------------------------------------------------------------------------
 
 void cEditorActionObjectCreate::UndoModify()
@@ -148,10 +149,10 @@ void cEditorActionEntityDelete::UndoModify()
 	for(int i=0;i<(int)mvEntityData.size();++i)
 	{
 		iEntityWrapperData* pData = mvEntityData[i];
-
+		
 		iEntityWrapper* pEnt = mpEditorWorld->CreateEntityWrapperFromData(pData);
-		lstEnts.push_back(pEnt);
 
+		lstEnts.push_back(pEnt);
 		mpSelection->AddEntity(pEnt);
 	}
 

@@ -182,6 +182,17 @@ namespace hpl {
 		////////////////////////////
 		//Light settings
 		bool mbSSAOActive;
+		bool mbLightsAffectTranslucent;
+
+		////////////////////////////
+		//Fog settings
+		bool mbFogQuantization;
+		bool mbFogModulation;
+
+		float mfFogDitherScale;
+		cVector3f mvFogLFNoiseParams;
+		cVector2f mvFogLFNoiseAnimSpeed;
+		float mfLFNoiseCamRotScale;
 
 		////////////////////////////
 		//Output
@@ -257,6 +268,7 @@ namespace hpl {
 		inline static void IncRenderFrameCount() { ++mlRenderFrameCount;}
 
 		float GetTimeCount(){ return mfTimeCount;}
+		float GetFrameTime() { return mfCurrentFrameTime;}
 
 		virtual bool LoadData()=0;
 		virtual void DestroyData()=0;
@@ -265,11 +277,13 @@ namespace hpl {
 
 		virtual iTexture* GetRefractionTexture(){ return NULL;}
 		virtual iTexture* GetReflectionTexture(){ return NULL;}
+		virtual iTexture* GetLinearDepthTexture(){ return NULL;}
 
 		cWorld *GetCurrentWorld(){ return mpCurrentWorld;}
 		cFrustum *GetCurrentFrustum(){ return mpCurrentFrustum;}
 		cRenderList *GetCurrentRenderList(){ return mpCurrentRenderList;}
-		
+		cRenderSettings* GetCurrentSettings() { return mpCurrentSettings; }
+
 		iVertexBuffer* GetShapeBoxVertexBuffer(){ return mpShapeBox; }
 
 		void AssignOcclusionObject(void *apSource, int alCustomIndex, iVertexBuffer *apVtxBuffer, cMatrixf *apMatrix, bool abDepthTest);
@@ -279,10 +293,10 @@ namespace hpl {
 		*/
 		void WaitAndRetrieveAllOcclusionQueries();
 
-
 		//Temp variables used by material.
 		float GetTempAlpha(){ return mfTempAlpha; }
-		
+		cFogArea* GetTempFogArea() { return mpTempFogArea; }
+
 		//Static settings. Must be set before renderer data load.
 		static void SetShadowMapQuality(eShadowMapQuality aQuality) { mShadowMapQuality = aQuality;}
 		static eShadowMapQuality GetShadowMapQuality(){ return mShadowMapQuality;}
@@ -293,16 +307,33 @@ namespace hpl {
 		static void SetParallaxQuality(eParallaxQuality aQuality) { mParallaxQuality = aQuality;}
 		static eParallaxQuality GetParallaxQuality(){ return mParallaxQuality;}
 
-		static void SetParallaxEnabled(bool abX) { mbParallaxEnabled = abX;}
+		static void SetParallaxEnabled(bool abX) { mbParallaxEnabled = abX ;}
 		static bool GetParallaxEnabled(){ return mbParallaxEnabled;}
+
+		static void SetDepthSizeDiv(int alX) { mlDepthSizeDiv = alX; }
+		static int GetDepthSizeDiv() { return mlDepthSizeDiv; }
 
 		static void SetReflectionSizeDiv(int alX) { mlReflectionSizeDiv = alX;}
 		static int GetReflectionSizeDiv(){ return mlReflectionSizeDiv;}
 
 		static void SetRefractionEnabled(bool abX) { mbRefractionEnabled = abX;}
 		static bool GetRefractionEnabled(){ return mbRefractionEnabled;}
-
 		
+		static void SetRefractionEdgeCheckEnabled(bool abX) { mbRefractionEdgeCheckEnabled=abX; }
+		static bool GetRefractionEdgeCheckEnabled() { return mbRefractionEdgeCheckEnabled; }
+		
+		static void SetRefractionColorShiftEnabled(bool abX) { mbRefractionColorShiftEnabled=abX;}
+		static bool GetRefractionColorShiftEnabled() { return mbRefractionColorShiftEnabled;}
+
+		static void SetUseSimpleWaterSort(bool abX) { mbSimpleWaterSort = abX; }
+		static bool GetUseSimpleWaterSort() { return mbSimpleWaterSort; }
+
+		static void SetWaterUseSceneDepth(bool abX) { mbWaterUseSceneDepth = abX; }
+		static bool GetWaterUseSceneDepth() { return mbWaterUseSceneDepth; }
+
+		static void SetTranslucentUseSceneDepth(bool abX) { mbTranslucentUseSceneDepth = abX; }
+		static bool GetTranslucentUseSceneDepth() { return mbTranslucentUseSceneDepth; }
+
 		//Debug
 		tRenderableVec *GetShadowCasterVec(){ return &mvShadowCasters;}
 
@@ -480,16 +511,32 @@ namespace hpl {
 		std::vector<cOcclusionQueryObject*> mvSortedOcclusionObjects;
 
 		std::vector<cShadowMapData*> mvShadowMapData[eShadowMapResolution_LastEnum];
-
 		float mfTempAlpha;
+		cFogArea* mpTempFogArea;
 
         //Static variables
+
 		static eShadowMapQuality mShadowMapQuality;
 		static eShadowMapResolution mShadowMapResolution;
+		
 		static eParallaxQuality mParallaxQuality;
 		static bool mbParallaxEnabled;
+		
+		static int mlDepthSizeDiv;
 		static int mlReflectionSizeDiv;
+		
 		static bool mbRefractionEnabled;
+		static bool mbRefractionEdgeCheckEnabled;
+		static bool mbRefractionColorShiftEnabled;
+
+		// Allows water to sample scene depth. Requires valid depth map!
+		static bool mbWaterUseSceneDepth;
+		
+		// Allows transparent objects to sample scene depth. Requires valid depth map!
+		static bool mbTranslucentUseSceneDepth;
+		
+		// Always sorts large water planes so they appear behind other transparent objects
+		static bool mbSimpleWaterSort;
 	};
 
 	//---------------------------------------------
@@ -534,7 +581,7 @@ namespace hpl {
 
 		inline void DrawCurrent(eVertexBufferDrawType aDrawType = eVertexBufferDrawType_LastEnum){ mpRenderer->DrawCurrent(aDrawType); }
 
-		void DrawWireFrame(iVertexBuffer *apVtxBuffer, const cColor &aColor){ mpRenderer->DrawWireFrame(apVtxBuffer, aColor);}
+		void DrawWireFrame(iVertexBuffer *apVtxBuffer, const cColor &aColor, float afLineThickness = 1.0f){ mpRenderer->DrawWireFrame(apVtxBuffer, aColor, afLineThickness);}
 
 		iLowLevelGraphics *GetLowLevelGfx(){ return mpRenderer->mpLowLevelGraphics;}
 

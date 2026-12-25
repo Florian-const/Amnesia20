@@ -57,11 +57,12 @@ namespace hpl {
 		bool GetCanEdit(){return mbCanEdit;}
 
 		void SetShowButtons(bool abX) { mbShowButtons = abX; }
+		void SetMarkerPos(int alPos);
 
 		void SetNumericAdd(float afX) { mfNumericAdd = afX; }
 		float GetNumericAdd() { return mfNumericAdd; }
 
-		void SetNumericValue(float afX);
+		void SetNumericValue(float afX, bool abMarkAsChanged=true);
 		float GetNumericValue();
 
 		void SetLowerBound(bool abX, float afValue=0);
@@ -104,12 +105,12 @@ namespace hpl {
 
 		int WorldToCharPos(const cVector2f &avWorldPos);
 		float CharToLocalPos(int alChar);
-		void SetMarkerPos(int alPos);
 		int GetLastCharInSize(int alStartPos, float afMaxSize, float afLengthAdd);
 		int GetFirstCharInSize(int alStartPos, float afMaxSize, float afLengthAdd);
 		bool WidgetConsiderSomeCharsIllegal();
 		bool IsIllegalChar(wchar_t alChar);
 		void SetTextUpdated();
+		void UpdateButtonLayout();
 
 		/////////////////////////
 		// Implemented functions

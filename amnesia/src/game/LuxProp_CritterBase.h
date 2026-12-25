@@ -27,6 +27,20 @@
 //----------------------------------------------
 
 class iLuxProp_CritterBase;
+class cLuxCritterBodyCallback : public iPhysicsBodyCallback
+{
+public:
+	cLuxCritterBodyCallback(iLuxProp_CritterBase* apCritter) : mpCritter(apCritter) {}
+
+	bool OnAABBCollide(iPhysicsBody* apBody, iPhysicsBody* apCollideBody);
+	void OnBodyCollide(iPhysicsBody* apBody, iPhysicsBody* apCollideBody, cPhysicsContactData* apContactData);
+
+private:
+	iLuxProp_CritterBase* mpCritter;
+};
+
+//----------------------------------------------
+
 class cLuxCritterRayCallback : public iPhysicsRayCallback
 {
 public:
@@ -87,6 +101,7 @@ enum eLuxCritterState
 class iLuxProp_CritterBase : public iLuxProp
 {
 typedef iLuxProp super_class;
+friend class cLuxCritterBodyCallback;
 friend class cLuxCritterRayCallback;
 friend class iLuxPropLoader_Critter;
 public:	
@@ -156,8 +171,13 @@ protected:
 	bool mbUseRayCollision;
 
 	tString msDeathEntity;
+	float mfDeathEntityScale;
 	tString msDeathPS;
 	tString msDeathSound;
+
+	float mfMinHitDamageSpeed;
+	float mfHitDamageAmount;
+	int   mlHitDamageStrength;
 
 	float mfAttackSizeRadius;
 	cVector3f mvAttackOffset;
@@ -167,7 +187,9 @@ protected:
 	tString msAttackHitSound;
 
 	cMatrixf m_mtxMeshOffset;
-	
+	cMatrixf m_mtxMeshOffsetRot;
+	cMatrixf m_mtxCritterRotation;
+
 	iCollideShape *mpDamageShape;
 
 	bool mbCausesSanityDecrease;
@@ -180,7 +202,6 @@ protected:
 	bool mbColliding;
 	bool mbUpdateAnimation;
 	
-	
 	cVector3f mvSwarmPoint;
 	
 	std::vector<cMatrixf> mvBaseMatrices;
@@ -190,6 +211,7 @@ protected:
 	iPhysicsBody *mpBody;
 
 	cLuxCritterRayCallback *mpRayCallback;
+	cLuxCritterBodyCallback* mpBodyCallback;
 };
 
 //----------------------------------------------

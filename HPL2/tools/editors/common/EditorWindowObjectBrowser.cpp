@@ -24,12 +24,8 @@
 #include "EditorWorld.h"
 
 #include <algorithm>
+#include <functional>
 
-//-------------------------------------------------------------------
-
-
-
-//-------------------------------------------------------------------
 //-------------------------------------------------------------------
 
 iEditorObjectIndexEntryMeshObject::iEditorObjectIndexEntryMeshObject(iEditorObjectIndexDir* apDir) : iEditorObjectIndexEntry(apDir)
@@ -50,25 +46,28 @@ tWString& iEditorObjectIndexEntryMeshObject::GetMeshFileName()
 
 bool iEditorObjectIndexEntryMeshObject::CreateFromFile(const tWString& asFilename)
 {
-	if(iEditorObjectIndexEntry::CreateFromFile(asFilename)==false)
+	if (iEditorObjectIndexEntry::CreateFromFile(asFilename) == false)
 		return false;
 
 	iEditorObjectIndex* pIndex = mpParentDir->GetIndex();
-	
-	cMeshEntity* pMeshEntity = CreateTempEntity(pIndex->GetEditor()->GetTempWorld());
+	cWorld* pWorld = pIndex->GetEditor()->GetTempWorld();
+
+	cMeshEntity* pMeshEntity = CreateTempEntity(pWorld);
+	if (pMeshEntity == NULL)
+		return false;
 
 	mlTriangleCount = pMeshEntity->GetMesh()->GetTriangleCount();
 
 	mvBVMin = 999999999.0f;
 	mvBVMax = -999999999.0f;
-	for(int i=0;i<pMeshEntity->GetSubMeshEntityNum();++i)
+	for (int i = 0; i < pMeshEntity->GetSubMeshEntityNum(); ++i)
 	{
 		cSubMeshEntity* pSubMeshEntity = pMeshEntity->GetSubMeshEntity(i);
-
 		cBoundingVolume* pBV = pSubMeshEntity->GetBoundingVolume();
 		cMath::ExpandAABB(mvBVMin, mvBVMax, pBV->GetMin(), pBV->GetMax());
 	}
-	
+
+	pWorld->DestroyMeshEntity(pMeshEntity);
 	return true;
 }
 
@@ -99,24 +98,40 @@ void iEditorObjectIndexEntryMeshObject::Save(cXmlElement* apElement)
 
 //-------------------------------------------------------------------
 
+bool iEditorObjectIndexEntryMeshObject::LoadFromCache(cXmlElement* apElement)
+{
+	if (!iEditorObjectIndexEntry::LoadFromCache(apElement))
+	{
+		return false;
+	}
+
+	mlTriangleCount = apElement->GetAttributeInt("TriCount");
+	mvBVMin = apElement->GetAttributeVector3f("BVMin");
+	mvBVMax = apElement->GetAttributeVector3f("BVMax");
+
+	return true;
+}
+
+//-------------------------------------------------------------------
+
 void iEditorObjectIndexEntryMeshObject::BuildThumbnail()
 {
 	iEditorObjectIndex* pIndex = mpParentDir->GetIndex();
 	iEditorBase* pEditor = pIndex->GetEditor();
 	cEditorThumbnailBuilder* pTmbBuilder = pEditor->GetThumbnailBuilder();
-	
-	////////////////////////////////////////////////////////////////
-	// Create thumbnail if it doesn't exist or the object was updated
+
 	bool bIsUpdated = IsUpdated();
-	if(bIsUpdated || cPlatform::FileExists(GetThumbnailFilename())==false)
+	if (bIsUpdated || cPlatform::FileExists(GetThumbnailFilename()) == false)
 	{
-		pEditor->ShowLoadingWindow(_W("Loading"), _W("Creating Thumbnail"));
-		cMeshEntity* pEnt = CreateTempEntity(pEditor->GetTempWorld());
+		cWorld* pWorld = pEditor->GetTempWorld();
+		cMeshEntity* pEnt = CreateTempEntity(pWorld);
+		if (pEnt == NULL)
+			return;
 
-		//pEditor->GetThumbnailBuilder()->BuildThumbnailFromMesh(sMeshFilename,sThumbnailFilename);
 		pTmbBuilder->BuildThumbnailFromMeshEntity(pEnt, _W(""));
+		pWorld->DestroyMeshEntity(pEnt);
 
-		if(bIsUpdated==false)
+		if (bIsUpdated == false)
 			pIndex->SetRefreshThumbnails(true);
 	}
 }
@@ -161,6 +176,11 @@ cEditorWindowObjectBrowser::cEditorWindowObjectBrowser(iEditorEditMode* apEditMo
 	
 	mpPreviewEntity = NULL;
 	mpCurrentIndex = NULL;
+
+	mbIgnoreSetTextChange = false;
+	msSearchText = _W("");
+
+	msIndexedAdditionalResourcesRoot = _W("");
 }
 
 cEditorWindowObjectBrowser::~cEditorWindowObjectBrowser()
@@ -186,7 +206,7 @@ iEditorObjectIndexEntryMeshObject* cEditorWindowObjectBrowser::GetSelectedObject
 {
 	int lIndex = mpObjectList->GetSelectedItem();
 
-	if(lIndex==-1 || lIndex >(int)mvCurrentListedEntries.size())
+	if (lIndex < 0 || lIndex >= (int)mvCurrentListedEntries.size())
 		return NULL;
 
 	return mvCurrentListedEntries[lIndex];
@@ -210,19 +230,70 @@ void cEditorWindowObjectBrowser::Reset()
 
 //-------------------------------------------------------------------
 
-//-------------------------------------------------------------------
-
 bool cEditorWindowObjectBrowser::ObjectSets_OnChange(iWidget* apWidget, const cGuiMessageData& aData)
 {
+	mbIgnoreSetTextChange = true;
+	msSearchText.clear();
+
 	BuildObjectList();
+
+	mbIgnoreSetTextChange = false;
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cEditorWindowObjectBrowser,ObjectSets_OnChange);
 
 //-------------------------------------------------------------------
 
+void cEditorWindowObjectBrowser::DisableSearch(bool abDisable)
+{
+	mpObjectSets->SetCanEdit(!abDisable);
+	mbIgnoreSetTextChange = abDisable;
+	mpObjectSets->GetSet()->ResetMouseOver();
+}
+
+bool cEditorWindowObjectBrowser::ObjectSets_TextChange(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if (aData.mKeyPress.mKey != eKey_Return &&
+		aData.mKeyPress.mKey != eKey_KP_Enter)
+		return true;
+
+	if (mbIgnoreSetTextChange)
+	return true;
+
+	msSearchText = mpObjectSets->GetTextBox()->GetText();
+	DisableSearch(true);
+
+	if (msSearchText.empty())
+	{
+		ClearObjectList();
+		BuildObjectList();
+		DisableSearch(false);
+		return true;
+	}
+	BuildFilteredObjectList();
+	DisableSearch(false);
+	
+	mpSet->SetAttentionWidget(NULL);
+
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cEditorWindowObjectBrowser, ObjectSets_TextChange);
+
+//-------------------------------------------------------------------
+
 bool cEditorWindowObjectBrowser::ObjectList_OnChangeSelection(iWidget* apWidget, const cGuiMessageData& aData)
 {
+	const int lIdx = aData.mlVal;
+	auto it = m_mapHeaderIndexToDir.find(lIdx);
+	if (it != m_mapHeaderIndexToDir.end()) 
+	{
+		iEditorObjectIndexDir* pDir = it->second;
+		pDir->SetExpanded(!pDir->IsExpanded());
+		UpdateObjectList();
+		mpObjectList->SetSelectedItem(-1, false, false);
+		return true;
+	}
+
 	UpdateObjectInfo();
 	return true;
 }
@@ -240,8 +311,45 @@ kGuiCallbackDeclaredFuncEnd(cEditorWindowObjectBrowser, Input_OnTextBoxEnter);
 
 bool cEditorWindowObjectBrowser::Refresh_OnPressed(iWidget* apWidget, const cGuiMessageData& aData)
 {
-	if(mpCurrentIndex && mpCurrentIndex->Refresh())
+	if (!msSearchText.empty())
+	{
+		ClearObjectList();
+
+		//////////////////////////////
+		// Refresh all indices generated from search
+		// show loading popup it if is likely to take long!
+		int lIndexCount = 0;
+
+		for (const tWString& sDir : mvDirectories)
+		{
+			if (mmapObjectIndices.find(sDir) != mmapObjectIndices.end())
+				++lIndexCount;
+		}
+
+		const bool bShowLoading = (lIndexCount >= 3);
+
+		if (bShowLoading)
+			mpEditor->ShowLoadingWindow(_W("Refreshing"), _W("Please wait."));
+
+		for (const tWString& sDir : mvDirectories)
+		{
+			iEditorObjectIndex* pIndex = CreateIndexFromPathForSearch(sDir);
+
+			if (pIndex)
+				pIndex->Refresh();
+		}
+
+		BuildFilteredObjectList();
+
+		if (bShowLoading)
+			mpEditor->HideLoadingWindow();
+	}
+	//////////////////////////////
+	// Refresh current idnex
+	else if (mpCurrentIndex && mpCurrentIndex->Refresh())
+	{
 		UpdateObjectList();
+	}
 
 	return true;
 }
@@ -251,63 +359,92 @@ kGuiCallbackDeclaredFuncEnd(cEditorWindowObjectBrowser, Refresh_OnPressed);
 
 void cEditorWindowObjectBrowser::OnInitLayout()
 {
-	//////////////////////
-	// Set up layout
-    mpBGFrame->SetSize(cVector2f(200,700));
+	const float fPadding = mpEditor->GetUserInterfacePadding();
 
-	cVector3f vPos;
-	cVector2f vSize;
+	/////////////////////
+	// Frame
+	cVector2f vScreenSize = mpEditor->GetEngine()->GetGraphics()->GetLowLevel()->GetScreenSizeFloat();
+	cVector2f vFrameSize;
+	vFrameSize.x = vScreenSize.x - (mpEditor->GetLayoutVec3f(eLayoutVec3_ViewportAreaPos).x + mpEditor->GetLayoutVec2f(eLayoutVec2_ViewportAreaSize).x);
+	vFrameSize.y = 100;
+
+	mpBGFrame->SetSize(vFrameSize);
+	mpBGFrame->SetClipActive(false);
+
+	/////////////////////
+	// Group
+	cVector2f vGroupSize;
+	vGroupSize.x = vFrameSize.x - (fPadding * 2);
+	vGroupSize.y = vFrameSize.y - (fPadding * 2);
+	mpSelectionGroup = mpSet->CreateWidgetGroup(cVector3f(fPadding, fPadding, 0.1f), vGroupSize, _W(""), mpBGFrame);
+
+	cVector3f vPos = cVector3f(fPadding, fPadding, 0.1f);
+	
+	///////////////////////////////////////////////////
+	// Combobox / Search bar
+	//Drop-down
+	mpObjectSets = mpSet->CreateWidgetComboBox(vPos, cVector2f(vGroupSize.x - (fPadding*2),-1), _W("Type to search..."), mpSelectionGroup);
+	mpObjectSets->AddCallback(eGuiMessage_SelectionChange,this, kGuiCallback(ObjectSets_OnChange));
+	mpObjectSets->SetCanEdit(true);
+	if (cWidgetTextBox* pEdit = mpObjectSets->GetTextBox())
+	pEdit->AddCallback(eGuiMessage_KeyPress, this, kGuiCallback(ObjectSets_TextChange));
+
+	vPos.y += mpObjectSets->GetSize().y + fPadding;
 
 	///////////////////////////////////////////////////
-	// Object Selection (sets, list..)
-	mpSelectionGroup = mpSet->CreateWidgetGroup(cVector3f(5,8,0.1f), cVector2f(190,205) , _W(""), mpBGFrame);
-
-	mpObjectSets = mpSet->CreateWidgetComboBox(cVector3f(10,10,0.1f), cVector2f(170,25),_W(""), mpSelectionGroup);
-	mpObjectSets->AddCallback(eGuiMessage_SelectionChange,this, kGuiCallback(ObjectSets_OnChange));
-	mpObjectSets->SetCanEdit(false);
-
-	mpObjectList = mpSet->CreateWidgetListBox(cVector3f(10,45,0.1f), cVector2f(170,120),mpSelectionGroup);
-	mpObjectList->SetDefaultFontSize(11);
+	// List of objects
+	mpObjectList = mpSet->CreateWidgetListBox(vPos, cVector2f(vGroupSize.x - (fPadding*2), 400*mpEditor->GetUserInterfaceScale()), mpSelectionGroup);
+	mpObjectList->SetRowHeight(60 * mpEditor->GetUserInterfaceScale()); // <-- Affects icon size
+	mpObjectList->SetScrollAmount(1);
 	mpObjectList->SetBackgroundZ(0.001f);
 	mpObjectList->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(ObjectList_OnChangeSelection));
 
-	mpButtonRefresh = mpSet->CreateWidgetButton(cVector3f(10, 170, 0.1f), cVector2f(170, 25), _W("Refresh"), mpSelectionGroup);
+	vPos.y += mpObjectList->GetSize().y + fPadding;
+
+	///////////////////////////////////////////////////
+	// Refresh Button
+	const cVector2f vRefreshSize = cVector2f(vGroupSize.x - (fPadding*2), mpSelectionGroup->GetDefaultFontSize().y + (fPadding * 2));
+	mpButtonRefresh = mpSet->CreateWidgetButton(vPos, vRefreshSize, _W("Refresh"), mpSelectionGroup);
 	mpButtonRefresh->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Refresh_OnPressed));
 
-    ///////////////////////////////////////////////
-	// Object info: BV Size, poly count, thumbnail
-	mpInfoGroup = mpSet->CreateWidgetGroup(cVector3f(5,220,0.1f), cVector2f(190,280),_W("Object info"), mpBGFrame);
+	vPos.y += mpButtonRefresh->GetSize().y + fPadding;
 
-	vPos = cVector3f(5,170,0.1f);
-	vSize = cVector2f(50,25);
+	/////////////////////
+	// Expand bg
+	mpSelectionGroup->SetSize(cVector2f(mpSelectionGroup->GetSize().x, vPos.y));
+	mpBGFrame->SetSize(cVector2f(mpBGFrame->GetSize().x, mpSelectionGroup->GetSize().y + mpSelectionGroup->GetLocalPosition().y + fPadding));
 
-	for(int i=0;i<2;++i)
-	{
-		mvLabelBVSize[i] = mpSet->CreateWidgetLabel(vPos,vSize,_W(""), mpInfoGroup);
-		mvLabelBVSize[i]->SetDefaultFontSize(12.5f);
-
-		mvLabelPolyCount[i] = mpSet->CreateWidgetLabel(vPos + cVector3f(0,40,0),vSize,_W(""), mpInfoGroup);		
-		mvLabelPolyCount[i]->SetDefaultFontSize(12.5f);
-
-		vPos.y += 20;
-		
-		
-	}
-
-	mvLabelBVSize[0]->SetText(_W("BB Size:"));
-	mvLabelPolyCount[0]->SetText(_W("Polygon Count:"));
-
-	mpLabelThumbnail = mpSet->CreateWidgetLabel(cVector3f(30,15,0.1f), cVector2f(50,25), _W("Thumbnail"), mpInfoGroup);
-	mpLabelThumbnail->SetDefaultFontSize(12.5f);
-
-	cWidgetFrame* pThumbFrame = mpSet->CreateWidgetFrame(cVector3f(30,35,0.5f),128,true,mpInfoGroup);
-	pThumbFrame->SetBackGroundColor(cColor(0.4f,1));
-	pThumbFrame->SetBackgroundZ(0);
-	pThumbFrame->SetDrawBackground(true);
-
-	mpThumbnail = mpSet->CreateWidgetImage("",cVector3f(0,0,1.1f),128,eGuiMaterial_Diffuse, false, pThumbFrame);
+	///////////////////////////////////////////////
 
 	BuildObjectSetList();
+}
+
+//-------------------------------------------------------------------
+
+void cEditorWindowObjectBrowser::OnMapLoad()
+{
+	mpCurrentIndex = NULL;
+	ClearObjectList();
+
+	ClearAdditionalResourceIndices();
+
+	BuildObjectSetList();
+}
+
+//-------------------------------------------------------------------
+
+static tWString GetLastPathDir(const tWString& asPath)
+{
+	tWString sPath = cString::ReplaceCharToW(asPath, _W("\\"), _W("/"));
+
+	while (sPath.empty() == false && sPath[sPath.length() - 1] == _W('/'))
+		sPath = cString::SubW(sPath, 0, (int)sPath.length() - 1);
+
+	int lSlash = cString::GetLastStringPosW(sPath, _W("/"));
+	if (lSlash < 0)
+		return sPath;
+
+	return cString::SubW(sPath, lSlash + 1);
 }
 
 //-------------------------------------------------------------------
@@ -317,13 +454,33 @@ void cEditorWindowObjectBrowser::BuildObjectSetList()
 	mvDirectories.clear();
 	mpObjectSets->ClearItems();
 
-	for(int i=0;i<(int)mvBaseDirs.size();++i)
-        BuildObjectSetListHelper(mvBaseDirs[i],0);	
+	// Base resources
+	for (int i = 0; i < (int)mvBaseDirs.size(); ++i)
+		BuildObjectSetListHelper(mvBaseDirs[i], 0, false);
+
+	// Additional resources
+	const tWString& sRoot = mpEditor->GetActiveAdditionalResourcesRoot();
+
+	msIndexedAdditionalResourcesRoot = sRoot;
+
+	if (sRoot.empty())
+		return;
+
+	for (int i = 0; i < (int)mvBaseDirs.size(); ++i)
+	{
+		tWString sLeaf = GetLastPathDir(mvBaseDirs[i]);
+		tWString sAdditionalBase = cString::AddSlashAtEndW(sRoot) + sLeaf;
+
+		if (cPlatform::FolderExists(sAdditionalBase))
+		{
+			BuildObjectSetListHelper(sAdditionalBase, 0, true);
+		}
+	}
 }
 
 //-------------------------------------------------------------------
 
-void cEditorWindowObjectBrowser::BuildObjectSetListHelper(const tWString& asFolder, int alLevel)
+void cEditorWindowObjectBrowser::BuildObjectSetListHelper(const tWString& asFolder, int alLevel, bool abAdditional)
 {
 	tWStringList lstObjectDirs;
 
@@ -331,12 +488,11 @@ void cEditorWindowObjectBrowser::BuildObjectSetListHelper(const tWString& asFold
 
 	tWStringListIt it = lstObjectDirs.begin();
 
-	for(;it!=lstObjectDirs.end();++it)
+	for (tWStringListIt it = lstObjectDirs.begin(); it != lstObjectDirs.end(); ++it)
 	{
 		tWString sDir = cString::AddSlashAtEndW(asFolder) + *it;
-
-		tWString sItem;
-		sItem.append(alLevel,_W('-'));
+		tWString sItem = abAdditional ? _W("[EX] ") : _W("");
+		sItem.append(alLevel, _W('-'));
 		sItem += *it;
 
 		mvDirectories.push_back(sDir);
@@ -374,11 +530,55 @@ void cEditorWindowObjectBrowser::WriteInvalidFileListToFile(tWString& asFolder, 
 
 void cEditorWindowObjectBrowser::BuildObjectList()
 {
-	mpCurrentIndex = CreateIndex(mpObjectSets->GetText());
-
+	//mpCurrentIndex = CreateIndex(mpObjectSets->GetText());
+	mpCurrentIndex = CreateIndexFromSelection();
 	UpdateObjectList();
 }
 
+//-------------------------------------------------------------------
+
+void cEditorWindowObjectBrowser::BuildFilteredObjectList()
+{ 
+	ClearObjectList();
+	tString sSearch = cString::ToLowerCase(cString::To8Char(msSearchText));
+
+	for (int i = 0; i < (int)mvDirectories.size(); ++i)
+	{
+		iEditorObjectIndex* pIndex = CreateIndexFromPathForSearch(mvDirectories[i]);
+		if (!pIndex) continue;
+
+		iEditorObjectIndexDir* pRoot = pIndex->GetRootDir();
+		if (!pRoot) continue;
+
+		std::function<void(iEditorObjectIndexDir*)> ScanDir = [&](iEditorObjectIndexDir* pDir)
+		{
+			const tIndexEntryMap& map_Entries = pDir->GetEntries();
+			for (const auto& it : map_Entries)
+			{
+				iEditorObjectIndexEntryMeshObject* pMesh = static_cast<iEditorObjectIndexEntryMeshObject*>(it.second);
+				if (!pMesh) continue;
+
+				//Match string and add to list
+				tString sEntryName = cString::ToLowerCase(pMesh->GetEntryName());
+				if (sEntryName.find(sSearch) != tString::npos)
+				{
+					AddEntryToList(pMesh);
+				}
+			}
+
+			const tIndexDirMap& map_SubDirs = pDir->GetSubDirs();
+			for (const auto& it : map_SubDirs)
+			{
+				ScanDir(it.second);
+			}
+		};
+
+		ScanDir(pRoot);
+	}
+
+	mpObjectSets->SetText(cString::To16Char("Results for: '" + cString::To8Char(msSearchText) + "'"));
+	mpObjectSets->GetTextBox()->SetMarkerPos(100);
+}
 //-------------------------------------------------------------------
 
 void cEditorWindowObjectBrowser::ClearObjectList()
@@ -386,6 +586,7 @@ void cEditorWindowObjectBrowser::ClearObjectList()
 	mvCurrentListedEntries.clear();
 	mpObjectList->ClearItems();
 	UpdateObjectInfo();
+	m_mapHeaderIndexToDir.clear();
 }
 
 //-------------------------------------------------------------------
@@ -393,6 +594,7 @@ void cEditorWindowObjectBrowser::ClearObjectList()
 void cEditorWindowObjectBrowser::UpdateObjectList()
 {
 	ClearObjectList();
+	if (!mpCurrentIndex) return;
 	AddEntriesInDirToList(mpCurrentIndex->GetRootDir(), mvCurrentListedEntries); 
 }
 
@@ -400,50 +602,20 @@ void cEditorWindowObjectBrowser::UpdateObjectList()
 
 void cEditorWindowObjectBrowser::UpdateObjectInfo()
 {
-	iEditorObjectIndexEntryMeshObject* pObj = GetSelectedObject();
-	cGui* pGui = mpEditor->GetEngine()->GetGui();
-
-	tWString sBVSize;
-	tWString sTriCount;
-
-	cGuiGfxElement* pImg = mpThumbnail->GetImage();
-	if(pImg!=NULL)
-		pGui->DestroyGfx(pImg);
-
 	cWorld* pWorld = mpEditor->GetEditorWorld()->GetWorld();
 
-	if(mpPreviewEntity)
+	if (mpPreviewEntity)
+	{
 		pWorld->DestroyMeshEntity(mpPreviewEntity);
-	mpPreviewEntity = pObj?pObj->CreateTempEntity(pWorld):NULL;
-
-	if(pObj==NULL)
-	{
-		sBVSize = _W("");
-		sTriCount = _W("");
-
-		pImg = NULL;
-	}
-	else
-	{
-		cVector3f vBVSize = pObj->GetBVMax() - pObj->GetBVMin();
-		
-		sBVSize = _W("(");
-		for(int i=0;i<3;++i)
-		{
-			sBVSize += cString::ToStringW(vBVSize.v[i],3,true);
-			if(i!=2) sBVSize += _W(",");
-		}
-		sBVSize+=_W(")");
-
-		sTriCount = cString::ToStringW(pObj->GetTriangleCount());
-		tString sThumbFile = cString::To8Char(pObj->GetThumbnailFilename());
-		pImg = pGui->CreateGfxImage(sThumbFile,eGuiMaterial_Diffuse);
+		mpPreviewEntity = NULL;
 	}
 
-	mvLabelBVSize[1]->SetText(sBVSize);
-	mvLabelPolyCount[1]->SetText(sTriCount);
-
-	mpThumbnail->SetImage(pImg);
+	iEditorObjectIndexEntryMeshObject* pObj = GetSelectedObject();
+	
+	if (pObj)
+	{
+		mpPreviewEntity = pObj->CreateTempEntity(pWorld);
+	}
 }
 
 //-------------------------------------------------------------------
@@ -461,8 +633,6 @@ iEditorObjectIndex* cEditorWindowObjectBrowser::CreateIndex(const tWString& asFo
 		return pIndex;
 	}
 
-	mpEditor->ShowLoadingWindow(_W("Loading"), _W("Loading"));
-
 	iEditorObjectIndex* pIndex = NULL;
 	for(int i=0;i<(int)mvBaseDirs.size();++i)
 	{
@@ -475,13 +645,134 @@ iEditorObjectIndex* cEditorWindowObjectBrowser::CreateIndex(const tWString& asFo
 		{
 			mmapObjectIndices[asFolder] = pIndex;
 			pIndex->Create();
-
 			break;
 		}
 	}
 
+	return pIndex;
+}
+
+//-------------------------------------------------------------------
+
+iEditorObjectIndex* cEditorWindowObjectBrowser::CreateIndexFromSelection()
+{
+	int lSel = mpObjectSets->GetSelectedItem();
+	if (lSel < 0 || lSel >= (int)mvDirectories.size())
+		return NULL;
+
+	const tWString& sFolder = mvDirectories[lSel];
+
+	std::map<tWString, iEditorObjectIndex*>::iterator it = mmapObjectIndices.find(sFolder);
+	if (it != mmapObjectIndices.end())
+	{
+		it->second->Refresh();
+		return it->second;
+	}
+
+	if (cPlatform::FolderExists(sFolder) == false)
+		return NULL;
+
+	iEditorObjectIndex* pIndex = CreateSpecificIndex(mpEditor, sFolder);
+	if (pIndex)
+	{
+		mmapObjectIndices[sFolder] = pIndex;
+		pIndex->Create();
+	}
+	return pIndex;
+}
+
+//-------------------------------------------------------------------
+
+iEditorObjectIndex* cEditorWindowObjectBrowser::CreateIndexFromPath(const tWString& asFolder)
+{
+	std::map<tWString, iEditorObjectIndex*>::iterator it = mmapObjectIndices.find(asFolder);
+	if (it != mmapObjectIndices.end())
+	{
+		it->second->Refresh();
+		return it->second;
+	}
+
+	if (cPlatform::FolderExists(asFolder) == false)
+		return NULL;
+
+	iEditorObjectIndex* pIndex = CreateSpecificIndex(mpEditor, asFolder);
+	if (pIndex)
+	{
+		mmapObjectIndices[asFolder] = pIndex;
+		pIndex->Create();
+	}
+	return pIndex;
+}
+
+//-------------------------------------------------------------------
+
+iEditorObjectIndex* cEditorWindowObjectBrowser::CreateIndexFromPathForSearch(const tWString& asFolder)
+{
+	std::map<tWString, iEditorObjectIndex*>::iterator it = mmapObjectIndices.find(asFolder);
+
+	if (it != mmapObjectIndices.end())
+	{
+		return it->second;
+	}
+
+	if (!cPlatform::FolderExists(asFolder))
+	{
+		return NULL;
+	}
+
+	iEditorObjectIndex* pIndex = CreateSpecificIndex(mpEditor, asFolder);
+
+	if (!pIndex)
+	{
+		return NULL;
+	}
+
+	mmapObjectIndices[asFolder] = pIndex;
+
+	// Fast path (.enp/.sop only)
+	if (!pIndex->LoadCache())
+	{
+		mpEditor->ShowLoadingWindow(
+			_W("Preparing object browser"),
+			_W("Scanning objects...\nRendering thumbnails...\nBuilding cache...\n\n")
+			_W("This can take a minute.\n\nThis message will close automatically."));
+
+		// Bad or no cache
+		pIndex->Create();
+
+		mpEditor->HideLoadingWindow();
+	}
 
 	return pIndex;
+}
+
+//-------------------------------------------------------------------
+
+void cEditorWindowObjectBrowser::ClearAdditionalResourceIndices()
+{
+	if (msIndexedAdditionalResourcesRoot.empty())
+		return;
+
+	tWString sRoot = cString::ToLowerCaseW(cString::ReplaceCharToW(msIndexedAdditionalResourcesRoot, _W("\\"), _W("/")));
+
+	sRoot = cString::AddSlashAtEndW(sRoot);
+
+	for (auto it = mmapObjectIndices.begin(); it != mmapObjectIndices.end();)
+	{
+		tWString sPath = cString::ToLowerCaseW(cString::ReplaceCharToW(it->first, _W("\\"), _W("/")));
+
+		if (sPath.compare(0, sRoot.size(), sRoot) == 0)
+		{
+			hplDelete(it->second);
+			it = mmapObjectIndices.erase(it);
+		}
+		else
+		{
+			++it;
+		}
+	}
+
+	msIndexedAdditionalResourcesRoot.clear();
 }
 
 //-------------------------------------------------------------------
@@ -490,29 +781,100 @@ void cEditorWindowObjectBrowser::AddEntriesInDirToList(iEditorObjectIndexDir* ap
 {
 	const tIndexEntryMap& mapEntries = apDir->GetEntries();
 	tIndexEntryMapConstIt itEntries = mapEntries.begin();
-	for(;itEntries!=mapEntries.end();++itEntries)
+	
+	///////////////
+	// Entries
+	for (; itEntries != mapEntries.end(); ++itEntries)
 	{
 		iEditorObjectIndexEntry* pEntry = itEntries->second;
 
-		mpObjectList->AddItem(pEntry->GetEntryName());
+		///////////////
+		// Text
+		iEditorObjectIndexEntryMeshObject* pMesh = static_cast<iEditorObjectIndexEntryMeshObject*>(itEntries->second);
+
+		// Name
+		tWString sName = cString::To16Char(pMesh->GetEntryName());
+		cWidgetItem* pItem = mpObjectList->AddItem(sName);
+
+		// Info
+		cVector3f vBVSize = pMesh->GetBVMax() - pMesh->GetBVMin();
+		tWString sSize = _W(" (") +
+			cString::ToStringW(vBVSize.x, 1, true) + _W("|") +
+			cString::ToStringW(vBVSize.y, 1, true) + _W("|") +
+			cString::ToStringW(vBVSize.z, 1, true) + _W(")");
+		tWString sTris = cString::ToStringW(pMesh->GetTriangleCount()) + _W(" tris");
+		tWString sSubText = _W("[") + sTris/* + sSize*/ + _W("]");
+		pItem->SetSubText(sSubText);
+
+		mpObjectList->SetUseToolTipFromItems(true);
+		pItem->SetToolTip(cString::GetPathLevelsW(pMesh->GetFileNameFullPath(), 5));
+
 		avEntries.push_back((iEditorObjectIndexEntryMeshObject*)pEntry);
+
+		///////////////
+		// Graphic
+		cGuiGfxElement* pIcon = NULL;
+
+		if (pMesh)
+		{
+			tString sThumbName = cString::To8Char(pMesh->GetThumbnailFilename());
+			pIcon = mpEditor->GetEngine()->GetGui()->CreateGfxImage(sThumbName, eGuiMaterial_Diffuse);
+		}
+		if (!pIcon)
+		{
+			pIcon = mpEditor->GetEngine()->GetGui()->CreateGfxFilledRect(cColor(0, 1), eGuiMaterial_Diffuse);
+		}
+		pItem->SetIcon(pIcon);
 	}
 
 	tIndexDirMap& mapSubDirs = (tIndexDirMap&)apDir->GetSubDirs();
 	tIndexDirMapIt itSubDirs = mapSubDirs.begin();
+
+	///////////////
+	// Categories/Headers
 	for(;itSubDirs!=mapSubDirs.end();++itSubDirs)
 	{
 		iEditorObjectIndexDir* pSubDir = itSubDirs->second;
 
 		if(mbAddCategoryHeaders && apDir->GetParentDir()==NULL)
 		{
-			cWidgetItem* pDirHeader = mpObjectList->AddItem((pSubDir->IsExpanded()?_W("- "):_W("+ ")) + pSubDir->GetDirName());
-			pDirHeader->SetSelectable(false);
-			avEntries.push_back(NULL);
-		}
+			bool bExpandedSubDir = pSubDir->IsExpanded();
+			tWString sSubDirName = pSubDir->GetDirName();
 
-		AddEntriesInDirToList(pSubDir, avEntries);
+			cWidgetItem* pDirHeader = mpObjectList->AddItem((bExpandedSubDir  ?  _W("   - ") :  _W(" + ")) + sSubDirName);
+
+			pDirHeader->SetSelectable(true);
+			pDirHeader->SetRowHeightOverride(mpSkin->GetFont(eGuiSkinFont_Default)->mvSize.y);
+			avEntries.push_back(NULL);
+
+			int lRow = mpObjectList->GetItemNum() - 1;
+			m_mapHeaderIndexToDir[lRow] = pSubDir;
+		}
+		if (!mbAddCategoryHeaders || pSubDir->IsExpanded())
+		{
+			AddEntriesInDirToList(pSubDir, avEntries);
+		}
 	}
+}
+
+//-------------------------------------------------------------------
+
+void cEditorWindowObjectBrowser::AddEntryToList(iEditorObjectIndexEntryMeshObject* pMesh)
+{
+	tWString sName = cString::To16Char(pMesh->GetEntryName());
+	cWidgetItem* pItem = mpObjectList->AddItem(sName);
+
+	tWString sTris = cString::ToStringW(pMesh->GetTriangleCount()) + _W(" tris");
+	pItem->SetSubText(_W("[") + sTris + _W("]"));
+
+	mvCurrentListedEntries.push_back(pMesh);
+
+	cGuiGfxElement* pIcon = mpEditor->GetEngine()->GetGui()
+		->CreateGfxImage(cString::To8Char(pMesh->GetThumbnailFilename()), eGuiMaterial_Diffuse);
+	if (!pIcon)
+		pIcon = mpEditor->GetEngine()->GetGui()->CreateGfxFilledRect(cColor(0, 1), eGuiMaterial_Diffuse);
+
+	pItem->SetIcon(pIcon);
 }
 
 //-------------------------------------------------------------------

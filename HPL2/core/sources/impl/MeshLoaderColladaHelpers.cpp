@@ -1,18 +1,18 @@
 /*
  * Copyright © 2009-2020 Frictional Games
- * 
+ *
  * This file is part of Amnesia: The Dark Descent.
- * 
+ *
  * Amnesia: The Dark Descent is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version. 
+ * (at your option) any later version.
 
  * Amnesia: The Dark Descent is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with Amnesia: The Dark Descent.  If not, see <https://www.gnu.org/licenses/>.
  */
@@ -46,9 +46,9 @@ namespace hpl {
 	//////////////////////////////////////////////////////////////////////////
 
 	//This fucntions checks if y is up and if not switches palces with z and y.
-	cVector3f cMeshLoaderCollada::GetVectorPos(const cVector3f &avVec)
+	cVector3f cMeshLoaderCollada::GetVectorPos(const cVector3f& avVec)
 	{
-		if(mbZToY)
+		if (mbZToY)
 		{
 			return cVector3f(-avVec.x, avVec.z, avVec.y);
 		}
@@ -58,9 +58,9 @@ namespace hpl {
 		}
 	}
 
-	cVector3f cMeshLoaderCollada::GetVectorNormal(const cVector3f &avVec)
+	cVector3f cMeshLoaderCollada::GetVectorNormal(const cVector3f& avVec)
 	{
-		if(mbZToY)
+		if (mbZToY)
 		{
 			return cVector3f(-avVec.x, avVec.z, avVec.y);
 		}
@@ -70,37 +70,37 @@ namespace hpl {
 		}
 	}
 
-	cMatrixf cMeshLoaderCollada::GetMatrix(const cMatrixf &amtxA)
+	cMatrixf cMeshLoaderCollada::GetMatrix(const cMatrixf& amtxA)
 	{
 		return amtxA;
 	}
 
-	cVector3f cMeshLoaderCollada::GetVectorPosFromPtr(float *apVec)
+	cVector3f cMeshLoaderCollada::GetVectorPosFromPtr(float* apVec)
 	{
-		if(mbZToY)
+		if (mbZToY)
 		{
-			return cVector3f(apVec[0],apVec[2],apVec[1]);
+			return cVector3f(apVec[0], apVec[2], apVec[1]);
 		}
 		else
 		{
-			return cVector3f(apVec[0],apVec[1],apVec[2]);
+			return cVector3f(apVec[0], apVec[1], apVec[2]);
 		}
 	}
 
-	cVector3f cMeshLoaderCollada::GetVectorRotationFromPtr(float *apVec)
+	cVector3f cMeshLoaderCollada::GetVectorRotationFromPtr(float* apVec)
 	{
-		return cVector3f(apVec[0],apVec[1],apVec[2]);
+		return cVector3f(apVec[0], apVec[1], apVec[2]);
 	}
 
-	cVector3f cMeshLoaderCollada::GetVectorScaleFromPtr(float *apVec)
+	cVector3f cMeshLoaderCollada::GetVectorScaleFromPtr(float* apVec)
 	{
-		if(mbZToY)
+		if (mbZToY)
 		{
-			return cVector3f(apVec[0],apVec[2],apVec[1]);
+			return cVector3f(apVec[0], apVec[2], apVec[1]);
 		}
 		else
 		{
-			return cVector3f(apVec[0],apVec[1],apVec[2]);
+			return cVector3f(apVec[0], apVec[1], apVec[2]);
 		}
 	}
 
@@ -109,7 +109,7 @@ namespace hpl {
 	class cTempAnimData
 	{
 	public:
-		cTempAnimData(): mvTrans(0,0,0), mvRot(0,0,0), mvScale(1,1,1) {}
+		cTempAnimData() : mvTrans(0, 0, 0), mvRot(0, 0, 0), mvScale(1, 1, 1) {}
 
 		cVector3f mvTrans;
 		cVector3f mvRot;
@@ -124,31 +124,31 @@ namespace hpl {
 	typedef std::set<float> tTempTimesSet;
 	typedef std::set<float>::iterator tTempTimesSetIt;
 
-	static cTempAnimData* GetTempAnimData(float afTime, tTempAnimDataVec &avTempData)
+	static cTempAnimData* GetTempAnimData(float afTime, tTempAnimDataVec& avTempData)
 	{
-		for(size_t i=0; i<avTempData.size(); ++i)
+		for (size_t i = 0; i < avTempData.size(); ++i)
 		{
-			if(avTempData[i].mfTime == afTime) return &avTempData[i];
+			if (avTempData[i].mfTime == afTime) return &avTempData[i];
 		}
 
 		return NULL;
 	}
 
 	/////////////////
-	
+
 	//Get times in TimeVec closes to afTime.
-	static void GetAnimTimes(float afTime,float *apTimeBefore,float *apTimeAfter,tFloatVec* apTimeVec)
+	static void GetAnimTimes(float afTime, float* apTimeBefore, float* apTimeAfter, tFloatVec* apTimeVec)
 	{
-		*apTimeBefore = -1; *apTimeAfter=-1;
-		for(size_t i=0; i<apTimeVec->size(); ++i)
+		*apTimeBefore = -1; *apTimeAfter = -1;
+		for (size_t i = 0; i < apTimeVec->size(); ++i)
 		{
 			float fTime = (*apTimeVec)[i];
-			
-			if(fTime <= afTime)
+
+			if (fTime <= afTime)
 			{
 				*apTimeBefore = fTime;
 			}
-			else if(fTime >= afTime)
+			else if (fTime >= afTime)
 			{
 				*apTimeAfter = fTime;
 			}
@@ -157,8 +157,8 @@ namespace hpl {
 
 	/////////////////
 
-	cAnimationTrack* cMeshLoaderCollada::CreateAnimTrack(cAnimation *apAnimation , cSkeleton *apSkeleton,
-														 cColladaAnimation &aAnim, cColladaScene *apScene)	
+	cAnimationTrack* cMeshLoaderCollada::CreateAnimTrack(cAnimation* apAnimation, cSkeleton* apSkeleton,
+		cColladaAnimation& aAnim, cColladaScene* apScene)
 	{
 		tTempAnimDataVec vTempData;
 		tTempTimesSet setTempTimes;
@@ -167,20 +167,20 @@ namespace hpl {
 
 		//Get the node that will be animated by this track
 		cColladaNode* pNode = apScene->GetNode(aAnim.msTargetNode);
-		if(pNode==NULL)
+		if (pNode == NULL)
 		{
-			Error("Couldn't find node '%s' for animation id '%s'\n",aAnim.msTargetNode.c_str(), aAnim.msId.c_str());
+			Error("Couldn't find node '%s' for animation id '%s'\n", aAnim.msTargetNode.c_str(), aAnim.msId.c_str());
 			return NULL;
 		}
 
 		cBone* pBone = NULL;
-		
-		if(apSkeleton)
+
+		if (apSkeleton)
 		{
 			pBone = apSkeleton->GetBoneByName(aAnim.msTargetNode);
-			if(pBone == NULL)
+			if (pBone == NULL)
 			{
-				Error("Couldn't find bone '%s'\n",aAnim.msTargetNode.c_str());
+				Error("Couldn't find bone '%s'\n", aAnim.msTargetNode.c_str());
 				return NULL;
 			}
 		}
@@ -188,84 +188,84 @@ namespace hpl {
 		{
 
 		}
-		
+
 		/////////////////////////////////////////////////
 		//Go through all sample and add the different times.
-		for(size_t i=0; i< aAnim.mvSamplers.size(); i++)
+		for (size_t i = 0; i < aAnim.mvSamplers.size(); i++)
 		{
-			cColladaSampler &Sampler = aAnim.mvSamplers[i];
+			cColladaSampler& Sampler = aAnim.mvSamplers[i];
 
-			tFloatVec *pValueVec = aAnim.GetSourceVec(Sampler.msTimeArray);
-			if(pValueVec == NULL){
-				Error("Time array not found in sampler '%s'!\n",Sampler.msId.c_str());
+			tFloatVec* pValueVec = aAnim.GetSourceVec(Sampler.msTimeArray);
+			if (pValueVec == NULL) {
+				Error("Time array not found in sampler '%s'!\n", Sampler.msId.c_str());
 				return NULL;
 			}
-			
+
 			//Go through all and add to set.
-			for(tFloatVecIt it = pValueVec->begin(); it != pValueVec->end(); ++it)
+			for (tFloatVecIt it = pValueVec->begin(); it != pValueVec->end(); ++it)
 			{
-				setTempTimes.insert(*it);			
+				setTempTimes.insert(*it);
 			}
 		}
 
 		///////////////////////////////
 		//Resize temp data and fill with times used.
 		vTempData.resize(setTempTimes.size());
-		int lCount=0;
-		for(tTempTimesSetIt it= setTempTimes.begin(); it != setTempTimes.end(); ++it,++lCount)
+		int lCount = 0;
+		for (tTempTimesSetIt it = setTempTimes.begin(); it != setTempTimes.end(); ++it, ++lCount)
 		{
-			vTempData[lCount].mfTime = *it;	
-			vTempData[lCount].mlIndex = lCount;	
+			vTempData[lCount].mfTime = *it;
+			vTempData[lCount].mlIndex = lCount;
 		}
 
-		bool bLoadedTranslation=false;
-		bool bLoadedRotation=false;
-				
+		bool bLoadedTranslation = false;
+		bool bLoadedRotation = false;
+
 		/////////////////////////////////////////////////
 		//Go through all samples and get data
-		for(size_t i=0; i< aAnim.mvSamplers.size(); i++)
+		for (size_t i = 0; i < aAnim.mvSamplers.size(); i++)
 		{
-			cColladaSampler &Sampler = aAnim.mvSamplers[i];
+			cColladaSampler& Sampler = aAnim.mvSamplers[i];
 
 			//Log("Sampler %s\n",Sampler.msId.c_str());
-			
+
 			//////////////////////////
 			//Get the times
-			tFloatVec *pTimeVec = aAnim.GetSourceVec(Sampler.msTimeArray);
-			if(pTimeVec == NULL){
+			tFloatVec* pTimeVec = aAnim.GetSourceVec(Sampler.msTimeArray);
+			if (pTimeVec == NULL) {
 				Error("Time array not found!\n");
 				return NULL;
 			}
-			
+
 			//Get the Sid of the transformation that this sampler changes.
-			tString sTarget = cString::SetFileExt(cString::GetFileName(Sampler.msTarget),"");
+			tString sTarget = cString::SetFileExt(cString::GetFileName(Sampler.msTarget), "");
 			tString sExt = cString::ToLowerCase(cString::GetFileExt(Sampler.msTarget));
 
 			////////////////////
 			//Get the transformation and add the values accordingly
-			cColladaTransform *pTrans = pNode->GetTransform(sTarget);
-			if(pTrans == NULL){
+			cColladaTransform* pTrans = pNode->GetTransform(sTarget);
+			if (pTrans == NULL) {
 				//Error("Transform '%s' not found!\n",sTarget.c_str());
 				continue;
 			}
 
 			///////////////////////////
 			//Get the values for the transformation
-			tFloatVec *pValueVec = aAnim.GetSourceVec(Sampler.msValueArray);
-			if(pValueVec == NULL){
+			tFloatVec* pValueVec = aAnim.GetSourceVec(Sampler.msValueArray);
+			if (pValueVec == NULL) {
 				Error("Value array not found!\n");
 				return NULL;
 			}
-			
+
 			////////////////////////////////
-            //Set the translation in this sampler
-			if(pTrans->msType == "translate")
+			//Set the translation in this sampler
+			if (pTrans->msType == "translate")
 			{
 				//Log("Loading Translation\n");
 				bLoadedTranslation = true;
 
-				for(size_t j=0; j <pTimeVec->size(); j++)
-				{	
+				for (size_t j = 0; j < pTimeVec->size(); j++)
+				{
 					//Check the translation type
 					//If only a single axis is changes the others are set to
 					//the node translation. THIS MIGHT BE WRONG!
@@ -273,30 +273,30 @@ namespace hpl {
 					cVector3f vTrans = pNode->m_mtxTransform.GetTranslation();
 
 					//Get the temp data:
-					cTempAnimData * pTempData = GetTempAnimData((*pTimeVec)[j], vTempData);
-					if(pTempData==NULL){ Error("Code error at %d\n",__LINE__); return NULL;}
+					cTempAnimData* pTempData = GetTempAnimData((*pTimeVec)[j], vTempData);
+					if (pTempData == NULL) { Error("Code error at %d\n", __LINE__); return NULL; }
 
 					// XYZ
-					if(sExt=="")
+					if (sExt == "")
 					{
-						pTempData->mvTrans = cVector3f((*pValueVec)[j*3 + 0],
-							(*pValueVec)[j*3 +1],
-							(*pValueVec)[j*3 +2]);
+						pTempData->mvTrans = cVector3f((*pValueVec)[j * 3 + 0],
+							(*pValueVec)[j * 3 + 1],
+							(*pValueVec)[j * 3 + 2]);
 					}
 					// X
-					else if(sExt=="x")
+					else if (sExt == "x")
 					{
-						pTempData->mvTrans = cVector3f((*pValueVec)[j],vTrans.y,vTrans.z);
+						pTempData->mvTrans = cVector3f((*pValueVec)[j], vTrans.y, vTrans.z);
 					}
 					// Y
-					else if(sExt=="y")
+					else if (sExt == "y")
 					{
-						pTempData->mvTrans = cVector3f(vTrans.x,(*pValueVec)[j],vTrans.z);
+						pTempData->mvTrans = cVector3f(vTrans.x, (*pValueVec)[j], vTrans.z);
 					}
 					// Z
-					else if(sExt=="z")
+					else if (sExt == "z")
 					{
-						pTempData->mvTrans = cVector3f(vTrans.x,vTrans.y,(*pValueVec)[j]);
+						pTempData->mvTrans = cVector3f(vTrans.x, vTrans.y, (*pValueVec)[j]);
 					}
 
 					//Scale and rotate data
@@ -304,40 +304,40 @@ namespace hpl {
 
 					//What we wanna use is the relative movement of the bone.
 					//The exported translation sets new local translation!.
-					if(pBone)
+					if (pBone)
 						pTempData->mvTrans -= pBone->GetLocalTransform().GetTranslation();
 				}
-				
+
 				////////////////////////////////
 				//Go through all of Temp data and find times not added
-				float fTimeBefore=-1, fTimeAfter=-1;
-				for(size_t j=0; j<vTempData.size(); ++j)
+				float fTimeBefore = -1, fTimeAfter = -1;
+				for (size_t j = 0; j < vTempData.size(); ++j)
 				{
-					GetAnimTimes(vTempData[j].mfTime,&fTimeBefore, &fTimeAfter, pTimeVec);
-					
+					GetAnimTimes(vTempData[j].mfTime, &fTimeBefore, &fTimeAfter, pTimeVec);
+
 					//Time exists
-					if(fTimeBefore == vTempData[j].mfTime){
+					if (fTimeBefore == vTempData[j].mfTime) {
 						//Log("Sample %s time %f is in place!\n",Sampler.msId.c_str(), vTempData[j].mfTime);
 						continue;
 					}
 					//Time between two keys
-					else if(fTimeBefore>=0 && fTimeAfter>=0)
+					else if (fTimeBefore >= 0 && fTimeAfter >= 0)
 					{
-						cTempAnimData *pBefore = GetTempAnimData(fTimeBefore,vTempData);
-						cTempAnimData *pAfter = GetTempAnimData(fTimeAfter,vTempData);
-						
-						float fT = (vTempData[j].mfTime - pBefore->mfTime)/(pAfter->mfTime -  pBefore->mfTime);
+						cTempAnimData* pBefore = GetTempAnimData(fTimeBefore, vTempData);
+						cTempAnimData* pAfter = GetTempAnimData(fTimeAfter, vTempData);
 
-						vTempData[j].mvTrans = pBefore->mvTrans*(1.0f-fT) + pAfter->mvTrans*fT;
+						float fT = (vTempData[j].mfTime - pBefore->mfTime) / (pAfter->mfTime - pBefore->mfTime);
+
+						vTempData[j].mvTrans = pBefore->mvTrans * (1.0f - fT) + pAfter->mvTrans * fT;
 
 						//Log("Interpolated sample %s time %f between %f and %f. T=%f\n",
 						//						Sampler.msId.c_str(), vTempData[j].mfTime,
 						//						pBefore->mfTime,pAfter->mfTime,fT);
 					}
 					//Time before start
-					else if(fTimeBefore<0 && fTimeAfter>=0)
+					else if (fTimeBefore < 0 && fTimeAfter >= 0)
 					{
-						cTempAnimData *pAfter = GetTempAnimData(fTimeAfter,vTempData);
+						cTempAnimData* pAfter = GetTempAnimData(fTimeAfter, vTempData);
 
 						vTempData[j].mvTrans = pAfter->mvTrans;
 
@@ -346,10 +346,10 @@ namespace hpl {
 						//					pAfter->mfTime);
 					}
 					//Time after end
-					else if(fTimeBefore>=0 && fTimeAfter<0)
+					else if (fTimeBefore >= 0 && fTimeAfter < 0)
 					{
-						cTempAnimData *pBefore = GetTempAnimData(fTimeBefore,vTempData);
-						
+						cTempAnimData* pBefore = GetTempAnimData(fTimeBefore, vTempData);
+
 						vTempData[j].mvTrans = pBefore->mvTrans;
 
 						//Log("Added after at sample %s time %f using %f\n",
@@ -360,60 +360,60 @@ namespace hpl {
 			}
 			//////////////////////////////////
 			//Add the rotation in this sampler
-			else if(pTrans->msType == "rotate")
+			else if (pTrans->msType == "rotate")
 			{
 				bLoadedRotation = true;
 
-				for(size_t j=0; j <pTimeVec->size(); j++)
-				{	
+				for (size_t j = 0; j < pTimeVec->size(); j++)
+				{
 					//Get the temp data:
-					cTempAnimData * pTempData = GetTempAnimData((*pTimeVec)[j], vTempData);
-					if(pTempData==NULL){ Error("Code error at %d\n",__LINE__); return NULL;}
+					cTempAnimData* pTempData = GetTempAnimData((*pTimeVec)[j], vTempData);
+					if (pTempData == NULL) { Error("Code error at %d\n", __LINE__); return NULL; }
 
 					pTempData->mvRot += (cVector3f(pTrans->mvValues[0],
-																  pTrans->mvValues[1],
-																  pTrans->mvValues[2]) * (*pValueVec)[j]);
+						pTrans->mvValues[1],
+						pTrans->mvValues[2]) * (*pValueVec)[j]);
 				}
-				
-				size_t lVecNum=0;
-				if(pTrans->mvValues[0]>0.001f)  lVecNum =0;
-				else if(pTrans->mvValues[1]>0.001f)  lVecNum =1;
-				else if(pTrans->mvValues[2]>0.001f)  lVecNum =2;
+
+				size_t lVecNum = 0;
+				if (pTrans->mvValues[0] > 0.001f)  lVecNum = 0;
+				else if (pTrans->mvValues[1] > 0.001f)  lVecNum = 1;
+				else if (pTrans->mvValues[2] > 0.001f)  lVecNum = 2;
 
 				////////////////////////////////
 				//Go through all of Temp data and find times not added
-				float fTimeBefore=-1, fTimeAfter=-1;
-				for(size_t j=0; j<vTempData.size(); ++j)
+				float fTimeBefore = -1, fTimeAfter = -1;
+				for (size_t j = 0; j < vTempData.size(); ++j)
 				{
-					GetAnimTimes(vTempData[j].mfTime,&fTimeBefore, &fTimeAfter, pTimeVec);
+					GetAnimTimes(vTempData[j].mfTime, &fTimeBefore, &fTimeAfter, pTimeVec);
 
 					/////////////////////
 					//Time exists
-					if(fTimeBefore == vTempData[j].mfTime){
+					if (fTimeBefore == vTempData[j].mfTime) {
 						//Log("Sample %s time %f is in place!\n",Sampler.msId.c_str(), vTempData[j].mfTime);
 						continue;
 					}
 					/////////////////////
 					//Time between two keys
-					else if(fTimeBefore>=0 && fTimeAfter>=0)
+					else if (fTimeBefore >= 0 && fTimeAfter >= 0)
 					{
-						cTempAnimData *pBefore = GetTempAnimData(fTimeBefore,vTempData);
-						cTempAnimData *pAfter = GetTempAnimData(fTimeAfter,vTempData);
+						cTempAnimData* pBefore = GetTempAnimData(fTimeBefore, vTempData);
+						cTempAnimData* pAfter = GetTempAnimData(fTimeAfter, vTempData);
 
-						float fT = (vTempData[j].mfTime - pBefore->mfTime)/(pAfter->mfTime -  pBefore->mfTime);
+						float fT = (vTempData[j].mfTime - pBefore->mfTime) / (pAfter->mfTime - pBefore->mfTime);
 
-						vTempData[j].mvRot.v[lVecNum] = pBefore->mvRot.v[lVecNum]*(1.0f-fT) + 
-														pAfter->mvRot.v[lVecNum]*fT;
-						
+						vTempData[j].mvRot.v[lVecNum] = pBefore->mvRot.v[lVecNum] * (1.0f - fT) +
+							pAfter->mvRot.v[lVecNum] * fT;
+
 						//Log("Interpolated sample %s time %f between %f and %f. T=%f\n",
 						//	Sampler.msId.c_str(), vTempData[j].mfTime,
 						//	pBefore->mfTime,pAfter->mfTime,fT);
 					}
 					/////////////////////
 					//Time before start
-					else if(fTimeBefore<0 && fTimeAfter>=0)
+					else if (fTimeBefore < 0 && fTimeAfter >= 0)
 					{
-						cTempAnimData *pAfter = GetTempAnimData(fTimeAfter,vTempData);
+						cTempAnimData* pAfter = GetTempAnimData(fTimeAfter, vTempData);
 
 						vTempData[j].mvRot.v[lVecNum] = pAfter->mvRot.v[lVecNum];
 
@@ -423,9 +423,9 @@ namespace hpl {
 					}
 					/////////////////////
 					//Time after end
-					else if(fTimeBefore>=0 && fTimeAfter<0)
+					else if (fTimeBefore >= 0 && fTimeAfter < 0)
 					{
-						cTempAnimData *pBefore = GetTempAnimData(fTimeBefore,vTempData);
+						cTempAnimData* pBefore = GetTempAnimData(fTimeBefore, vTempData);
 
 						vTempData[j].mvRot.v[lVecNum] = pBefore->mvRot.v[lVecNum];
 					}
@@ -433,20 +433,20 @@ namespace hpl {
 			}
 			//////////////////////////////////
 			//Add the rotation and translation from a matrix in this sampler
-			else if(pTrans->msType == "matrix")
+			else if (pTrans->msType == "matrix")
 			{
 				bLoadedRotation = true;
 				bLoadedTranslation = true;
 
-				for(size_t j=0; j <pTimeVec->size(); j++)
-				{	
+				for (size_t j = 0; j < pTimeVec->size(); j++)
+				{
 					//Get the temp data:
-					cTempAnimData * pTempData = GetTempAnimData((*pTimeVec)[j], vTempData);
-					if(pTempData==NULL){ Error("Code error at %d\n",__LINE__); return NULL;}
+					cTempAnimData* pTempData = GetTempAnimData((*pTimeVec)[j], vTempData);
+					if (pTempData == NULL) { Error("Code error at %d\n", __LINE__); return NULL; }
 
-					cMatrixf mtxFrame = GetMatrix(cMatrixf(&(*pValueVec)[j*16]));
+					cMatrixf mtxFrame = GetMatrix(cMatrixf(&(*pValueVec)[j * 16]));
 
-					if(pBone)
+					if (pBone)
 					{
 						cMatrixf mtxBone = pBone->GetLocalTransform();
 						cMatrixf mtxInvBone = cMath::MatrixInverse(mtxBone);
@@ -456,59 +456,59 @@ namespace hpl {
 					}
 
 					pTempData->mvTrans += (mtxFrame.GetTranslation());
-					
+
 					pTempData->mvRot += (cMath::Vector3ToDeg(cMath::MatrixToEulerAngles(mtxFrame, eEulerRotationOrder_XYZ)));
 
 				}
-				
-				
+
+
 
 				////////////////////////////////
 				//Go through all of Temp data and find times not added
-				float fTimeBefore=-1, fTimeAfter=-1;
-				for(size_t j=0; j<vTempData.size(); ++j)
+				float fTimeBefore = -1, fTimeAfter = -1;
+				for (size_t j = 0; j < vTempData.size(); ++j)
 				{
-					GetAnimTimes(vTempData[j].mfTime,&fTimeBefore, &fTimeAfter, pTimeVec);
+					GetAnimTimes(vTempData[j].mfTime, &fTimeBefore, &fTimeAfter, pTimeVec);
 
 					/////////////////////
 					//Time exists
-					if(fTimeBefore == vTempData[j].mfTime){
+					if (fTimeBefore == vTempData[j].mfTime) {
 						//Log("Sample %s time %f is in place!\n",Sampler.msId.c_str(), vTempData[j].mfTime);
 						continue;
 					}
 					/////////////////////
 					//Time between two keys
-					else if(fTimeBefore>=0 && fTimeAfter>=0)
+					else if (fTimeBefore >= 0 && fTimeAfter >= 0)
 					{
-						cTempAnimData *pBefore = GetTempAnimData(fTimeBefore,vTempData);
-						cTempAnimData *pAfter = GetTempAnimData(fTimeAfter,vTempData);
+						cTempAnimData* pBefore = GetTempAnimData(fTimeBefore, vTempData);
+						cTempAnimData* pAfter = GetTempAnimData(fTimeAfter, vTempData);
 
-						float fT = (vTempData[j].mfTime - pBefore->mfTime)/(pAfter->mfTime -  pBefore->mfTime);
+						float fT = (vTempData[j].mfTime - pBefore->mfTime) / (pAfter->mfTime - pBefore->mfTime);
 
-						for(size_t lVecNum=0; lVecNum < 3; ++lVecNum)
-							vTempData[j].mvRot.v[lVecNum] = pBefore->mvRot.v[lVecNum]*(1.0f-fT) + 
-															pAfter->mvRot.v[lVecNum]*fT;
+						for (size_t lVecNum = 0; lVecNum < 3; ++lVecNum)
+							vTempData[j].mvRot.v[lVecNum] = pBefore->mvRot.v[lVecNum] * (1.0f - fT) +
+							pAfter->mvRot.v[lVecNum] * fT;
 
-						vTempData[j].mvTrans = pBefore->mvTrans*(1.0f-fT) + pAfter->mvTrans*fT;
+						vTempData[j].mvTrans = pBefore->mvTrans * (1.0f - fT) + pAfter->mvTrans * fT;
 					}
 					/////////////////////
 					//Time before start
-					else if(fTimeBefore<0 && fTimeAfter>=0)
+					else if (fTimeBefore < 0 && fTimeAfter >= 0)
 					{
-						cTempAnimData *pAfter = GetTempAnimData(fTimeAfter,vTempData);
+						cTempAnimData* pAfter = GetTempAnimData(fTimeAfter, vTempData);
 
-						for(size_t lVecNum=0; lVecNum < 3; ++lVecNum)
+						for (size_t lVecNum = 0; lVecNum < 3; ++lVecNum)
 							vTempData[j].mvRot.v[lVecNum] = pAfter->mvRot.v[lVecNum];
 
 						vTempData[j].mvTrans = pAfter->mvTrans;
 					}
 					/////////////////////
 					//Time after end
-					else if(fTimeBefore>=0 && fTimeAfter<0)
+					else if (fTimeBefore >= 0 && fTimeAfter < 0)
 					{
-						cTempAnimData *pBefore = GetTempAnimData(fTimeBefore,vTempData);
+						cTempAnimData* pBefore = GetTempAnimData(fTimeBefore, vTempData);
 
-						for(size_t lVecNum=0; lVecNum < 3; ++lVecNum)
+						for (size_t lVecNum = 0; lVecNum < 3; ++lVecNum)
 							vTempData[j].mvRot.v[lVecNum] = pBefore->mvRot.v[lVecNum];
 
 						vTempData[j].mvTrans = pBefore->mvTrans;
@@ -516,47 +516,47 @@ namespace hpl {
 				}
 			}
 		}
-		
+
 		//Log(" Loaded trans: %d, rot: %d\n", bLoadedTranslation, bLoadedRotation);
-		
+
 
 		/*Log("Animation %s\n",aAnim.msName.c_str());
 		for(size_t i=0; i <vTempData.size(); i++)
 		{
-			Log("Time: %f T: (%s) R: (%s) S: (%s)\n", vTempData[i].mfTime, 
+			Log("Time: %f T: (%s) R: (%s) S: (%s)\n", vTempData[i].mfTime,
 				vTempData[i].mvTrans.ToString().c_str(),
-				vTempData[i].mvRot.ToString().c_str(), 
+				vTempData[i].mvRot.ToString().c_str(),
 				vTempData[i].mvScale.ToString().c_str());
 		}*/
 
 		////////////////////////////////////
 		//Create new animation track
-		cAnimationTrack * pTrack = apAnimation->CreateTrack(aAnim.msTargetNode,
-															eAnimTransformFlag_Rotate | 
-															eAnimTransformFlag_Translate);
+		cAnimationTrack* pTrack = apAnimation->CreateTrack(aAnim.msTargetNode,
+			eAnimTransformFlag_Rotate |
+			eAnimTransformFlag_Translate);
 		////////////////////////////////////
 		//Iterate the temporary data and add to the track.
-		for(size_t i=0; i < vTempData.size(); i++)
+		for (size_t i = 0; i < vTempData.size(); i++)
 		{
-			cKeyFrame *pFrame = pTrack->CreateKeyFrame(vTempData[i].mfTime - apScene->mfStartTime);
+			cKeyFrame* pFrame = pTrack->CreateKeyFrame(vTempData[i].mfTime - apScene->mfStartTime);
 
 			//////////////////
 			//Get the the node matrix offset
 			cMatrixf mtxLocal = pNode->m_mtxTransform;
 			cMatrixf mtxRotChange = mtxLocal.GetRotation();
 			cVector3f vTransChange = mtxLocal.GetTranslation();
-			if(pBone)
+			if (pBone)
 			{
 				cMatrixf mtxBone = pBone->GetLocalTransform();
 				cMatrixf mtxInvBone = cMath::MatrixInverse(mtxBone);
-				
+
 				mtxRotChange = cMath::MatrixMul(mtxLocal.GetRotation(), mtxInvBone.GetRotation());
 				vTransChange = mtxLocal.GetTranslation() - mtxBone.GetTranslation();
-			}			
+			}
 
 			///////////////////////////
-            //Set Translation
-			if(bLoadedTranslation)
+			//Set Translation
+			if (bLoadedTranslation)
 			{
 				pFrame->trans = vTempData[i].mvTrans;
 			}
@@ -564,14 +564,14 @@ namespace hpl {
 			{
 				pFrame->trans = vTransChange;
 			}
-			
+
 			///////////////////////////
 			//Set Rotation
-			if(bLoadedRotation)
+			if (bLoadedRotation)
 			{
 				//Create the quaternion from rotations.
 				cVector3f vRadRot = vTempData[i].mvRot;
-				vRadRot = cVector3f(cMath::ToRad(vRadRot.x),cMath::ToRad(vRadRot.y),cMath::ToRad(vRadRot.z) );
+				vRadRot = cVector3f(cMath::ToRad(vRadRot.x), cMath::ToRad(vRadRot.y), cMath::ToRad(vRadRot.z));
 				cMatrixf mtxRot = cMath::MatrixRotate(vRadRot, eEulerRotationOrder_XYZ);
 				cQuaternion qRot;
 				qRot.FromRotationMatrix(mtxRot);
@@ -594,7 +594,7 @@ namespace hpl {
 	{
 		gsTemp = "";
 
-		for(int i=0;i<alDepth;i++)gsTemp+="\t";
+		for (int i = 0; i < alDepth; i++)gsTemp += "\t";
 
 		return gsTemp.c_str();
 	}
@@ -609,12 +609,12 @@ namespace hpl {
 		cMatrixf mtxGlobal;
 		//////////////////////
 		//The bone is bound to the skin and has a world matrix
-		if(apBone->GetValue()!=0)
+		if (apBone->GetValue() != 0)
 		{
 			mtxGlobal = apBone->GetLocalTransform();
 			cMatrixf mtxInvParent = cMath::MatrixInverse(a_mtxParentGlobal);
 
-			cMatrixf mtxLocal = cMath::MatrixMul(mtxInvParent,mtxGlobal);
+			cMatrixf mtxLocal = cMath::MatrixMul(mtxInvParent, mtxGlobal);
 
 			apBone->SetTransform(mtxLocal);
 		}
@@ -627,9 +627,9 @@ namespace hpl {
 
 
 		cBoneIterator it = apBone->GetChildIterator();
-		while(it.HasNext())
+		while (it.HasNext())
 		{
-			CalcLocalMatrixAfterControllerBindMatrixRec(it.Next(),mtxGlobal,alDepth+1);
+			CalcLocalMatrixAfterControllerBindMatrixRec(it.Next(), mtxGlobal, alDepth + 1);
 		}
 	}
 
@@ -638,12 +638,12 @@ namespace hpl {
 
 	void cMeshLoaderCollada::CreateSkeletonBone(cColladaNode* apColladaNode, cBone* apParentBone)
 	{
-		cBone *pBone = apParentBone->CreateChildBone(apColladaNode->msId, apColladaNode->msSid);
+		cBone* pBone = apParentBone->CreateChildBone(apColladaNode->msId, apColladaNode->msSid);
 
 		pBone->SetTransform(apColladaNode->m_mtxTransform);
 
 		tColladaNodeListIt it = apColladaNode->mlstChildren.begin();
-		for(; it != apColladaNode->mlstChildren.end();it++)
+		for (; it != apColladaNode->mlstChildren.end(); it++)
 		{
 			CreateSkeletonBone(*it, pBone);
 		}
@@ -651,7 +651,7 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	iVertexBuffer * cMeshLoaderCollada::CreateVertexBuffer(cColladaGeometry & aGeometry, 
+	iVertexBuffer* cMeshLoaderCollada::CreateVertexBuffer(cColladaGeometry& aGeometry,
 		eVertexBufferUsageType aUsageType)
 		//,tColladaExtraVtxListVec &vExtraVtxVec)
 	{
@@ -665,38 +665,38 @@ namespace hpl {
 		//vExtraVtxVec = aGeometry.mvExtraVtxVec;
 
 		//Create vertex buffer and fill it
-		iVertexBuffer *pVtxBuff = mpLowLevelGraphics->CreateVertexBuffer(
+		iVertexBuffer* pVtxBuff = mpLowLevelGraphics->CreateVertexBuffer(
 			eVertexBufferType_Hardware,
 			eVertexBufferDrawType_Tri, aUsageType,
 			(int)aGeometry.mvVertexVec.size(), (int)aGeometry.mvIndexVec.size());
-		pVtxBuff->CreateElementArray( eVertexBufferElement_Position,eVertexBufferElementFormat_Float, 4);
-		pVtxBuff->CreateElementArray( eVertexBufferElement_Normal,eVertexBufferElementFormat_Float, 3);
-		pVtxBuff->CreateElementArray( eVertexBufferElement_Texture0,eVertexBufferElementFormat_Float, 3);
-		pVtxBuff->CreateElementArray( eVertexBufferElement_Color0,eVertexBufferElementFormat_Float, 4);
-		pVtxBuff->CreateElementArray( eVertexBufferElement_Texture1Tangent,eVertexBufferElementFormat_Float, 4);
-		
-		pVtxBuff->ResizeArray(eVertexBufferElement_Texture1Tangent,(int)aGeometry.mvTangents.size());
+		pVtxBuff->CreateElementArray(eVertexBufferElement_Position, eVertexBufferElementFormat_Float, 4);
+		pVtxBuff->CreateElementArray(eVertexBufferElement_Normal, eVertexBufferElementFormat_Float, 3);
+		pVtxBuff->CreateElementArray(eVertexBufferElement_Texture0, eVertexBufferElementFormat_Float, 3);
+		pVtxBuff->CreateElementArray(eVertexBufferElement_Color0, eVertexBufferElementFormat_Float, 4);
+		pVtxBuff->CreateElementArray(eVertexBufferElement_Texture1Tangent, eVertexBufferElementFormat_Float, 4);
+
+		pVtxBuff->ResizeArray(eVertexBufferElement_Texture1Tangent, (int)aGeometry.mvTangents.size());
 
 		//Add vertices
-		for(size_t j=0; j<aGeometry.mvVertexVec.size();j++)
+		for (size_t j = 0; j < aGeometry.mvVertexVec.size(); j++)
 		{
-			pVtxBuff->AddVertexVec3f(eVertexBufferElement_Position,aGeometry.mvVertexVec[j].pos);
-			pVtxBuff->AddVertexVec3f(eVertexBufferElement_Normal,aGeometry.mvVertexVec[j].norm);
-			pVtxBuff->AddVertexVec3f(eVertexBufferElement_Texture0,aGeometry.mvVertexVec[j].tex);
-		
-			pVtxBuff->AddVertexColor(eVertexBufferElement_Color0,cColor(1,1));
-		}
-		
-		//Add tangents
-		memcpy(pVtxBuff->GetFloatArray(eVertexBufferElement_Texture1Tangent),&aGeometry.mvTangents[0], aGeometry.mvTangents.size()*sizeof(float));
-		
-		//Add indices
-		for(size_t j=0; j<aGeometry.mvIndexVec.size();j++)
-		{	
-			//Flip order of indices
-			size_t idx = (j/3)*3 + (2-(j%3));
+			pVtxBuff->AddVertexVec3f(eVertexBufferElement_Position, aGeometry.mvVertexVec[j].pos);
+			pVtxBuff->AddVertexVec3f(eVertexBufferElement_Normal, aGeometry.mvVertexVec[j].norm);
+			pVtxBuff->AddVertexVec3f(eVertexBufferElement_Texture0, aGeometry.mvVertexVec[j].tex);
 
-			pVtxBuff->AddIndex(aGeometry.mvIndexVec[idx]);	
+			pVtxBuff->AddVertexColor(eVertexBufferElement_Color0, cColor(1, 1));
+		}
+
+		//Add tangents
+		memcpy(pVtxBuff->GetFloatArray(eVertexBufferElement_Texture1Tangent), &aGeometry.mvTangents[0], aGeometry.mvTangents.size() * sizeof(float));
+
+		//Add indices
+		for (size_t j = 0; j < aGeometry.mvIndexVec.size(); j++)
+		{
+			//Flip order of indices
+			size_t idx = (j / 3) * 3 + (2 - (j % 3));
+
+			pVtxBuff->AddIndex(aGeometry.mvIndexVec[idx]);
 		}
 
 		//Compile the vertex buffer
@@ -706,38 +706,38 @@ namespace hpl {
 	}
 
 
-	
+
 	//-----------------------------------------------------------------------
 
-	void cMeshLoaderCollada::LoadLights(TiXmlElement* apRootElem, tColladaLightVec &avColladaLightVec)
+	void cMeshLoaderCollada::LoadLights(TiXmlElement* apRootElem, tColladaLightVec& avColladaLightVec)
 	{
 		TiXmlElement* pLightElem = apRootElem->FirstChildElement("light");
-		for(;pLightElem!=NULL;	pLightElem = pLightElem->NextSiblingElement("light"))
+		for (; pLightElem != NULL; pLightElem = pLightElem->NextSiblingElement("light"))
 		{
 			cColladaLight Light;
-			Light.msId = cString::ToString(pLightElem->Attribute("id"),"");
-			Light.msName = cString::ToString(pLightElem->Attribute("name"),"");
-			
-			TiXmlElement *pTechniqueCommonElem = pLightElem->FirstChildElement("technique_common");
+			Light.msId = cString::ToString(pLightElem->Attribute("id"), "");
+			Light.msName = cString::ToString(pLightElem->Attribute("name"), "");
+
+			TiXmlElement* pTechniqueCommonElem = pLightElem->FirstChildElement("technique_common");
 
 			//////////////////////////////////////////////
 			//COLLADA 1.4
-			if(pTechniqueCommonElem)
+			if (pTechniqueCommonElem)
 			{
-				TiXmlElement *pTypeElem = pTechniqueCommonElem->FirstChildElement();
-				if(pTypeElem==NULL){
+				TiXmlElement* pTypeElem = pTechniqueCommonElem->FirstChildElement();
+				if (pTypeElem == NULL) {
 					Log("No Type element found!\n");
 					continue;
 				}
-				
-				Light.msType = cString::ToString(pTypeElem->Value(),"");
-				
+
+				Light.msType = cString::ToString(pTypeElem->Value(), "");
+
 				/////////////
 				//Color
-				TiXmlElement *pParamElem = pTypeElem->FirstChildElement("color");
-				if(pParamElem)
+				TiXmlElement* pParamElem = pTypeElem->FirstChildElement("color");
+				if (pParamElem)
 				{
-					TiXmlText *pText = pParamElem->FirstChild()->ToText();
+					TiXmlText* pText = pParamElem->FirstChild()->ToText();
 					tFloatVec vColor;
 					cString::GetFloatVec(pText->Value(), vColor);
 					Light.mDiffuseColor.r = vColor[0];
@@ -746,35 +746,35 @@ namespace hpl {
 				}
 				else
 				{
-					Light.mDiffuseColor = cColor(1,1);
+					Light.mDiffuseColor = cColor(1, 1);
 				}
 
 				/////////////
 				//Angle
 				pParamElem = pTypeElem->FirstChildElement("falloff_angle");
-				if(pParamElem)
+				if (pParamElem)
 				{
-					TiXmlText *pText = pParamElem->FirstChild()->ToText();
-					Light.mfAngle = cString::ToFloat(pText->Value(),0);
+					TiXmlText* pText = pParamElem->FirstChild()->ToText();
+					Light.mfAngle = cString::ToFloat(pText->Value(), 0);
 				}
 				else
 				{
-					Light.mfAngle =0;
+					Light.mfAngle = 0;
 				}
 			}
 			///////////////////////////////////////////////
 			//COLLADA 1.3 (NOT SUPPORTED ANY LONGER)
 			else
 			{
-				Light.msType = cString::ToLowerCase(cString::ToString(pLightElem->Attribute("type"),""));
+				Light.msType = cString::ToLowerCase(cString::ToString(pLightElem->Attribute("type"), ""));
 
-				TiXmlElement *pParamElem = pLightElem->FirstChildElement("param");
-				for(; pParamElem; pParamElem = pParamElem->NextSiblingElement("param"))
+				TiXmlElement* pParamElem = pLightElem->FirstChildElement("param");
+				for (; pParamElem; pParamElem = pParamElem->NextSiblingElement("param"))
 				{
-					tString sName = cString::ToString(pParamElem->Attribute("name"),"");
-					TiXmlText *pText = pParamElem->FirstChild()->ToText();
+					tString sName = cString::ToString(pParamElem->Attribute("name"), "");
+					TiXmlText* pText = pParamElem->FirstChild()->ToText();
 
-					if(sName == "COLOR")
+					if (sName == "COLOR")
 					{
 						tFloatVec vColor;
 						cString::GetFloatVec(pText->Value(), vColor);
@@ -782,9 +782,9 @@ namespace hpl {
 						Light.mDiffuseColor.g = vColor[1];
 						Light.mDiffuseColor.b = vColor[2];
 					}
-					else if(sName == "ANGLE")
+					else if (sName == "ANGLE")
 					{
-						Light.mfAngle = cString::ToFloat(pText->Value(),0);
+						Light.mfAngle = cString::ToFloat(pText->Value(), 0);
 					}
 				}
 			}
@@ -799,34 +799,34 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	static cColladaAnimation& GetAnimationFromTarget(const tString& asTargetNode, 
-														tColladaAnimationVec &avAnimations)
+	static cColladaAnimation& GetAnimationFromTarget(const tString& asTargetNode,
+		tColladaAnimationVec& avAnimations)
 	{
-		for(size_t i=0; i< avAnimations.size(); i++)
+		for (size_t i = 0; i < avAnimations.size(); i++)
 		{
-			if(avAnimations[i].msTargetNode == asTargetNode)
+			if (avAnimations[i].msTargetNode == asTargetNode)
 			{
 				return avAnimations[i];
 			}
 		}
-		
-        //No animation with that target found, create new.
+
+		//No animation with that target found, create new.
 		avAnimations.push_back(cColladaAnimation());
-		cColladaAnimation& Anim = avAnimations[avAnimations.size() -1];
+		cColladaAnimation& Anim = avAnimations[avAnimations.size() - 1];
 		Anim.msTargetNode = asTargetNode;
 
 		return Anim;
 	}
 
-	void cMeshLoaderCollada::LoadAnimations(TiXmlElement* apRootElem, tColladaAnimationVec &avAnimations,
-		cColladaScene *apColladaScene)
+	void cMeshLoaderCollada::LoadAnimations(TiXmlElement* apRootElem, tColladaAnimationVec& avAnimations,
+		cColladaScene* apColladaScene)
 	{
 		TiXmlElement* pAnimElem = apRootElem->FirstChildElement("animation");
-		for(;pAnimElem!=NULL; pAnimElem = pAnimElem->NextSiblingElement("animation"))
+		for (; pAnimElem != NULL; pAnimElem = pAnimElem->NextSiblingElement("animation"))
 		{
 			/////////////////////////////////////////////
 			// Check if there are multiple meshes
-			if(pAnimElem->FirstChildElement("animation") != NULL)
+			if (pAnimElem->FirstChildElement("animation") != NULL)
 			{
 				/////////////
 				// Go down one level
@@ -836,56 +836,56 @@ namespace hpl {
 
 			/////////////////////////////////////////////
 			//Check what animation to use.
-			TiXmlElement *pTestChannelElem = pAnimElem->FirstChildElement("channel");
-			if(pTestChannelElem==NULL){Warning("Animation missing channel!\n");	continue;}
-			
+			TiXmlElement* pTestChannelElem = pAnimElem->FirstChildElement("channel");
+			if (pTestChannelElem == NULL) { Warning("Animation missing channel!\n");	continue; }
+
 			//Get target node name
-			tString sTestTarget = cString::ToString(pTestChannelElem->Attribute("target"),"");
+			tString sTestTarget = cString::ToString(pTestChannelElem->Attribute("target"), "");
 			tStringVec vTargetStrings;
 			tString sTargetSepp = "/";
-			cString::GetStringVec(sTestTarget,vTargetStrings,&sTargetSepp);
+			cString::GetStringVec(sTestTarget, vTargetStrings, &sTargetSepp);
 			sTestTarget = vTargetStrings[0];
-			
+
 			cColladaAnimation& Anim = GetAnimationFromTarget(sTestTarget, avAnimations);
-            
+
 			//Anim.msName = cString::ToString(pAnimElem->Attribute("name"),""); No need..
-			Anim.msId = cString::ToString(pAnimElem->Attribute("id"),"");
-						
+			Anim.msId = cString::ToString(pAnimElem->Attribute("id"), "");
+
 			//////////////////////////////////
 			// Load all Channels
-			TiXmlElement *pChannelElem = pAnimElem->FirstChildElement("channel");
-			for(; pChannelElem!=NULL ; pChannelElem = pChannelElem->NextSiblingElement("channel"))
+			TiXmlElement* pChannelElem = pAnimElem->FirstChildElement("channel");
+			for (; pChannelElem != NULL; pChannelElem = pChannelElem->NextSiblingElement("channel"))
 			{
 				cColladaChannel	Channel;
-				Channel.msId = cString::ToString(pChannelElem->Attribute("id"),"");
-				Channel.msSource = cString::ToString(pChannelElem->Attribute("source"),"");
-				Channel.msTarget  = cString::ToString(pChannelElem->Attribute("target"),"");
+				Channel.msId = cString::ToString(pChannelElem->Attribute("id"), "");
+				Channel.msSource = cString::ToString(pChannelElem->Attribute("source"), "");
+				Channel.msTarget = cString::ToString(pChannelElem->Attribute("target"), "");
 				GetAdress(Channel.msSource);
 
-				Anim.mvChannels.push_back(Channel);    			
+				Anim.mvChannels.push_back(Channel);
 			}
 
 			//////////////////////////////////
 			// Load all Samplers
-			TiXmlElement *pSamplerElem = pAnimElem->FirstChildElement("sampler");
-			for(; pSamplerElem!=NULL ; pSamplerElem = pSamplerElem->NextSiblingElement("sampler"))
+			TiXmlElement* pSamplerElem = pAnimElem->FirstChildElement("sampler");
+			for (; pSamplerElem != NULL; pSamplerElem = pSamplerElem->NextSiblingElement("sampler"))
 			{
 				cColladaSampler Sampler;
-				Sampler.msId = cString::ToString(pSamplerElem->Attribute("id"),"");
+				Sampler.msId = cString::ToString(pSamplerElem->Attribute("id"), "");
 
 				//Iterate the inputs and find the needed types.
-				TiXmlElement *pInput = pSamplerElem->FirstChildElement("input");
-				for(; pInput!=NULL ; pInput = pInput->NextSiblingElement("input"))
+				TiXmlElement* pInput = pSamplerElem->FirstChildElement("input");
+				for (; pInput != NULL; pInput = pInput->NextSiblingElement("input"))
 				{
-					tString sSemantic = cString::ToString(pInput->Attribute("semantic"),"");
-					tString sSource = cString::ToString(pInput->Attribute("source"),"");
+					tString sSemantic = cString::ToString(pInput->Attribute("semantic"), "");
+					tString sSource = cString::ToString(pInput->Attribute("source"), "");
 					GetAdress(sSource);
 
-					if(sSemantic == "INPUT")
+					if (sSemantic == "INPUT")
 					{
 						Sampler.msTimeArray = sSource;
 					}
-					else if(sSemantic == "OUTPUT")
+					else if (sSemantic == "OUTPUT")
 					{
 						Sampler.msValueArray = sSource;
 					}
@@ -897,11 +897,11 @@ namespace hpl {
 			// Set target for the Samplers.
 			// This means that the channels can be skipped later on makes things simpler!
 			// These values will only work if the samplers are not shared among channels
-			for(size_t i=0; i< Anim.mvChannels.size(); i++)
+			for (size_t i = 0; i < Anim.mvChannels.size(); i++)
 			{
-				for(size_t j=0; j<Anim.mvSamplers.size(); j++)
+				for (size_t j = 0; j < Anim.mvSamplers.size(); j++)
 				{
-					if(Anim.mvChannels[i].msSource == Anim.mvSamplers[j].msId)
+					if (Anim.mvChannels[i].msSource == Anim.mvSamplers[j].msId)
 					{
 						Anim.mvSamplers[j].msTarget = Anim.mvChannels[i].msTarget;
 					}
@@ -910,28 +910,28 @@ namespace hpl {
 
 			//////////////////////////////////
 			// Iterate through all the sources
-			TiXmlElement *pSourceElem = pAnimElem->FirstChildElement("source");
-			for(; pSourceElem!=NULL ; pSourceElem = pSourceElem->NextSiblingElement("source"))
+			TiXmlElement* pSourceElem = pAnimElem->FirstChildElement("source");
+			for (; pSourceElem != NULL; pSourceElem = pSourceElem->NextSiblingElement("source"))
 			{
 				Anim.mvSources.push_back(cColladaAnimSource());
-				cColladaAnimSource &Source = Anim.mvSources.back();
+				cColladaAnimSource& Source = Anim.mvSources.back();
 
-				Source.msId = cString::ToString(pSourceElem->Attribute("id"),"");
+				Source.msId = cString::ToString(pSourceElem->Attribute("id"), "");
 
-				TiXmlElement *pArrayElem = pSourceElem->FirstChildElement("float_array");
-				if(pArrayElem == NULL){
+				TiXmlElement* pArrayElem = pSourceElem->FirstChildElement("float_array");
+				if (pArrayElem == NULL) {
 					//Warning("No array element found for animation data (shouldn't be anything bad)!\n"); 
 					continue;
 				}
 
-				int lCount = cString::ToInt(pArrayElem->Attribute("count"),0);
+				int lCount = cString::ToInt(pArrayElem->Attribute("count"), 0);
 				Source.mvValues.reserve(lCount);
 
 				// Count can be 0, check to avoid crashes
-				if(lCount>0)	
+				if (lCount > 0)
 				{
-					TiXmlText *pText = pArrayElem->FirstChild()->ToText();
-					cString::GetFloatVec(pText->Value(),Source.mvValues);
+					TiXmlText* pText = pArrayElem->FirstChild()->ToText();
+					cString::GetFloatVec(pText->Value(), Source.mvValues);
 				}
 			}
 		}
@@ -941,12 +941,12 @@ namespace hpl {
 
 
 
-	void cMeshLoaderCollada::LoadColladaScene(TiXmlElement* apRootElem,cColladaNode *apParentNode, 
-											cColladaScene *apScene,tColladaLightVec *apColladaLightVec)
+	void cMeshLoaderCollada::LoadColladaScene(TiXmlElement* apRootElem, cColladaNode* apParentNode,
+		cColladaScene* apScene, tColladaLightVec* apColladaLightVec)
 	{
-		cColladaNode *pNode = apParentNode->CreateChild();
+		cColladaNode* pNode = apParentNode->CreateChild();
 		apScene->mlstNodes.push_back(pNode);
-		
+
 		//The local matrix
 		cMatrixf mtxTransform = cMatrixf::Identity;
 
@@ -956,10 +956,10 @@ namespace hpl {
 
 		///////////////////////////////////////////
 		//Get properties
-		pNode->msId = cString::ToString(apRootElem->Attribute("id"),"");
-		pNode->msName = cString::ToString(apRootElem->Attribute("name"),"");
-		pNode->msSid = cString::ToString(apRootElem->Attribute("sid"),pNode->msId);
-		pNode->msType = cString::ToString(apRootElem->Attribute("type"),"");
+		pNode->msId = cString::ToString(apRootElem->Attribute("id"), "");
+		pNode->msName = cString::ToString(apRootElem->Attribute("name"), "");
+		pNode->msSid = cString::ToString(apRootElem->Attribute("sid"), pNode->msId);
+		pNode->msType = cString::ToString(apRootElem->Attribute("type"), "");
 
 		// XXX
 		// Removed as it introduces backwards compatibility issues!!
@@ -971,16 +971,16 @@ namespace hpl {
 
 		/////////////////////////////////////////////
 		//Get source, if there is any.
-		TiXmlElement *pInstanceElem = apRootElem->FirstChildElement("instance_geometry");
-		if(pInstanceElem==NULL) pInstanceElem = apRootElem->FirstChildElement("instance_light");
-		if(pInstanceElem==NULL) pInstanceElem = apRootElem->FirstChildElement("instance_controller");
-		if(pInstanceElem==NULL) pInstanceElem = apRootElem->FirstChildElement("instance");
-		if(pInstanceElem)
+		TiXmlElement* pInstanceElem = apRootElem->FirstChildElement("instance_geometry");
+		if (pInstanceElem == NULL) pInstanceElem = apRootElem->FirstChildElement("instance_light");
+		if (pInstanceElem == NULL) pInstanceElem = apRootElem->FirstChildElement("instance_controller");
+		if (pInstanceElem == NULL) pInstanceElem = apRootElem->FirstChildElement("instance");
+		if (pInstanceElem)
 		{
 			/////////////////////////////////////////////
 			//Get geometry instance
-			tString sSource = cString::ToString(pInstanceElem->Attribute("url"),"");
-			if(sSource[0] == '#') pNode->mbSourceIsFile = false;
+			tString sSource = cString::ToString(pInstanceElem->Attribute("url"), "");
+			if (sSource[0] == '#') pNode->mbSourceIsFile = false;
 			else					pNode->mbSourceIsFile = true;
 
 			GetAdress(sSource);
@@ -989,86 +989,86 @@ namespace hpl {
 
 			/////////////////////////////////////////////
 			//Get Material instance, if any
-			TiXmlElement *pBindMaterialElem = pInstanceElem->FirstChildElement("bind_material");
-			if(pBindMaterialElem)
+			TiXmlElement* pBindMaterialElem = pInstanceElem->FirstChildElement("bind_material");
+			if (pBindMaterialElem)
 			{
-				TiXmlElement *pTechniqueCommonElem = pBindMaterialElem->FirstChildElement("technique_common");
-                if(pTechniqueCommonElem)
+				TiXmlElement* pTechniqueCommonElem = pBindMaterialElem->FirstChildElement("technique_common");
+				if (pTechniqueCommonElem)
 				{
-					TiXmlElement *pInstanceMaterialElem = pTechniqueCommonElem->FirstChildElement("instance_material");
-                    if(pInstanceMaterialElem)
+					TiXmlElement* pInstanceMaterialElem = pTechniqueCommonElem->FirstChildElement("instance_material");
+					if (pInstanceMaterialElem)
 					{
-						pNode->msInstanceMaterial = cString::ToString(pInstanceMaterialElem->Attribute("target"),"");
+						pNode->msInstanceMaterial = cString::ToString(pInstanceMaterialElem->Attribute("target"), "");
 						GetAdress(pNode->msInstanceMaterial);
 					}
 				}
 			}
 		}
 
-		
+
 
 		//Log("Node. %s, type: %s\n",pNode->msId.c_str(),pNode->msType.c_str());
 
-		cVector3f vTranslation = cVector3f(0,0,0);
-		
+		cVector3f vTranslation = cVector3f(0, 0, 0);
+
 		///////////////////////////////////////////////////////////
 		//Iterate through all of the transforms.
-		TiXmlElement *pTransformElem = apRootElem->FirstChildElement();
-		while(pTransformElem)
+		TiXmlElement* pTransformElem = apRootElem->FirstChildElement();
+		while (pTransformElem)
 		{
 			tString sVal = pTransformElem->Value();
-			tString sSid = cString::ToString(pTransformElem->Attribute("sid"),"");
+			tString sSid = cString::ToString(pTransformElem->Attribute("sid"), "");
 
-			TiXmlNode *pChildElem = pTransformElem->FirstChild();
-			if(pChildElem==NULL){
+			TiXmlNode* pChildElem = pTransformElem->FirstChild();
+			if (pChildElem == NULL) {
 				pTransformElem = pTransformElem->NextSiblingElement();
 				continue;
 			}
 
 			//Log("val: %s\n",sVal.c_str());
 
-			TiXmlText *pText= pChildElem->ToText();
-			if(pText==NULL)
+			TiXmlText* pText = pChildElem->ToText();
+			if (pText == NULL)
 			{
 				pTransformElem = pTransformElem->NextSiblingElement();
 				continue;
 			}
 
 			cString::GetFloatVec(pText->Value(), vValVec);
-			
+
 			// Translation
-			if(sVal == "translate")
+			if (sVal == "translate")
 			{
 				cVector3f vTrans = GetVectorPosFromPtr(&vValVec[0]);
 
 				mtxTransform = cMath::MatrixMul(mtxTransform, cMath::MatrixTranslate(vTrans));
 			}
 			// Rotation
-			else if(sVal == "rotate")
+			else if (sVal == "rotate")
 			{
 				cQuaternion qRot;
 				cVector3f vRotAxis = GetVectorRotationFromPtr(&vValVec[0]);
 
-				qRot.FromAngleAxis(cMath::ToRad(vValVec[3]),vRotAxis);
+				qRot.FromAngleAxis(cMath::ToRad(vValVec[3]), vRotAxis);
 
 				mtxTransform = cMath::MatrixMul(mtxTransform, cMath::MatrixQuaternion(qRot));
 			}
 			// Scaling
-			else if(sVal == "scale")
-			{	
+			else if (sVal == "scale")
+			{
 				cVector3f vScale = GetVectorScaleFromPtr(&vValVec[0]);
 				pNode->mvScale = vScale;
-				
+
 				//If this node is a light, do not apply scale.
-				if(apColladaLightVec && GetLight(pNode->msSource, *apColladaLightVec))
+				if (apColladaLightVec && GetLight(pNode->msSource, *apColladaLightVec))
 				{
 				}
 				//Colliders do not use scale.
-				else if(cString::ToLowerCase(cString::Sub(pNode->msName,1,8))=="collider"
-					|| cString::ToLowerCase(cString::Sub(pNode->msName,1,12))=="charcollider"
-					||  cString::ToLowerCase(cString::Sub(pNode->msName,1,4))=="area")
+				else if (cString::ToLowerCase(cString::Sub(pNode->msName, 1, 8)) == "collider"
+					|| cString::ToLowerCase(cString::Sub(pNode->msName, 1, 12)) == "charcollider"
+					|| cString::ToLowerCase(cString::Sub(pNode->msName, 1, 4)) == "area")
 				{
-				
+
 				}
 				//This a geometry node (or something else..). Apply scale as normal
 				else
@@ -1076,7 +1076,7 @@ namespace hpl {
 					mtxTransform = cMath::MatrixMul(mtxTransform, cMath::MatrixScale(vScale));
 				}
 			}
-			else if(sVal == "matrix")
+			else if (sVal == "matrix")
 			{
 				cMatrixf mtxBone = GetMatrix(cMatrixf(&vValVec[0]));
 				mtxTransform = cMath::MatrixMul(mtxTransform, mtxBone);
@@ -1084,7 +1084,7 @@ namespace hpl {
 
 
 			pNode->mlstTransforms.push_back(cColladaTransform());
-			cColladaTransform &Transform = pNode->mlstTransforms.back();
+			cColladaTransform& Transform = pNode->mlstTransforms.back();
 
 			Transform.msSid = sSid;
 			Transform.mvValues = vValVec;
@@ -1107,10 +1107,10 @@ namespace hpl {
 		pNode->m_mtxWorldTransform = cMath::MatrixMul(apParentNode->m_mtxWorldTransform, mtxTransform);
 
 		//Load all children
-		TiXmlElement *pNodeElem = apRootElem->FirstChildElement("node");
-		while(pNodeElem)
+		TiXmlElement* pNodeElem = apRootElem->FirstChildElement("node");
+		while (pNodeElem)
 		{
-			LoadColladaScene(pNodeElem, pNode,apScene,apColladaLightVec);
+			LoadColladaScene(pNodeElem, pNode, apScene, apColladaLightVec);
 
 			pNodeElem = pNodeElem->NextSiblingElement("node");
 		}
@@ -1120,31 +1120,31 @@ namespace hpl {
 
 
 	void cMeshLoaderCollada::LoadControllers(TiXmlElement* apRootElem,
-		tColladaControllerVec &avColladaControllerVec,
-		tColladaGeometryVec *apColladaGeometryVec)
+		tColladaControllerVec& avColladaControllerVec,
+		tColladaGeometryVec* apColladaGeometryVec)
 	{
 		TiXmlElement* pCtrlElem = apRootElem->FirstChildElement("controller");
-		for(;pCtrlElem!=NULL; pCtrlElem = pCtrlElem->NextSiblingElement("controller"))
+		for (; pCtrlElem != NULL; pCtrlElem = pCtrlElem->NextSiblingElement("controller"))
 		{
 			avColladaControllerVec.push_back(cColladaController());
 
-			cColladaController &Controller = avColladaControllerVec[avColladaControllerVec.size()-1];
+			cColladaController& Controller = avColladaControllerVec[avColladaControllerVec.size() - 1];
 
-			Controller.msId = cString::ToString(pCtrlElem->Attribute("id"),"");
-			
+			Controller.msId = cString::ToString(pCtrlElem->Attribute("id"), "");
+
 			///////////////////////////////////////
 			// Get Skin element.
-			TiXmlElement *pSkinElem = pCtrlElem->FirstChildElement("skin");
-			if(pSkinElem==NULL){ Error("No Skin found in controller!\n"); continue;}
-			
-			Controller.msTarget = cString::ToString(pSkinElem->Attribute("source"),"");
+			TiXmlElement* pSkinElem = pCtrlElem->FirstChildElement("skin");
+			if (pSkinElem == NULL) { Error("No Skin found in controller!\n"); continue; }
+
+			Controller.msTarget = cString::ToString(pSkinElem->Attribute("source"), "");
 			GetAdress(Controller.msTarget);
 
 			//Get the bind matrix
-			TiXmlElement *pBindMatrixElem = pSkinElem->FirstChildElement("bind_shape_matrix");
-			if(pBindMatrixElem)
+			TiXmlElement* pBindMatrixElem = pSkinElem->FirstChildElement("bind_shape_matrix");
+			if (pBindMatrixElem)
 			{
-				TiXmlText *pText = pBindMatrixElem->FirstChild()->ToText();
+				TiXmlText* pText = pBindMatrixElem->FirstChild()->ToText();
 				tFloatVec vValues;
 				cString::GetFloatVec(pText->Value(), vValues);
 
@@ -1152,37 +1152,37 @@ namespace hpl {
 			}
 			else
 			{
-				Warning("No bind matrix in controller '%s' using identity\n",Controller.msId.c_str());
+				Warning("No bind matrix in controller '%s' using identity\n", Controller.msId.c_str());
 				Controller.m_mtxBindShapeMatrix = cMatrixf::Identity;
 			}
-			
+
 
 			//These are used so you can find what the different sources contain.
-			tString sJointNameSource="";
-			tString sJointWeightSource="";
-			tString sJointMatrixSource="";
-			int lJointOffset=-1;
-			int lWeightOffset=-1;
-			
+			tString sJointNameSource = "";
+			tString sJointWeightSource = "";
+			tString sJointMatrixSource = "";
+			int lJointOffset = -1;
+			int lWeightOffset = -1;
+
 			////////////////////////////////////////
 			// Load Joint information
 			{
-				TiXmlElement *pJointsElem = pSkinElem->FirstChildElement("joints");
-				if(pJointsElem==NULL){ Warning("Couldn't find joint element for controller!\n"); continue;}
-				
-				TiXmlElement *pInputElem = pJointsElem->FirstChildElement("input");
-				for(; pInputElem != NULL; pInputElem = pInputElem->NextSiblingElement("input"))
+				TiXmlElement* pJointsElem = pSkinElem->FirstChildElement("joints");
+				if (pJointsElem == NULL) { Warning("Couldn't find joint element for controller!\n"); continue; }
+
+				TiXmlElement* pInputElem = pJointsElem->FirstChildElement("input");
+				for (; pInputElem != NULL; pInputElem = pInputElem->NextSiblingElement("input"))
 				{
-					tString sSemantic = cString::ToString(pInputElem->Attribute("semantic"),"");
-					tString sSource = cString::ToString(pInputElem->Attribute("source"),"");
+					tString sSemantic = cString::ToString(pInputElem->Attribute("semantic"), "");
+					tString sSource = cString::ToString(pInputElem->Attribute("source"), "");
 					GetAdress(sSource);
-					
+
 					//The names of the joints
-					if(sSemantic=="JOINT")
+					if (sSemantic == "JOINT")
 					{
 						sJointNameSource = sSource;
 					}
-					else if(sSemantic=="INV_BIND_MATRIX")
+					else if (sSemantic == "INV_BIND_MATRIX")
 					{
 						sJointMatrixSource = sSource;
 					}
@@ -1192,68 +1192,68 @@ namespace hpl {
 			////////////////////////////////////////
 			// Load Joint weight info
 			{
-				TiXmlElement *pJointWeightElem = pSkinElem->FirstChildElement("vertex_weights");
-				if(pJointWeightElem==NULL){ Warning("Couldn't find vertex_weights element for controller!\n"); continue;}
+				TiXmlElement* pJointWeightElem = pSkinElem->FirstChildElement("vertex_weights");
+				if (pJointWeightElem == NULL) { Warning("Couldn't find vertex_weights element for controller!\n"); continue; }
 
-				TiXmlElement *pInputElem = pJointWeightElem->FirstChildElement("input");
-				for(; pInputElem != NULL; pInputElem = pInputElem->NextSiblingElement("input"))
+				TiXmlElement* pInputElem = pJointWeightElem->FirstChildElement("input");
+				for (; pInputElem != NULL; pInputElem = pInputElem->NextSiblingElement("input"))
 				{
-					tString sSemantic = cString::ToString(pInputElem->Attribute("semantic"),"");
-					tString sSource = cString::ToString(pInputElem->Attribute("source"),"");
-					int lOffset  = cString::ToInt(pInputElem->Attribute("offset"),-1);
+					tString sSemantic = cString::ToString(pInputElem->Attribute("semantic"), "");
+					tString sSource = cString::ToString(pInputElem->Attribute("source"), "");
+					int lOffset = cString::ToInt(pInputElem->Attribute("offset"), -1);
 					GetAdress(sSource);
 
 					//The names of the joints
-					if(sSemantic=="JOINT")
+					if (sSemantic == "JOINT")
 					{
 						lJointOffset = lOffset;
 					}
 					//The weight of the joints
-					else if(sSemantic=="WEIGHT")
+					else if (sSemantic == "WEIGHT")
 					{
 						lWeightOffset = lOffset;
 						sJointWeightSource = sSource;
 					}
-				}	
+				}
 			}
 
 			////////////////////////////////////////
 			// Get the sources and load / apply them
-			TiXmlElement *pSourceElem = pSkinElem->FirstChildElement("source");
-			while(pSourceElem)
+			TiXmlElement* pSourceElem = pSkinElem->FirstChildElement("source");
+			while (pSourceElem)
 			{
-				tString sId = cString::ToString(pSourceElem->Attribute("id"),"");
-				
+				tString sId = cString::ToString(pSourceElem->Attribute("id"), "");
+
 				//////////////////
 				//Name of joints
-				if(sId == sJointNameSource)
+				if (sId == sJointNameSource)
 				{
-					TiXmlElement *pNameArrayElem = pSourceElem->FirstChildElement("Name_array");
-					if(pNameArrayElem==NULL){ Warning("Couldn't find name array!\n"); continue;}
-                    
-					int lCount = cString::ToInt(pNameArrayElem->Attribute("count"),0);
+					TiXmlElement* pNameArrayElem = pSourceElem->FirstChildElement("Name_array");
+					if (pNameArrayElem == NULL) { Warning("Couldn't find name array!\n"); continue; }
+
+					int lCount = cString::ToInt(pNameArrayElem->Attribute("count"), 0);
 
 					//Reserve for faster push_back
 					Controller.mvJoints.reserve(lCount);
-					
-					TiXmlText *pNameText = pNameArrayElem->FirstChild()->ToText();
-					if(pNameText==NULL){ Error("No joint name data found!\n"); continue;}
-					
+
+					TiXmlText* pNameText = pNameArrayElem->FirstChild()->ToText();
+					if (pNameText == NULL) { Error("No joint name data found!\n"); continue; }
+
 					tStringVec vJoints;
 
-					cString::GetStringVec(pNameText->Value(),vJoints);
+					cString::GetStringVec(pNameText->Value(), vJoints);
 
 					///////
 					// Support for bones names that have blankspace
-					if(vJoints.size() != lCount)
+					if (vJoints.size() != lCount)
 					{
 						// Name has blankspace
 						tString sRootName = vJoints[0];
 						tString sJoint = sRootName;
 
-						for(size_t i = 1; i < vJoints.size(); ++i)
+						for (size_t i = 1; i < vJoints.size(); ++i)
 						{
-							if(vJoints[i] == sRootName)
+							if (vJoints[i] == sRootName)
 							{
 								////////////////
 								// Reached a new hierarchy
@@ -1268,7 +1268,7 @@ namespace hpl {
 							}
 						}
 
-						if(sJoint != sRootName)
+						if (sJoint != sRootName)
 						{
 							// Add the last joint
 							Controller.mvJoints.push_back(sJoint);
@@ -1277,29 +1277,29 @@ namespace hpl {
 					else
 					{
 						// No blankspace in name, copy the data
-						for(int i = 0; i < lCount; ++i) Controller.mvJoints.push_back(vJoints[i]);
+						for (int i = 0; i < lCount; ++i) Controller.mvJoints.push_back(vJoints[i]);
 					}
 				}
 				//////////////////
 				//Joint weights or matrices
-				else if(sId == sJointWeightSource || sId == sJointMatrixSource)
+				else if (sId == sJointWeightSource || sId == sJointMatrixSource)
 				{
-					TiXmlElement *pFloatArrayElem = pSourceElem->FirstChildElement("float_array");
-					if(pFloatArrayElem==NULL){ Warning("Couldn't find name array!\n"); continue;}
-					
-					int lCount = cString::ToInt(pFloatArrayElem->Attribute("count"),0);
+					TiXmlElement* pFloatArrayElem = pSourceElem->FirstChildElement("float_array");
+					if (pFloatArrayElem == NULL) { Warning("Couldn't find name array!\n"); continue; }
+
+					int lCount = cString::ToInt(pFloatArrayElem->Attribute("count"), 0);
 
 					//Get the text data
-					TiXmlText *pText = pFloatArrayElem->FirstChild()->ToText();
-					if(pText==NULL){ Error("No value data found!\n"); return;}
-					
+					TiXmlText* pText = pFloatArrayElem->FirstChild()->ToText();
+					if (pText == NULL) { Error("No value data found!\n"); return; }
+
 					//Convert text to floats
 					tFloatVec vValVec;
 					vValVec.reserve(lCount);
 					cString::GetFloatVec(pText->Value(), vValVec);
-					
+
 					//Weights
-					if(sId == sJointWeightSource)
+					if (sId == sJointWeightSource)
 					{
 						Controller.mvWeights = vValVec;
 					}
@@ -1307,10 +1307,10 @@ namespace hpl {
 					else
 					{
 						Controller.mvMatrices.reserve(lCount / 16);
-						
-						for(int i=0; i< (lCount / 16); i++)
+
+						for (int i = 0; i < (lCount / 16); i++)
 						{
-							cMatrixf mtxTemp(&vValVec[i*16]);
+							cMatrixf mtxTemp(&vValVec[i * 16]);
 							Controller.mvMatrices.push_back(GetMatrix(mtxTemp));
 						}
 					}
@@ -1322,88 +1322,88 @@ namespace hpl {
 			////////////////////////////////////////
 			// Get joint - vertex pairs.
 			{
-				TiXmlElement *pJointWeightElem = pSkinElem->FirstChildElement("vertex_weights");
-				if(pJointWeightElem==NULL){ Warning("Couldn't find vertex_weights element for controller!\n"); continue;}
-				
+				TiXmlElement* pJointWeightElem = pSkinElem->FirstChildElement("vertex_weights");
+				if (pJointWeightElem == NULL) { Warning("Couldn't find vertex_weights element for controller!\n"); continue; }
+
 				////////////////////////////
 				// Vcount - get the number of joints for each vertex.
-				TiXmlElement *pVCountElem = pJointWeightElem->FirstChildElement("vcount");
-				if(pVCountElem==NULL){ Warning("Couldn't find vertex_weights vcount element for controller!\n"); continue;}
+				TiXmlElement* pVCountElem = pJointWeightElem->FirstChildElement("vcount");
+				if (pVCountElem == NULL) { Warning("Couldn't find vertex_weights vcount element for controller!\n"); continue; }
 
 				//Get the text data
-				TiXmlText *pVCountText = pVCountElem->FirstChild()->ToText();
-				if(pVCountText==NULL){ Error("No value data found!\n"); continue;}
+				TiXmlText* pVCountText = pVCountElem->FirstChild()->ToText();
+				if (pVCountText == NULL) { Error("No value data found!\n"); continue; }
 
-                tIntVec vVCount;
-				cString::GetIntVec(pVCountText->Value(),vVCount);
+				tIntVec vVCount;
+				cString::GetIntVec(pVCountText->Value(), vVCount);
 
 				/////////////////////////////
 				//V - Get the pairs
-				TiXmlElement *pVElem = pJointWeightElem->FirstChildElement("v");
-				if(pVElem==NULL){ Warning("Couldn't find vertex_weights v element for controller!\n"); continue;}
+				TiXmlElement* pVElem = pJointWeightElem->FirstChildElement("v");
+				if (pVElem == NULL) { Warning("Couldn't find vertex_weights v element for controller!\n"); continue; }
 
 				//Get the text data
-				TiXmlText *pVText = pVElem->FirstChild()->ToText();
-				if(pVText==NULL){ Error("No value data found!\n"); continue;}
+				TiXmlText* pVText = pVElem->FirstChild()->ToText();
+				if (pVText == NULL) { Error("No value data found!\n"); continue; }
 
 				tIntVec vV;
-				cString::GetIntVec(pVText->Value(),vV);
-				
-				int lVtx=0;
-				int lNumOfPairs = ((int)vV.size())/2;
-				int lPairCount=0;
+				cString::GetIntVec(pVText->Value(), vV);
 
-				
+				int lVtx = 0;
+				int lNumOfPairs = ((int)vV.size()) / 2;
+				int lPairCount = 0;
+
+
 				Controller.mvPairs.resize(vVCount.size());
-				for(int lPair=0; lPair<lNumOfPairs; ++lPair)
+				for (int lPair = 0; lPair < lNumOfPairs; ++lPair)
 				{
 					cColladaJointPair Pair;
 
-					Pair.mlJoint = vV[lPair*2 + lJointOffset];
-					Pair.mlWeight = vV[lPair*2 + lWeightOffset];
+					Pair.mlJoint = vV[lPair * 2 + lJointOffset];
+					Pair.mlWeight = vV[lPair * 2 + lWeightOffset];
 
 					//Log("Pair: %d, %d vtx: %d\n",Pair.mlJoint, Pair.mlWeight,lVtx);
 
 					Controller.mvPairs[lVtx].push_back(Pair);
-					
+
 					//Check if it is time for a new vertex.
 					lPairCount++;
-					if(lPairCount >= vVCount[lVtx]){
-						lVtx++; lPairCount =0;
+					if (lPairCount >= vVCount[lVtx]) {
+						lVtx++; lPairCount = 0;
 					}
 				}
 			}
 		}
 	}
-	
+
 	//-----------------------------------------------------------------------
-	
-	static tVector3fVec *gpVertexVec = NULL;
+
+	static tVector3fVec* gpVertexVec = NULL;
 
 	///////////////////////////////////////////
 
 	class cColladaTestTri
 	{
 	public:
-		cColladaTestTri(cColladaVtxIndex *apTriIndex)
+		cColladaTestTri(cColladaVtxIndex* apTriIndex)
 		{
 			//Log("TestTri:\n");
 			//Get the vectors
-			for(int i=0; i<3; i++)
+			for (int i = 0; i < 3; i++)
 			{
 				mvPos[i] = (*gpVertexVec)[apTriIndex[i].mlVtx];
 
 				//Log("Pos%d: %s\n",i,mvPos[i].ToString().c_str());
 			}
-			
-			//Sort the vectors 
-			for(int i=0; i<3; i++)
-			{
-				for(int j=0; j<3;j++)
-				{
-					if(j==i)continue;
 
-					if(mvPos[i] < mvPos[j])
+			//Sort the vectors 
+			for (int i = 0; i < 3; i++)
+			{
+				for (int j = 0; j < 3; j++)
+				{
+					if (j == i)continue;
+
+					if (mvPos[i] < mvPos[j])
 					{
 						cVector3f vTemp = mvPos[i];
 						mvPos[i] = mvPos[j];
@@ -1419,29 +1419,29 @@ namespace hpl {
 	};
 
 	///////////////////////////////////////////
-	
+
 	class cColladaTestTriCompare
 	{
 	public:
 		bool operator()(const cColladaTestTri& aTri1, const cColladaTestTri& aTri2)const
 		{
 			//0
-			if(aTri1.mvPos[0].x != aTri2.mvPos[0].x) return aTri1.mvPos[0].x < aTri2.mvPos[0].x;
-			if(aTri1.mvPos[0].y != aTri2.mvPos[0].y) return aTri1.mvPos[0].y < aTri2.mvPos[0].y;
-			if(aTri1.mvPos[0].z != aTri2.mvPos[0].z) return aTri1.mvPos[0].z < aTri2.mvPos[0].z;
+			if (aTri1.mvPos[0].x != aTri2.mvPos[0].x) return aTri1.mvPos[0].x < aTri2.mvPos[0].x;
+			if (aTri1.mvPos[0].y != aTri2.mvPos[0].y) return aTri1.mvPos[0].y < aTri2.mvPos[0].y;
+			if (aTri1.mvPos[0].z != aTri2.mvPos[0].z) return aTri1.mvPos[0].z < aTri2.mvPos[0].z;
 			//1
-			if(aTri1.mvPos[1].x != aTri2.mvPos[1].x) return aTri1.mvPos[1].x < aTri2.mvPos[1].x;
-			if(aTri1.mvPos[1].y != aTri2.mvPos[1].y) return aTri1.mvPos[1].y < aTri2.mvPos[1].y;
-			if(aTri1.mvPos[1].z != aTri2.mvPos[1].z) return aTri1.mvPos[1].z < aTri2.mvPos[1].z;
+			if (aTri1.mvPos[1].x != aTri2.mvPos[1].x) return aTri1.mvPos[1].x < aTri2.mvPos[1].x;
+			if (aTri1.mvPos[1].y != aTri2.mvPos[1].y) return aTri1.mvPos[1].y < aTri2.mvPos[1].y;
+			if (aTri1.mvPos[1].z != aTri2.mvPos[1].z) return aTri1.mvPos[1].z < aTri2.mvPos[1].z;
 			//2
-			if(aTri1.mvPos[2].x != aTri2.mvPos[2].x) return aTri1.mvPos[2].x < aTri2.mvPos[2].x;
-			if(aTri1.mvPos[2].y != aTri2.mvPos[2].y) return aTri1.mvPos[2].y < aTri2.mvPos[2].y;
-			if(aTri1.mvPos[2].z != aTri2.mvPos[2].z) return aTri1.mvPos[2].z < aTri2.mvPos[2].z;
+			if (aTri1.mvPos[2].x != aTri2.mvPos[2].x) return aTri1.mvPos[2].x < aTri2.mvPos[2].x;
+			if (aTri1.mvPos[2].y != aTri2.mvPos[2].y) return aTri1.mvPos[2].y < aTri2.mvPos[2].y;
+			if (aTri1.mvPos[2].z != aTri2.mvPos[2].z) return aTri1.mvPos[2].z < aTri2.mvPos[2].z;
 
 			return false;
 		}
 	};
-	
+
 	///////////////////////////////////////////
 
 	typedef std::set<cColladaTestTri, cColladaTestTriCompare> tColladaTestTriMap;
@@ -1450,39 +1450,39 @@ namespace hpl {
 
 	///////////////////////////////////////////
 
-	void cMeshLoaderCollada::LoadGeometry(TiXmlElement* apRootElem, tColladaGeometryVec &avColladaGeometryVec)
+	void cMeshLoaderCollada::LoadGeometry(TiXmlElement* apRootElem, tColladaGeometryVec& avColladaGeometryVec)
 	{
 		TiXmlElement* pGeomElem = apRootElem->FirstChildElement("geometry");
-		for(; pGeomElem!=NULL; pGeomElem = pGeomElem->NextSiblingElement("geometry"))
+		for (; pGeomElem != NULL; pGeomElem = pGeomElem->NextSiblingElement("geometry"))
 		{
 			//There should only be one mesh
 			TiXmlElement* pMeshElem = pGeomElem->FirstChildElement("mesh");
-			if(pMeshElem==NULL){ 
+			if (pMeshElem == NULL) {
 				//Warning("No Mesh element found in geometry element '%s'!\n",Geometry.msName.c_str()); 
 				continue;
 			}
 
 			avColladaGeometryVec.push_back(cColladaGeometry());
-			cColladaGeometry &Geometry = avColladaGeometryVec.back();
+			cColladaGeometry& Geometry = avColladaGeometryVec.back();
 
 			//Get main properties
-			Geometry.msId = cString::ToString(pGeomElem->Attribute("id"),"");
-			Geometry.msName = cString::ToString(pGeomElem->Attribute("name"),"");
+			Geometry.msId = cString::ToString(pGeomElem->Attribute("id"), "");
+			Geometry.msName = cString::ToString(pGeomElem->Attribute("name"), "");
 
-			if(Geometry.msName == "")
+			if (Geometry.msName == "")
 			{
 				Geometry.msName = Geometry.msId;
 				//Fix to skip a max addition on mesh names
-				int lPos = cString::GetLastStringPos(Geometry.msName,"-");
-				if(lPos >0) Geometry.msName = cString::Sub(Geometry.msName,0,lPos);
+				int lPos = cString::GetLastStringPos(Geometry.msName, "-");
+				if (lPos > 0) Geometry.msName = cString::Sub(Geometry.msName, 0, lPos);
 			}
 
 			///////////////////////////////////////////////////
 			//Check if the geometry should loaded
-			if(cString::Sub(Geometry.msName,0,4) == "_ref" ||
-				cString::Sub(Geometry.msName,0,3) == "_bb" ||
-				cString::Sub(Geometry.msName,0,4) == "_ps" ||
-				cString::Sub(Geometry.msName,0,6) == "_sound")
+			if (cString::Sub(Geometry.msName, 0, 4) == "_ref" ||
+				cString::Sub(Geometry.msName, 0, 3) == "_bb" ||
+				cString::Sub(Geometry.msName, 0, 4) == "_ps" ||
+				cString::Sub(Geometry.msName, 0, 6) == "_sound")
 			{
 				continue;
 			}
@@ -1490,19 +1490,19 @@ namespace hpl {
 			///////////////////////////////////////////////////
 			//Iterate through all sources (the vertices)
 			TiXmlElement* pSourceElem = pMeshElem->FirstChildElement("source");
-			while(pSourceElem)
+			while (pSourceElem)
 			{
 				//Add a new array
 				Geometry.mvArrayVec.push_back(cColladaVtxArray());
-				int lPos = (int)Geometry.mvArrayVec.size()-1;
+				int lPos = (int)Geometry.mvArrayVec.size() - 1;
 
 				//Get id
-				tString sSourceId = cString::ToString(pSourceElem->Attribute("id"),"");
+				tString sSourceId = cString::ToString(pSourceElem->Attribute("id"), "");
 				//Log("Vertex id: '%s' \n",sSourceId.c_str());
 
 				Geometry.mvArrayVec[lPos].msId = sSourceId;
 
-				LoadVertexData(pSourceElem,Geometry.mvArrayVec[lPos].mvArray);
+				LoadVertexData(pSourceElem, Geometry.mvArrayVec[lPos].mvArray);
 
 				/*Log("Array: %s\n",sSourceId.c_str());
 				for(int i=0; i< (int)Geometry.mvArrayVec[lPos].mvArray.size(); i++)
@@ -1518,41 +1518,41 @@ namespace hpl {
 			//Get the "real" name for the vertices
 			//This always includes postions and can include normals and tex coords aswell.
 			TiXmlElement* pVerticesElem = pMeshElem->FirstChildElement("vertices");
-			if(pVerticesElem==NULL){ Error("Vertices not found!\n"); return;}
+			if (pVerticesElem == NULL) { Error("Vertices not found!\n"); return; }
 
 			//Iterate the inputs
 			TiXmlElement* pVtxInput = pVerticesElem->FirstChildElement("input");
-			while(pVtxInput)
+			while (pVtxInput)
 			{
-				tString sSemantic = cString::ToString(pVtxInput->Attribute("semantic"),"");
+				tString sSemantic = cString::ToString(pVtxInput->Attribute("semantic"), "");
 
-				if(sSemantic == "POSITION")
+				if (sSemantic == "POSITION")
 				{
-					tString sSource = cString::ToString(pVtxInput->Attribute("source"),"");
+					tString sSource = cString::ToString(pVtxInput->Attribute("source"), "");
 					GetAdress(sSource);
 
 					//Log("Position vertex source: %s\n", sSource.c_str());
 
-					for(int i=0;i<(int) Geometry.mvArrayVec.size(); i++)
+					for (int i = 0; i < (int)Geometry.mvArrayVec.size(); i++)
 					{
 						//If the vertex array is found just change the name and break.
-						if(Geometry.mvArrayVec[i].msId == sSource)
+						if (Geometry.mvArrayVec[i].msId == sSource)
 						{
-							Geometry.mvArrayVec[i].msId = cString::ToString(pVerticesElem->Attribute("id"),"");
+							Geometry.mvArrayVec[i].msId = cString::ToString(pVerticesElem->Attribute("id"), "");
 							break;
 						}
 					}
 				}
 				else
 				{
-					tString sSource = cString::ToString(pVtxInput->Attribute("source"),"");
+					tString sSource = cString::ToString(pVtxInput->Attribute("source"), "");
 					GetAdress(sSource);
 
 					//Log("%s vertex source: %s\n",sSemantic.c_str(), sSource.c_str());
 
 					//Find array and set some properties
-					for(int i=0;i<(int) Geometry.mvArrayVec.size(); i++)
-						if(Geometry.mvArrayVec[i].msId == sSource)
+					for (int i = 0; i < (int)Geometry.mvArrayVec.size(); i++)
+						if (Geometry.mvArrayVec[i].msId == sSource)
 						{
 							Geometry.mvArrayVec[i].msType = sSemantic;
 							Geometry.mvArrayVec[i].mbIsInVertex = true;
@@ -1567,51 +1567,51 @@ namespace hpl {
 			///////////////////////////////////////////////////
 			//Get the Triangles, save them in a row
 			TiXmlElement* pTriElem = pMeshElem->FirstChildElement("triangles");
-			if(pTriElem==NULL)
+			if (pTriElem == NULL)
 			{
 				pTriElem = pMeshElem->FirstChildElement("polylist");
-				if(pTriElem && pTriElem->NextSibling("polylist"))
-					Warning("Geometry '%s' seem to have multitexturing!\n",Geometry.msName.c_str());
+				if (pTriElem && pTriElem->NextSibling("polylist"))
+					Warning("Geometry '%s' seem to have multitexturing!\n", Geometry.msName.c_str());
 
 			}
 			else
 			{
-				if(pTriElem->NextSibling("triangles"))
-					Warning("Geometry '%s' seem to have multitexturing!\n",Geometry.msName.c_str());
-				
+				if (pTriElem->NextSibling("triangles"))
+					Warning("Geometry '%s' seem to have multitexturing!\n", Geometry.msName.c_str());
+
 			}
 
-			
-			if(pTriElem==NULL){ 
+
+			if (pTriElem == NULL) {
 				//Warning("No triangle or polylist element found, testing polygons.\n");
 				pTriElem = pMeshElem->FirstChildElement("polygons");
-				if(pTriElem==NULL){ 
+				if (pTriElem == NULL) {
 					Error("No Polygons found!\n"); return;
 				}
 			}
-			int lTriElements =0;
+			int lTriElements = 0;
 
-			int lTriCount = cString::ToInt(pTriElem->Attribute("count"),0);
-			Geometry.msMaterial = cString::ToString(pTriElem->Attribute("material"),"");
+			int lTriCount = cString::ToInt(pTriElem->Attribute("count"), 0);
+			Geometry.msMaterial = cString::ToString(pTriElem->Attribute("material"), "");
 			GetAdress(Geometry.msMaterial);
 
 			//Get the inputs to figure what the indices in he triangles mean.
 			TiXmlElement* pTriInputElem = pTriElem->FirstChildElement("input");
-			while(pTriInputElem)
+			while (pTriInputElem)
 			{
-				tString sSemantic = cString::ToString(pTriInputElem->Attribute("semantic"),"");
-				tString sSource = cString::ToString(pTriInputElem->Attribute("source"),"");
-				int lIdx = cString::ToInt(pTriInputElem->Attribute("idx"),-1);
-				if(lIdx < 0) lIdx = cString::ToInt(pTriInputElem->Attribute("offset"),-1);
+				tString sSemantic = cString::ToString(pTriInputElem->Attribute("semantic"), "");
+				tString sSource = cString::ToString(pTriInputElem->Attribute("source"), "");
+				int lIdx = cString::ToInt(pTriInputElem->Attribute("idx"), -1);
+				if (lIdx < 0) lIdx = cString::ToInt(pTriInputElem->Attribute("offset"), -1);
 
 				GetAdress(sSource);
 
 				int lArrayNum = -1;
 
 				//Get what array that belongs to this input.
-				for(int i=0; i<(int)Geometry.mvArrayVec.size(); i++)
+				for (int i = 0; i < (int)Geometry.mvArrayVec.size(); i++)
 				{
-					if(Geometry.mvArrayVec[i].msId == sSource)
+					if (Geometry.mvArrayVec[i].msId == sSource)
 					{
 						lArrayNum = i;
 						break;
@@ -1619,39 +1619,39 @@ namespace hpl {
 				}
 
 				//Set the properties for the sort
-				if(sSemantic == "VERTEX")
+				if (sSemantic == "VERTEX")
 				{
 					Geometry.mlPosIdxNum = lIdx;
 					Geometry.mlPosArrayIdx = lArrayNum;
 				}
-				else if(sSemantic == "NORMAL")
+				else if (sSemantic == "NORMAL")
 				{
 					Geometry.mlNormIdxNum = lIdx;
 					Geometry.mlNormArrayIdx = lArrayNum;
 				}
-				else if(sSemantic == "TEXCOORD")
+				else if (sSemantic == "TEXCOORD")
 				{
 					Geometry.mlTexIdxNum = lIdx;
 					Geometry.mlTexArrayIdx = lArrayNum;
 				}
 
 				//Increase element num
-				if(lTriElements < lIdx+1) lTriElements =lIdx+1;
+				if (lTriElements < lIdx + 1) lTriElements = lIdx + 1;
 
 				//next input
 				pTriInputElem = pTriInputElem->NextSiblingElement("input");
 			}
 
 			//Go through the arrays and check if any are in the vertex
-			for(size_t i=0; i<Geometry.mvArrayVec.size(); i++)
+			for (size_t i = 0; i < Geometry.mvArrayVec.size(); i++)
 			{
-				if(Geometry.mvArrayVec[i].mbIsInVertex)
+				if (Geometry.mvArrayVec[i].mbIsInVertex)
 				{
-					if(Geometry.mvArrayVec[i].msType == "NORMAL") {
+					if (Geometry.mvArrayVec[i].msType == "NORMAL") {
 						Geometry.mlNormArrayIdx = (int)i;
 						Geometry.mlNormIdxNum = Geometry.mlPosIdxNum;
 					}
-					else if(Geometry.mvArrayVec[i].msType == "TEXCOORD") {
+					else if (Geometry.mvArrayVec[i].msType == "TEXCOORD") {
 						Geometry.mlTexArrayIdx = (int)i;
 						Geometry.mlTexIdxNum = Geometry.mlPosIdxNum;
 					}
@@ -1659,29 +1659,29 @@ namespace hpl {
 			}
 
 			//Check so that none of the arrays are missing
-			if(Geometry.mlNormArrayIdx<0){
-				Warning("No normals for geometry '%s'\n",Geometry.msName.c_str());
+			if (Geometry.mlNormArrayIdx < 0) {
+				Warning("No normals for geometry '%s'\n", Geometry.msName.c_str());
 				continue;
 			}
-			if(Geometry.mlTexArrayIdx<0 && Geometry.msName[0] != '_'){
-				Warning("No tex coords for geometry '%s'\n",Geometry.msName.c_str());
+			if (Geometry.mlTexArrayIdx < 0 && Geometry.msName[0] != '_') {
+				Warning("No tex coords for geometry '%s'\n", Geometry.msName.c_str());
 				continue;
 			}
 
 			//////////////////////////////
 			// If Z is up axis or the unit scale is not 1, go through all the geometry and convert
-			if(mbZToY || mfUnitScale != 1.0f)
+			if (mbZToY || mfUnitScale != 1.0f)
 			{
 				//Positions
-				tVector3fVec &vVtxVec = Geometry.mvArrayVec[Geometry.mlPosArrayIdx].mvArray;
-				for(size_t i=0; i < vVtxVec.size();i++)
+				tVector3fVec& vVtxVec = Geometry.mvArrayVec[Geometry.mlPosArrayIdx].mvArray;
+				for (size_t i = 0; i < vVtxVec.size(); i++)
 				{
 					vVtxVec[i] = GetVectorPos(vVtxVec[i]);
 				}
 
 				//Normals
-				tVector3fVec &vNormVec = Geometry.mvArrayVec[Geometry.mlNormArrayIdx].mvArray;
-				for(size_t i=0; i < vNormVec.size();i++)
+				tVector3fVec& vNormVec = Geometry.mvArrayVec[Geometry.mlNormArrayIdx].mvArray;
+				for (size_t i = 0; i < vNormVec.size(); i++)
 				{
 					vNormVec[i] = GetVectorNormal(vNormVec[i]);
 				}
@@ -1689,7 +1689,7 @@ namespace hpl {
 
 			//reserve space for the indices
 			Geometry.mvIndices.reserve(lTriElements * 3);
-			
+
 			//Set the vertex array used.
 			gpVertexVec = &Geometry.mvArrayVec[Geometry.mlPosArrayIdx].mvArray;
 
@@ -1697,21 +1697,21 @@ namespace hpl {
 
 			// Load all the Indices
 			TiXmlElement* pPElem = pTriElem->FirstChildElement("p");
-			while(pPElem)
+			while (pPElem)
 			{
-				TiXmlText *pText = pPElem->FirstChild()->ToText();
-				if(pText==NULL){ Error("No tri data found!\n"); return;}
+				TiXmlText* pText = pPElem->FirstChild()->ToText();
+				if (pText == NULL) { Error("No tri data found!\n"); return; }
 
 				//Get the indices for the triangle
 				tIntVec vIndexArray;
-				cString::GetIntVec(pText->Value(),vIndexArray);
+				cString::GetIntVec(pText->Value(), vIndexArray);
 
-				int lTriangleNum = (int)vIndexArray.size()/ (3*lTriElements);
-                for(int triangle=0; triangle< lTriangleNum; triangle++)
+				int lTriangleNum = (int)vIndexArray.size() / (3 * lTriElements);
+				for (int triangle = 0; triangle < lTriangleNum; triangle++)
 				{
 					cColladaVtxIndex DataVec[3];
-					int lTriangleAdd = triangle*3*lTriElements;
-					                                				
+					int lTriangleAdd = triangle * 3 * lTriElements;
+
 					//Iterate the points in triangle
 					//If Z is used as y the order must be reversed.
 					//Turns out, it is not so... because x is negated.
@@ -1726,11 +1726,11 @@ namespace hpl {
 					}
 					else*/
 					{
-						for(int i=0; i< 3; i++)
+						for (int i = 0; i < 3; i++)
 						{
-							DataVec[i].mlVtx = vIndexArray[lTriangleAdd + i*lTriElements + Geometry.mlPosIdxNum];
-							DataVec[i].mlNorm = Geometry.mlNormIdxNum >= 0 ? vIndexArray[lTriangleAdd + i*lTriElements + Geometry.mlNormIdxNum] : 0;
-							DataVec[i].mlTex = Geometry.mlTexIdxNum >= 0 ? vIndexArray[lTriangleAdd + i*lTriElements + Geometry.mlTexIdxNum] : 0;
+							DataVec[i].mlVtx = vIndexArray[lTriangleAdd + i * lTriElements + Geometry.mlPosIdxNum];
+							DataVec[i].mlNorm = Geometry.mlNormIdxNum >= 0 ? vIndexArray[lTriangleAdd + i * lTriElements + Geometry.mlNormIdxNum] : 0;
+							DataVec[i].mlTex = Geometry.mlTexIdxNum >= 0 ? vIndexArray[lTriangleAdd + i * lTriElements + Geometry.mlTexIdxNum] : 0;
 						}
 					}
 
@@ -1739,7 +1739,7 @@ namespace hpl {
 					//if(TestPair.second)
 					{
 						//Add the data to the indices
-						for(int i=0;i<3;i++)
+						for (int i = 0; i < 3; i++)
 						{
 							Geometry.mvIndices.push_back(DataVec[i]);
 						}
@@ -1749,32 +1749,32 @@ namespace hpl {
 						Error("Geometry '%s' has two faces using same vertices! Skipping face.\n",Geometry.msName.c_str());
 					}*/
 				}
-				
+
 				//Next p
 				pPElem = pPElem->NextSiblingElement("p");
 			}
 
 			///////////////////////////////////
 			//Split the vertices and make em usable
-			SplitVertices(Geometry,Geometry.mvExtraVtxVec,Geometry.mvVertexVec,Geometry.mvIndexVec);
+			SplitVertices(Geometry, Geometry.mvExtraVtxVec, Geometry.mvVertexVec, Geometry.mvIndexVec);
 			Geometry.Clear();
 
 			////////////////////////////////////
-            //Create Tangents
-			tFloatVec vPosVec;  vPosVec.resize(Geometry.mvVertexVec.size() *4);
-			tFloatVec vNormVec; vNormVec.resize(Geometry.mvVertexVec.size() *3);
-			tFloatVec vTexVec;  vTexVec.resize(Geometry.mvVertexVec.size() *3);
-			
-			float *pPosData = &vPosVec[0];
-			float *pNormData = &vNormVec[0];
-			float *pTexData = &vTexVec[0];
-			
+			//Create Tangents
+			tFloatVec vPosVec;  vPosVec.resize(Geometry.mvVertexVec.size() * 4);
+			tFloatVec vNormVec; vNormVec.resize(Geometry.mvVertexVec.size() * 3);
+			tFloatVec vTexVec;  vTexVec.resize(Geometry.mvVertexVec.size() * 3);
+
+			float* pPosData = &vPosVec[0];
+			float* pNormData = &vNormVec[0];
+			float* pTexData = &vTexVec[0];
+
 			//Fill vectors
-			for(size_t i=0; i<Geometry.mvVertexVec.size(); ++i)
+			for (size_t i = 0; i < Geometry.mvVertexVec.size(); ++i)
 			{
-				cVertex &vertex = Geometry.mvVertexVec[i];
-				
-                pPosData[0] = vertex.pos.x;
+				cVertex& vertex = Geometry.mvVertexVec[i];
+
+				pPosData[0] = vertex.pos.x;
 				pPosData[1] = vertex.pos.y;
 				pPosData[2] = vertex.pos.z;
 				pPosData[3] = 1;
@@ -1782,81 +1782,81 @@ namespace hpl {
 				pNormData[0] = vertex.norm.x;
 				pNormData[1] = vertex.norm.y;
 				pNormData[2] = vertex.norm.z;
-				
+
 				pTexData[0] = vertex.tex.x;
 				pTexData[1] = vertex.tex.y;
 				pTexData[2] = vertex.tex.z;
 
-				pPosData +=4;
-				pNormData +=3;
-				pTexData +=3;
+				pPosData += 4;
+				pNormData += 3;
+				pTexData += 3;
 			}
-			
+
 			//Creates tangents
-			Geometry.mvTangents.resize(Geometry.mvVertexVec.size() *4);
-			cMath::CreateTriTangentVectors( &Geometry.mvTangents[0],
-						&Geometry.mvIndexVec[0], (int)Geometry.mvIndexVec.size(),
-						&vPosVec[0],4, &vTexVec[0],&vNormVec[0],
-						(int)Geometry.mvVertexVec.size());
+			Geometry.mvTangents.resize(Geometry.mvVertexVec.size() * 4);
+			cMath::CreateTriTangentVectors(&Geometry.mvTangents[0],
+				&Geometry.mvIndexVec[0], (int)Geometry.mvIndexVec.size(),
+				&vPosVec[0], 4, &vTexVec[0], &vNormVec[0],
+				(int)Geometry.mvVertexVec.size());
 		}
 	}
 
 	//////////////////////////////////////
 
-	void cMeshLoaderCollada::LoadVertexData(TiXmlElement* apSourceElem, tVector3fVec &avVtxVec)
+	void cMeshLoaderCollada::LoadVertexData(TiXmlElement* apSourceElem, tVector3fVec& avVtxVec)
 	{
 		//Get some info on the build up of the array
 		TiXmlElement* pTechniqueElem = apSourceElem->FirstChildElement("technique_common");
-		if(pTechniqueElem==NULL) pTechniqueElem = apSourceElem->FirstChildElement("technique");
-		if(pTechniqueElem==NULL){ Warning("No technique or technique_common element found!\n"); return;}
+		if (pTechniqueElem == NULL) pTechniqueElem = apSourceElem->FirstChildElement("technique");
+		if (pTechniqueElem == NULL) { Warning("No technique or technique_common element found!\n"); return; }
 
 		//Get some attributes from the accessor
 		TiXmlElement* pAccessor = pTechniqueElem->FirstChildElement("accessor");
-		if(pAccessor==NULL){ Warning("No accessor element for source data found!\n"); return;}
+		if (pAccessor == NULL) { Warning("No accessor element for source data found!\n"); return; }
 
-		int lElements = cString::ToInt(pAccessor->Attribute("stride"),0);
-		int lVtxCount = cString::ToInt(pAccessor->Attribute("count"),0);
+		int lElements = cString::ToInt(pAccessor->Attribute("stride"), 0);
+		int lVtxCount = cString::ToInt(pAccessor->Attribute("count"), 0);
 
 		//Log("Elems: %d Count: %d\n",lElements,lVtxCount);
 
 		//Load the array
 		TiXmlElement* pDataElem = apSourceElem->FirstChildElement("float_array");
-		if(pDataElem==NULL)
+		if (pDataElem == NULL)
 		{
 			//try with array as well.
 			pDataElem = apSourceElem->FirstChildElement("array");
-			if(pDataElem==NULL){
+			if (pDataElem == NULL) {
 				Warning("No data found!\n"); return;
 			}
 		}
 
 		TiXmlText* pTextElem = pDataElem->FirstChild()->ToText();
-		if(pTextElem==NULL){ Warning("No text found!\n"); return;}
+		if (pTextElem == NULL) { Warning("No text found!\n"); return; }
 
 		const char* pChars = pTextElem->Value();
 
-		FillVertexVec(pChars,avVtxVec,lElements,lVtxCount);
+		FillVertexVec(pChars, avVtxVec, lElements, lVtxCount);
 	}
 
 	//-----------------------------------------------------------------------
 
-	void cMeshLoaderCollada::LoadImages(TiXmlElement* apRootElem, tColladaImageVec &avColladaImageVec)
+	void cMeshLoaderCollada::LoadImages(TiXmlElement* apRootElem, tColladaImageVec& avColladaImageVec)
 	{
 		TiXmlElement* pImageElem = apRootElem->FirstChildElement("image");
-		while(pImageElem)
+		while (pImageElem)
 		{
 			cColladaImage Image;
-			Image.msId = cString::ToString(pImageElem->Attribute("id"),"");
-			Image.msName = cString::ToString(pImageElem->Attribute("name"),"");
-			
+			Image.msId = cString::ToString(pImageElem->Attribute("id"), "");
+			Image.msName = cString::ToString(pImageElem->Attribute("name"), "");
+
 			TiXmlElement* pInitFromElem = pImageElem->FirstChildElement("init_from");
 			//COLLADA 1.4	           
-			if(pInitFromElem)
+			if (pInitFromElem)
 			{
-				if(pInitFromElem->FirstChild())
+				if (pInitFromElem->FirstChild())
 				{
-					TiXmlText *pText = pInitFromElem->FirstChild()->ToText();
-					Image.msSource = cString::ToString(pText->Value(),"");
+					TiXmlText* pText = pInitFromElem->FirstChild()->ToText();
+					Image.msSource = cString::ToString(pText->Value(), "");
 				}
 				else
 				{
@@ -1866,9 +1866,9 @@ namespace hpl {
 			//COLLADA 1.3
 			else
 			{
-				Image.msSource = cString::ToString(pImageElem->Attribute("source"),"");
+				Image.msSource = cString::ToString(pImageElem->Attribute("source"), "");
 			}
-			
+
 			avColladaImageVec.push_back(Image);
 
 			pImageElem = pImageElem->NextSiblingElement("image");
@@ -1876,7 +1876,7 @@ namespace hpl {
 	}
 
 	//-----------------------------------------------------------------------
-	
+
 	class cEffectNewParam
 	{
 	public:
@@ -1885,103 +1885,103 @@ namespace hpl {
 		tString msData;
 	};
 
-	tString* GetFinalSource(std::vector<cEffectNewParam> &avParams,tString& asId)
+	tString* GetFinalSource(std::vector<cEffectNewParam>& avParams, tString& asId)
 	{
-		for(size_t i=0; i<avParams.size(); ++i)
+		for (size_t i = 0; i < avParams.size(); ++i)
 		{
-			if(asId == avParams[i].msId)
+			if (asId == avParams[i].msId)
 			{
-				return GetFinalSource(avParams,avParams[i].msData);
+				return GetFinalSource(avParams, avParams[i].msData);
 			}
 		}
 
 		return &asId;
 	}
 
-	void cMeshLoaderCollada::LoadTextures(TiXmlElement* apRootElem, tColladaTextureVec &avColladaTextureVec)
+	void cMeshLoaderCollada::LoadTextures(TiXmlElement* apRootElem, tColladaTextureVec& avColladaTextureVec)
 	{
 		TiXmlElement* pTextureElem = apRootElem->FirstChildElement();
-		for(;pTextureElem!=NULL; pTextureElem = pTextureElem->NextSiblingElement())
-		{	
+		for (; pTextureElem != NULL; pTextureElem = pTextureElem->NextSiblingElement())
+		{
 			cColladaTexture Texture;
 
 			//Get the main properties of the texture
-			Texture.msId = cString::ToString(pTextureElem->Attribute("id"),"");
-			
+			Texture.msId = cString::ToString(pTextureElem->Attribute("id"), "");
+
 			/////////////////////////////////////////
 			//COLLADA 1.4
-			TiXmlElement *pProfileCommon = pTextureElem->FirstChildElement("profile_COMMON");
-			if(pProfileCommon)
+			TiXmlElement* pProfileCommon = pTextureElem->FirstChildElement("profile_COMMON");
+			if (pProfileCommon)
 			{
 				std::vector<cEffectNewParam> vNewParams;
 				//////////////////////////
 				//Iterate all newparams
-				TiXmlElement *pNewParamElem = pProfileCommon->FirstChildElement("newparam");
-				for(; pNewParamElem != NULL; pNewParamElem = pNewParamElem->NextSiblingElement("newparam"))
+				TiXmlElement* pNewParamElem = pProfileCommon->FirstChildElement("newparam");
+				for (; pNewParamElem != NULL; pNewParamElem = pNewParamElem->NextSiblingElement("newparam"))
 				{
 					vNewParams.push_back(cEffectNewParam());
 					cEffectNewParam& newParam = vNewParams.back();
-					
+
 					newParam.msId = pNewParamElem->Attribute("sid");
 
-					TiXmlElement *pChildElem = pNewParamElem->FirstChildElement();
-					if(pChildElem)
+					TiXmlElement* pChildElem = pNewParamElem->FirstChildElement();
+					if (pChildElem)
 					{
 						newParam.msType = pChildElem->Value();
 						//Log("Newparam '%s' type '%s'\n",newParam.msId.c_str(),newParam.msType.c_str());
-						
-						tString sDataName ="";
-						if(newParam.msType == "surface")		sDataName = "init_from";
-						else if(newParam.msType == "sampler2D")	sDataName = "source";
 
-						if(sDataName == "") continue;
-						TiXmlElement *pValueElem = pChildElem->FirstChildElement(sDataName.c_str());
-						if(pValueElem)
+						tString sDataName = "";
+						if (newParam.msType == "surface")		sDataName = "init_from";
+						else if (newParam.msType == "sampler2D")	sDataName = "source";
+
+						if (sDataName == "") continue;
+						TiXmlElement* pValueElem = pChildElem->FirstChildElement(sDataName.c_str());
+						if (pValueElem)
 						{
-							TiXmlText *pText = pValueElem->FirstChild()->ToText();
-                            newParam.msData = pText->Value();
+							TiXmlText* pText = pValueElem->FirstChild()->ToText();
+							newParam.msData = pText->Value();
 						}
 						else
 						{
-							Warning("Data element '%s' missing from newparam '%s'\n",sDataName.c_str(),
-																				newParam.msId.c_str());
+							Warning("Data element '%s' missing from newparam '%s'\n", sDataName.c_str(),
+								newParam.msId.c_str());
 						}
 					}
 
-					
+
 				}
-				
+
 				//////////////////////////
 				//Get the first technique
-				TiXmlElement *pTechniqueElem = pProfileCommon->FirstChildElement("technique");
-				if(pTechniqueElem==NULL){
+				TiXmlElement* pTechniqueElem = pProfileCommon->FirstChildElement("technique");
+				if (pTechniqueElem == NULL) {
 					Warning("No effect technique element found!\n");
 					continue;
 				}
 
-				TiXmlElement *pTypeElem = pTechniqueElem->FirstChildElement();
-				if(pTypeElem==NULL){
+				TiXmlElement* pTypeElem = pTechniqueElem->FirstChildElement();
+				if (pTypeElem == NULL) {
 					Warning("No effect type element found!\n");
 					continue;
 				}
-				if(cString::ToString(pTypeElem->Value(), "") == "extra"){
+				if (cString::ToString(pTypeElem->Value(), "") == "extra") {
 					pTypeElem = pTypeElem->NextSiblingElement();
-					if(pTypeElem==NULL){
+					if (pTypeElem == NULL) {
 						Warning("No effect type element found!\n");
 						continue;
 					}
 				}
-				
+
 				///////////////////////
-                //Diffuse
-                TiXmlElement *pDiffuseElem = pTypeElem->FirstChildElement("diffuse");
-				if(pDiffuseElem)
+				//Diffuse
+				TiXmlElement* pDiffuseElem = pTypeElem->FirstChildElement("diffuse");
+				if (pDiffuseElem)
 				{
-					TiXmlElement *pLocalTexture = pDiffuseElem->FirstChildElement("texture");
-                    if(pLocalTexture)
+					TiXmlElement* pLocalTexture = pDiffuseElem->FirstChildElement("texture");
+					if (pLocalTexture)
 					{
-						tString _tstr = cString::ToString(pLocalTexture->Attribute("texture"),"");
-						Texture.msImage = *GetFinalSource(vNewParams,_tstr);
+						tString _tstr = cString::ToString(pLocalTexture->Attribute("texture"), "");
+						Texture.msImage = *GetFinalSource(vNewParams, _tstr);
 					}
 					else
 					{
@@ -2002,7 +2002,7 @@ namespace hpl {
 				////////////////////////////
 				//Iterate root params
 				TiXmlElement* pParamElem = pTextureElem->FirstChildElement("param");
-				while(pParamElem)
+				while (pParamElem)
 				{
 
 					pParamElem = pParamElem->NextSiblingElement("param");
@@ -2011,14 +2011,14 @@ namespace hpl {
 				///////////////////////////
 				//Iterate techniques
 				TiXmlElement* pTechniqueElem = pTextureElem->FirstChildElement("technique");
-				while(pTechniqueElem)
+				while (pTechniqueElem)
 				{
-					tString sProfile = cString::ToString(pTechniqueElem->Attribute("profile"),"");
+					tString sProfile = cString::ToString(pTechniqueElem->Attribute("profile"), "");
 
 					////////////////////////////
 					//Technique params:
 					TiXmlElement* pTechParam = pTechniqueElem->FirstChildElement("param");
-					while(pTechParam)
+					while (pTechParam)
 					{
 						pTechParam = pTechParam->NextSiblingElement("param");
 					}
@@ -2026,14 +2026,14 @@ namespace hpl {
 					///////////////////////////////
 					//Technique inputs:
 					TiXmlElement* pTechInput = pTechniqueElem->FirstChildElement("input");
-					while(pTechInput)
+					while (pTechInput)
 					{
-						tString sSemantic = cString::ToString(pTechInput->Attribute("semantic"),"");
+						tString sSemantic = cString::ToString(pTechInput->Attribute("semantic"), "");
 
 						//Get the image of the texture
-						if(sSemantic == "IMAGE")
+						if (sSemantic == "IMAGE")
 						{
-							Texture.msImage = cString::ToString(pTechInput->Attribute("source"),"");
+							Texture.msImage = cString::ToString(pTechInput->Attribute("source"), "");
 						}
 
 						pTechInput = pTechInput->NextSiblingElement("input");
@@ -2051,21 +2051,21 @@ namespace hpl {
 	}
 	//-----------------------------------------------------------------------
 
-	void cMeshLoaderCollada::LoadMaterials(TiXmlElement* apRootElem, tColladaMaterialVec &avColladaMaterialVec)
+	void cMeshLoaderCollada::LoadMaterials(TiXmlElement* apRootElem, tColladaMaterialVec& avColladaMaterialVec)
 	{
 		TiXmlElement* pMaterialElem = apRootElem->FirstChildElement("material");
-		while(pMaterialElem)
+		while (pMaterialElem)
 		{
 			cColladaMaterial Material;
-			Material.msId = cString::ToString(pMaterialElem->Attribute("id"),"");
-			Material.msName = cString::ToString(pMaterialElem->Attribute("name"),"");
+			Material.msId = cString::ToString(pMaterialElem->Attribute("id"), "");
+			Material.msName = cString::ToString(pMaterialElem->Attribute("name"), "");
 
 			///////////////////////////////////////////
 			// COLLADA 1.4
-			TiXmlElement *pIstanceEffectElem = pMaterialElem->FirstChildElement("instance_effect");
-			if(pIstanceEffectElem)
+			TiXmlElement* pIstanceEffectElem = pMaterialElem->FirstChildElement("instance_effect");
+			if (pIstanceEffectElem)
 			{
-				Material.msTexture = cString::ToString(pIstanceEffectElem->Attribute("url"),"");
+				Material.msTexture = cString::ToString(pIstanceEffectElem->Attribute("url"), "");
 			}
 			///////////////////////////////////////////
 			// COLLADA 1.3
@@ -2075,23 +2075,23 @@ namespace hpl {
 				//Just gonna look for a texture.
 
 				TiXmlElement* pShaderElem = pMaterialElem->FirstChildElement("shader");
-				if(pShaderElem==NULL){ Warning("No shader found!\n"); continue;}
+				if (pShaderElem == NULL) { Warning("No shader found!\n"); continue; }
 
 				TiXmlElement* pTechElem = pShaderElem->FirstChildElement("technique");
-				if(pTechElem==NULL){ Warning("No technique found!\n"); continue;}
+				if (pTechElem == NULL) { Warning("No technique found!\n"); continue; }
 
 				TiXmlElement* pPassElem = pTechElem->FirstChildElement("pass");
-				if(pPassElem==NULL){ Warning("No pass found!\n"); continue;}
+				if (pPassElem == NULL) { Warning("No pass found!\n"); continue; }
 
 				//Iterate through the inputs and try to find a texture
 				TiXmlElement* pInputElem = pPassElem->FirstChildElement("input");
-				while(pInputElem)
+				while (pInputElem)
 				{
-					tString sSemantic =  cString::ToString(pInputElem->Attribute("semantic"),"");
+					tString sSemantic = cString::ToString(pInputElem->Attribute("semantic"), "");
 
-					if(sSemantic == "TEXTURE")
+					if (sSemantic == "TEXTURE")
 					{
-						Material.msTexture = cString::ToString(pInputElem->Attribute("source"),"");
+						Material.msTexture = cString::ToString(pInputElem->Attribute("source"), "");
 					}
 
 					pInputElem = pInputElem->NextSiblingElement("input");
@@ -2118,15 +2118,15 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	static cVertex IndexDataToVertex(const cColladaVtxIndex &aData, const cColladaGeometry &aGeometry)
+	static cVertex IndexDataToVertex(const cColladaVtxIndex& aData, const cColladaGeometry& aGeometry)
 	{
 		cVertex Vtx;
 
-		Vtx.col = cColor(1,1);
+		Vtx.col = cColor(1, 1);
 		Vtx.pos = aGeometry.mvArrayVec[aGeometry.mlPosArrayIdx].mvArray[aData.mlVtx];
-		if(aGeometry.mlNormArrayIdx>=0)
+		if (aGeometry.mlNormArrayIdx >= 0)
 			Vtx.norm = aGeometry.mvArrayVec[aGeometry.mlNormArrayIdx].mvArray[aData.mlNorm];
-		if(aGeometry.mlTexArrayIdx>=0)
+		if (aGeometry.mlTexArrayIdx >= 0)
 			Vtx.tex = aGeometry.mvArrayVec[aGeometry.mlTexArrayIdx].mvArray[aData.mlTex];
 
 		//Flip the y coord on the tex
@@ -2135,7 +2135,7 @@ namespace hpl {
 		return Vtx;
 	}
 
-	static cColladaExtraVtx IndexDataToExtra(const cColladaVtxIndex &aData, int alNewVtx)
+	static cColladaExtraVtx IndexDataToExtra(const cColladaVtxIndex& aData, int alNewVtx)
 	{
 		cColladaExtraVtx Extra;
 		Extra.mlNewVtx = alNewVtx;
@@ -2146,8 +2146,8 @@ namespace hpl {
 	}
 
 
-	void cMeshLoaderCollada::SplitVertices(cColladaGeometry &aGeometry,tColladaExtraVtxListVec &avExtraVtxVec, 
-		tVertexVec &avVertexVec, tUIntVec &avIndexVec)
+	void cMeshLoaderCollada::SplitVertices(cColladaGeometry& aGeometry, tColladaExtraVtxListVec& avExtraVtxVec,
+		tVertexVec& avVertexVec, tUIntVec& avIndexVec)
 	{
 		//Resize the extra array and the vertex array
 		int lVtxSize = (int)aGeometry.mvArrayVec[aGeometry.mlPosArrayIdx].mvArray.size();
@@ -2155,20 +2155,20 @@ namespace hpl {
 		avVertexVec.resize(lVtxSize);
 		avIndexVec.resize(aGeometry.mvIndices.size());
 
-		tColladaVtxIndexVec &vIndices = aGeometry.mvIndices;
+		tColladaVtxIndexVec& vIndices = aGeometry.mvIndices;
 
-		for(int i=0; i<(int) vIndices.size(); i++)
+		for (int i = 0; i < (int)vIndices.size(); i++)
 		{
-			cColladaVtxIndex &Data = vIndices[i];
+			cColladaVtxIndex& Data = vIndices[i];
 			//Log("Index %d: ", i);
 
 			//If the vertex extra is empty this is the first of
 			//this vertex added, so no need to split.
-			if(avExtraVtxVec[Data.mlVtx].empty())
+			if (avExtraVtxVec[Data.mlVtx].empty())
 			{
 				avExtraVtxVec[Data.mlVtx].push_back(IndexDataToExtra(Data, Data.mlVtx));
 
-				avVertexVec[Data.mlVtx] = IndexDataToVertex(Data,aGeometry);
+				avVertexVec[Data.mlVtx] = IndexDataToVertex(Data, aGeometry);
 				avIndexVec[i] = Data.mlVtx;
 				//Log("New vertex added");
 			}
@@ -2178,10 +2178,10 @@ namespace hpl {
 			{
 				bool bFound = false;
 				tColladaExtraVtxListIt it = avExtraVtxVec[Data.mlVtx].begin();
-				for(; it != avExtraVtxVec[Data.mlVtx].end(); ++it)
+				for (; it != avExtraVtxVec[Data.mlVtx].end(); ++it)
 				{
 					//If the split has already been made for this combo just set the vertex position.
-					if(it->Equals(Data))
+					if (it->Equals(Data))
 					{
 						avIndexVec[i] = it->mlNewVtx;
 						bFound = true;
@@ -2191,13 +2191,13 @@ namespace hpl {
 				}
 
 				//If no split was found create a new
-				if(bFound == false)
+				if (bFound == false)
 				{
 					//The new vertex will be put at the end.
 					avExtraVtxVec[Data.mlVtx].push_back(IndexDataToExtra(Data, (int)avVertexVec.size()));
 					avIndexVec[i] = (int)avVertexVec.size();
 
-					avVertexVec.push_back(IndexDataToVertex(Data,aGeometry));
+					avVertexVec.push_back(IndexDataToVertex(Data, aGeometry));
 					//Log("New split made");
 				}
 			}
@@ -2211,42 +2211,42 @@ namespace hpl {
 
 	tString cMeshLoaderCollada::GetTopString(const tString asPath)
 	{
-		int pos = cString::GetLastStringPos(asPath,"-");
+		int pos = cString::GetLastStringPos(asPath, "-");
 
-		if(pos<0) return "";
+		if (pos < 0) return "";
 
-		return asPath.substr(pos+1);
+		return asPath.substr(pos + 1);
 	}
 
 	//-----------------------------------------------------------------------
 
-	void cMeshLoaderCollada::FillVertexVec(const char* apChars,tVector3fVec &avVtxVec, int alElements, int alVtxCount)
+	void cMeshLoaderCollada::FillVertexVec(const char* apChars, tVector3fVec& avVtxVec, int alElements, int alVtxCount)
 	{
-		if((int)avVtxVec.size() < alVtxCount) avVtxVec.resize(alVtxCount);
+		if ((int)avVtxVec.size() < alVtxCount) avVtxVec.resize(alVtxCount);
 
 		//This is a bit slower but shouldn't matter since we have cache files.
 		//Also, the biggie is probably string -> float, which is no different really. Just some extra copying to arrays happen.
 		//Plus side is that it is a lot safer!
 		tFloatVec vFloatData;
 		cString::GetFloatVec(apChars, vFloatData);
-		
+
 		int lLoadedVtxNum = (int)vFloatData.size() / alElements;
-		if(lLoadedVtxNum != alVtxCount)
+		if (lLoadedVtxNum != alVtxCount)
 		{
 			Warning("Vertex array in does not have correct number of values stored. %d instead of %d\n", vFloatData.size(), alElements * alVtxCount);
 		}
-		
-		for(int i=0; i<alVtxCount; ++i)
-		{
-			if(i>=lLoadedVtxNum) break;
 
-			float* fData = &vFloatData[i*alElements];
+		for (int i = 0; i < alVtxCount; ++i)
+		{
+			if (i >= lLoadedVtxNum) break;
+
+			float* fData = &vFloatData[i * alElements];
 
 			avVtxVec[i].x = fData[0];
-			if(alElements > 1)
+			if (alElements > 1)
 			{
 				avVtxVec[i].y = fData[1];
-				if(alElements > 2)
+				if (alElements > 2)
 					avVtxVec[i].z = fData[2];
 			}
 		}
@@ -2310,18 +2310,18 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	tString cMeshLoaderCollada::GetMaterialTextureFile(const tString &asMaterial, 
-		tColladaMaterialVec &avColladaMaterialVec,
-		tColladaTextureVec &avColladaTextureVec,
-		tColladaImageVec &avColladaImageVec)
+	tString cMeshLoaderCollada::GetMaterialTextureFile(const tString& asMaterial,
+		tColladaMaterialVec& avColladaMaterialVec,
+		tColladaTextureVec& avColladaTextureVec,
+		tColladaImageVec& avColladaImageVec)
 	{
-		if(asMaterial == "") return "";
+		if (asMaterial == "") return "";
 
 		//Get the texture Id
-		tString sTexId ="";
-		for(size_t mat=0; mat < avColladaMaterialVec.size(); mat++)
+		tString sTexId = "";
+		for (size_t mat = 0; mat < avColladaMaterialVec.size(); mat++)
 		{
-			if(avColladaMaterialVec[mat].msId == asMaterial)
+			if (avColladaMaterialVec[mat].msId == asMaterial)
 			{
 				sTexId = avColladaMaterialVec[mat].msTexture;
 				GetAdress(sTexId);
@@ -2329,17 +2329,17 @@ namespace hpl {
 			}
 		}
 
-		if(sTexId == "")
+		if (sTexId == "")
 		{
-			Warning("Material '%s' was not found!\n",asMaterial.c_str());
+			Warning("Material '%s' was not found!\n", asMaterial.c_str());
 			return "";
 		}
 
 		//Get file Id
-		tString sFileId="";
-		for(size_t tex=0; tex < avColladaTextureVec.size(); tex++)
+		tString sFileId = "";
+		for (size_t tex = 0; tex < avColladaTextureVec.size(); tex++)
 		{
-			if(avColladaTextureVec[tex].msId == sTexId)
+			if (avColladaTextureVec[tex].msId == sTexId)
 			{
 				sFileId = avColladaTextureVec[tex].msImage;
 				GetAdress(sFileId);
@@ -2347,28 +2347,28 @@ namespace hpl {
 			}
 		}
 
-		if(sFileId == "")
+		if (sFileId == "")
 		{
-			Warning("Texture '%s' was not found!\n",sTexId.c_str());
+			Warning("Texture '%s' was not found!\n", sTexId.c_str());
 			return "";
 		}
 
 		//Get file source
-		for(size_t img=0; img < avColladaImageVec.size(); img++)
+		for (size_t img = 0; img < avColladaImageVec.size(); img++)
 		{
-			if(avColladaImageVec[img].msId == sFileId)
+			if (avColladaImageVec[img].msId == sFileId)
 			{
 				return cString::GetFileName(avColladaImageVec[img].msSource);
 			}
 		}
 
-		Warning("Couldn't file image file id '%s'\n",sFileId.c_str());
+		Warning("Couldn't file image file id '%s'\n", sFileId.c_str());
 
 		return "";
 	}
 
 	//-----------------------------------------------------------------------
-	
+
 	/*
 	OLD SKINNING DATA
 	void cMeshLoaderCollada::LoadControllers(TiXmlElement* apRootElem,
@@ -2426,7 +2426,7 @@ namespace hpl {
 
 
 	////////////////////////////////////////
-	// Get the types of sources used in the controller. 
+	// Get the types of sources used in the controller.
 	tString sNormalSourceId;
 	tString sPositionSourceId;
 	tString sJointSourceId;

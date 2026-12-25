@@ -68,7 +68,7 @@ using namespace hpl;
 
 //--------------------------------------------------------------------
 
-cMaterialEditor::cMaterialEditor(const tString& asCommandLine) : iEditorBase(_W("Materials"), _W("*.mat"))
+cMaterialEditor::cMaterialEditor(const tString& asCommandLine) : iEditorBase(_W("Materials"), _W("*.mat"), eEditor_Material, "MaterialEditor")
 {
 	msCommandLineFile = asCommandLine;
 }
@@ -108,7 +108,7 @@ void cMaterialEditor::OnInit()
 
 void cMaterialEditor::OnInitLayout()
 {
-	mpMaterialEditor = hplNew( cEditorWindowMaterialEditor,(this, NULL, cString::To16Char(msCommandLineFile), NULL, true));
+	mpMaterialEditor = hplNew(cEditorWindowMaterialEditor,(this, NULL, cString::To16Char(msCommandLineFile)));
 	mpMaterialEditor->Init();
 	mpMaterialEditor->SetActive(true);
 
@@ -167,17 +167,20 @@ void cMaterialEditor::OnLoadConfig()
 	//////////////////////////////////////////////////////////////
 	// Set up loading stuff that is specific to this editor, 
 	// and stuff like log filename (this is done pre engine creation)
-	tWString sConfigFile = GetHomeDir() + _W("MaterialEditor.cfg");
+	tWString sConfigFile = GetHomeDir() + cString::To16Char(GetCurrentEditorName()) + _W(".cfg");
 
 	mpLocalConfig = hplNew(cConfigFile, ( sConfigFile));
 	mpLocalConfig->Load();
 
-	SetSettingValue("ScreenWidth", mpLocalConfig->GetString("Screen","Width","900"));
-	SetSettingValue("ScreenHeight", mpLocalConfig->GetString("Screen","Height","700"));
-	SetSettingValue("FullScreen", "false");
+	SetSettingValue("ScreenWidth", mpLocalConfig->GetString("Screen","Width","980"));
+	SetSettingValue("ScreenHeight", mpLocalConfig->GetString("Screen","Height","980"));
+
+	SetSettingValue("UIScale", mpLocalConfig->GetString("Screen", "UIScale", "100"));
+
+	SetSettingValue("Fullscreen", "false");
 
 	 // Set Input config
-	SetSettingValue("TumbleFactor", mpLocalConfig->GetString("Input", "TumbleSpeed", "0.005"));
+	SetSettingValue("TumbleFactor", mpLocalConfig->GetString("Input", "TumbleFactor", "0.005"));
 	SetSettingValue("TrackFactor", mpLocalConfig->GetString("Input", "TrackFactor", "0.005"));
 	SetSettingValue("ZoomFactor", mpLocalConfig->GetString("Input", "ZoomFactor", "0.001"));
 	SetSettingValue("MouseWheelZoom", mpLocalConfig->GetString("Input", "MouseWheelZoom", "0.1"));
@@ -187,9 +190,11 @@ void cMaterialEditor::OnLoadConfig()
 
 	mpActionHandler->SetMaxUndoSize(mpLocalConfig->GetInt("Options","UndoStackSize", 10));
 
+	SetSettingValue("Skin", mpLocalConfig->GetString("Personalization", "Skin", "gui_default_2.0.skin"));
+
 	/////////////////////////////////
 	// Recent files setup
-	for(int i=0;i<10;++i)
+	for (int i = 0; i < iEditorBase::kMaxRecentFiles; ++i)
 	{
 		tWString sRecent = mpLocalConfig->GetStringW("RecentUsedFiles", "RecentFile" + cString::ToString(i+1), _W(""));
 
@@ -205,7 +210,7 @@ void cMaterialEditor::OnLoadConfig()
 	}
 
 	// Window caption
-	msCaption = "HPL Material Editor";
+	msCaption = "HPL2.0 Material Editor";
 	
 	SetLogFile(GetHomeDir() + _W("MaterialEditor.log"));
 
@@ -221,6 +226,8 @@ void cMaterialEditor::OnSaveConfig()
 	mpLocalConfig->SetString("Screen","Width", GetSetting("ScreenWidth"));
 	mpLocalConfig->SetString("Screen","Height", GetSetting("ScreenHeight"));
 	mpLocalConfig->SetString("Screen","Fullscreen", GetSetting("Fullscreen"));
+	
+	mpLocalConfig->SetString("Screen", "UIScale", GetSetting("UIScale"));
 
 	mpLocalConfig->SetString("Input", "TumbleFactor", GetSetting("TumbleFactor"));
 	mpLocalConfig->SetString("Input", "TrackFactor", GetSetting("TrackFactor"));
@@ -231,6 +238,8 @@ void cMaterialEditor::OnSaveConfig()
 	mpLocalConfig->SetString("Options", "ScaleSnap", GetSetting("ScaleSnap"));
 
 	mpLocalConfig->SetInt("Options","UndoStackSize",(int)mpActionHandler->GetMaxUndoSize());
+
+	mpLocalConfig->SetString("Personalization", "Skin", GetSetting("Skin"));
 
 	// Save recent file names
 	int i=0;

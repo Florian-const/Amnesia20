@@ -73,14 +73,16 @@ cGuiGfxElement* cLuxPreMenuSection::CreateBackground(cGui* apGui, cTextureManage
 {
 	cGuiGfxElement* pBG = NULL;
 	// Load background, or create black rect if no file is loaded
-	if(msBackgroundFile=="")
+	if (msBackgroundFile == "")
 	{
-		pBG  = apGui->CreateGfxFilledRect(mBackgroundColor, eGuiMaterial_Alpha);
+		pBG = apGui->CreateGfxFilledRect(mBackgroundColor, eGuiMaterial_Alpha);
 	}
 	else
 	{
-		iTexture* pTex = apTexMgr->Create2D(msBackgroundFile, false, eTextureType_Rect);
-		if(pTex) pBG = apGui->CreateGfxTexture(pTex, true, eGuiMaterial_Alpha);
+		tString pImg = "pre_menu" + gpBase->GetHudFolder() + msBackgroundFile;
+
+		iTexture* pTex = apTexMgr->Create2D(pImg, false, eTextureType_Rect);
+		if (pTex) pBG = apGui->CreateGfxTexture(pTex, true, eGuiMaterial_Alpha);
 	}
 
 	return pBG;
@@ -90,31 +92,42 @@ cGuiGfxElement* cLuxPreMenuSection::CreateBackground(cGui* apGui, cTextureManage
 
 bool cLuxPreMenuSection::Load(cXmlElement* apElement, const cVector2f& avGuiSetSize)
 {
-	if(apElement==NULL)
+	if (apElement == NULL)
 		return false;
 
-	mBackgroundColor = apElement->GetAttributeColor("Color", cColor(0,1));
-	msBackgroundFile = apElement->GetAttributeString("Image", ""); 
+	mBackgroundColor = apElement->GetAttributeColor("Color", cColor(0, 1));
+	msBackgroundFile = apElement->GetAttributeString("Image", "");
 	mfTime = apElement->GetAttributeFloat("Time", 2);
 	mbShowFirstStartOnly = apElement->GetAttributeBool("ShowFirstStartOnly", false);
-	mbHasGammaSettings = apElement->GetAttributeBool("HasGammaSettings", false);
 	
+	mbShowPressToContinueText = apElement->GetAttributeBool("ShowPressToContinueText", true);
+
+	tString sFont = apElement->GetAttributeString("PressToContinueTextFont", "game_hints.fnt");
+	if (sFont.empty())sFont = "game_hints.fnt";
+	mpContinueTextFont = gpBase->mpEngine->GetResources()->GetFontManager()->CreateFontData(sFont);
+
+	if (mpContinueTextFont == NULL)
+		mpContinueTextFont = gpBase->mpEngine->GetResources()->GetFontManager()->CreateFontData("game_hints.fnt");
+
+	mvContinueTextFontSize = apElement->GetAttributeVector2f("PressToContinueTextFontSize", cVector2f(25));
+	mContinueTextColor = apElement->GetAttributeColor("PressToContinueTextFontColor", cColor(0.5f,1));
+
 	msMusic = apElement->GetAttributeString("Music", "");
 	mfMusicVolume = apElement->GetAttributeFloat("MusicVolume", 0);
 	mfMusicFadeTime = apElement->GetAttributeFloat("MusicFadeTime", 0);
 
 	mbAllowSkipping = apElement->GetAttributeBool("AllowSkipping", true);
-				
+
 	//////////////////////////////
 	// Retrieve text elements
 	cXmlNodeListIterator itText = apElement->GetChildIterator();
-	while(itText.HasNext())
+	while (itText.HasNext())
 	{
 		cXmlElement* pTextElement = itText.Next()->ToElement();
 
 		// Create and set up text element
-		cLuxPreMenuTextElement* pText = hplNew(cLuxPreMenuTextElement,());
-		if(pText->Load(pTextElement, avGuiSetSize))
+		cLuxPreMenuTextElement* pText = hplNew(cLuxPreMenuTextElement, ());
+		if (pText->Load(pTextElement, avGuiSetSize))
 			AddTextElement(pText);
 		else
 			hplDelete(pText);
@@ -134,12 +147,22 @@ bool cLuxPreMenuTextElement::Load(cXmlElement* apElement, const cVector2f& avGui
 	tString sCat = apElement->GetAttributeString("TextCat");
 	tString sEntry = apElement->GetAttributeString("TextEntry");
 	
+	tString sFont = apElement->GetAttributeString("Font", "game_hints.fnt");
+
 	msText = kTranslate(sCat, sEntry);
-	mvPos = apElement->GetAttributeVector3f("Pos") + cVector3f(0,0,1);
-	mvFrameSize = apElement->GetAttributeVector2f("FrameSize");
-	mvFontSize = apElement->GetAttributeVector2f("FontSize", cVector2f(0));
-	mColor = apElement->GetAttributeColor("Color");
+	mpTextFont = gpBase->mpEngine->GetResources()->GetFontManager()->CreateFontData(sFont);
+	
+	if(mpTextFont==NULL)
+		mpTextFont = gpBase->mpEngine->GetResources()->GetFontManager()->CreateFontData("game_hints.fnt");
+
+	mvFontSize = apElement->GetAttributeVector2f("FontSize", cVector2f(13));
+
 	mAlign = ToFontAlign(apElement->GetAttributeString("Align", "Left"));
+
+	mvPos = apElement->GetAttributeVector3f("Pos") + cVector3f(0, 0, 1);
+	mvFrameSize = apElement->GetAttributeVector2f("FrameSize");
+	
+	mColor = apElement->GetAttributeColor("Color");
 
 	mfTime = apElement->GetAttributeFloat("time", 2);
 
@@ -153,6 +176,7 @@ cWidgetLabel* cLuxPreMenuTextElement::CreateLabel(cGuiSet* apSet)
 	if(apSet==NULL)	return NULL;
 
 	cWidgetLabel* pLabel = apSet->CreateWidgetLabel(mvPos, mvFrameSize, msText);
+	pLabel->SetDefaultFontType(mpTextFont);
 	pLabel->SetDefaultFontColor(mColor);
 	pLabel->SetDefaultFontSize(mvFontSize);
 	pLabel->SetTextAlign(mAlign);
@@ -182,7 +206,7 @@ cLuxPreMenu::cLuxPreMenu() : iLuxUpdateable("LuxPreMenu")
 	// Load settings
 	mvScreenSize = gpBase->mpEngine->GetGraphics()->GetLowLevel()->GetScreenSizeFloat();
 
-	mvGuiSetCenterSize = cVector2f(800, 600);
+	mvGuiSetCenterSize = gpBase->mvHudVirtualCenterSize;
 
 	LuxCalcGuiSetScreenOffset(mvGuiSetCenterSize, mvGuiSetSize, mvGuiSetOffset);
 	mvGuiSetStartPos = cVector3f(-mvGuiSetOffset.x,-mvGuiSetOffset.y,0);
@@ -211,91 +235,31 @@ cLuxPreMenu::cLuxPreMenu() : iLuxUpdateable("LuxPreMenu")
 	LoadPreMenuSections();
 
 	///////////////////////////////////////
-	// Create continue button
-	tWString sButtonLabel = kTranslate("PreMenu", "Continue");
+	// 'press to continue' text
+	mContinueTextOscill.SetUp(1.0f/4.0f, 1.0f, 0.0f, 1.0f, 1.0f);
 
-	mpBContinue = mpGuiSet->CreateWidgetButton(0,0, sButtonLabel, NULL);
-	iFontData* pFont = mpBContinue->GetDefaultFontType();
+	// trick to register inputs
+	mpWidgetInputReg = mpGuiSet->CreateWidgetDummy(0);
+	mpWidgetInputReg->SetPosition(cVector3f(0, 0, 0.5f));
+	mpWidgetInputReg->SetSize(mvGuiSetCenterSize);
 
-	float fLength = pFont->GetLength(cVector2f(pFont->GetHeight()), sButtonLabel.c_str()) + 20;
-
-	cVector2f vSize = cVector2f(fLength, pFont->GetHeight()) + 10;
-	cVector3f vPos = (cVector3f(mvGuiSetCenterSize-vSize) + cVector3f(0,-10,0.1f)) * cVector3f(0.5f, 1, 1);
-
-	mpBContinue->SetPosition(vPos);
-	mpBContinue->SetSize(vSize);
-
-	mpBContinue->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Continue_Pressed));
-	mpBContinue->AddCallback(eGuiMessage_UIButtonPress, this, kGuiCallback(Continue_UIPressed));
-	mpBContinue->AddCallback(eGuiMessage_UIArrowPress, this, kGuiCallback(Gamma_UIArrowPressed));
-	mpBContinue->SetGlobalUIInputListener(true);
-	mpBContinue->SetVisible(false);
-
-	///////////////////////////////////////
-	// Create gamma widgets
-	{
-		cVector2f vCenter = mvGuiSetCenterSize*0.5f;
-		mpGGamma = mpGuiSet->CreateWidgetDummy(0);
-
-		// Preview image
-		mpIGammaPreview = mpGuiSet->CreateWidgetImage("menu_gamma.tga", 0, -1, eGuiMaterial_Alpha, false, mpGGamma);
-
-		vSize = mpIGammaPreview->GetSize() * 1.25f;
-		//vPos = (cVector3f(mvGuiSetCenterSize-vSize) + cVector3f(0,40,0.1f)) * cVector3f(0.5f, 0.5f, 1);
-
-		mpIGammaPreview->SetPosition(cVector3f(0,0,0.1f));
-		mpIGammaPreview->SetSize(vSize);
-
-		mpIGammaPreview->SetVisible(false);
-		mpIGammaPreview->SetEnabled(false);
-
-		// Value label
-		mpLGamma = mpGuiSet->CreateWidgetLabel(0, 0, _W(""), mpGGamma);
-
-		mpLGamma->SetVisible(false);
-		mpLGamma->SetEnabled(false);
-
-		// Slider
-		mfGammaMinValue = 0.3f;
-		mfGammaMaxValue = 2.0f;
-		mfGammaStep = 0.05f;
-
-		vSize.y = 25;
-
-		mpSGamma = mpGuiSet->CreateWidgetSlider(eWidgetSliderOrientation_Horizontal, vPos, vSize, 10, mpGGamma);
-		mpSGamma->AddCallback(eGuiMessage_SliderMove, this, kGuiCallback(Gamma_ChangeValue));
-
-		int lMaxValue = cMath::RoundToInt((mfGammaMaxValue-mfGammaMinValue)/mfGammaStep);
-		mpSGamma->SetMaxValue(lMaxValue);
-		mpSGamma->SetBarValueSize(cMath::RoundToInt(0.25f*(float)lMaxValue));
-
-		// Set initial value
-		SetGammaValueToInput(gpBase->mpEngine->GetGraphics()->GetLowLevel()->GetGammaCorrection(), true);
-
-		mpSGamma->SetVisible(false);
-		mpSGamma->SetEnabled(false);
-
-		vPos = cVector3f(0,0,0.1f);
-		mpIGammaPreview->SetPosition(vPos);
-
-		vPos.y += mpIGammaPreview->GetSize().y + 10;
-		mpLGamma->SetPosition(vPos);
-
-		vPos.y += 25.0f;
-		mpSGamma->SetPosition(vPos);
-
-		vPos = cVector3f(vCenter-(mpGGamma->GetSize()*0.5f)) + cVector3f(0,20,0.1f);
-		mpGGamma->SetPosition(vPos);
-	}
-
-	mpGuiSet->SetDefaultFocusNavWidget(mpBContinue);
-	mpGuiSet->SetFocusedWidget(mpBContinue);
+	mpWidgetInputReg->AddCallback(eGuiMessage_MouseDown,	 this, kGuiCallback(InputReg_Pressed));
+	mpWidgetInputReg->AddCallback(eGuiMessage_KeyPress,		 this, kGuiCallback(InputReg_Pressed));
+	mpWidgetInputReg->AddCallback(eGuiMessage_UIButtonPress, this, kGuiCallback(InputReg_UIPressed));
+	mpWidgetInputReg->SetGlobalUIInputListener(true);
 }
 
 //-----------------------------------------------------------------------
 
 cLuxPreMenu::~cLuxPreMenu()
 {
+
+	if (mpWidgetInputReg)
+	{
+		mpGuiSet->DestroyWidget(mpWidgetInputReg);
+		mpWidgetInputReg = NULL;
+	}
+
 	//Destroy data
 	STLDeleteAll(mvSections);
 }
@@ -311,9 +275,11 @@ cLuxPreMenu::~cLuxPreMenu()
 void cLuxPreMenu::OnEnterContainer(const tString& asOldContainer)
 {
 	//Unlock input if not in window
-	if(gpBase->mpConfigHandler->mbFullscreen==false) {
+	if(gpBase->mpConfigHandler->mDisplayMode != eDisplayMode_Fullscreen) 
+	{
 		gpBase->mpEngine->GetInput()->GetLowLevel()->LockInput(false);
 	}
+
 	gpBase->mpEngine->GetInput()->GetLowLevel()->RelativeMouse(false);
 
 	////////////////////////////
@@ -325,6 +291,9 @@ void cLuxPreMenu::OnEnterContainer(const tString& asOldContainer)
 
 	mpGuiSet->SetActive(true);
 	mpGui->SetFocus(mpGuiSet);
+
+	mpGuiSet->SetDefaultFocusNavWidget(mpWidgetInputReg);
+	mpGuiSet->SetFocusedWidget(mpWidgetInputReg);
 
 	///////////////////////////////
 	//Load data
@@ -342,10 +311,11 @@ void cLuxPreMenu::OnLeaveContainer(const tString& asNewContainer)
 	//Unlock input if not in window
 	if (gpBase->mpDebugHandler->GetDebugWindowActive()==false)
 	{
-		if(	gpBase->mpConfigHandler->mbFullscreen==false)
+		if(	gpBase->mpConfigHandler->mDisplayMode != eDisplayMode_Fullscreen)
 		{
 			gpBase->mpEngine->GetInput()->GetLowLevel()->LockInput(true);
 		}
+
 		gpBase->mpEngine->GetInput()->GetLowLevel()->RelativeMouse(true);
 	}
 	
@@ -366,12 +336,19 @@ void cLuxPreMenu::Update(float afTimeStep)
 	UpdateState();
 
 	////////////////////////////////////////////////////////
+	// Oscillate Press to Continue Text Alpha
+	if(mpCurrentSection && mpCurrentSection->mbShowPressToContinueText)
+	{
+		mContinueTextOscill.Update(afTimeStep);
+	}
+
+	////////////////////////////////////////////////////////
 	// Exit premenu
 	if(mbExitPreMenu)
 	{
 		if(gpBase->mbShowMenu)
 		{
-			gpBase->mpEngine->GetUpdater()->SetContainer("MainMenu");
+			gpBase->SetContainer("MainMenu");
 		}
 		else
 		{
@@ -388,7 +365,7 @@ void cLuxPreMenu::Update(float afTimeStep)
 				return;
 			}
 
-			gpBase->mpEngine->GetUpdater()->SetContainer("Default");
+			gpBase->SetContainer("Default");
 
 			//Load map and start game.
 			//By using "" user config values are used.
@@ -399,80 +376,9 @@ void cLuxPreMenu::Update(float afTimeStep)
 
 //-----------------------------------------------------------------------
 
-void cLuxPreMenu::SetGammaValueToInput(float afGamma, bool abGenCallback)
-{
-	afGamma = cMath::Clamp(afGamma, mfGammaMinValue, mfGammaMaxValue);
-
-	float fMaxSliderValue = (float) mpSGamma->GetMaxValue();
-	float fRange = mfGammaMaxValue-mfGammaMinValue;
-
-	int lValue = cMath::RoundToInt((afGamma-mfGammaMinValue)*fMaxSliderValue/fRange);
-	
-	mpSGamma->SetValue(lValue, abGenCallback);
-}
-
-//-----------------------------------------------------------------------
-
-bool cLuxPreMenu::Gamma_ChangeValue(iWidget* apWidget, const cGuiMessageData& aData)
-{
-	float fSliderRelValue = ((float)mpSGamma->GetValue())/(float)mpSGamma->GetMaxValue();
-	float fRange = mfGammaMaxValue-mfGammaMinValue;
-
-	float fGamma = mfGammaMinValue + fRange*fSliderRelValue;
-
-	mpLGamma->SetText(kTranslate("OptionsMenu","Gamma") + _W(": ") + cString::ToStringW(fGamma, 2, true));
-	gpBase->mpEngine->GetGraphics()->GetLowLevel()->SetGammaCorrection(fGamma);
-
-	return true;
-}
-kGuiCallbackDeclaredFuncEnd(cLuxPreMenu, Gamma_ChangeValue);
-
-//-----------------------------------------------------------------------
-
-bool cLuxPreMenu::Continue_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
-{
-	mCurrentState = eLuxPreMenuState_FadeOut;
-
-	return true;
-}
-kGuiCallbackDeclaredFuncEnd(cLuxPreMenu, Continue_Pressed);
-
-//-----------------------------------------------------------------------------
-
-bool cLuxPreMenu::Continue_UIPressed(iWidget* apWidget, const cGuiMessageData& aData)
-{
-	if(aData.mlVal == eUIButton_Primary)
-	{
-		mCurrentState = eLuxPreMenuState_FadeOut;
-
-		return true;
-	}
-	return false;
-}
-kGuiCallbackDeclaredFuncEnd(cLuxPreMenu, Continue_UIPressed);
-
-//-----------------------------------------------------------------------------
-
-bool cLuxPreMenu::Gamma_UIArrowPressed(iWidget* apWidget, const cGuiMessageData& aData)
-{
-	if(aData.mlVal == eUIArrow_Left)
-	{
-		mpSGamma->SetValue(mpSGamma->GetValue() - 1, true);
-	}
-	else if(aData.mlVal == eUIArrow_Right)
-	{
-		mpSGamma->SetValue(mpSGamma->GetValue() + 1, true);
-	}
-	return true;
-}
-kGuiCallbackDeclaredFuncEnd(cLuxPreMenu, Gamma_UIArrowPressed);
-
-//-----------------------------------------------------------------------
-
 void cLuxPreMenu::ButtonPressed()
 {
 	if(mpCurrentSection && mpCurrentSection->mbAllowSkipping==false) return;
-	
 	mCurrentState = eLuxPreMenuState_FastFadeOut;
 }
 
@@ -489,11 +395,43 @@ void cLuxPreMenu::OnDraw(float afFrameTime)
 	{
 		//Draw the image with correct ratio, always filling out height-wise.
 		cVector2f vSize = mpCurrentBackground->GetImageSize();
-		float fRatio = vSize.x / vSize.y;
-		float fRatioMul = fRatio / (4.0f/3.0f);
+		cVector3f vPos; 
+		vPos.x = (mvGuiSetCenterSize.x / 2) - (vSize.x / 2);
+		vPos.y = (mvGuiSetCenterSize.y / 2) - (vSize.y / 2);
+		vPos.z = 0;
 
-		mpGuiSet->DrawGfx(mpCurrentBackground, cVector3f(400*(1-fRatioMul),0,0), cVector2f(800*fRatioMul, 600),cColor(1,1));
+		mpGuiSet->DrawGfx(mpCurrentBackground, vPos, -1, cColor(1, 1));
 	}
+
+	if(mpCurrentSection)
+	{
+		cVector2f vContinueSize(
+			mvGuiSetCenterSize.x,
+			mpCurrentSection->mvContinueTextFontSize.y * 2.0f);
+
+		cVector3f vContinueTextPos(
+			mvGuiSetCenterSize.x * 0.5f,
+			mvGuiSetCenterSize.y - (vContinueSize.y*2) * 0.5f,
+			1.0f);
+
+		std::vector<cTextInlineGfx> vGfx;
+		if (mbContinueTextHasGfx)
+			vGfx.push_back(mContinueTextGfx);
+
+		cColor textCol = mpCurrentSection->mContinueTextColor;
+		textCol.a *= mContinueTextOscill.val;
+
+		mpGuiSet->DrawFontWithGfx(
+			mpCurrentSection->mpContinueTextFont,
+			vContinueTextPos,
+			mpCurrentSection->mvContinueTextFontSize,
+			textCol,
+			eFontAlign_Center,
+			eGuiMaterial_FontNormal,
+			msContinueText,
+			vGfx);
+	}
+
 }
 
 //-----------------------------------------------------------------------
@@ -662,8 +600,7 @@ void cLuxPreMenu::UpdateState()
 					// Set up current section
 					if(mpCurrentSection)
 					{
-						bool bHasTextElements = mpCurrentSection->HasTextElements();
-						bool bGuiSetActive = (bHasTextElements || mpCurrentSection->HasGammaSettings());
+						bool bGuiSetActive = mpCurrentSection->HasTextElements() || mpCurrentSection->mbShowPressToContinueText;
 
 						////////////////////////////////////////////
 						// Set up Background
@@ -671,16 +608,6 @@ void cLuxPreMenu::UpdateState()
 
 						////////////////////////////////////////////
 						// Set up Gui elements
-						mpLGamma->SetVisible(mpCurrentSection->HasGammaSettings());
-						mpLGamma->SetEnabled(mpCurrentSection->HasGammaSettings());
-						mpSGamma->SetVisible(mpCurrentSection->HasGammaSettings());
-						mpSGamma->SetEnabled(mpCurrentSection->HasGammaSettings());
-
-						mpIGammaPreview->SetVisible(mpCurrentSection->HasGammaSettings());
-						mpIGammaPreview->SetEnabled(mpCurrentSection->HasGammaSettings());
-
-						mpBContinue->SetVisible(bGuiSetActive);
-						mpBContinue->SetEnabled(bGuiSetActive);
 						mpGuiSet->SetDrawMouse(bGuiSetActive);
 
 						////////////////////////////////////////////
@@ -694,6 +621,11 @@ void cLuxPreMenu::UpdateState()
 							// One label per element, word wrap enabled
 							cWidgetLabel* pLabel = pText->CreateLabel(mpGuiSet);
 							mvCurrentLabels.push_back(pLabel);
+						}
+
+						if (mpCurrentSection->mbShowPressToContinueText)
+						{
+							BuildContinuePromptText();
 						}
 
 						////////////////////////////////////////////
@@ -713,12 +645,8 @@ void cLuxPreMenu::UpdateState()
 		// ShowPremenuSection state, if no text, check if timer is done or some key was pressed
 	case eLuxPreMenuState_ShowPremenuSection:
 		{
-			if(mpCurrentSection->HasTextElements()==false && 
-				mpCurrentSection->HasGammaSettings()==false &&
-				mfTimer <= 0)
-			{
+			if(mpCurrentSection->HasTextElements()==false && mfTimer <= 0)
 				mCurrentState = eLuxPreMenuState_FadeOut;
-			}
 		}
 		break;
 	}
@@ -736,18 +664,13 @@ void cLuxPreMenu::LoadPreMenuSections()
 	// Check file pointed by config file and retrieve image files from there
 	iXmlDocument* pDoc = pRes->GetLowLevel()->CreateXmlDocument();
 	tWString sConfigPath = gpBase->msPreMenuConfigPath;
-#ifdef USERDIR_RESOURCES
-	if (gpBase->msUserResourceDir.length()
-		&& cPlatform::FileExists(gpBase->msUserResourceDir + sConfigPath)) {
-		sConfigPath = gpBase->msUserResourceDir + sConfigPath;
-	}
-#endif
+
 	if(pDoc->CreateFromFile(sConfigPath))
 	{
 		/////////////////////////////////////////////////////
 		// Set up skin
-		tString sSkinFile = pDoc->GetAttributeString("skin", "gui_default.skin");
-		mpGuiSet->SetSkin(mpGui->CreateSkin(sSkinFile));
+		tString sSkinFile = pDoc->GetAttributeString("skin", "gui_default_2.0.skin");
+		mpGuiSet->SetSkin(mpGui->CreateSkin(sSkinFile, gpBase->GetSkinScaleMul()));
 
 		cXmlNodeListIterator it = pDoc->GetChildIterator();
 		while(it.HasNext())
@@ -767,3 +690,58 @@ void cLuxPreMenu::LoadPreMenuSections()
 
 //-----------------------------------------------------------------------
 
+bool cLuxPreMenu::InputReg_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	ButtonPressed();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cLuxPreMenu, InputReg_Pressed);
+
+bool cLuxPreMenu::InputReg_UIPressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if (aData.mlVal == eUIButton_Primary)
+	{
+		ButtonPressed();
+		return true;
+	}
+	return false;
+}
+kGuiCallbackDeclaredFuncEnd(cLuxPreMenu, InputReg_UIPressed);
+
+//-----------------------------------------------------------------------
+
+void cLuxPreMenu::BuildContinuePromptText()
+{
+	tWString sTemplate = kTranslate("PreMenu", "PressToContinue");
+	msContinueText = cString::ReplaceStringToW(sTemplate, _W("#"), _W("{gfx}"));
+
+	mContinueTextGfx = cTextInlineGfx();
+	mbContinueTextHasGfx = false;
+
+	bool bWantGamepad = gpBase->mpInputHandler->IsGamepadPresent() &&
+		gpBase->mpInputHandler->GetLastUserInputType() == eUserInputType_Gamepad;
+
+	if (bWantGamepad)
+	{
+		cGuiGfxElement* pIcon = gpBase->mpInputHandler->GetGamepadButtonIcon(eGamepadButton_A);
+		if (pIcon)
+		{
+			mContinueTextGfx = cTextInlineGfx(pIcon);
+			mbContinueTextHasGfx = true;
+			return;
+		}
+	}
+
+	cGuiGfxElement* pIcon = gpBase->mpInputHandler->GetMouseButtonIcon(eMouseButton_Left);
+	if (pIcon)
+	{
+		mContinueTextGfx = cTextInlineGfx(pIcon);
+		mbContinueTextHasGfx = true;
+		return;
+	}
+
+	msContinueText = cString::ReplaceStringToW(
+		sTemplate,
+		_W("#"),
+		kTranslate("ButtonNames", "LeftMouse"));
+}

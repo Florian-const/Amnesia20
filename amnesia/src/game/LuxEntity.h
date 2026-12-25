@@ -62,18 +62,20 @@ public:
 
 	float mfMaxFocusDistance;
 
+	eLuxFocusCrosshair mCustomFocusCrossHair;
+
 	bool mbInteractionDisabled;
 
 	tString msCallbackFunc;
 	tString msConnectionStateChangeCallback;
 
-	tString msInteractCallback;
-	bool mbInteractCallbackRemove;
-
 	tString msLookAtCallback;
 	bool mbLookAtCallbackRemove;
 	bool mbIsLookedAt;
 
+	cVector3f mvPrevSoundPos;
+
+	cContainerList<cLuxInteractCallback> mlstInteractCallbacks;
 	cContainerVec<cLuxEntityConnection_SaveData> mvConnections;
 	cContainerList<cLuxCollideCallback_SaveData> mlstCollideCallbacks;
 
@@ -109,6 +111,14 @@ private:
 
 //----------------------------------------------
 
+struct cInteractCallback
+{
+	tString msFunc;
+	bool mbRemoveWhenInteracted;
+};
+
+//----------------------------------------------
+
 class cLuxMap;
 
 class iLuxEntity : public iLuxCollideCallbackContainer
@@ -131,6 +141,7 @@ public:
 	
 	virtual void AfterWorldLoad(){}
 	virtual void OnMapEnter(){}
+	virtual void OnMapLeave(){}
 
 	virtual void InFocusDraw(cGuiSet *apGuiSet,float afFrameTime){}
 
@@ -142,6 +153,7 @@ public:
 	void RunInteractCallbackFunc();
 
 	virtual void GiveDamage(float afAmount, int alStrength)=0;
+	virtual void GiveDamage(float afAmount, int alStrength, const cVector3f& avOrigin) { GiveDamage(afAmount, alStrength); }
 
 	//////////////////
 	// Properties
@@ -179,8 +191,18 @@ public:
 	void SetCallbackFunc(const tString& asFunc){ msCallbackFunc = asFunc;}
 	void SetConnectionStateChangeCallback(const tString& asFunc){ msConnectionStateChangeCallback = asFunc;}
 
-	void SetPlayerInteractCallback(const tString &asCallbackFunc, bool abRemoveWhenInteracted);
+	//////////////////
+	// Interact callbacks
+	
+	// adds +1
+	void AddPlayerInteractCallback(const tString &asCallbackFunc, bool abRemoveWhenInteracted);
+	// removes all adds +1
+	void SetPlayerInteractCallback(const tString& asCallbackFunc, bool abRemoveWhenInteracted);
+	// removes all
+	void RemovePlayerInteractCallbacks();
+
 	void SetPlayerLookAtCallback(const tString &asCallbackFunc, bool abRemoveWhenLookedAt);
+	void RemovePlayerLookAtCallback();
 	bool IsLookedAtByPlayer(){ return mbIsLookedAt; }
 
 	void AddCollideCallbackParent(iLuxCollideCallbackContainer* apCallback);
@@ -194,8 +216,7 @@ public:
 
 	////////////////
 	// Debug
-	virtual float DrawDebug(cGuiSet *apSet,iFontData *apFont,float afStartY){ return afStartY;}
-
+	virtual float DrawDebug(cGuiSet* apSet, iFontData* apFont, cVector2f& avFontSize, cColor& aFontColor, float afStartY) { return afStartY;}
 		
 	//////////////////////
 	//Save data stuff
@@ -233,12 +254,10 @@ protected:
 	bool mbInteractionDisabled;
 
 	tLuxCollideCallbackContainerList mlstCollideCallbackParents;
+	tLuxInteractCallbackList mlstInteractCallbacks;
 
 	tString msCallbackFunc;
 	tString msConnectionStateChangeCallback;
-
-	tString msInteractCallback;
-	bool mbInteractCallbackRemove;
 
 	tString msLookAtCallback;
 	bool mbLookAtCallbackRemove;

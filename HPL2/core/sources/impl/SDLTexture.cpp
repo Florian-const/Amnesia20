@@ -47,6 +47,8 @@ namespace hpl {
 		mfTimeCount =0;
 
 		mfTimeDir = 1;
+
+		mvCpuData.clear();
 	}
 
 	cSDLTexture::~cSDLTexture()
@@ -139,7 +141,7 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	bool cSDLTexture::CreateFromRawData(const cVector3l &avSize,ePixelFormat aPixelFormat, unsigned char *apData)
+	bool cSDLTexture::CreateFromRawData(const cVector3l &avSize, ePixelFormat aPixelFormat, unsigned char *apData)
 	{
 		;
 
@@ -358,6 +360,7 @@ namespace hpl {
 			for(size_t i=0; i < mvTextureHandles.size(); ++i)
 			{
 				glBindTexture(GLTarget, mvTextureHandles[i]);
+				glTexParameterf(GLTarget, GL_TEXTURE_LOD_BIAS, -0.5f);
 
 				if(mbUseMipMaps && mType != eTextureType_Rect)
 				{
@@ -598,7 +601,27 @@ namespace hpl {
 			glDisable(GLTarget);
 		}
 	}
+
+	//-----------------------------------------------------------------------
+
+	void cSDLTexture::SetMipClamp(int alLevel)
+	{
+		GLenum eType = GetGLTextureTargetEnum(mType);
+		glBindTexture(eType, mvTextureHandles[0]);
+		glTexParameteri(eType, GL_TEXTURE_BASE_LEVEL, alLevel);
+		glTexParameteri(eType, GL_TEXTURE_MAX_LEVEL, alLevel);
+	}
 	
+	void cSDLTexture::ResetMipClamp()
+	{
+		GLenum eType = GetGLTextureTargetEnum(mType);
+		glBindTexture(eType, mvTextureHandles[0]);
+		glTexParameteri(eType, GL_TEXTURE_BASE_LEVEL, 0);
+		int lMaxDim = cMath::Max(GetWidth(), GetHeight());
+		int lMaxLevel = 0; while ((1 << (lMaxLevel + 1)) <= lMaxDim) ++lMaxLevel;
+		glTexParameteri(eType, GL_TEXTURE_MAX_LEVEL, lMaxLevel);
+	}
+
 	//-----------------------------------------------------------------------
 
 	unsigned int cSDLTexture::GetTextureHandle()
@@ -644,6 +667,20 @@ namespace hpl {
 
 	bool cSDLTexture::CreateFromBitmapToIndex(cBitmap* apBmp, int alIdx)
 	{
+		////////////////////////////
+		// Cache CPU data for 1D textures
+		if (mType == eTextureType_1D)
+		{
+			const int lWidth = apBmp->GetWidth();
+
+			mvCpuData.resize(lWidth * 4);
+
+			for (int i = 0; i < lWidth; ++i)
+			{
+				apBmp->GetPixelRGBA(0, 0, cVector3l(i, 0, 0), &mvCpuData[i * 4] );
+			}
+		}
+
 		////////////////////////////
 		//Create Cubemap texture
 		if(mType == eTextureType_CubeMap)
@@ -906,10 +943,17 @@ namespace hpl {
 	bool cSDLTexture::CopyTextureDataToGL(	int alTextureHandle, int alLevel,unsigned char *apData,int alDataSize,
 											const cVector3l avSize, ePixelFormat aPixelFormat,int alFaceNum)
 	{
+		bool bLoadAsStandardRGB = GetLoadAsStandardRGB()
+			&& !PixelFormatIsFloatingPoint(aPixelFormat);
+
 		GLenum GLTarget = TextureTypeToGLTarget(mType);
 		GLenum GLFormat = PixelFormatToGLFormat(aPixelFormat);
-		GLenum GLInternalFormat = PixelFormatToGLInternalFormat(aPixelFormat);
-		
+		GLenum GLInternalFormat = bLoadAsStandardRGB ?
+			PixelFormatToGLInternalFormatStandardRGB(aPixelFormat) :
+			PixelFormatToGLInternalFormat(aPixelFormat);
+
+		if (alLevel == 0 && alFaceNum == 0)
+			mbStandardRGB = GetIsSRGBInternalFormat(GLInternalFormat); //TODO: Set after GL CALL!
 
 		//Clear gl errors.
 		while(glGetError()!=GL_NO_ERROR);
@@ -921,7 +965,12 @@ namespace hpl {
 		// Load compressed data
 		if(PixelFormatIsCompressed(aPixelFormat))
 		{
-			GLenum GLCompressionFormat = GetGLCompressionFormatFromPixelFormat(aPixelFormat);
+			GLenum GLCompressionFormat = bLoadAsStandardRGB ?
+				GetGLCompressionFormatFromPixelFormatStandardRGB(aPixelFormat) : 
+				GetGLCompressionFormatFromPixelFormat(aPixelFormat);
+
+			if (alLevel == 0 && alFaceNum == 0)
+				mbStandardRGB = GetIsSRGBInternalFormat(GLCompressionFormat); //TODO: Set after GL CALL!
 
 			if(mType == eTextureType_1D)
 			{

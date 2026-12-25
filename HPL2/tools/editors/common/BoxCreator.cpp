@@ -33,10 +33,16 @@ cBoxCreator::cBoxCreator(iEditorEditMode* apEditMode) : iShapeCreator(apEditMode
 
 void cBoxCreator::OnViewportMouseDown(int alButtons)
 {
-	if(alButtons==eGuiMouseButton_Left)
+	if (alButtons & eGuiMouseButton_Left) {
 		StoreMousePosition(mvTempPoint);
-	else if(alButtons==eGuiMouseButton_Right)
-		mvPoints.pop_back();
+		return;
+	}
+	
+	/* too messy to justify keeping
+	if (alButtons & eGuiMouseButton_Right) {
+		if (!mvPoints.empty()) mvPoints.pop_back();
+		return;
+	}*/
 }
 
 //-----------------------------------------------------------
@@ -51,17 +57,53 @@ void cBoxCreator::OnViewportMouseUp(int alButtons)
 
 void cBoxCreator::Draw(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions)
 {
+	bool bDraw = !(mvPoints.empty() || !mbDragging);
+	mpEditMode->SetDrawEditModeRings(!bDraw);
+
+	if (!bDraw) return;
+
+	iLowLevelGraphics *pGfx = apFunctions->GetLowLevelGfx();
+
 	apFunctions->SetProgram(NULL);
-	apFunctions->SetTextureRange(NULL,0);
+	apFunctions->SetTextureRange(NULL, 0);
 	apFunctions->SetMatrix(NULL);
 
-	/*apFunctions->GetLowLevelGfx()->DrawSphere(vDebugPos, 0.1f, cColor(0,0,1,1));
-	apFunctions->GetLowLevelGfx()->DrawLine(vDebugPos, vDebugPos-cVector3f(vDebugPos.x,0,0), cColor(1,0,0,1));
-	apFunctions->GetLowLevelGfx()->DrawLine(vDebugPos, vDebugPos-cVector3f(0,vDebugPos.y,0), cColor(0,1,0,1));
-	apFunctions->GetLowLevelGfx()->DrawLine(vDebugPos, vDebugPos-cVector3f(0,0,vDebugPos.z), cColor(0,0,1,1));
-	*/
-	if(mvPoints.empty()==false && mbDragging==true)
-		apFunctions->GetLowLevelGfx()->DrawBoxMinMax(mvPoints[0], mvTempPoint, cColor(1,1));
+	float fColG  = 0.4f;
+	float fColLE = 1.0f;
+
+	////////////////////////
+	//Draw box
+	apFunctions->SetDepthTest(false);
+	apFunctions->SetDepthWrite(false);
+	pGfx->DrawBoxMinMax(mvPoints[0], mvTempPoint, cColor(fColG, fColG, fColG));
+	apFunctions->SetDepthTest(true);
+	apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+	apFunctions->SetDepthWrite(false);
+	pGfx->DrawBoxMinMax(mvPoints[0], mvTempPoint, cColor(fColLE, fColLE, fColLE), 2.0f);
+
+	////////////////////////
+	//Draw Start
+	const cVector3f vFwd = apFunctions->GetFrustum()->GetForward();
+
+	float fCol = bDraw ? 1.0f : 0.9f;
+	float fRadMul = bDraw ? 2.0f : 1.0f;
+	float fBaseRad = 0.075f;
+
+	cColor col(fCol, fCol, fCol, 1.0f);
+	cColor colOcc(col.r * 0.7f, col.g * 0.6f, col.b * 0.6f, col.a);
+
+	apFunctions->SetDepthTest(false);
+	apFunctions->GetLowLevelGfx()->DrawCircleBillboard(mvPoints[0], fBaseRad * fRadMul, vFwd, colOcc);
+	apFunctions->SetDepthTest(true);
+	apFunctions->GetLowLevelGfx()->DrawCircleBillboard(mvPoints[0], fBaseRad * fRadMul, vFwd, col, 32, 2);
+
+	////////////////////////
+	//Draw End
+	apFunctions->SetDepthTest(false);
+	apFunctions->GetLowLevelGfx()->DrawCircleBillboard(mvTempPoint, fBaseRad * fRadMul, vFwd, colOcc);
+	apFunctions->SetDepthTest(true);
+	apFunctions->GetLowLevelGfx()->DrawCircleBillboard(mvTempPoint, fBaseRad * fRadMul, vFwd, col, 32, 2);
+
 }
 
 //-----------------------------------------------------------
@@ -70,8 +112,9 @@ void cBoxCreator::OnEditorUpdate()
 {
 	cEditorWindowViewport* pViewport = mpEditMode->GetEditor()->GetFocusedViewport();
 	cEditorGrid* pGrid = pViewport->GetGrid();
+	bool bGridNormal = mvPoints.size() < 2;
 
-	if(mvPoints.size()<2)
+	if(bGridNormal)
 	{
 		pViewport->GetMouseWorldPosition();
 		mvTempPoint = pGrid->GetSnappedPosOnGrid(mpEditMode->GetEditor()->GetPosOnGridFromMousePos(false));

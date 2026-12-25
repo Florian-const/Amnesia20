@@ -54,10 +54,13 @@ cLuxMusicHandler::cLuxMusicHandler() : iLuxUpdateable("LuxMusicHandler")
 	mpMusicHandler = gpBase->mpEngine->GetSound()->GetMusicHandler();
 
 	mlMaxPrio = 8 + eLuxEnemyMusic_LastEnum;
-	mfVolumeMul = gpBase->mpGameCfg->GetFloat("Sound","InGameMusicVolume",1.0f);
 
 	mvGameMusic.resize(mlMaxPrio+1);
 
+	mfBaseGameMusicVolume = gpBase->mpGameCfg->GetFloat("Sound", "BaseGameMusicVolume", 
+							gpBase->mpGameCfg->GetFloat("Sound", "InGameMusicVolume", 0.75f));
+	
+	mfUserGameMusicVolume = 1.0f;
 }
 
 //-----------------------------------------------------------------------
@@ -71,6 +74,18 @@ cLuxMusicHandler::~cLuxMusicHandler()
 //////////////////////////////////////////////////////////////////////////
 // PUBLIC METHODS
 //////////////////////////////////////////////////////////////////////////
+
+//-----------------------------------------------------------------------
+
+void cLuxMusicHandler::SaveMainConfig()
+{
+	gpBase->mpMainConfig->SetFloat("Sound", "MusicVolume", mfUserGameMusicVolume);
+}
+
+void cLuxMusicHandler::LoadMainConfig()
+{
+	SetUserMusicVolume( gpBase->mpMainConfig->GetFloat("Sound", "MusicVolume", 0.8f) );
+}
 
 //-----------------------------------------------------------------------
 
@@ -111,6 +126,26 @@ void cLuxMusicHandler::Reset()
 
 //-----------------------------------------------------------------------
 
+float cLuxMusicHandler::GetUserMusicVolume()
+{
+	return mfUserGameMusicVolume;
+}
+
+float cLuxMusicHandler::GetGlobalMusicVolume()
+{
+	return mfUserGameMusicVolume * mfBaseGameMusicVolume;
+}
+
+//-----------------------------------------------------------------------
+
+void cLuxMusicHandler::SetUserMusicVolume(float afX)
+{
+	mfUserGameMusicVolume = afX;
+	mpMusicHandler->SetGlobalVolumeMul(GetGlobalMusicVolume());
+}
+
+//-----------------------------------------------------------------------
+
 void cLuxMusicHandler::Update(float afTimeStep)
 {
 	if(gpBase->mpPlayer->IsDead()) return;
@@ -126,11 +161,22 @@ void cLuxMusicHandler::Update(float afTimeStep)
 	
 	///////////////////////////////////
 	//Check if current song is over
-	if(mlCurrentMaxPrio >=0)
+	if (mlCurrentMaxPrio >= 0)
 	{
-		if(mpMusicHandler->GetCurrentSong()==NULL)
+		cLuxMusic& music = mvGameMusic[mlCurrentMaxPrio];
+
+		const bool bEnemyMusic = mlCurrentMaxPrio == 5 || (mlCurrentMaxPrio >= 8 && mlCurrentMaxPrio < 8 + eLuxEnemyMusic_LastEnum);
+		
+		if (bEnemyMusic && music.mbLoop && music.msFile != "" && mpMusicHandler->GetCurrentSongName() != music.msFile)
 		{
-			mvGameMusic[mlCurrentMaxPrio].msFile = "";
+			Log("\n\nLuxMusicHandler.cpp");
+			Warning("Music: Recovering '%s' (priority %d), engine playing '%s'.\n", music.msFile.c_str(), mlCurrentMaxPrio, mpMusicHandler->GetCurrentSongName().c_str());
+
+			mpMusicHandler->Play(music.msFile, music.mfVolume, 0.3f, true, false);
+		}
+		else if (mpMusicHandler->GetCurrentSong() == NULL)
+		{
+			music.msFile = "";
 			mlCurrentMaxPrio = -1;
 			PlayHighestPriority();
 		}
@@ -144,15 +190,28 @@ void cLuxMusicHandler::Play(const tString &asFile, bool abLoop,float afVolume, f
 {
 	if(alPrio> mlMaxPrio) alPrio = mlMaxPrio;
 
-	if(mvGameMusic[alPrio].msFile == asFile) return;
+	if (mvGameMusic[alPrio].msFile == asFile)
+	{
+		if (mlCurrentMaxPrio == alPrio && mpMusicHandler->GetCurrentSongName() != asFile)
+		{
+			Warning("Music: Track '%s' (priority %d) is registered as current but differs from the engine song '%s'.\n",	asFile.c_str(),
+																															alPrio,
+																															mpMusicHandler->GetCurrentSongName().c_str());
+		}
 
-	float fVolume = afVolume * mfVolumeMul;
+		return;
+	}
 
 	//If higher or equal to song playing, start playing
 	if(mlCurrentMaxPrio <= alPrio)
 	{
-		float fFadeSpeed = fVolume / afFadeTime;
-		mpMusicHandler->Play(asFile,fVolume,fFadeSpeed,abLoop, abResume);
+		float fFadeSpeed = afVolume / afFadeTime;
+		
+		if (!mpMusicHandler->Play(asFile, afVolume, fFadeSpeed, abLoop, abResume))
+		{
+			Warning("Music: Failed to play '%s' (priority %d).\n", asFile.c_str(), alPrio);
+		}
+
 		mlCurrentMaxPrio = alPrio;
 	}
 
@@ -160,7 +219,7 @@ void cLuxMusicHandler::Play(const tString &asFile, bool abLoop,float afVolume, f
 	mvGameMusic[alPrio].mbSpecialEffect = abSpecialEffect;
 	mvGameMusic[alPrio].mbLoop = abLoop;
 	mvGameMusic[alPrio].mbResume = abResume;
-	mvGameMusic[alPrio].mfVolume = fVolume;
+	mvGameMusic[alPrio].mfVolume = afVolume;
 	mvGameMusic[alPrio].msFile = asFile;
 }
 
@@ -245,78 +304,139 @@ void cLuxMusicHandler::OnMapLeave(cLuxMap *apMap)
 
 void cLuxMusicHandler::UpdateDangerMusic(float afTimeStep)
 {
-	////////////////////////////
-	// HARDMODE early out
-	if (gpBase->mbHardMode == true) return;
-
-	for(int i=0; i<eLuxEnemyMusic_LastEnum; ++i)
+	for (int i = 0; i < eLuxEnemyMusic_LastEnum; ++i)
 	{
-		if(mbEnemyPlaying[i]) return;
+		if (mbEnemyPlaying[i]) return;
 	}
-	
-	cLuxMap *pMap = gpBase->mpMapHandler->GetCurrentMap();
-	if(pMap==NULL) return;
-	
+
+	cLuxMap* pMap = gpBase->mpMapHandler->GetCurrentMap();
+	if (pMap == NULL) return;
+
 	////////////////////////////
 	//Music not playing
-	if(mbEnemyClosePlaying==false)
+	if (mbEnemyClosePlaying == false)
 	{
-		tString sMusic ="";
-		int lHighestPrio =-1;
+		iLuxEnemy* pMusicEnemy=NULL;
+		tString sMusic = "";
+		int lHighestPrio = -1;
 		cLuxEnemyIterator enemyIt = pMap->GetEnemyIterator();
-		while(enemyIt.HasNext())
+		while (enemyIt.HasNext())
 		{
-			iLuxEnemy *pEnemy = enemyIt.Next();
+			iLuxEnemy* pEnemy = enemyIt.Next();
 
-			if(pEnemy->GetHealth() <= 0 || pEnemy->IsActive()==false) continue;
+			if (pEnemy->GetHealth() <= 0) continue;
+			if (pEnemy->IsActive() == false) continue;
+			if (pEnemy->GetDangerMusicEnabled() == false) continue;
 
-			if(pEnemy->GetPlayerInRange())
+			if (pEnemy->GetPlayerInRange())
 			{
-				if(pEnemy->GetDangerMusic()!= "" && (sMusic=="" || lHighestPrio < pEnemy->GetDangerMusicPrio()))
+				iCharacterBody* pPlayerBody = gpBase->mpPlayer->GetCharacterBody();
+
+				bool bSeenByPlayer = pEnemy->GetIsSeenByPlayer();
+				float fDisToPlayer = pPlayerBody ? cMath::Vector3Dist(pEnemy->GetCharacterBody()->GetFeetPosition(),pPlayerBody->GetFeetPosition()) : 0.0f;
+
+				bool bProceed = false;
+
+				if(gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard)
+				{					
+					if (!pEnemy->GetDangerMusicPlayed() && (bSeenByPlayer || fDisToPlayer < pEnemy->GetDangerMusicActivationDistance()))
+					{
+						bProceed = true;
+					}
+				}
+				// Easy, Normal..
+				else
 				{
-					sMusic = pEnemy->GetDangerMusic();
-					lHighestPrio = pEnemy->GetDangerMusicPrio();
+					bProceed = true;
+				}
+
+				if(bProceed)
+				{
+					if (pEnemy->GetDangerMusic() != "" && (sMusic == "" || lHighestPrio < pEnemy->GetDangerMusicPrio()))
+					{
+						sMusic = pEnemy->GetDangerMusic();
+						lHighestPrio = pEnemy->GetDangerMusicPrio();
+						pMusicEnemy = pEnemy;
+					}
 				}
 			}
 		}
 
-		if(sMusic != "")
+		if (sMusic != "")
 		{
-			mfEnemyGoneCount =0;
+			mfEnemyGoneCount = 0;
 			mfEnemyCloseCount += afTimeStep;
-			if(mfEnemyCloseCount > 2.0f)
+			if (mfEnemyCloseCount > 2.0f)
 			{
-				Play(sMusic,true,1.0f, 6.0f, 5, true, true);
+				float fFadeTime = gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard ? 12.0f : 6.0f;
+
+				Play(sMusic, true, 1.0f, fFadeTime, 5, true, true);
 				mbEnemyClosePlaying = true;
+
+				if (gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard && pMusicEnemy)
+				{
+					pMusicEnemy->SetDangerMusicPlayed(true);
+				}
 			}
+		}
+		else
+		{
+			mfEnemyCloseCount = 0.0f;
 		}
 	}
 	/////////////////////////
 	//Music playing
 	else
 	{
-		bool bFound=false;
+		bool bFound = false;
 		cLuxEnemyIterator enemyIt = pMap->GetEnemyIterator();
-		while(enemyIt.HasNext())
+		while (enemyIt.HasNext())
 		{
-			iLuxEnemy *pEnemy = enemyIt.Next();
+			iLuxEnemy* pEnemy = enemyIt.Next();
 
-			if(pEnemy->GetHealth() <= 0 || pEnemy->IsActive()==false) continue;
+			if (pEnemy->GetHealth() <= 0) continue;
+			if (pEnemy->IsActive() == false) continue;
+			if (pEnemy->GetDangerMusicEnabled() == false) continue;
 
-			if(pEnemy->GetPlayerInRange())
+			if (pEnemy->GetPlayerInRange())
 			{
-				bFound = true;
+				iCharacterBody* pPlayerBody = gpBase->mpPlayer->GetCharacterBody();
+
+				bool bSeenByPlayer = pEnemy->GetIsSeenByPlayer();
+				float fEnemySightRange = pEnemy->GetSightRange();
+				float fDisToPlayer = pPlayerBody ? 
+					cMath::Vector3Dist(pEnemy->GetCharacterBody()->GetFeetPosition(),  pPlayerBody->GetFeetPosition()) : 0.0f;
+
+				if (gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard)
+				{
+					if (bSeenByPlayer || fDisToPlayer < fEnemySightRange)
+					{
+						bFound = true;
+					}
+				}
+				// Easy, Normal..
+				else
+				{
+					bFound = true;
+				}
 			}
 		}
 
-		if(bFound == false)
+		if (bFound)
 		{
-			mfEnemyCloseCount =0;
+			mfEnemyGoneCount = 0.0f;
+		}
+		else
+		{
+			mfEnemyCloseCount = 0;
 			mfEnemyGoneCount += afTimeStep;
-			if(mfEnemyGoneCount > 6.0f)
+			if (mfEnemyGoneCount > 6.0f)
 			{
-				Stop(6.0f, 5);
+				float fFadeTime = gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard ? 12.0f : 6.0f;
+
+				Stop(fFadeTime, 5);
 				mbEnemyClosePlaying = false;
+				mfEnemyGoneCount = 0.0f;
 			}
 		}
 	}
@@ -331,73 +451,95 @@ void cLuxMusicHandler::UpdateEnemyMusic(float afTimeStep, eLuxEnemyMusic aType)
 
 	for(int i=aType+1; i<eLuxEnemyMusic_LastEnum; ++i)
 	{
-		if(mbEnemyPlaying[i]) return;
+		if (mbEnemyPlaying[i])
+		{
+			mfEnemyPlayCount[aType] = 0.0f;
+			mfEnemyStopCount[aType] = 0.0f;
+			return;
+		}
 	}
+
+	const bool bHasEnemies = !m_setEnemies[aType].empty();
 
 	////////////////////////////////////////
 	//Attack not playing and attackers active
-	if(mbEnemyPlaying[aType]==false && m_setEnemies[aType].empty()==false)
+	if(bHasEnemies)
 	{
 		mfEnemyStopCount[aType] =0;
-		mfEnemyPlayCount[aType] += afTimeStep;
-		if(mfEnemyPlayCount[aType] > 0.1f)
+
+		if (mbEnemyPlaying[aType] == false)
 		{
-			//////////////////////
-			// Go through attackers and get music with highest priority
-			tString sMusic = "";
-			int lMaxPrio = -9999;
 
-			tLuxEnemySetIt it = m_setEnemies[aType].begin();
-			for(; it != m_setEnemies[aType].end(); ++it)
+			mfEnemyPlayCount[aType] += afTimeStep;
+
+			if(mfEnemyPlayCount[aType] > 0.1f)
 			{
-				iLuxEnemy *pEnemy = *it;
+				//////////////////////
+				// Go through attackers and get music with highest priority
+				tString sMusic = "";
+				int lMaxPrio = -9999;
 
-				if(pEnemy->GetMusic(aType) != "" && pEnemy->GetMusicPrio(aType) > lMaxPrio)
+				tLuxEnemySetIt it = m_setEnemies[aType].begin();
+				for(; it != m_setEnemies[aType].end(); ++it)
 				{
-					sMusic = pEnemy->GetMusic(aType);
-					lMaxPrio = pEnemy->GetMusicPrio(aType);
-				}
-			}
+					iLuxEnemy *pEnemy = *it;
 
-			//////////////////////
-			// Play music if found
-			if(sMusic != "")
-			{
-				//Stop close music
-				if(mbEnemyClosePlaying)
-				{
-					mbEnemyClosePlaying = false;
-					Stop(2.0f, 5);
+					if(pEnemy->GetMusic(aType) != "" && pEnemy->GetMusicPrio(aType) > lMaxPrio)
+					{
+						sMusic = pEnemy->GetMusic(aType);
+						lMaxPrio = pEnemy->GetMusicPrio(aType);
+					}
 				}
 
-				//Stop lower prio
-				for(int i=0; i<aType; ++i)
+				//////////////////////
+				// Play music if found
+				if(sMusic != "")
 				{
-					mbEnemyPlaying[i] = false;
-					Stop(2.0f, 8+aType);
-				}
+					//Stop close music
+					if(mbEnemyClosePlaying)
+					{
+						mbEnemyClosePlaying = false;
+						Stop(2.0f, 5);
+					}
 
-				Play(sMusic, true, 1.0f, 1.5f, 8+aType, true, true);
-				mbEnemyPlaying[aType] = true;
-				//Log("Play!");
-				mfEnemyPlayCount[aType] =0;
+					//Stop lower prio
+					for (int i = 0; i < aType; ++i)
+					{
+						mbEnemyPlaying[i] = false;
+						Stop(2.0f, 8 + i);
+					}
+
+					Play(sMusic, true, 1.0f, 1.5f, 8+aType, true, true);
+					mbEnemyPlaying[aType] = true;
+					//Log("Play!");
+					mfEnemyPlayCount[aType] =0;
+				}
 			}
 		}
 	}
 	////////////////////////////////////////
 	//Attack playing and no attackers active
-	else if(mbEnemyPlaying[aType] && m_setEnemies[aType].empty())
+	else
 	{
 		mfEnemyPlayCount[aType] =0;
-		mfEnemyStopCount[aType] += afTimeStep;
 
-		if(mfEnemyStopCount[aType] > 1.2f)
+		if (mbEnemyPlaying[aType])
 		{
-			mbEnemyPlaying[aType] = false;
-			Stop(5.0f, 8+aType);
-			//Log("Stop!");
-			mfEnemyStopCount[aType] =0;
+			mfEnemyStopCount[aType] += afTimeStep;
+
+			if(mfEnemyStopCount[aType] > 1.2f)
+			{
+				mbEnemyPlaying[aType] = false;
+				Stop(5.0f, 8+aType);
+				//Log("Stop!");
+				mfEnemyStopCount[aType] =0;
+			}
 		}
+		else
+		{
+			mfEnemyStopCount[aType] = 0.0f;
+		}
+
 	}
 }
 
@@ -412,7 +554,11 @@ void cLuxMusicHandler::PlayHighestPriority()
 			//If looped, play
 			if(mvGameMusic[i].mbLoop)
 			{
-				mpMusicHandler->Play(	mvGameMusic[i].msFile, mvGameMusic[i].mfVolume,	0.3f,true, mvGameMusic[i].mbResume);
+				if (!mpMusicHandler->Play(mvGameMusic[i].msFile, mvGameMusic[i].mfVolume, 0.3f, true, mvGameMusic[i].mbResume))
+				{
+					Warning("Music: Failed to restore '%s' (priority %d).\n", mvGameMusic[i].msFile.c_str(), (int)i);
+				}
+
 				mlCurrentMaxPrio = (int)i;
 				break;
 			}

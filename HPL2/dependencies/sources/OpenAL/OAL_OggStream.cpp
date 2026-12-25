@@ -9,6 +9,7 @@
 
 #include "OpenAL/OAL_OggStream.h"
 #include "OpenAL/OAL_Buffer.h"
+#include "OpenAL/OAL_Source.h"
 #include "system/Platform.h"
 #include <stdio.h>
 
@@ -42,51 +43,75 @@ cOAL_OggStream::~cOAL_OggStream()
 
 bool cOAL_OggStream::Stream(cOAL_Buffer* apDestBuffer)
 {
-	DEF_FUNC_NAME("cOAL_OggStream::Stream()");
-	FUNC_USES_AL;
+    DEF_FUNC_NAME("cOAL_OggStream::Stream()");
+    FUNC_USES_AL;
 
-	long lDataSize = 0;
+    long lDataSize = 0;
+    double fStartTime = GetTime();
 
-	//hpl::Log("Streaming...\n");
-	double fStartTime = GetTime();
+    bool bReadSinceRewind = true;
 
-	// Loop which loads chunks of decoded data into a buffer
-	while(lDataSize < (int)mlBufferSize)
+    while (lDataSize < (int)mlBufferSize)
+    {
+        long lChunkSize = ov_read(&movStreamHandle, mpPCMBuffer + lDataSize, mlBufferSize - lDataSize, SYS_ENDIANNESS, 2, 1, &mlCurrent_section);
+
+        if (lChunkSize == 0)
+        {
+            if (!ShouldLoop())
+            {
+                mbEOF = true;
+                break;
+            }
+
+            if (!bReadSinceRewind)
+            {
+                mbEOF = true;
+                mbStatus = false;
+                break;
+            }
+
+            int ret = ov_pcm_seek(&movStreamHandle, 0);
+
+            if (ret != 0)
+            {
+                mbEOF = true;
+                mbStatus = false;
+                break;
+            }
+
+            mbEOF = false;
+            bReadSinceRewind = false;
+            continue;
+        }
+
+        if (lChunkSize == OV_HOLE)
+            continue;
+
+        if (lChunkSize < 0)
+        {
+            mbStatus = false;
+            break;
+        }
+
+        lDataSize += lChunkSize;
+        bReadSinceRewind = true;
+    }
+
+	if (lDataSize > 0)
 	{
-		long lChunkSize = ov_read(&movStreamHandle,
-								   mpPCMBuffer+lDataSize,
-								   mlBufferSize-lDataSize,
-								   SYS_ENDIANNESS,
-								   2, 1, &mlCurrent_section);
-
-		// If we get a 0, then we are at the end of the file
-		if(lChunkSize == 0)
-		{
-			break;
-		}
-		// If we get a negative value, then something went wrong. Clean up and set error status.
-		else if(lChunkSize == OV_HOLE)										
-			;
-		else if(lChunkSize==OV_EINVAL || 
-				lChunkSize==OV_EBADLINK || 
-				lChunkSize<0)
-			mbStatus = false;
-		else
-			lDataSize += lChunkSize;
+        apDestBuffer->Feed(mpPCMBuffer, lDataSize, fStartTime);
 	}
-	// Bind the data to the Buffer Object
-	if(lDataSize) 
-		apDestBuffer->Feed(mpPCMBuffer, lDataSize, fStartTime);
-	else 
-		mbEOF = true;
-
-	if(AL_ERROR_OCCURED)
+	else
 	{
-		//hpl::Log("%s\n", OAL_GetALErrorString().c_str());
-		mbStatus = false;
+        mbEOF = true;
 	}
 
-	return (lDataSize != 0);
+	if (AL_ERROR_OCCURED)
+	{
+        mbStatus = false;
+	}
+
+    return lDataSize > 0;
 }
 
 //---------------------------------------------------------------------
@@ -110,9 +135,17 @@ void cOAL_OggStream::Seek(float afWhere, bool abForceRebuffer)
 	afWhere = afWhere*mlSamples;
 
     // Move the pointer to the desired offset
-	ov_pcm_seek_page_lap(&movStreamHandle, (long int) afWhere);
-	if(abForceRebuffer)
+	int ret = ov_pcm_seek(&movStreamHandle, (ogg_int64_t)afWhere);
+
+	if (ret != 0)
+	{
+		hpl::Error("OGG seek failed! Error: %d\n", ret);
+	}
+
+	if (abForceRebuffer)
+	{
 		mbNeedsRebuffering = true;
+	}
 }
 
 //---------------------------------------------------------------------

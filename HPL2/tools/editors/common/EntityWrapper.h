@@ -523,7 +523,7 @@ private:
 class iEntityWrapperType
 {
 public:
-	iEntityWrapperType(int, const tWString&, const tString& );
+	iEntityWrapperType(eEditorEntityType, const tWString&, const tString& );
 	virtual ~iEntityWrapperType();
 
 	/**
@@ -541,7 +541,7 @@ public:
 	// Own data
 	void SetWorld(iEditorWorld* apWorld);
 	iEditorWorld* GetWorld() { return mpWorld; }
-	int GetID() { return mlID; }
+	int GetID() { return mID; }
 	const tWString& GetName() { return msName; }
 	const tString& GetXmlElementName() { return msXmlElementName; }
 
@@ -630,7 +630,7 @@ protected:
 	tIntVec mvAttachableTypes;
 
 	iEditorWorld* mpWorld;
-	int mlID;
+	eEditorEntityType mID;
 	tWString msName;
 	tString msXmlElementName;
 
@@ -785,6 +785,9 @@ public:
 
 	iEditorWorld* GetEditorWorld();
 
+	virtual cEditorClassInstance* GetClassInstance() { return nullptr; }
+	virtual const cEditorClassInstance* GetClassInstance() const { return nullptr; }
+
 	////////////////////////////////////////////////////////////
 	// Editor restrictions
 	virtual bool CanTranslate() { return mpType->IsTranslateable(); }
@@ -800,7 +803,6 @@ public:
 	virtual bool IsScalableGrouped() { return mpType->IsScalableGrouped(); }
 
 	virtual bool IsAffectedByDecal(bool abAffectsStaticObject, bool abAffectsPrimitive, bool abAffectsEntity) { return false; }
-
 
 	/////////////////////////////////////////////////////////////
 	// Clone
@@ -888,6 +890,7 @@ public:
 	void UpdateVisibility();
 	bool IsVisible();
 	void SetVisible(bool abX) { mbVisible = abX; }
+	virtual bool GetShowMesh() { return true; }
 
 	///////////////////////////
 	// Properties
@@ -900,7 +903,6 @@ public:
 	void SetTag(const tString& asTag) { msTag = asTag; }
 	tString& GetTag() { return msTag; }
 
-
 	// Really ugly and quick hack to help on FileIndex sanitizing
 	virtual int GetFileIndexForType(int alTypeID) { if(alTypeID==GetTypeID()) return GetFileIndex(); else return -1; }
 	virtual int GetFileIndex() { return -1; }
@@ -909,9 +911,13 @@ public:
 	/////////////////////////////
 	// Drawing
 	//virtual void AddToDrawingList();
-
-	virtual void Draw(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions,iEditorEditMode* apEditMode,
+	
+	void Draw(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions,iEditorEditMode* apEditMode,
 						bool abIsSelected, const cColor& aHighlightCol=cColor(1,1), const cColor& aDisabledCol=cColor(0.5f,1));
+
+	virtual void DrawImpl(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode,
+		bool abIsSelected, const cColor& aHighlightCol, const cColor& aDisabledCol);
+
 	virtual void DrawProgram(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iGpuProgram* apProg, const cColor& aCol);
 
 	virtual bool IsCulledByFrustum(cCamera* apCamera);
@@ -1033,7 +1039,7 @@ protected:
 	
 	cEntityIcon*	mpIcon;
 	iEngineEntity*	mpEngineEntity;
-
+	
 	bool mbAllowNullEngineEntity;
 
 	//Hierarchy
@@ -1091,7 +1097,7 @@ protected:
 class iEntityWrapperTypeUserDefinedEntity : public iEntityWrapperType
 {
 public:
-	iEntityWrapperTypeUserDefinedEntity(int, const tWString&, const tString&, cEditorUserClassSubType*, const tString& asUserVarElement="UserVariables");
+	iEntityWrapperTypeUserDefinedEntity(eEditorEntityType, const tWString&, const tString&, cEditorUserClassSubType*, const tString& asUserVarElement="UserVariables");
 
 	cEditorUserClassSubType* GetUserType() { return mpUserType; }
 	const tString& GetUserVarElementName() { return msVarElementName; }
@@ -1141,7 +1147,9 @@ public:
 	virtual ~iEntityWrapperUserDefinedEntity();
 
 	cEditorClassInstance* GetClass() { return mpClass; }
-	void SetClass(cEditorClassInstance*);
+	cEditorClassInstance* GetClassInstance() override { return mpClass; }
+	const cEditorClassInstance* GetClassInstance() const override { return mpClass; }
+	void SetClass(cEditorClassInstance* apClass);
 
 	cEditorVarInstance* GetVar(const tWString&);
 	void SetVar(const tWString&, const tWString&);
@@ -1165,7 +1173,7 @@ protected:
 class iEntityWrapperTypeAggregate : public iEntityWrapperType
 {
 public:
-	iEntityWrapperTypeAggregate(int alType, const tWString& asName, 
+	iEntityWrapperTypeAggregate(eEditorEntityType aType, const tWString& asName,
 									 const tString& asElementName, const tString& asComponentElementName,
 									 bool abDestroyComponentsOnDeletion=true);
 

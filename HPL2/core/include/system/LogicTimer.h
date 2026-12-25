@@ -20,6 +20,7 @@
 #ifndef HPL_LOGICTIMER_H
 #define HPL_LOGICTIMER_H
 
+#include "engine/Engine.h"
 
 namespace hpl {
 
@@ -34,7 +35,7 @@ namespace hpl {
 		 * \param *apLowLevelSystem 
 		 * \return 
 		 */
-		cLogicTimer(int alUpdatesPerSec,iLowLevelSystem *apLowLevelSystem);
+		cLogicTimer(float afMaxStep);
 		~cLogicTimer();
 
 		/**
@@ -48,48 +49,29 @@ namespace hpl {
 		bool WantUpdate();
 
 		/**
-		 * Resets various variables that makes the graphics is never frozen.
-		 */
-		void EndUpdateLoop();
-
-		/**
-		 * Set the number of times per second to update
-		 * \param alUpdatesPerSec 
-		 */
-		void SetUpdatesPerSec(int alUpdatesPerSec);
-
-		/**
-		 * Sets the maximum updates in a row.
-		 * \param alUpdatesPerSec 
-		 */
-		void SetMaxUpdates(int alMax);
-
-		/**
-		 * Get the number of updates per second.
-		 */
-		int GetUpdatesPerSec();
-		/**
 		 * Get the size of each step in seconds.
 		 */
-		float GetStepSize();
+		float GetStepSize() const { return mfStepSize; }
+
+		/**
+		 * Get the maximum allowed size of a step in seconds.
+		 */
+		float GetMaxTimeStep() const { return mfMaxTimeStep; }
 
 		double GetLocalTime(){ return mlLocalTime;}
-		double GetLocalTimeAdd(){ return mlLocalTimeAdd;}
 
 		void SetSpeedMul(float afX){ mfSpeedMul = afX;}
 		
 	private:
-		void Update();
-
 		double mlLocalTime;
-		double mlLocalTimeAdd;
 
-		double mfSpeedMul;
+		float mfSpeedMul;
 
-		int mlMaxUpdates;
-		int mlUpdateCount;
+		double mlLastTime;
+		float mfStepSize;
+		float mfMaxTimeStep;
 
-		iLowLevelSystem *mpLowLevelSystem;
+		cFPSCounter* mpFPSCounter;
 	};
 
 };

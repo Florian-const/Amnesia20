@@ -72,7 +72,6 @@ public:
 	//////////////////////
 	//Debug
 	void OnRenderSolidImplemented(cRendererCallbackFunctions* apFunctions);
-		
 	
 	//////////////////////
 	//Save data stuff
@@ -85,6 +84,7 @@ private:
 	//////////////////////
 	// Actions
 	void SplashWater(eWaterLurkerSplash aType);
+	void GoToFood(const cVector3f& avFoodPos);
 
 	//////////////////////
 	// Callbacks

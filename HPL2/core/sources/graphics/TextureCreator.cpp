@@ -339,7 +339,49 @@ namespace hpl {
 		apOffsetTexture->CreateFromRawData(cVector3l(vTextureSize.x, vTextureSize.y*vTextureSize.z,1),ePixelFormat_RGBA, &vTextureData[0]);
 		apOffsetTexture->SetWrapSTR(eTextureWrap_Repeat);
 		apOffsetTexture->SetFilter(eTextureFilter_Nearest); //Do not use when using lightspace as lookup
-	}	
+	}
+
+	//-----------------------------------------------------------------------
+
+	iTexture* cTextureCreator::CreateCheckerTexture(const tString& asName, int alWidth, int alHeight, int alCellSize, const cColor& aLight, const cColor& aDark)
+	{
+		unsigned char* pData = hplNewArray(unsigned char, alWidth * alHeight * 4);
+
+		const unsigned char lR0 = FloatColorToUChar(cMath::Clamp(aLight.r, 0.0f, 1.0f));
+		const unsigned char lG0 = FloatColorToUChar(cMath::Clamp(aLight.g, 0.0f, 1.0f));
+		const unsigned char lB0 = FloatColorToUChar(cMath::Clamp(aLight.b, 0.0f, 1.0f));
+		const unsigned char lA0 = FloatColorToUChar(cMath::Clamp(aLight.a, 0.0f, 1.0f));
+
+		const unsigned char lR1 = FloatColorToUChar(cMath::Clamp(aDark.r, 0.0f, 1.0f));
+		const unsigned char lG1 = FloatColorToUChar(cMath::Clamp(aDark.g, 0.0f, 1.0f));
+		const unsigned char lB1 = FloatColorToUChar(cMath::Clamp(aDark.b, 0.0f, 1.0f));
+		const unsigned char lA1 = FloatColorToUChar(cMath::Clamp(aDark.a, 0.0f, 1.0f));
+
+		for (int y = 0; y < alHeight; ++y)
+		{
+			for (int x = 0; x < alWidth; ++x)
+			{
+				const bool bDark = (((x / alCellSize) + (y / alCellSize)) & 1) != 0;
+				const int lIdx = (y * alWidth + x) * 4;
+
+				pData[lIdx + 0] = bDark ? lR1 : lR0;
+				pData[lIdx + 1] = bDark ? lG1 : lG0;
+				pData[lIdx + 2] = bDark ? lB1 : lB0;
+				pData[lIdx + 3] = bDark ? lA1 : lA0;
+			}
+		}
+
+		iTexture* pTex = mpLowLevelGraphics->CreateTexture(asName, eTextureType_2D, eTextureUsage_Normal);
+		pTex->SetUseMipMaps(false);
+		pTex->CreateFromRawData(cVector3l(alWidth, alHeight, 1), ePixelFormat_RGBA, pData);
+		pTex->SetWrapSTR(eTextureWrap_Clamp);
+		pTex->SetFilter(eTextureFilter_Nearest);
+
+		hplDeleteArray(pData);
+
+		return pTex;
+	}
+
 
 	//-----------------------------------------------------------------------
 

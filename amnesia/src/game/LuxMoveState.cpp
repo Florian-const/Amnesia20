@@ -31,21 +31,25 @@ iLuxMoveState::iLuxMoveState(cLuxPlayer *apPlayer)
 {
 	mpPlayer = apPlayer;
 
-	mfMaxForwardSpeed = 0.0f;
-	mfMaxBackwardSpeed = 0.0f;
-	mfMaxSidwaySpeed = 0.0f;
+	mfMaxForwardSpeed	= 0.0f;
+	mfMaxBackwardSpeed	= 0.0f;
+	mfMaxSidwaySpeed	= 0.0f;
 	
-	mfForwardAcc = gpBase->mpGameCfg->GetFloat("Player_Movement_Default","ForwardAcc",0);
-	mfSidewayAcc = gpBase->mpGameCfg->GetFloat("Player_Movement_Default","SidewayAcc",0);
-	mfForwardDeacc = gpBase->mpGameCfg->GetFloat("Player_Movement_Default","ForwardDeacc",0);
-	mfSidewayDeacc = gpBase->mpGameCfg->GetFloat("Player_Movement_Default","SidewayDeacc",0);
+	mfForwardAcc	= gpBase->mpGameCfg->GetFloat("Player_Movement_Default","ForwardAcc",0);
+	mfSidewayAcc	= gpBase->mpGameCfg->GetFloat("Player_Movement_Default","SidewayAcc",0);
+	mfForwardDeacc	= gpBase->mpGameCfg->GetFloat("Player_Movement_Default","ForwardDeacc",0);
+	mfSidewayDeacc	= gpBase->mpGameCfg->GetFloat("Player_Movement_Default","SidewayDeacc",0);
 
 	mfForwardOppositeDirAccMul = gpBase->mpGameCfg->GetFloat("Player_Movement_Default","ForwardOppositeDirAccMul",0);
 	mfSidewayOppositeDirAccMul = gpBase->mpGameCfg->GetFloat("Player_Movement_Default","SidewayOppositeDirAccMul",0);
 
-	mfMaxForwardSpeedMul = 1.0f;
-	mfMaxBackwardSpeedMul = 1.0f;
-	mfMaxSidwaySpeedMul = 1.0f;
+	mfMaxForwardSpeedMul	= 1.0f;
+	mfMaxBackwardSpeedMul	= 1.0f;
+	mfMaxSidwaySpeedMul		= 1.0f;
+
+	mfBounceActionRollAmount	= gpBase->mpGameCfg->GetFloat("Player_Movement_Default","BounceActionRollBaseAmount",	0.3f);
+	mfBounceActionRollSpeed		= gpBase->mpGameCfg->GetFloat("Player_Movement_Default","BounceActionRollSpeed",		135.0f);
+
 }
 
 //-----------------------------------------------------------------------

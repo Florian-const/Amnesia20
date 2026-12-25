@@ -145,7 +145,7 @@ namespace hpl
 		cWidgetTabFrame(cGuiSet* apSet, cGuiSkin* apSkin);
 		virtual ~cWidgetTabFrame();
 
-		cWidgetTab* AddTab(const tWString& asTabCaption);
+		cWidgetTab* AddTab(const tWString& asTabCaption=_W(""));
 		void ClearTabs();
 
 		int GetTabNum();
@@ -216,6 +216,8 @@ namespace hpl
 
 		cGuiGfxElement* mvGfxTabLabelBorders[4];
 		cGuiGfxElement* mvGfxTabLabelCorners[4];
+		cGuiGfxElement* mvGfxTabLabelInactiveBorders[4];
+		cGuiGfxElement* mvGfxTabLabelInactiveCorners[4];
 		cGuiGfxElement* mpGfxTabLabelBG;
 		cGuiGfxElement* mpGfxTabLabelBGActive;
 

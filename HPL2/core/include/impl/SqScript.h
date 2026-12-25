@@ -23,7 +23,7 @@
 #include "system/Script.h"
 #include "impl/LowLevelSystemSDL.h"
 #include <angelscript.h>
-
+#include <angelscript_addons.h>	
 
 namespace hpl {
 
@@ -37,21 +37,21 @@ namespace hpl {
 
 		int GetFuncHandle(const tString& asFunc);
 		void AddArg(const tString& asArg);
-
+		
 		bool Run(const tString& asFuncLine);
+		bool RunFuncFloat(const tString& asFuncName, float asFloatArg0);
 		bool Run(int alHandle);
 
 	private:
 		asIScriptEngine *mpScriptEngine;
 		cScriptOutput *mpScriptOutput;
-        
+		CScriptBuilder* mpScriptBuilder;
+
 		asIScriptContext *mpContext;
 		asIScriptModule *mpModule;
 		
 		int mlHandle;
 		tString msModuleName;
-
-		char* LoadCharBuffer(const tWString& asFileName, int& alLength);
 	};
 };
 #endif // HPL_SCRIPT_H

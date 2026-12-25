@@ -30,6 +30,8 @@
 
 #include "EditorActionsBodies.h"
 
+#include "EditorWindowViewport.h"
+
 //---------------------------------------------------------------------------
 
 cEntityWrapperTypeBodyShape::cEntityWrapperTypeBodyShape() : iEntityWrapperType(eEditorEntityType_BodyShape, _W("Shape"), "BodyShape")
@@ -156,8 +158,7 @@ cEntityWrapperBodyShape::cEntityWrapperBodyShape(iEntityWrapperData* apData) : i
 
 cEntityWrapperBodyShape::~cEntityWrapperBodyShape()
 {
-	if(mpParentBody)
-		mpParentBody->RemoveComponent(this);
+	mpParentBody = NULL;
 }
 
 //---------------------------------------------------------------------------
@@ -197,7 +198,7 @@ bool cEntityWrapperBodyShape::GetProperty(int alPropID, tString& asX)
 
 //---------------------------------------------------------------------------
 
-void cEntityWrapperBodyShape::Draw(	cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions,
+void cEntityWrapperBodyShape::DrawImpl(	cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions,
 									iEditorEditMode* apEditMode,bool abIsSelected, const cColor& aHighlightCol, const cColor& aDisabledCol )
 {
 	apFunctions->SetProgram(NULL);
@@ -209,27 +210,22 @@ void cEntityWrapperBodyShape::Draw(	cEditorWindowViewport* apViewport, cRenderer
 	cEngineEntityGeneratedMesh* pMesh = (cEngineEntityGeneratedMesh*)mpEngineEntity;
 	apFunctions->SetMatrix(pMesh->GetMeshEntity()->GetSubMeshEntity(0)->GetModelMatrix(NULL));
 
-	cColor col = abIsSelected?cColor(1) : cColor(1,1,1,0.1f);
+	//////////////////////////
+	//Body
+	cColor cCol = abIsSelected ? aHighlightCol : cColor(1, 0);
+
+	//////////////////////////
+	//Shape
+	if(!mpParentBody){
+		cCol = cColor(1, 0, 1, 1);
+		if (!abIsSelected) cCol.a = 0.1f;
+	}
+
 	apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
-	apFunctions->DrawWireFrame(pMesh->GetVertexBuffer(), col);
+	apFunctions->DrawWireFrame(pMesh->GetVertexBuffer(), cCol, 2 * apViewport->GetEditor()->GetUserInterfaceScale());
 
 	apFunctions->SetMatrix(NULL);
 	apFunctions->SetBlendMode(eMaterialBlendMode_None);
-
-//	apFunctions->SetMatrix(&mmtxTransform);
-
-//	apFunctions->SetTexture(0, mvTextures[(mpParentBody!=NULL)][abIsSelected]);
-//	apFunctions->GetLowLevelGfx()->SetColor(cColor(0,1,0,0.1f));
-	
-//	apFunctions->SetVertexBuffer(mpShapeVtxBuffer);
-//	apFunctions->DrawCurrent();
-	
-//	apFunctions->GetLowLevelGfx()->SetBlendActive(false);
-//	apFunctions->DrawCurrent(eVertexBufferDrawType_LineStrip);
-
-//	apFunctions->SetTexture(0,NULL);
-
-//	apFunctions->SetMatrix(NULL);
 }
 
 //---------------------------------------------------------------------------
@@ -443,7 +439,8 @@ void cEntityWrapperBodyShape::UpdateMatrix()
 		if(mbRotationUpdated)
 		{
 			mbRotationUpdated=false;
-			mmtxRotate = cMath::MatrixRotate(mvRotation,eEulerRotationOrder_XYZ);
+			mmtxRotate = cM
+			ath::MatrixRotate(mvRotation,eEulerRotationOrder_XYZ);
 		}
 
 		mmtxTransform = cMath::MatrixMul(mmtxTranslate, mmtxRotate);
@@ -497,6 +494,19 @@ iEditorAction* cEntityWrapperBodyShape::CreateActionCreateBodyFromShapes(iEditor
 	pCompoundAction->AddAction(pEditMode->CreateSelectEntityAction(tIntList(1,lBodyID), eSelectActionType_Select));
 
 	return pCompoundAction;
+}
+
+//---------------------------------------------------------------------------
+
+void cEntityWrapperBodyShape::OnDestroy()
+{
+	if (GetEditorWorld()->IsClearingEntities() == false && mpParentBody)
+	{
+		cEntityWrapperBody* pBody = mpParentBody;
+		pBody->RemoveComponent(this);
+	}
+
+	iEntityWrapper::OnDestroy();
 }
 
 //---------------------------------------------------------------------------

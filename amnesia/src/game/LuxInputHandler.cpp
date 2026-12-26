@@ -1386,10 +1386,10 @@ void cLuxInputHandler::UpdateGamePlayerInput(float afTimeStep)
 			}
 
 		}
-
-		mpPlayer->AddYaw(-vFinalPos.x);
-		mpPlayer->AddPitch(-vFinalPos.y);
 	}
+
+	mpPlayer->AddYaw(-vFinalPos.x);
+	mpPlayer->AddPitch(-vFinalPos.y);
 
 	/////////////////////////////
 	// Reset run if not moving and toggle run is true

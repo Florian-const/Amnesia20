@@ -932,7 +932,7 @@ protected:
 	float mfPlayerSearchMinDistMul;
 	float mfPlayerSearchMaxDistMul;
 	float mfPlayerSearchTime;
-	int mlPlayerSearchTimeDynamic;
+	std::vector<cVector3f> mvPendingSearchPositions;
 
 	float mfPlayerPatrolMaxAngle;
 	float mfPlayerPatrolMinDist;

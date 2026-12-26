@@ -598,7 +598,7 @@ bool cLuxEnemy_Grunt::StateEventImplement(int alState, eLuxEnemyStateEvent aEven
 
 				if(gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard)
 				{
-					if (mvPrevSoundPos == 0) 
+					if (mvPrevSoundPos == 0 && apMessage->mfCustomValue > mfHearVolume)
 						bCheckNext = true;
 				}
 				else
@@ -796,20 +796,15 @@ bool cLuxEnemy_Grunt::StateEventImplement(int alState, eLuxEnemyStateEvent aEven
 
 			mbTempBool = false;
 			
-			//Decide how much to backtrack when searching
-			//non-hard is always one position, the freshest one; limited to 1 in iLuxEnemy::UpdateCheckLastPlayerPos
-			int mlKnownPositionsCount = (int)mvLastPlayerPositions.size();
-			if (mlKnownPositionsCount > 0)
+			// Search the newest memoriesin chronological order
+			int lBacktrackAmount = (int)mvLastPlayerPositions.size();
+			
+			if (lBacktrackAmount > 0 && mPreviousState == eLuxEnemyState_Investigate && mfAgitation < mfSearchBacktrackMaxAgitation)
 			{
-				mlPlayerSearchTimeDynamic = 0;
-
-				if (mPreviousState == eLuxEnemyState_Investigate && mfAgitation < mfSearchBacktrackMaxAgitation)
-				{
-					int lBacktrackAmount = cMath::RandRectl(1, mlKnownPositionsCount);
-					lBacktrackAmount = cMath::Min(lBacktrackAmount, mlKnownPositionsCount);
-					mlPlayerSearchTimeDynamic = mlKnownPositionsCount - lBacktrackAmount;
-				}
+				lBacktrackAmount = cMath::RandRectl(1, lBacktrackAmount);
 			}
+
+			mvPendingSearchPositions.assign(mvLastPlayerPositions.end() - lBacktrackAmount, mvLastPlayerPositions.end());
 			SendMessage(eLuxEnemyMessage_TimeOut_2, GetSearchEnterDelay(), true);
 
 		kLuxOnUpdate
@@ -820,10 +815,7 @@ bool cLuxEnemy_Grunt::StateEventImplement(int alState, eLuxEnemyStateEvent aEven
 			
 			mpPathfinder->Stop();
 			
-			/* Increment through the list
-				*/
-			mlPlayerSearchTimeDynamic++;
-			if (mlPlayerSearchTimeDynamic >= mvLastPlayerPositions.size())
+			if (mvPendingSearchPositions.empty())
 			{
 				gpBase->mpDebugHandler->AddMessage(_W("Enemy ") + cString::To16Char(msName) + _W(" stopped search. Successfully searched through recalled player positions."), false);
 				
@@ -861,15 +853,14 @@ bool cLuxEnemy_Grunt::StateEventImplement(int alState, eLuxEnemyStateEvent aEven
 
 			/* Enemy remembers previous player positions.
 			 */
-			if(!mvLastPlayerPositions.empty())
+			if(!mvPendingSearchPositions.empty())
 			{
-				pNode = mpPathfinder->GetNodeAtPos(mvLastPlayerPositions.back(), 0.1f * mfPlayerSearchMinDistMul, 15 * mfPlayerSearchMaxDistMul, true, true, false, NULL);
+				pNode = mpPathfinder->GetNodeAtPos(mvPendingSearchPositions.back(), 0.1f * mfPlayerSearchMinDistMul, 15 * mfPlayerSearchMaxDistMul, true, true, false, NULL);
 
 				if(pNode)
 				{
 					mpPathfinder->MoveTo(pNode->GetPosition());
-					mvLastPlayerPositions.insert(mvLastPlayerPositions.begin(), mvLastPlayerPositions.back());
-					mvLastPlayerPositions.pop_back();
+					mvPendingSearchPositions.pop_back();
 					gpBase->mpDebugHandler->AddMessage(_W("Enemy ") + cString::To16Char(msName) + _W(" backtracks the player to node ") + cString::To16Char(pNode->GetName()), false);
 				}
 				else

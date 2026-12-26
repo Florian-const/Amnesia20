@@ -18,6 +18,7 @@
  */
 
 #include "LuxEnemy.h"
+#include <algorithm>
 
 #include "LuxEnemyMover.h"
 #include "LuxEnemyPathfinder.h"
@@ -538,6 +539,7 @@ iLuxEnemy::iLuxEnemy(const tString &asName, int alID, cLuxMap *apMap, eLuxEnemyT
 
 	mbPlayerLossHandled = false;
 	mvLastPlayerPositions.clear();
+	mvPendingSearchPositions.clear();
 	mvLastKnownPlayerPos =0;
 	mfLastPlayerPosCount =0;
 
@@ -1233,6 +1235,7 @@ void iLuxEnemy::ResetProperties()
 
 	mvLastKnownPlayerPos =0;
 	mvLastPlayerPositions.clear();
+	mvPendingSearchPositions.clear();
 	mfLastPlayerPosCount =0;
 
 	mlCurrentPatrolNode = 0;
@@ -2008,6 +2011,7 @@ void iLuxEnemy::UpdateCheckStuckAtDoor(float afTimeStep)
 
 void iLuxEnemy::ClearMemory()
 {
+	mvPendingSearchPositions.clear();
 	mvLastPlayerPositions.clear();
 	mvLastKnownPlayerPos = 0;
 }
@@ -2016,38 +2020,40 @@ void iLuxEnemy::ClearMemory()
 
 void iLuxEnemy::RememberPlayerPosition(const cVector3f& aPos)
 {
-	if ((mvLastPlayerPositions.empty() || mvLastPlayerPositions.back() != aPos) && aPos != 0)
+	if (aPos == 0 || (!mvLastPlayerPositions.empty() && mvLastPlayerPositions.back() == aPos))
+		return;
+
+	for (auto it = mvLastPlayerPositions.begin(); it != mvLastPlayerPositions.end(); ++it)
 	{
-		bool bDuplicate = false;
-
-		//Save enemy memory by comparing
-		for (size_t i = 0; i < mvLastPlayerPositions.size(); ++i)
+		if (cMath::Vector3Dist(*it, aPos) < 6.0f)
 		{
-			//Check for old pos within a set radius
-			if (cMath::Vector3Dist(mvLastPlayerPositions[i], aPos) < 6.0f)
-			{
-				cVector3f vClosePos = mvLastPlayerPositions[i];
-				mvLastPlayerPositions.erase(mvLastPlayerPositions.begin() + i);
-				mvLastPlayerPositions.push_back(vClosePos);
-				bDuplicate = true;
-				break;
-			}
-		}
-
-		//Save
-		if (!bDuplicate)
-		{
-			mvLastPlayerPositions.push_back(aPos);
-		}
-
-		//Forget old positions
-		if (mvLastPlayerPositions.size() > (gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard ? mlMaxLastKnownPlayerPos : 1))
-		{
-			mvLastPlayerPositions.erase(mvLastPlayerPositions.begin());
+			mvLastPlayerPositions.erase(it);
+			break;
 		}
 	}
-}
 
+	const bool bHard = gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard;
+
+	mvLastPlayerPositions.push_back(aPos);
+
+	if (mvLastPlayerPositions.size() > (bHard ? mlMaxLastKnownPlayerPos : 1))
+	{
+		mvLastPlayerPositions.erase(mvLastPlayerPositions.begin());
+	}
+
+	if (bHard && mCurrentState == eLuxEnemyState_Search)
+	{
+		for (auto it = mvPendingSearchPositions.begin(); it != mvPendingSearchPositions.end(); )
+		{
+			if (std::find(mvLastPlayerPositions.begin(), mvLastPlayerPositions.end(), *it) == mvLastPlayerPositions.end() || *it == aPos)
+				it = mvPendingSearchPositions.erase(it);
+			else
+				++it;
+		}
+		if (!mvLastPlayerPositions.empty())
+			mvPendingSearchPositions.push_back(aPos);
+	}
+}
 void iLuxEnemy::UpdateCheckLastPlayerPos(float afTimeStep)
 {
 	//Increase counter when enemy can see the player,
@@ -3633,6 +3639,8 @@ void iLuxEnemy::LoadFromSaveData(iLuxEntity_SaveData* apSaveData)
 		mvLastPlayerPositions.push_back(pData->mvLastPlayerPositionData2);
 	if (pData->mvLastPlayerPositionData3 != cVector3f(0))
 		mvLastPlayerPositions.push_back(pData->mvLastPlayerPositionData3);
+	if (mCurrentState == eLuxEnemyState_Search)
+		mvPendingSearchPositions = mvLastPlayerPositions;
 
 	kCopyFromVar(pData, mbTempBool);
 

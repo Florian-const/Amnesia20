@@ -479,6 +479,10 @@ void cLuxSaveHandler::LoadSaveGameData(cLuxSaveGame_SaveData *apSave)
 	cache.Create();
 
 	///////////////////
+	// Difficulty
+	gpBase->SetDifficulty(apSave->mDifficultyLevel);
+
+	///////////////////
 	// Setup variables
 	tString msOldMapFolder = gpBase->mpMapHandler->GetMapFolder();
     gpBase->mpMapHandler->SetMapFolder(apSave->msMapFolder);
@@ -551,10 +555,6 @@ void cLuxSaveHandler::LoadSaveGameData(cLuxSaveGame_SaveData *apSave)
 	// Load saved maps
 	gpBase->mpMapHandler->SetSavedMapCollection(apSave->mpSavedMaps);
 	
-	///////////////////
-	// Difficulty
-	gpBase->SetDifficulty(apSave->mDifficultyLevel);
-
 	if (apSave->mDifficultyLevel == eLuxDifficultyLevel_Hard)
 		mlHardModeRunId = apSave->mlHardModeRunId;
 	else

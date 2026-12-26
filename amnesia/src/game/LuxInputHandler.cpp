@@ -262,7 +262,7 @@ static tString gsLuxInputStringSeparator = ".";
 
 //-----------------------------------------------------------------------
 
-cLuxInputHandler::cLuxInputHandler() : iLuxUpdateable("LuxInputHandler")
+cLuxInputHandler::cLuxInputHandler() : iLuxUpdateable("LuxInputHandler"), mfGamepadDeadzone(0.5f)
 {
 	////////////////////////////////////
 	// Get needed engine modules
@@ -605,7 +605,8 @@ void cLuxInputHandler::SetGamepadDeadzone(float afX)
 {
 	if (mfGamepadDeadzone == afX) return;
 	mfGamepadDeadzone = afX;
-	mpPad->SetAxisDeadZoneRadiusValue(afX);
+	if (IsGamepadPresent())
+		mpPad->SetAxisDeadZoneRadiusValue(afX);
 }
 
 //-----------------------------------------------------------------------

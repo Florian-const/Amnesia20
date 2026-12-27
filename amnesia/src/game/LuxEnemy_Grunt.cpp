@@ -2171,7 +2171,7 @@ float cLuxEnemy_Grunt::GetPlayerSoundReactionDelay() const
 		break;
 	}
 
-	fDiffMul = cMath::Interpolate(fDiffMul, mfAgitationMaxPlayerSoundReactionDelayMul, GetAgitationNormalized());
+	fDiffMul /= cMath::Interpolate(1.0f, cMath::Max(1.0f, mfAgitationMaxPlayerSoundReactionDelayMul), GetAgitationNormalized());
 	return cMath::RandRectf(mvPlayerSoundReactionDelay.x, mvPlayerSoundReactionDelay.y) * fDiffMul;
 }
 

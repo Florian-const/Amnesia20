@@ -703,6 +703,8 @@ void cLuxMap::BroadcastEnemyMessage(eLuxEnemyMessage aType, bool abHasPosition, 
 
 void cLuxMap::BroadcastEnemySoundMessage(const cVector3f& avPos, float afVolume ,float afMinDist, float afMaxDist, int alSoundIndex)
 {
+	const float fDistanceMul = gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard ? 0.75f : 1.0f;
+	const float fRange = afMaxDist / fDistanceMul;
 	cLuxEnemyIterator it =GetEnemyIterator();
 	while(it.HasNext())
 	{
@@ -715,7 +717,7 @@ void cLuxMap::BroadcastEnemySoundMessage(const cVector3f& avPos, float afVolume 
 
 		/////////////////////////
 		// Check intersection
-		if (cMath::CheckSphereIntersection(avPos, afMaxDist, vCenter, pBv->GetRadius()) == false)
+		if (cMath::CheckSphereIntersection(avPos, fRange, vCenter, pBv->GetRadius()) == false)
 		{
 			continue;
 		}
@@ -734,7 +736,7 @@ void cLuxMap::BroadcastEnemySoundMessage(const cVector3f& avPos, float afVolume 
 
 		/////////////////////////
 		// Calculate volume
-		float fDistance = cMath::Vector3Dist(pBv->GetWorldCenter(), avPos);
+		float fDistance = cMath::Vector3Dist(vCenter, avPos) * fDistanceMul;
 		float fHearVolume = 1.0f - cMath::Clamp( (fDistance - afMinDist)/(afMaxDist - afMinDist), 0.0f ,1.0f);
 		fHearVolume *= afVolume;
 

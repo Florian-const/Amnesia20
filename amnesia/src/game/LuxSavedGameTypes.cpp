@@ -1162,7 +1162,7 @@ void cLuxPlayer_SaveData::FromPlayer(cLuxPlayer *apPlayer)
 	//////////////////////
 	// Look At
 	mbLookAt_Disabled = apPlayer->GetHelperLookAt()->mbDisabled;
-	mbLookAt_Active = apPlayer->GetHelperLookAt()->mbActive;
+	mbLookAt_Active = apPlayer->GetHelperLookAt()->IsActive() && apPlayer->GetHelperLookAt()->GetPriority() != 0;
 	mvLookAt_TargetPos = apPlayer->GetHelperLookAt()->mvTargetPos;
 	mvLookAt_CurrentSpeed = apPlayer->GetHelperLookAt()->mvCurrentSpeed;
 	mfLookAt_SpeedMul = apPlayer->GetHelperLookAt()->mfSpeedMul;
@@ -1369,9 +1369,10 @@ void cLuxPlayer_SaveData::ToPlayer(cLuxMap *apMap,cLuxPlayer *apPlayer)
 	//////////////////////
 	// Look At
 	apPlayer->GetHelperLookAt()->mbDisabled = mbLookAt_Disabled;
-	apPlayer->GetHelperLookAt()->mbActive = mbLookAt_Active;
+	const bool bAimAssist = (!gpBase->mpCustomStory && !gpBase->mbGameFullConversion && mfLookAt_SpeedMul == 3.0f && mfLookAt_MaxSpeed == 1.5f && msLookAt_AtTargetCallback.empty());
+	apPlayer->GetHelperLookAt()->mbActive = mbLookAt_Active && !bAimAssist;
 	apPlayer->GetHelperLookAt()->mvTargetPos = mvLookAt_TargetPos;
-	apPlayer->GetHelperLookAt()->mvCurrentSpeed = mvLookAt_CurrentSpeed;
+	apPlayer->GetHelperLookAt()->mvCurrentSpeed = apPlayer->GetHelperLookAt()->IsActive() ? mvLookAt_CurrentSpeed : cVector3f(0);
 	apPlayer->GetHelperLookAt()->mfSpeedMul = mfLookAt_SpeedMul;
 	apPlayer->GetHelperLookAt()->mfMaxSpeed = mfLookAt_MaxSpeed;
 	apPlayer->GetHelperLookAt()->msAtTargetCallback = msLookAt_AtTargetCallback;

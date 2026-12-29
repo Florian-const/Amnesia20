@@ -370,17 +370,72 @@ void cLuxPlayerState_Ladder::Update(float afTimeStep)
 		{
 			cVector3f vExitPos = mvCharPosition;
 
-			vExitPos.y = mpLadder->GetMaxY() +
-						 pCharBody->GetSize().y * 0.5f + 0.05f;
+			vExitPos.y = mpLadder->GetMaxY() + (pCharBody->GetSize().y * 0.5f) + 0.05f;
 
 			if (vExitPos.y < mvCharPosition.y)
+			{
 				vExitPos.y = mvCharPosition.y;
+			}
 
 			// Move toward the platform
-			vExitPos -= mpLadder->GetForward() * 0.5f;
+			cVector3f vForward = mpLadder->GetForward();
+			vForward.y = 0;
+			vForward.Normalize();
 
-			// Check whether the char fits at the exit position
-			if (pCharBody->CheckCharacterFits(vExitPos, false, 0, NULL, kEpsilonf))
+			const float fMaxDistance = pCharBody->GetSize().x; // only move by the player's own width
+			const cVector3f vOrigin = vExitPos - vForward * 0.5f;
+			const float fHalfHeight = pCharBody->GetSize().y * 0.5f;
+			const bool bSmallLadder = mpLadder->GetMaxY() - mpLadder->GetMinY() < fHalfHeight + 0.1f;
+			bool bExitFound = false;
+
+			for (int i = 0; ; ++i)
+			{
+				float fDistance = cMath::Min(i * 0.1f, fMaxDistance);
+				vExitPos = vOrigin - vForward * fDistance;
+
+				cVector3f vRayStart = vExitPos;
+
+				if (!bSmallLadder)
+				{
+					vRayStart.y -= fHalfHeight;
+				}
+
+				cVector3f vRayEnd = vRayStart;
+
+				if (bSmallLadder)
+				{
+					vRayEnd.y = mpLadder->GetMinY() - 0.05f;
+				}
+				else
+				{
+					vRayEnd.y = vRayStart.y - pCharBody->GetMaxStepSize() - 0.05f;
+				}
+
+				float fHitDistance = 0.0f;
+
+				if (pCharBody->CheckRayIntersection(vRayStart, vRayEnd, &fHitDistance, NULL))
+				{
+					if (bSmallLadder)
+					{
+						vExitPos.y = cMath::Max(vExitPos.y, vRayStart.y - fHitDistance + fHalfHeight + 0.05f);
+					}
+
+					// Check whether the char fits at the exit position
+					// must be in loop or we skip potential exits!
+					if (pCharBody->CheckCharacterFits(vExitPos, false, 0, NULL, kEpsilonf))
+					{
+						bExitFound = true;
+						break;
+					}
+				}
+
+				if (fDistance >= fMaxDistance)
+				{
+					break;
+				}
+			}
+
+			if (bExitFound)
 			{
 				mvAttachStartPos = mvCharPosition;
 				mvAttachEndPos = vExitPos;
@@ -391,6 +446,12 @@ void cLuxPlayerState_Ladder::Update(float afTimeStep)
 
 				mlState = 2;
 				PlaySound("dettach");
+			}
+			else
+			{
+				mfVerticalSpeed = 0.0f;
+				mvCharPosition.y = cMath::Max(mpLadder->GetMaxY(), mvStartPosition.y);
+				pCharBody->SetPosition(mvCharPosition);
 			}
 		}
 		///////////////////////////

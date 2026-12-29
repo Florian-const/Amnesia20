@@ -456,6 +456,7 @@ namespace hpl {
 
 		void SetCurrentPointer(cGuiGfxElement *apGfx);
 		cGuiGfxElement* GetCurrentPointer(){ return mpGfxCurrentPointer;}
+		cVector2f GetCurrentPointerSize() const;
 
 		void Set3DSize(const cVector3f& avSize);
 		const cVector3f& Get3DSize(){return mv3DSize;}

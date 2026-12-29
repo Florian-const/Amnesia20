@@ -1585,6 +1585,21 @@ bool cLuxBase::InitGame()
 	//Main Menu
 	mpMainMenu = CreateModule( cLuxMainMenu, "MainMenu");
 
+	////////////
+	// Scale pointers
+	cGuiSkin* pSkin = mpMainMenu->GetSet()->GetSkin();
+
+	if (pSkin)
+	{
+		for (int i = eGuiSkinGfx_PointerNormal; i <= eGuiSkinGfx_PointerText; i++)
+		{
+			cGuiGfxElement* pCursor = pSkin->GetGfx((eGuiSkinGfx)i);
+
+			if (pCursor)
+				pCursor->SetActiveSize(pCursor->GetImageSize() * mfSkinScaleMul);
+		}
+	}
+
 	//Inventory
 	mpInventory = CreateModule( cLuxInventory, "Inventory");
 
@@ -1596,7 +1611,7 @@ bool cLuxBase::InitGame()
 
 	//Demo End
 	if(mpDemoCfg)
-	mpDemoEnd = CreateModule( cLuxDemoEnd, "DemoEnd");
+		mpDemoEnd = CreateModule( cLuxDemoEnd, "DemoEnd");
 
 	//Load screen
 	mpLoadScreenHandler = CreateModule( cLuxLoadScreenHandler, "LoadScreen");

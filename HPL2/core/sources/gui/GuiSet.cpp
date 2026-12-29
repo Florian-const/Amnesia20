@@ -1541,6 +1541,17 @@ namespace hpl {
 		mpGfxCurrentPointer = apGfx;
 	}
 
+	cVector2f cGuiSet::GetCurrentPointerSize() const
+	{
+		if (!mpGfxCurrentPointer) return cVector2f(0);
+
+		const cVector2f vSize = mpGfxCurrentPointer->GetActiveSize();
+		const cVector2f vScreenSize = mpGraphics->GetLowLevel()->GetScreenSizeFloat();
+		if (vScreenSize.x <= 0 || vScreenSize.y <= 0) return vSize;
+
+		return vSize * (mvVirtualSize / vScreenSize);
+	}
+
 	//-----------------------------------------------------------------------
 
 	bool cGuiSet::HasFocus()
@@ -2600,8 +2611,11 @@ namespace hpl {
 		{
 			if(mpGfxCurrentPointer /*&& !mpGraphics->GetLowLevel()->GetCursorShown()*/)
 			{
-				DrawGfx(mpGfxCurrentPointer,cVector3f(mvMousePos.x,mvMousePos.y, mfMouseZ),
-					mpGfxCurrentPointer->GetImageSize(),cColor(1,1));
+				/*DrawGfx(mpGfxCurrentPointer,cVector3f(mvMousePos.x,mvMousePos.y, mfMouseZ),
+					mpGfxCurrentPointer->GetImageSize(),cColor(1,1));*/
+
+				DrawGfx(mpGfxCurrentPointer, cVector3f(mvMousePos.x, mvMousePos.y, mfMouseZ),
+					GetCurrentPointerSize(), cColor(1, 1));
 			}
 
 			mpGraphics->GetLowLevel()->ShowCursor(!mpGfxCurrentPointer);
@@ -2747,8 +2761,8 @@ namespace hpl {
 					cVector3f vPos = mvMousePos;
 					if(mpGfxCurrentPointer)
 					{
-						vPos.x += mpGfxCurrentPointer->GetImageSize().x;
-						vPos.y += mpGfxCurrentPointer->GetImageSize().y;
+						vPos.x += GetCurrentPointerSize().x;
+						vPos.y += GetCurrentPointerSize().y;
 					}
 					else
 					{

@@ -2715,7 +2715,10 @@ bool cLuxInventory::InventoryDrawFocus(iWidget* apWidget, const cGuiMessageData&
 
 		vCursorPos.z = mpGuiSet->GetMouseZ() - 1.0f;
 
-		mpGuiSet->DrawGfx(mpGuiSet->GetCurrentPointer(), vCursorPos, -1, cColor(1.0f, mfAlpha));
+		cGuiGfxElement* pCursor = mpGuiSet->GetCurrentPointer();
+
+		if(pCursor)
+			mpGuiSet->DrawGfx(pCursor, vCursorPos, mpGuiSet->GetCurrentPointerSize(), cColor(1.0f, mfAlpha));
 	}
 
 	return true;

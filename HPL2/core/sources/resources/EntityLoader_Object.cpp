@@ -18,6 +18,7 @@
  */
 
 #include "resources/EntityLoader_Object.h"
+#include <algorithm>
 
 #include "system/String.h"
 #include "scene/World.h"
@@ -314,6 +315,8 @@ namespace hpl {
 		mvBeams.clear();
 
 		tEntity3DList lstEntities;
+		std::vector<cSubMeshEntity*> vMatched;
+		bool bSharedOrigin = true;
 		
 		mpEntity = NULL;
 		mpMesh = NULL;
@@ -393,7 +396,15 @@ namespace hpl {
 					continue;
 				}
 				if(bHasSkeleton==false)
+				{
 					lstEntities.push_back(pSubEntity);
+					vMatched.push_back(pSubEntity);
+
+					if (!(pSubEntity->GetWorldMatrix() == cMatrixf::Identity))
+					{
+						bSharedOrigin = false;
+					}
+				}
 
 				
 				//////////////////////////
@@ -430,6 +441,9 @@ namespace hpl {
 				}*/
 			}
 		}
+
+		const bool bMissingSubMeshes = !mpMesh->GetSkeleton() && pMeshElem->GetFirstElement("SubMesh") &&
+									   (int)vMatched.size() < mpEntity->GetSubMeshEntityNum();
 
 		////////////////////////////////////////	
 		// Animations
@@ -689,6 +703,7 @@ namespace hpl {
 		////////////////////////////////////////	
 		// Load Bodies
 		tLoaderPhysicsBodyMap setBodies;
+		int lBodyCount = 0;
 
 		if(pPhysicsWorld)
 		{
@@ -703,6 +718,7 @@ namespace hpl {
 					/////////////////////
 					// Init
 					cXmlElement *pBodyElem = bodyIt.Next()->ToElement();
+					++lBodyCount;
 					int lID = pBodyElem->GetAttributeInt("ID");
 					tString sBodyName = pBodyElem->GetAttributeString("Name");
 
@@ -760,6 +776,91 @@ namespace hpl {
 		// Add all remaining entities directly to first body
 		if(mvBodies.empty()==false)
 		{
+			cXmlElement *pJointsElem = pModelDataElem->GetFirstElement("Joints");
+
+			if (bMissingSubMeshes && lBodyCount == (int)mvBodies.size() &&
+				(!pJointsElem || !pJointsElem->GetFirstElement()) &&
+				(!pAnimationsElem || !pAnimationsElem->GetFirstElement()) &&
+				mpMesh->GetAnimationNum() == 0 && mpEntity->GetAnimationStateNum() == 0)
+			{
+				const cMatrixf mtxScale = cMath::MatrixScale(mvScale);
+
+				for (int i = 0; i < mpEntity->GetSubMeshEntityNum(); ++i)
+				{
+					cSubMeshEntity *pSubEntity = mpEntity->GetSubMeshEntity(i);
+				
+					if (pSubEntity->GetEntityParent() != mpEntity || std::find(vMatched.begin(), vMatched.end(), pSubEntity) != vMatched.end())
+					{
+						continue;
+					}
+
+					/////////////////////////
+					// Attempt to match based on proximity
+					// must use BV- a good chunk of models have origin at world center
+
+					const cVector3f vCenter = pSubEntity->GetBoundingVolume()->GetLocalCenter();
+					const cMatrixf mtxSubWorld = pSubEntity->GetWorldMatrix();
+					iPhysicsBody *pClosest = NULL;
+					cMatrixf mtxBest;
+					float fBestDist = 0, fBestCenter = 0;
+
+					for (iPhysicsBody *pBody : mvBodies)
+					{
+						const cMatrixf mtxInvBody = cMath::MatrixInverse(pBody->GetLocalMatrix());
+						cMatrixf mtxLocal = cMath::MatrixMul(mtxInvBody, cMath::MatrixMul(mtxScale, mtxSubWorld));
+					
+						if (bSharedOrigin && mtxSubWorld == cMatrixf::Identity)
+						{
+							cSubMeshEntity *pAnchor = NULL;
+
+							for (cSubMeshEntity *pMatched : vMatched)
+							{
+								if (pMatched->GetEntityParent() != pBody) 
+								{
+									continue;
+								}
+
+								if (pAnchor) 
+								{ 
+									pAnchor = NULL; 
+									break; 
+								}
+
+								pAnchor = pMatched;
+							}
+							if (pAnchor)
+							{
+								mtxLocal = pAnchor->GetLocalMatrix();
+							}
+						}
+
+						const cVector3f vPoint = cMath::MatrixMul(mtxLocal, vCenter);
+						cBoundingVolume *pBV = pBody->GetBoundingVolume();
+						const cVector3f& vMin = pBV->GetLocalMin();
+						const cVector3f& vMax = pBV->GetLocalMax();
+						const cVector3f vNearest = cVector3f(	cMath::Clamp(vPoint.x, vMin.x, vMax.x),
+																cMath::Clamp(vPoint.y, vMin.y, vMax.y),
+																cMath::Clamp(vPoint.z, vMin.z, vMax.z)
+															);
+
+						const float fDist = cMath::Vector3DistSqr(vPoint, vNearest);
+						const float fCenter = cMath::Vector3DistSqr(vPoint, pBV->GetLocalCenter());
+
+						if (!pClosest || fDist < fBestDist || (fDist == fBestDist && fCenter < fBestCenter))
+						{
+							pClosest = pBody;
+							mtxBest = mtxLocal;
+							fBestDist = fDist;
+							fBestCenter = fCenter;
+						}
+					}
+
+					mpEntity->RemoveChild(pSubEntity);
+					pSubEntity->SetMatrix(mtxBest);
+					pClosest->AddChild(pSubEntity);
+				}
+			}
+
 			iPhysicsBody *pMainBody = mvBodies[0];
 			cMatrixf mtxInvParent = cMath::MatrixInverse(pMainBody->GetLocalMatrix());
 

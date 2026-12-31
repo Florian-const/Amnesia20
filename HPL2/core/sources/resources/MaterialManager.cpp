@@ -365,7 +365,7 @@ namespace hpl {
 		}
 
 		//Log("Material %s\n",asName.c_str());
-		
+
 		for(int i=0; i< pMatType->GetUsedTextureNum(); ++i)
 		{
 			cMaterialUsedTexture* pUsedTexture = pMatType->GetUsedTexture(i);
@@ -392,6 +392,12 @@ namespace hpl {
 			float fFrameTime = pTexChild->GetAttributeFloat("AnimFrameTime", 1.0f);
 			
 			if(sFile=="") continue;
+
+			const eMaterialTexture texture = pUsedTexture->mType;
+			if (cString::ToLowerCase(sType) == "soliddiffuse" && texture == eMaterialTexture_Height && !pMat->GetTexture(eMaterialTexture_NMap))
+			{
+				continue;
+			}
 			
 			if(cString::GetFilePath(sFile).length() <= 1)
 			{
@@ -442,6 +448,14 @@ namespace hpl {
 
 			if(pTex==NULL)
 			{
+				if (cString::ToLowerCase(sType) == "soliddiffuse" && pMat->GetTexture(eMaterialTexture_Diffuse) &&
+					(texture == eMaterialTexture_NMap || texture == eMaterialTexture_Specular ||
+					 texture == eMaterialTexture_Height || texture == eMaterialTexture_Illumination))
+				{
+					Warning("Material '%s' skipping unavailable %s texture '%s'\n", asName.c_str(), sTextureType.c_str(), sFile.c_str());
+					continue;
+				}
+
 				mpResources->DestroyXmlDocument(pDoc);
 				hplDelete(pMat);
 				return NULL;

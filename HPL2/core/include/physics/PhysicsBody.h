@@ -114,6 +114,7 @@ namespace hpl {
 		virtual cVector3f GetMassCentre() const=0;
 
 		virtual void AddForce(const cVector3f &avForce)=0;
+		void AddForceFor(const cVector3f &avForce, float afDuration);
 		virtual void AddForceAtPosition(const cVector3f &avForce, const cVector3f &avPos)=0;
 		virtual void AddTorque(const cVector3f &avTorque)=0;
 		virtual void AddImpulse(const cVector3f &avImpulse)=0;
@@ -262,6 +263,10 @@ namespace hpl {
 
 		virtual void DeleteLowLevel()=0;
 	protected:
+		
+		tTimedForceVec mvTimedForces;
+		cVector3f UpdateTimedForces(float afTimeStep);
+
         iPhysicsWorld *mpWorld;
 		iCollideShape *mpShape;
 		iPhysicsMaterial *mpMaterial;

@@ -3616,7 +3616,7 @@ void __stdcall cLuxScriptHandler::AddPlayerBodyForce(float afX, float afY, float
 		vForce = cVector3f(afX, afY, afZ);
 	}
 
-	pBody->AddForce(vForce * ((1.0f / 60.0f) / gpBase->mpEngine->GetStepSize()));
+	pBody->AddForceFor(vForce, 1.0f / 60.0f);
 }
 
 //-----------------------------------------------------------------------
@@ -7057,24 +7057,17 @@ cVector3f VecToCoordSystem(iPhysicsBody *apBody, const cVector3f& avVec, const t
 	}
 }
 
-/////////////////////////////
-// You can't determine if this func is used as a "one-shot" or as continous force.
-// The trade-off is: you either get the same one-shot behavior and physically inaccurate accumulation or vice versa.
-// The implied design seems to be for AddForce to be applied continuously while using AddImpulse as the consistent one-shot.
-
 void __stdcall cLuxScriptHandler::AddPropForce(string& asName, float afX, float afY, float afZ, string& asCoordSystem)
 {
 	iLuxProp* pProp = ToProp(GetEntity(asName, eLuxEntityType_Prop, -1));
 	if(pProp==NULL) return;
     
-	const float fForceScale = (1.0f / 60.0f) / gpBase->mpEngine->GetStepSize();
-
-	cVector3f vVec(afX* fForceScale, afY* fForceScale, afZ* fForceScale);
+	const cVector3f vVec(afX, afY, afZ);
 
 	for(int i=0; i<pProp->GetBodyNum(); ++i)
 	{
 		iPhysicsBody *pBody = pProp->GetBody(i);
-        pBody->AddForce(VecToCoordSystem(pBody, vVec, asCoordSystem));
+		pBody->AddForceFor(VecToCoordSystem(pBody, vVec, asCoordSystem), 1.0f / 60.0f);
 	}
 }
 
@@ -7103,10 +7096,8 @@ void __stdcall cLuxScriptHandler::AddBodyForce(string& asName, float afX, float 
 		return;
 	}
 
-	const float fForceScale = (1.0f / 60.0f) / gpBase->mpEngine->GetStepSize();
-	cVector3f vVec(afX * fForceScale, afY * fForceScale, afZ * fForceScale);
-
-	pBody->AddForce(VecToCoordSystem(pBody, vVec, asCoordSystem));
+	const cVector3f vVec(afX, afY, afZ);
+	pBody->AddForceFor(VecToCoordSystem(pBody, vVec, asCoordSystem), 1.0f / 60.0f);
 }
 
 void __stdcall cLuxScriptHandler::AddBodyImpulse(string& asName, float afX, float afY, float afZ, string& asCoordSystem)

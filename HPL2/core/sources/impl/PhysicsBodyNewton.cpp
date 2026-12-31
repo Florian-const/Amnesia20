@@ -447,6 +447,14 @@ namespace hpl {
 
 	void cPhysicsBodyNewton::ClearForces()
 	{
+		if (!mvTimedForces.empty())
+		{
+			if (!IsActive() || mfMass <= 0.0f)
+				mvTimedForces.clear();
+			else
+				Enable();
+		}
+
 		mvTotalForce = cVector3f(0,0,0);
 		mvTotalTorque = cVector3f(0,0,0);
 	}
@@ -539,6 +547,11 @@ namespace hpl {
 		////////////////////////////
 		// Add forces from calls to Addforce(..), etc
 		NewtonBodyAddForce(apBody, pRigidBody->mvTotalForce.v);
+		if (!pRigidBody->mvTimedForces.empty())
+		{
+			cVector3f vForce = pRigidBody->UpdateTimedForces(afTimestep);
+			NewtonBodyAddForce(apBody, vForce.v);
+		}
 		NewtonBodyAddTorque(apBody, pRigidBody->mvTotalTorque.v);
 
 		////////////////////////////

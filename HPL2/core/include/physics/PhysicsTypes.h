@@ -83,6 +83,17 @@ namespace hpl {
 
 	//----------------------------------------------------
 
+	class cTimedForce
+	{
+	public:
+		cVector3f mvForce;
+		float mfRemaining;
+	};
+
+	typedef std::vector<cTimedForce> tTimedForceVec;
+
+	//------------------------------------------
+
 	class cPhysicsRayParams
 	{
 	public:
@@ -115,7 +126,6 @@ namespace hpl {
 	public:
 		virtual void OnCollision(iPhysicsBody *apBody, cCollideData *apCollideData)=0;
 	};
-
 
 	//----------------------------------------------------
 }

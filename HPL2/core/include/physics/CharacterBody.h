@@ -21,6 +21,7 @@
 #define HPL_CHARACTER_BODY_H
 
 #include "math/MathTypes.h"
+#include "physics/PhysicsTypes.h"
 #include "physics/PhysicsWorld.h"
 #include "math/PidController.h"
 #include "graphics/Renderer.h"
@@ -109,6 +110,7 @@ namespace hpl {
 		//Actions
 		void SetForce(const cVector3f &avForce);
 		void AddForce(const cVector3f &avForce);
+		void AddForceFor(const cVector3f &avForce, float afDuration);
 		cVector3f GetForce();
 
 		void AddImpulse(const cVector3f &avImpulse);
@@ -361,6 +363,7 @@ namespace hpl {
 		void UpdateStepClimbing(float afTimeStep);
 
 		void UpdateForces(float afTimeStep);
+		cVector3f UpdateTimedForces(float afTimeStep);
 		void UpdateFriction(float afTimeStep);
 
 		void CheckForceCollision(float afTimeStep);
@@ -462,6 +465,7 @@ namespace hpl {
 		float mfMaxNoSlideSlopeAngleCos;
 
 		cVector3f mvForce;
+		tTimedForceVec mvTimedForces;
 		cVector3f mvVelocity;
 		cVector3f mvLastGroundNormal;
 		

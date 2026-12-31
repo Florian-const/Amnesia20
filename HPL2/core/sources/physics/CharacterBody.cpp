@@ -512,6 +512,7 @@ namespace hpl {
 		
 		if(mbActive==false) 
 		{
+			mvTimedForces.clear();
 			mpCurrentBody->SetActive(false);
 		}
 		else if(mbActive && mbTestCollision) 
@@ -843,6 +844,41 @@ namespace hpl {
 	void iCharacterBody::AddForce(const cVector3f &avForce)
 	{
 		mvForce += avForce;
+	}
+
+	void iCharacterBody::AddForceFor(const cVector3f &avForce, float afDuration)
+	{
+		if (!mbActive || afDuration <= 0.0f) return;
+
+		if (!mvTimedForces.empty() && mvTimedForces.back().mfRemaining == afDuration)
+		{
+			mvTimedForces.back().mvForce += avForce;
+		}
+		else
+		{
+			mvTimedForces.push_back({avForce, afDuration});
+		}
+	}
+
+	cVector3f iCharacterBody::UpdateTimedForces(float afTimeStep)
+	{
+		cVector3f vForce = cVector3f(0);
+		if (afTimeStep <= 0.0f) return vForce;
+
+		size_t lActive = 0;
+		for (cTimedForce &force : mvTimedForces)
+		{
+			vForce += force.mvForce * (cMath::Min(afTimeStep, force.mfRemaining) / afTimeStep);
+			force.mfRemaining -= afTimeStep;
+
+			if (force.mfRemaining > afTimeStep * 1e-6f)
+			{
+				mvTimedForces[lActive++] = force;
+			}
+		}
+
+		mvTimedForces.resize(lActive);
+		return vForce;
 	}
 	
 	cVector3f iCharacterBody::GetForce()
@@ -2094,6 +2130,9 @@ namespace hpl {
 
 		//////////////////
 		// Normal force
+		if (!mvTimedForces.empty())
+			mvForce += UpdateTimedForces(afTimeStep);
+
 		mvVelocity += mvForce * (afTimeStep * (1.0f/mfMass));
 		mvForce =0;
 	}

@@ -383,9 +383,8 @@ void cLuxPlayerState_Ladder::Update(float afTimeStep)
 			vForward.Normalize();
 
 			const float fMaxDistance = pCharBody->GetSize().x; // only move by the player's own width
-			const cVector3f vOrigin = vExitPos - vForward * 0.5f;
 			const float fHalfHeight = pCharBody->GetSize().y * 0.5f;
-			const bool bSmallLadder = mpLadder->GetMaxY() - mpLadder->GetMinY() < fHalfHeight + 0.1f;
+			const cVector3f vOrigin = vExitPos - vForward * 0.5f;
 			bool bExitFound = false;
 
 			for (int i = 0; ; ++i)
@@ -394,31 +393,24 @@ void cLuxPlayerState_Ladder::Update(float afTimeStep)
 				vExitPos = vOrigin - vForward * fDistance;
 
 				cVector3f vRayStart = vExitPos;
-
-				if (!bSmallLadder)
-				{
-					vRayStart.y -= fHalfHeight;
-				}
+				vRayStart.y = mpPlayer->GetCamera()->GetPosition().y;
 
 				cVector3f vRayEnd = vRayStart;
 
-				if (bSmallLadder)
+				if (mpLadder->GetMaxY() - mpLadder->GetMinY() < fHalfHeight + 0.1f)
 				{
 					vRayEnd.y = mpLadder->GetMinY() - 0.05f;
 				}
 				else
 				{
-					vRayEnd.y = vRayStart.y - pCharBody->GetMaxStepSize() - 0.05f;
+					vRayEnd.y = vExitPos.y - fHalfHeight - pCharBody->GetMaxStepSize() - 0.05f;
 				}
 
 				float fHitDistance = 0.0f;
 
 				if (pCharBody->CheckRayIntersection(vRayStart, vRayEnd, &fHitDistance, NULL))
 				{
-					if (bSmallLadder)
-					{
-						vExitPos.y = cMath::Max(vExitPos.y, vRayStart.y - fHitDistance + fHalfHeight + 0.05f);
-					}
+					vExitPos.y = cMath::Max(vExitPos.y, vRayStart.y - fHitDistance + fHalfHeight + 0.05f);
 
 					// Check whether the char fits at the exit position
 					// must be in loop or we skip potential exits!

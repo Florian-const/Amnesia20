@@ -468,12 +468,29 @@ void cEditorWindowObjectBrowser::BuildObjectSetList()
 
 	for (int i = 0; i < (int)mvBaseDirs.size(); ++i)
 	{
-		tWString sLeaf = GetLastPathDir(mvBaseDirs[i]);
-		tWString sAdditionalBase = cString::AddSlashAtEndW(sRoot) + sLeaf;
+		const tWString sLeaf = cString::ToLowerCaseW(GetLastPathDir(mvBaseDirs[i]));
+		tWStringList lstFolders;
+		lstFolders.push_back(sRoot);
 
-		if (cPlatform::FolderExists(sAdditionalBase))
+		while (!lstFolders.empty())
 		{
-			BuildObjectSetListHelper(sAdditionalBase, 0, true);
+			const tWString sFolder = cString::AddSlashAtEndW(lstFolders.front());
+			lstFolders.pop_front();
+
+			tWStringList lstChildren;
+			cPlatform::FindFoldersInDir(lstChildren, sFolder, false);
+
+			for (const tWString& sChild : lstChildren)
+			{
+				if (cString::ToLowerCaseW(sChild) == sLeaf)
+				{
+					BuildObjectSetListHelper(sFolder + sChild, 0, true);
+				}
+				else
+				{
+					lstFolders.push_back(sFolder + sChild);
+				}
+			}
 		}
 	}
 }

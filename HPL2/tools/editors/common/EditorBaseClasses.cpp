@@ -487,13 +487,7 @@ void iEditorBase::Load()
 
 		if (!sNewRoot.empty())
 		{
-			if (!pResources->LoadResourceDirsFile("resources.cfg", sNewRoot, false))
-			{
-				Error("Failed to load additional resource directories.\n");
-
-				GetEngine()->GetResources()->DestroyXmlDocument(pDoc);
-				return;
-			}
+			pResources->AddResourceDir(sNewRoot, true);
 
 			msActiveAdditionalResourcesRoot = sNewRoot;
 

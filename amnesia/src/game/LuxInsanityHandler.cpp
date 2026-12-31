@@ -96,7 +96,22 @@ void cLuxInstanityEvent_Bugs::OnLoadData(cXmlElement * apVarElem)
 {
 	tString sImage = apVarElem->GetAttributeString("BugImage","");
 	if(sImage != "")
-		mpBugImage = gpBase->mpEngine->GetGui()->CreateGfxImage(sImage, eGuiMaterial_Alpha);
+	{
+		cGui *pGui = gpBase->mpEngine->GetGui();
+		tString sBase = cString::SetFileExt(sImage,"") + "_";
+		tString sExt = "." + cString::GetFileExt(sImage);
+		
+		// Animations .._00, .._01,.. _02,
+		if(gpBase->mpEngine->GetResources()->GetFileSearcher()->GetFilePath(sBase + "00" + sExt)!=_W(""))
+		{
+			mpBugImage = pGui->CreateGfxImageBuffer(sBase + sExt, eGuiMaterial_Alpha);
+			mpBugImage->GetAnimation(0)->SetFrameLength(1.0f/20.0f); // 20FPS
+		}
+		else
+		{
+			mpBugImage = pGui->CreateGfxImage(sImage, eGuiMaterial_Alpha);
+		}
+	}
 
 	mlNumOfBugs = apVarElem->GetAttributeInt("NumOfBugs",10);
 
@@ -119,11 +134,8 @@ void cLuxInstanityEvent_Bugs::OnStart()
 {
 	//////////////////////////////////////////
 	// Set up variables
-	cVector2f vGuiSetCenterSize = cVector2f(800, 600);
-	cVector2f vGuiSetSize, vGuiSetOffset;
-	LuxCalcGuiSetScreenOffset(vGuiSetCenterSize, vGuiSetSize, vGuiSetOffset);
-	cVector2f vGuiSetMin = cVector2f(-vGuiSetOffset.x,-vGuiSetOffset.y);
-	cVector2f vGuiSetMax = cVector2f(800.0f+vGuiSetOffset.x, 600.0f+vGuiSetOffset.y);
+	cVector2f vGuiSetMin = gpBase->mvHudVirtualOffset * cVector2f(-1.0f);
+	cVector2f vGuiSetMax = gpBase->mvHudVirtualCenterSize + gpBase->mvHudVirtualOffset;
 
 	//////////////////////////////////////////
 	// Create the bugs 
@@ -198,7 +210,8 @@ void cLuxInstanityEvent_Bugs::OnExit()
 
 void cLuxInstanityEvent_Bugs::Update(float afTimeStep)
 {
-	cVector2f vSwarmPoint(400, 300);
+	cVector2f vSwarmPoint = gpBase->mvHudVirtualCenterSize * 0.5f;
+	const float fScale = gpBase->mvHudVirtualCenterSize.y / 600.0f;
 	bool bActive = true;
 	int lDisabledCount =0;
 
@@ -249,7 +262,7 @@ void cLuxInstanityEvent_Bugs::Update(float afTimeStep)
 		/////////////////// 
 		// Swarm around point
 		{
-			float fSwarmPointDist = cMath::Vector2Dist(vSwarmPoint, pBug->mvPos);
+			float fSwarmPointDist = cMath::Vector2Dist(vSwarmPoint, pBug->mvPos) / fScale;
 
 			cVector2f vWantedVel = vSwarmPoint - pBug->mvPos;
 			vWantedVel.Normalize(); vWantedVel *= mfSwarmPointMul;
@@ -268,7 +281,7 @@ void cLuxInstanityEvent_Bugs::Update(float afTimeStep)
 		
 		/////////////////// 
 		// Update pos
-		pBug->mvPos += pBug->mvVel * afTimeStep;
+		pBug->mvPos += pBug->mvVel * (afTimeStep * fScale);
 		
 		/////////////////// 
 		// Calculate angle
@@ -291,12 +304,13 @@ void cLuxInstanityEvent_Bugs::Update(float afTimeStep)
 void cLuxInstanityEvent_Bugs::OnDraw(float afFrameTime)
 {
 	cGuiSet *pSet = gpBase->mpGameHudSet;
+	const float fScale = gpBase->mvHudVirtualCenterSize.y / 600.0f;
 
 	for(int i=0; i<mlNumOfBugs; ++i)
 	{
 		cLuxInstanityEvent_Bugs_Bug *pBug = &mvBugs[i];
 		
-		pSet->DrawGfx(mpBugImage, pBug->mvPos, mpBugImage->GetActiveSize()*pBug->mfSizeMul, cColor(1,pBug->mfAlpha),
+		pSet->DrawGfx(mpBugImage, pBug->mvPos, mpBugImage->GetActiveSize() * (pBug->mfSizeMul * fScale), cColor(1,pBug->mfAlpha),
 						eGuiMaterial_LastEnum, pBug->mfAngle);
 	}
 }

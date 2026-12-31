@@ -168,7 +168,7 @@ public:
 	void PreloadSound(const tString &asFile);
 	void PreloadParticleSystem(const tString &asFile);
 
-	tWString GetWorkShopPath(uint32_t appId = 57300);
+	tStringVec GetWorkshopPaths(uint32_t appId = 57300);
 	void SetCustomStory(cLuxCustomStorySettings* apCustomStory);
 
 	const tWString& GetAdditionalResourceRootIdentifier() const { return msAdditionalResourcesRootIdentifier; }
@@ -349,7 +349,7 @@ public:
 	tString msLuxGameLanguageFolder;
 	//---------------------------
 	//directories
-	tString msCustomStoryPath[eLuxCustomStoriesScope_LastEnum];
+	std::vector<tStringVec> msCustomStoryPath;
 	tString msCurrentLanguage;
 	tWString msMainSaveFolder;
 	//---------------------------

@@ -98,6 +98,9 @@
 #include "LuxAchievementHandler_Local.h"
 #include "LuxPlayTimeTracker.h"
 
+#include <fstream>
+#include <iomanip>
+#include <sstream>
 #include <windows.h>
 #undef Log
 #undef ERROR
@@ -821,6 +824,27 @@ bool cLuxBase::ParseCommandLine(const tString &asCommandline)
 
 //-----------------------------------------------------------------------
 
+static tWString GetSettingsConfig(cConfigFile *apConfig, const tWString& asRoot, const tString& asKey)
+{
+	const tString vKeys[] = { asKey + "SDL2", asKey };
+
+	for (const tString& sKey : vKeys)
+	{
+		tWString sPath = apConfig->GetStringW("ConfigFiles", sKey, _W(""));
+		
+		if (sPath.empty()) continue;
+
+		sPath = apConfig->ResolveConfigPathW(asRoot, sPath);
+		
+		if (cPlatform::FileExists(sPath))
+		{
+			return sPath;
+		}
+	}
+
+	return _W("");
+}
+
 bool cLuxBase::InitApp()
 {
 	tString  sRoot8		= cString::To8Char(msRootFolder);
@@ -849,12 +873,10 @@ bool cLuxBase::InitApp()
 	msDefaultUserConfigPath = pInitCfg->ResolveConfigPathW(sRoot16, sUserConfig);
 
 	// Default User Keys
-	tWString sUserKeys = pInitCfg->GetStringW("ConfigFiles", "DefaultUserKeysSDL2", pInitCfg->GetStringW("ConfigFiles", "DefaultUserKeys", _W("")));
-	msDefaultUserKeyConfigPath = pInitCfg->ResolveConfigPathW(sRoot16, sUserKeys);
+	msDefaultUserKeyConfigPath = GetSettingsConfig(pInitCfg, sRoot16, "DefaultUserKeys");
 
 	// Default Main Settings
-	tWString sMainSettings = pInitCfg->GetStringW("ConfigFiles", "DefaultMainSettingsSDL2", pInitCfg->GetStringW("ConfigFiles", "DefaultMainSettings", _W("")));
-	msDefaultMainConfigPath = pInitCfg->ResolveConfigPathW(sRoot16, sMainSettings);
+	msDefaultMainConfigPath = GetSettingsConfig(pInitCfg, sRoot16, "DefaultMainSettings");
 
 	/////////////////////////////
 	// Handle empty entries
@@ -877,26 +899,20 @@ bool cLuxBase::InitApp()
 
 			/////
 			// Missing cfg files definitions
-			tWString sMissingCfg = _W("The following 'ConfigFiles' path entries were not defined in ") + msInitConfigFile;
+			tWString sMissingCfg = _W("The following 'ConfigFiles' paths are missing or point to missing files in ") + msInitConfigFile;
 
 			if(msDefaultMainConfigPath.empty())
 			{
 				sMissingCfg += _W("\n - DefaultMainSettings or DefaultMainSettingsSDL2");
 				
-				tWString sMainSettings =	pInitCfgDefaults->GetStringW("ConfigFiles", "DefaultMainSettingsSDL2",
-											pInitCfgDefaults->GetStringW("ConfigFiles", "DefaultMainSettings", _W("")));
-
-				msDefaultMainConfigPath = pInitCfgDefaults->ResolveConfigPathW(_W(""), sMainSettings);
+				msDefaultMainConfigPath = GetSettingsConfig(pInitCfgDefaults, _W(""), "DefaultMainSettings");
 			}
 
 			if(msDefaultUserKeyConfigPath.empty())
 			{
 				sMissingCfg += _W("\n - DefaultUserKeys or DefaultUserKeysSDL2");
 
-				tWString sUserKeys =	pInitCfgDefaults->GetStringW("ConfigFiles", "DefaultUserKeysSDL2",
-										pInitCfgDefaults->GetStringW("ConfigFiles", "DefaultUserKeys", _W("")));
-
-				msDefaultUserKeyConfigPath = pInitCfgDefaults->ResolveConfigPathW(_W(""), sUserKeys);
+				msDefaultUserKeyConfigPath = GetSettingsConfig(pInitCfgDefaults, _W(""), "DefaultUserKeys");
 			}
 
 			sMissingCfg += _W("\nGame defaults will be used");
@@ -980,21 +996,23 @@ bool cLuxBase::InitApp()
 
 	/////////////
 	// Custom Stories Scope
+	msCustomStoryPath.assign(eLuxCustomStoriesScope_LastEnum, tStringVec());
 	if (!pInitCfg->GetBool("Variables", "ShowLocalCustomStoriesOnly", false))
 	{
-		msCustomStoryPath[eLuxCustomStoriesScope_Global] = pInitCfg->GetString("Directories", "CustomStoryPath", "");
-		msCustomStoryPath[eLuxCustomStoriesScope_Workshop] = cString::To8Char(GetWorkShopPath(57300));
+		msCustomStoryPath[eLuxCustomStoriesScope_Global].push_back(pInitCfg->GetString("Directories", "CustomStoryPath", ""));
+		msCustomStoryPath[eLuxCustomStoriesScope_Workshop] = GetWorkshopPaths(57300);
 	}
 	if (msInitConfigFile != msDefaultInitConfigFile)
 	{
-		msCustomStoryPath[eLuxCustomStoriesScope_Local] = sRoot8 + pInitCfg->GetString("Directories", "CustomStoryPath", "");
+		msCustomStoryPath[eLuxCustomStoriesScope_Local].push_back(sRoot8 + pInitCfg->GetString("Directories", "CustomStoryPath", ""));
 	}
 
 	/////////////
 	// Variables
 	msGameName = pInitCfg->GetString("Variables","GameName","");
-	mbAllowDifficultyLevels = pInitCfg->GetBool("Variables", "AllowDifficultyLevels", pInitCfg->GetBool("Variables", "AllowHardMode", false));
+	mbAllowDifficultyLevels = pInitCfg->GetBool("Variables", "AllowDifficultyLevels", /*pInitCfg->GetBool("Variables", "AllowHardMode", */false/*)*/);
 	mbAllowCustomStories = pInitCfg->GetBool("Variables", "AllowCustomStories", true);
+	mbSkipLegacy_HUD = pInitCfg->GetBool("Variables", "SkipLegacyHUD", false);
 
 	/////////////
 	// Start map
@@ -1133,8 +1151,6 @@ bool cLuxBase::InitMainConfig()
 
 	mbShowPreMenu = mpMainConfig->GetBool("Main", "ShowPreMenu", true);
 	mbShowMenu	  = mpMainConfig->GetBool("Main", "ShowMenu",true);
-
-	mbSkipLegacy_HUD = mpMainConfig->GetBool("HeadUpDisplay", "SkipLegacy", false);
 
 	SetUpdateLogActive(mpMainConfig->GetBool("Main","UpdateLogActive", true));
 
@@ -1776,105 +1792,74 @@ void cLuxBase::PreloadParticleSystem(const tString &asFile)
 
 //-----------------------------------------------------------------------
 
-tWString cLuxBase::GetWorkShopPath(uint32_t appId)
+static void AddWorkshopPath(tStringVec& avPaths, tWString asRoot, const tWString& asSuffix)
 {
-	tWString sWorkDir = cString::RemoveSlashAtEndW(cPlatform::GetWorkingDir());
-	Log("Steam workshop: Game Directory = %s\n", cString::To8Char(sWorkDir).c_str());
+	if (asRoot.empty()) 
+		return;
 
-	tString sWorkDir8 = cString::To8Char(sWorkDir);
-	size_t posSteamApps = sWorkDir8.find("steamapps");
-	//posSteamApps = std::string::npos;
+	asRoot = cString::ReplaceCharToW(asRoot, _W("\\"), _W("/"));
+	const tWString sPath = cString::RemoveSlashAtEndW(asRoot) + asSuffix;
 
-	///////////////////////////////
-	//Did not find steamapps folder
-	if (posSteamApps == std::string::npos)
+	if (!cPlatform::FolderExists(sPath)) 
+		return;
+
+	for (const tString& sExisting : avPaths)
 	{
-		Error("Steam workshop: 'steamapps' not found in working directory path. Trying Program Files..\n");
-
-		bool bX86 = true;
-		size_t posProgramFiles = sWorkDir8.find("Program Files (x86)");
-		if (posProgramFiles == std::string::npos)
+		if (_wcsicmp(cString::UTF8ToWChar(sExisting).c_str(), sPath.c_str()) == 0)
 		{
-			posProgramFiles = sWorkDir8.find("Program Files");
-			bX86 = false;
+			return;
 		}
-		//posProgramFiles = std::string::npos;
-		
-		//////////////////////
-		//Found Program Files
-		if (posProgramFiles != std::string::npos)
-		{
-			size_t endPos = posProgramFiles + (bX86 ? strlen("Program Files (x86)") : strlen("Program Files"));
-			sWorkDir8.erase(endPos);
-			Log("Steam workshop: Program Files = %s\n", sWorkDir8.c_str()); // C:\Program Files(x86) or
-																			// C:\Program Files
-
-			tWStringList tWFolders;
-			cPlatform::FindFoldersInDir(tWFolders, cString::AddSlashAtEndW(cString::To16Char(sWorkDir8)), false);
-
-			for (tWStringListIt it = tWFolders.begin(); it != tWFolders.end(); ++it)
-			{
-				tString sFolderName8 = cString::To8Char(*it);
-
-				for (auto& ch : sFolderName8)
-					ch = (char)tolower((unsigned char)ch);
-
-				if (sFolderName8 == "steam")
-				{
-					tString sWorkshop8 = sWorkDir8 + "\\Steam\\steamapps\\workshop\\content\\" + cString::ToString(appId);
-					Log("Steam workshop: Workshop Content = %s\n", sWorkshop8.c_str());
-					return cString::To16Char(sWorkshop8);
-				}
-			}
-		}
-		/////////////////////////////
-		//Did not find Program Files
-		else
-		{
-			Error("Steam workshop: Could NOT find Steam directory. Trying Registry..\n");
-
-			HKEY hKey;
-			if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam", 0, KEY_READ, &hKey) != ERROR_SUCCESS)
-			{
-				Error("Steam workshop: Steam registry key not found.\n");
-				return _W("");
-			}
-
-			wchar_t buffer[MAX_PATH];
-			DWORD bufSize = sizeof(buffer);
-			DWORD type = REG_SZ;
-
-			if (RegQueryValueExW(hKey, L"SteamPath", NULL, &type, (LPBYTE)buffer, &bufSize) != ERROR_SUCCESS)
-			{
-				RegCloseKey(hKey);
-				Error("Steam workshop: Steam registry key not found.\n");
-				return _W("");
-			}
-
-			RegCloseKey(hKey);
-			tString sSteamPath8 = cString::To8Char(tWString(buffer)); // C:\Program Files(x86)\Steam
-			sSteamPath8 += "\\steamapps\\workshop\\content\\"+cString::ToString(appId);
-
-			for (auto& ch : sSteamPath8)
-				if (ch == '/') ch = '\\';
-
-			Log("Steam workshop: Workshop Content = %s\n", sSteamPath8.c_str());
-			return cString::To16Char(sSteamPath8);
-		}
-
-		return _W("");
 	}
 
-	////////////////////////
-	//Found steamapps folder
-	size_t tSteamAppsEnd = posSteamApps + strlen("steamapps");
-	tString sSteamApps = sWorkDir8.erase(tSteamAppsEnd);
-	Log("Steam workshop: Steam Apps = %s\n", sSteamApps.c_str());  // C:\Program Files(x86)\Steam\steamapps
+	avPaths.push_back(cString::S16BitToUTF8(sPath));
+	
+	Log("Steam workshop: Workshop Content = %s\n", avPaths.back().c_str());
+}
 
-	tString sWorkshop8 = sSteamApps + "\\workshop\\content\\" + cString::ToString(appId);
-	Log("Steam workshop: Workshop Content = %s\n", sWorkshop8.c_str());
+tStringVec cLuxBase::GetWorkshopPaths(uint32_t appId)
+{
+	tStringVec vPaths;
+	const tWString sSuffix = _W("/steamapps/workshop/content/") + cString::ToStringW((int)appId);
+	wchar_t buffer[MAX_PATH];
+	DWORD size = sizeof(buffer);
+	tWString sSteamRoot;
 
-	return cString::To16Char(sWorkshop8);
+	///////////////////////////////
+	// Try windows registry
+	if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam", L"SteamPath", RRF_RT_REG_SZ, NULL, buffer, &size) == ERROR_SUCCESS)
+	{
+		sSteamRoot = buffer;
+		std::ifstream file((sSteamRoot + _W("/steamapps/libraryfolders.vdf")).c_str());
+		tString sLine;
+
+		while (std::getline(file, sLine))
+		{
+			std::istringstream line(sLine);
+			tString sKey, sPath;
+
+			if (line >> std::quoted(sKey) >> std::quoted(sPath) && sKey == "path")
+			{
+				AddWorkshopPath(vPaths, cString::UTF8ToWChar(sPath), sSuffix);
+			}
+		}
+	}
+
+	///////////////////////////////
+	// Try locating manually
+	if (vPaths.empty())
+	{
+		const tWString sWorkDir = cString::ReplaceCharToW(cPlatform::GetWorkingDir(), _W("\\"), _W("/"));
+		const int lPos = cString::GetFirstStringPosW(cString::ToLowerCaseW(sWorkDir), _W("/steamapps/"));
+		
+		if (lPos >= 0)
+		{
+			AddWorkshopPath(vPaths, cString::SubW(sWorkDir, 0, lPos), sSuffix);
+		}
+
+		AddWorkshopPath(vPaths, sSteamRoot, sSuffix);
+	}
+
+	return vPaths;
 }
 
 //-----------------------------------------------------------------------

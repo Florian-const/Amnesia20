@@ -560,40 +560,43 @@ void cLuxMainMenu_CustomStoryList::PopulateStoryList()
 
 	for (int i = 0; i < eLuxCustomStoriesScope_LastEnum; ++i)
 	{
-		if (gpBase->msCustomStoryPath[i].empty()) continue;
-
-		tWString sPath = cString::AddSlashAtEndW(cString::To16Char(gpBase->msCustomStoryPath[i]));
-
-		tWStringList lstStoryDirs;
-		cPlatform::FindFoldersInDir(lstStoryDirs, sPath, false);
-
-		//////////////////////////////////////////////////////////////////////
-		// Try to create a story using every dir under the custom story dir
-		// the CreateFromPath method will take care of checking it is a valid entry
-		tWStringListIt it = lstStoryDirs.begin();
-		for(;it!=lstStoryDirs.end();++it)
+		for (const tString& sStoryDir : gpBase->msCustomStoryPath[i])
 		{
-			const tWString& sStoryPath = sPath + *it;
-			cLuxCustomStorySettings* pStory = hplNew(cLuxCustomStorySettings,());
+			if (sStoryDir.empty()) continue;
 
-			if(pStory->CreateFromPath(sStoryPath))
+			tWString sPath = cString::AddSlashAtEndW(i == eLuxCustomStoriesScope_Workshop ? cString::UTF8ToWChar(sStoryDir) : cString::To16Char(sStoryDir));
+
+			tWStringList lstStoryDirs;
+			cPlatform::FindFoldersInDir(lstStoryDirs, sPath, false);
+
+			//////////////////////////////////////////////////////////////////////
+			// Try to create a story using every dir under the custom story dir
+			// the CreateFromPath method will take care of checking it is a valid entry
+			tWStringListIt it = lstStoryDirs.begin();
+			for(;it!=lstStoryDirs.end();++it)
 			{
-				tWString sScope =
-					i == eLuxCustomStoriesScope_Workshop ? 
-					_W("Steam") : 
-					_W("non-Steam");
-				tWString sType =
-					pStory->mbCSFullConversion == false ? 
-					_W("Custom Story") : 
-					_W("Full Conversion");
-				tWString sSufx = _W(" | ") + sScope + _W(" ") + sType;
-				tWString sName = pStory->msName + sSufx;
+				const tWString& sStoryPath = sPath + *it;
+				cLuxCustomStorySettings* pStory = hplNew(cLuxCustomStorySettings,());
 
-				cWidgetItem* pItem = mpLBStories->AddItem(sName);
-				pItem->SetUserData(pStory);
+				if(pStory->CreateFromPath(sStoryPath))
+				{
+					tWString sScope =
+						i == eLuxCustomStoriesScope_Workshop ? 
+						_W("Steam") : 
+						_W("non-Steam");
+					tWString sType =
+						pStory->mbCSFullConversion == false ? 
+						_W("Custom Story") : 
+						_W("Full Conversion");
+					tWString sSufx = _W(" | ") + sScope + _W(" ") + sType;
+					tWString sName = pStory->msName + sSufx;
+
+					cWidgetItem* pItem = mpLBStories->AddItem(sName);
+					pItem->SetUserData(pStory);
+				}
+				else
+					hplDelete(pStory);
 			}
-			else
-				hplDelete(pStory);
 		}
 	}
 }

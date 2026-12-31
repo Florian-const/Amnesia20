@@ -77,7 +77,6 @@ void cLuxPropLoader_EmotionStone::LoadInstanceVariables(iLuxProp *apProp, cResou
 
 cLuxProp_EmotionStone::cLuxProp_EmotionStone(const tString &asName, int alID, cLuxMap *apMap) : iLuxProp(asName,alID,apMap, eLuxPropType_EmotionStone)
 {
-	if (gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard) mbFullGameSave = true;
 	mbEmotionStoneSaved = false;
 	mbFadeIllum = false;
 
@@ -119,6 +118,7 @@ bool cLuxProp_EmotionStone::OnInteract(iPhysicsBody *apBody, const cVector3f &av
 
 		if(gpBase->GetDifficulty() == eLuxDifficultyLevel_Hard)
 		{
+			mbFullGameSave = true;
 			mbFadeIllum = true;
 			bSaved = gpBase->mpSaveHandler->HardModeSave(mbHardSetCheckPoint ? eLuxHardSaveType_Checkpoint : eLuxHardSaveType_Resume);
 			bCheckpoint = bSaved && mbHardSetCheckPoint;

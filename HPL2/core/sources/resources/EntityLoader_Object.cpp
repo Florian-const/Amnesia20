@@ -776,10 +776,7 @@ namespace hpl {
 		// Add all remaining entities directly to first body
 		if(mvBodies.empty()==false)
 		{
-			cXmlElement *pJointsElem = pModelDataElem->GetFirstElement("Joints");
-
 			if (bMissingSubMeshes && lBodyCount == (int)mvBodies.size() &&
-				(!pJointsElem || !pJointsElem->GetFirstElement()) &&
 				(!pAnimationsElem || !pAnimationsElem->GetFirstElement()) &&
 				mpMesh->GetAnimationNum() == 0 && mpEntity->GetAnimationStateNum() == 0)
 			{
@@ -795,14 +792,17 @@ namespace hpl {
 					}
 
 					/////////////////////////
-					// Attempt to match based on proximity
+					// Attempt to match based on overlap then proximity
 					// must use BV- a good chunk of models have origin at world center
 
-					const cVector3f vCenter = pSubEntity->GetBoundingVolume()->GetLocalCenter();
+					cBoundingVolume *pSubBV = pSubEntity->GetBoundingVolume();
+					cBoundingVolume subBV;
+					subBV.SetLocalMinMax(pSubBV->GetLocalMin(), pSubBV->GetLocalMax());
+					const cVector3f vCenter = pSubBV->GetLocalCenter();
 					const cMatrixf mtxSubWorld = pSubEntity->GetWorldMatrix();
 					iPhysicsBody *pClosest = NULL;
 					cMatrixf mtxBest;
-					float fBestDist = 0, fBestCenter = 0;
+					float fBestOverlap = 0, fBestDist = 0, fBestCenter = 0;
 
 					for (iPhysicsBody *pBody : mvBodies)
 					{
@@ -835,9 +835,23 @@ namespace hpl {
 						}
 
 						const cVector3f vPoint = cMath::MatrixMul(mtxLocal, vCenter);
+						
 						cBoundingVolume *pBV = pBody->GetBoundingVolume();
 						const cVector3f& vMin = pBV->GetLocalMin();
 						const cVector3f& vMax = pBV->GetLocalMax();
+						
+						subBV.SetTransform(mtxLocal);
+						
+						const cVector3f vSize = subBV.GetMax() - subBV.GetMin();
+						const cVector3f vOverlap = cMath::Vector3Min(subBV.GetMax(), vMax) - cMath::Vector3Max(subBV.GetMin(), vMin);
+						
+						float fOverlap = 0.0f;
+						
+						if (vOverlap.x > 0.0f && vOverlap.y > 0.0f && vOverlap.z > 0.0f)
+						{
+							fOverlap = (vOverlap.x / vSize.x) * (vOverlap.y / vSize.y) * (vOverlap.z / vSize.z);
+						}
+
 						const cVector3f vNearest = cVector3f(	cMath::Clamp(vPoint.x, vMin.x, vMax.x),
 																cMath::Clamp(vPoint.y, vMin.y, vMax.y),
 																cMath::Clamp(vPoint.z, vMin.z, vMax.z)
@@ -846,10 +860,14 @@ namespace hpl {
 						const float fDist = cMath::Vector3DistSqr(vPoint, vNearest);
 						const float fCenter = cMath::Vector3DistSqr(vPoint, pBV->GetLocalCenter());
 
-						if (!pClosest || fDist < fBestDist || (fDist == fBestDist && fCenter < fBestCenter))
+						if (!pClosest || fOverlap > fBestOverlap || 
+							(fOverlap == fBestOverlap && 
+							(fDist < fBestDist || 
+							(fDist == fBestDist && fCenter < fBestCenter))))
 						{
 							pClosest = pBody;
 							mtxBest = mtxLocal;
+							fBestOverlap = fOverlap;
 							fBestDist = fDist;
 							fBestCenter = fCenter;
 						}

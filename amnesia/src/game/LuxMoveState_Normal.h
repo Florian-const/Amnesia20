@@ -76,7 +76,7 @@ public:
 	void OnCrouch(bool abActive);
 	void OnJump(bool abActive);
 	
-	void Jump();
+	void Jump(const cVector3f *apLateralDir = NULL);
 	void Jump(cVector3f& avDirection);
 	void UpdateJumpCooldown(float afTimeStep);
 

@@ -355,7 +355,7 @@ void cLuxMoveState_Normal::UpdateJumpCooldown(float afTimeStep)
 
 //-----------------------------------------------------------------------
 
-void cLuxMoveState_Normal::Jump()
+void cLuxMoveState_Normal::Jump(const cVector3f *apLateralDir)
 {
 	iCharacterBody *pCharBody = mpPlayer->GetCharacterBody();
 	pCharBody->ResetClimbing();
@@ -368,7 +368,11 @@ void cLuxMoveState_Normal::Jump()
 
 	cVector3f vLateralDir(0.0f);
 	
-	if(mpPlayer->GetAvgSpeed() < 0.06f)
+	if(apLateralDir)
+	{
+		vLateralDir = *apLateralDir;
+	}
+	else if(mpPlayer->GetAvgSpeed() < 0.06f)
 	{
 		float fFWDSpeed = pCharBody->GetMoveSpeed(eCharDir_Forward);
 		if (fFWDSpeed > 0.0f)
@@ -381,10 +385,11 @@ void cLuxMoveState_Normal::Jump()
 			vLateralDir += pCharBody->GetRight();
 		else if (fRightSpeed < 0.0f)
 			vLateralDir -= pCharBody->GetRight();
+	}
 
-		if (vLateralDir.SqrLength() > 0.0f)
-			vLateralDir.Normalize();
-		
+	if (vLateralDir.SqrLength() > 0.0f)
+	{
+		vLateralDir.Normalize();
 		pCharBody->AddImpulse(vLateralDir * (fStartForce * mpPlayer->GetDefaultMass() * (1/60.0f)));
 	}
 

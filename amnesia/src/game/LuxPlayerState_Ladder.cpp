@@ -382,7 +382,7 @@ void cLuxPlayerState_Ladder::Update(float afTimeStep)
 			vForward.y = 0;
 			vForward.Normalize();
 
-			const float fMaxDistance = pCharBody->GetSize().x; // only move by the player's own width
+			const float fMaxDistance = pCharBody->GetSize().x * 3.0f;  // Max forward teleport distance from ladder top
 			const float fHalfHeight = pCharBody->GetSize().y * 0.5f;
 			const cVector3f vOrigin = vExitPos - vForward * 0.5f;
 			bool bExitFound = false;
@@ -558,16 +558,21 @@ bool cLuxPlayerState_Ladder::OnJump(bool abPressed)
 		mpPlayer->ChangeState(eLuxPlayerState_Normal);
 		cLuxMoveState_Normal* pMoveState = static_cast<cLuxMoveState_Normal*>(mpPlayer->GetMoveStateData(eLuxMoveState_Normal));
 
-		float fHeadPosY = gpBase->mpPlayer->GetCharacterBody()->GetCamera()->GetPosition().y;
-		float fLadderTop = mpLadder->GetMaxY() * 0.95f;
+		iCharacterBody* pCharBody = mpPlayer->GetCharacterBody();
+		const float fLadderTop = mpLadder->GetMinY() + (mpLadder->GetMaxY() - mpLadder->GetMinY()) * 0.9f;
 
-		if (fHeadPosY >= fLadderTop)
+		///////////////
+		// If at top jump up,
+		// otherwise jump off (away from ladder)
+
+		if (pCharBody->GetPosition().y >= fLadderTop)
 		{
-			pMoveState->Jump();
+			cVector3f vExitDir = mpLadder->GetForward() * -1.0f;
+			vExitDir.y = 0;
+			pMoveState->Jump(&vExitDir);
 		}
 		else
 		{
-			iCharacterBody* pCharBody = mpPlayer->GetCharacterBody();
 			cVector3f vBackwards = cVector3f(-pCharBody->GetForward().x, 0.0f, -pCharBody->GetForward().z);
 			vBackwards.Normalize();
 
